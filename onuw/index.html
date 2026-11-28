@@ -389,20 +389,22 @@
     .ms-spec-banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; margin-bottom: 14px;
       background: color-mix(in srgb, #f2a541 16%, var(--panel)); border: 1px solid color-mix(in srgb, #f2a541 55%, transparent); color: #ffe2b0; line-height: 1.4; }
     .ms-spec-banner .ms-ico { flex: none; width: 22px; height: 22px; margin-top: 1px; }
-    .ms-spec-head { text-align: center; }
+    .ms-spec-head { text-align: center; padding: 4px 0 0; }  /* not the page-level .ms-center padding, which left ~200px empty under the timer (Pam) */
     /* Spectator: one tile per player, name on top, Started -> Now under it. 1 per row on phones,
        3 across on desktop (Pam, 2026-11-28). Cards are 72px, like the day table. */
-    .ms-spec-seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 8px; }
-    .ms-spec-seat { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); min-width: 0; }
+    .ms-spec-seats { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; container-type: inline-size; }
+    .ms-spec-seat { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); min-width: 0; box-sizing: border-box; width: 100%; }
+    @container (width >= 570px) { .ms-spec-seat { width: calc((100% - 16px) / 3); } }  /* a short last row is centered, like the day table */
     .ms-spec-seat.is-acting { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-    .ms-spec-who { display: flex; align-items: center; gap: 10px; min-width: 0; align-self: stretch; }
+    .ms-spec-who { display: flex; align-items: flex-start; gap: 10px; min-width: 0; align-self: stretch; }
+    .ms-spec-who .ms-pname { min-height: 34px; display: flex; align-items: center; }  /* the letter circle lines up with the name in every tile */
     .ms-spec-who .ms-hint { font-size: .8rem; }
     .ms-spec-cards { display: grid; grid-template-columns: 72px 20px 72px; align-items: start; gap: 6px; margin-top: auto; }  /* cards share a line across a row of tiles */
     .ms-spec-cards .ms-swap-ico { align-self: center; margin-top: -14px; width: 20px; height: 20px; }
     .ms-spec-cards .ms-cardwrap { width: 72px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
     .ms-spec-cards .ms-card-label { white-space: nowrap; font-size: .72rem; }
     .ms-spec-cards .ms-card, .ms-spec-center .ms-card { --w: 72px; }
-    .ms-spec-center { justify-content: flex-start; }
+    .ms-spec-center { justify-content: center; }
     .ms-watch-h { font: 600 .9rem var(--font-ui); color: var(--muted); margin: 14px 0 8px; display: flex; align-items: center; gap: 6px; }
     .ms-spec-toggle { margin-top: 10px; }
     /* night event pictures (nightLog, eventPic): one card size for every row on a screen, 60px or
