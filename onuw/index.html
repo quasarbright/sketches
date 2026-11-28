@@ -390,13 +390,18 @@
       background: color-mix(in srgb, #f2a541 16%, var(--panel)); border: 1px solid color-mix(in srgb, #f2a541 55%, transparent); color: #ffe2b0; line-height: 1.4; }
     .ms-spec-banner .ms-ico { flex: none; width: 22px; height: 22px; margin-top: 1px; }
     .ms-spec-head { text-align: center; }
-    .ms-spec-seats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-    .ms-spec-seat { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); }
+    /* Spectator: one tile per player, name on top, Started -> Now under it. 1 per row on phones,
+       3 across on desktop (Pam, 2026-11-28). Cards are 72px, like the day table. */
+    .ms-spec-seats { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 8px; }
+    .ms-spec-seat { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px 12px; border-radius: 12px; background: var(--panel); border: 1px solid var(--border); min-width: 0; }
     .ms-spec-seat.is-acting { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-    .ms-spec-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .ms-spec-cards { flex-wrap: nowrap; align-items: center; gap: 6px; }
-    .ms-spec-cards .ms-card, .ms-spec-center .ms-card { --w: 68px; }
-    .ms-spec-cards .ms-card-name, .ms-spec-center .ms-card-name { font-size: max(12.2cqw, 9.5px); padding: 1.8cqw 3cqw; text-overflow: clip; letter-spacing: -.01em; }
+    .ms-spec-who { display: flex; align-items: center; gap: 10px; min-width: 0; align-self: stretch; }
+    .ms-spec-who .ms-hint { font-size: .8rem; }
+    .ms-spec-cards { display: grid; grid-template-columns: 72px 20px 72px; align-items: start; gap: 6px; margin-top: auto; }  /* cards share a line across a row of tiles */
+    .ms-spec-cards .ms-swap-ico { align-self: center; margin-top: -14px; width: 20px; height: 20px; }
+    .ms-spec-cards .ms-cardwrap { width: 72px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .ms-spec-cards .ms-card-label { white-space: nowrap; font-size: .72rem; }
+    .ms-spec-cards .ms-card, .ms-spec-center .ms-card { --w: 72px; }
     .ms-spec-center { justify-content: flex-start; }
     .ms-watch-h { font: 600 .9rem var(--font-ui); color: var(--muted); margin: 14px 0 8px; display: flex; align-items: center; gap: 6px; }
     .ms-spec-toggle { margin-top: 10px; }

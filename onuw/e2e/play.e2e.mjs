@@ -273,7 +273,9 @@ const cardProblems = (p, w) => p.evaluate((w) => [...document.querySelectorAll("
   if (t.left - k.left > Math.max(.045 * k.width, 3) + 4) out.push(`name starts ${Math.round(t.left - k.left)}px in, not left-justified`);
   // event pictures (Your Night, the night log): names stay readable, 7px or more (Pam)
   // and on the day's table
-  if ((c.closest(".ms-eps") || c.closest(".ms-daytable")) && parseFloat(getComputedStyle(name).fontSize) < 7) out.push(`name ${getComputedStyle(name).fontSize} tall, under 7px`);
+  // and the spectator's player tiles, whose cards are 72px like the day table (Pam, 2026-11-28)
+  if (c.closest(".ms-spec-seats") && k.width < 71.5) out.push(`card ${Math.round(k.width)}px wide, under 72`);
+  if ((c.closest(".ms-eps") || c.closest(".ms-daytable") || c.closest(".ms-spec-seats")) && parseFloat(getComputedStyle(name).fontSize) < 7) out.push(`name ${getComputedStyle(name).fontSize} tall, under 7px`);
   if (t.right > g.left - 2) out.push(`text ${Math.round(g.left - t.right)}px from letter`);
   if (k.right - g.right < 2) out.push(`letter ${Math.round(k.right - g.right)}px from edge`);
   return out.length ? [`${where}: ${out.join(", ")}`] : [];

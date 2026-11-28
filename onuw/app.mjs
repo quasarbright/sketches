@@ -800,10 +800,15 @@ function spectatorScreen() {
     const started = o.dealt[id], now = o.cards[id];
     const vote = o.votes[id];
     const acting = v.phase === "night" && o.actors.includes(id);
+    // a Doppelganger or Copycat says what it copied, in the night log's words (only spectators see this)
+    const copy = o.copied?.[started] ? `${ROLES[started].name}, as the ${ROLES[o.copied[started]].name}` : "";
+    const status = acting ? "Acting now" : vote ? `Voted for ${esc(playerName(vote))}` : v.phase === "day" && o.dayReady[id] ? "Ready" : "";
     return `<li class="ms-spec-seat ${acting ? "is-acting" : ""}">
       <div class="ms-spec-who">${avatar(p?.name ?? "?", id)}<div><div class="ms-pname">${esc(p?.name ?? "?")}${p && !p.connected ? ` <span class="ms-tag ms-tag-off">${p.left ? "left" : "offline"}</span>` : ""}</div>
-        <div class="ms-hint">${acting ? "Acting now" : vote ? `Voted for ${esc(playerName(vote))}` : v.phase === "day" && o.dayReady[id] ? "Ready" : ""}</div></div></div>
-      <div class="ms-row ms-spec-cards">${wrap(card(started, { size: "sm", label: "Started" }))}${now !== started ? icon("swap", "ms-ico ms-swap-ico") + wrap(card(now, { size: "sm", label: "Now" })) : ""}</div>
+        ${copy ? `<div class="ms-hint ms-spec-copy">${esc(copy)}</div>` : ""}${status ? `<div class="ms-hint">${status}</div>` : ""}</div></div>
+      <div class="ms-spec-cards">${now !== started
+        ? wrap(card(started, { size: "sm", label: "Started" })) + icon("swap", "ms-ico ms-swap-ico") + wrap(card(now, { size: "sm", label: "Now" }))
+        : wrap(card(started, { size: "sm", label: "Started and now" }))}</div>
     </li>`;
   };
   return `<main class="ms-page ms-spectator">
