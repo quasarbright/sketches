@@ -977,10 +977,16 @@ test("the end screen is an event log: the deal, the night, the cards at the end,
   const changed = ids.filter((id) => r.dealt[id] !== r.cards[id]).length + r.center.filter((c, i) => c !== r.dealtCenter[i]).length;
   assert.equal(await t.host.locator(".ms-events > .ms-ev").nth(2).locator(".ms-changed").count(), changed, "cards that moved are marked changed");
   const votes = await t.host.locator(".ms-events > .ms-ev").nth(3).locator(".ms-ev-vote").allInnerTexts();
-  assert.equal(votes.length, 2, "only players who got votes are listed");
+  assert.equal(votes.length, 4, "every player is listed, most votes first");
   assert.match(votes[0], /Mike[\s\S]*2 votes, from Ana and Ben/);
   assert.match(votes[1], /Ana[\s\S]*2 votes, from Mike and Cleo/);
-  assert.match(votes[0], new RegExp(`${ROLES[r.dealt[ids[0]]].name}\\s*[A-Z]\\s*${ROLES[r.cards[ids[0]]].name}`), "each voted player's start and end card");
+  assert.match(votes[2], /Ben[\s\S]*No votes/);
+  assert.match(votes[3], /Cleo[\s\S]*No votes/);
+  for (const [i, pid] of ids.entries()) {
+    const row = t.host.locator(".ms-events > .ms-ev").nth(3).locator(".ms-ev-vote").filter({ has: t.host.locator(".ms-pname", { hasText: new RegExp(`^${names[i]}\\b`) }) });
+    const chips = await row.locator(".ms-card-name").allInnerTexts();
+    assert.deepEqual(chips, r.dealt[pid] === r.cards[pid] ? [ROLES[r.dealt[pid]].name] : [ROLES[r.dealt[pid]].name, ROLES[r.cards[pid]].name], `${names[i]}: start and end card, once if unchanged`);
+  }
   assert.deepEqual(await t.host.locator(".ms-ev-top .ms-ev-vote").allInnerTexts(), votes, "the votes are also at the top");
   assert.equal(await t.host.locator(".ms-events > .ms-ev").nth(4).locator(".ms-ev-vote").count(), 2);
   assert.doesNotMatch(await t.host.locator("main").innerText(), /· voted for|didn't vote/i, "no old per-player vote lines");

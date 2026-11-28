@@ -811,7 +811,7 @@ function spectatorScreen() {
     <section class="ms-center ms-spec-head">${head}</section>
     <section>
       <h2 class="ms-h2">Players' Cards</h2>
-      <ul class="ms-spec-seats">${g.seats.map(seatRow).join("")}</ul>
+      <ul class="ms-spec-seats">${[...g.seats].sort((a, b) => v.players.findIndex((p) => p.id === a) - v.players.findIndex((p) => p.id === b)).map(seatRow).join("")}</ul>
     </section>
     <section>
       <h2 class="ms-h2">Center</h2>
@@ -1124,17 +1124,21 @@ function resultsScreen() {
   const teamsWon = [r.village && "the village", r.wolfTeam && "the wolves", r.jester && `the ${N.jester}`].filter(Boolean);
   const headline = teamsWon.length ? `${cap(listNames(teamsWon))} ${teamsWon.length > 1 || teamsWon[0] === "the wolves" ? "win" : "wins"}` : "Nobody wins";
   const color = r.village ? TEAMS.village.color : r.wolfTeam ? TEAMS.wolf.color : r.jester ? TEAMS.jester.color : "var(--muted)";
-  // Votes: only the players who got any, most first, each with who voted for them.
-  const voted = seats.filter((id) => r.counts[id]).sort((a, b) => r.counts[b] - r.counts[a] || seats.indexOf(a) - seats.indexOf(b));
+  // Votes: every player, most votes first, each with who voted for them (Mike, 2026-11-28: show all players).
+  const voted = seats.filter((id) => r.counts[id]);
+  const ranked = [...seats].sort((a, b) => (r.counts[b] || 0) - (r.counts[a] || 0) || seats.indexOf(a) - seats.indexOf(b));
   // The card a player started with and the one they ended with, as chips.
-  const startEnd = (id) => `<div class="ms-ev-cards" aria-label="Started as the ${esc(ROLES[r.dealt[id]].name)}, ended as the ${esc(ROLES[r.cards[id]].name)}">${card(r.dealt[id], { size: "xs", info: false })}${icon("arrow", "ms-ico-sm ms-res-arrow")}${card(r.cards[id], { size: "xs", info: false })}</div>`;
-  const voteRows = voted.map((id) => {
+  // An unchanged card shows once; a changed one keeps its arrow with the end card when the row wraps.
+  const startEnd = (id) => r.dealt[id] === r.cards[id]
+    ? `<div class="ms-ev-cards" aria-label="Started and ended as the ${esc(ROLES[r.dealt[id]].name)}">${card(r.dealt[id], { size: "xs", info: false })}</div>`
+    : `<div class="ms-ev-cards" aria-label="Started as the ${esc(ROLES[r.dealt[id]].name)}, ended as the ${esc(ROLES[r.cards[id]].name)}">${card(r.dealt[id], { size: "xs", info: false })}<span class="ms-ev-end">${icon("arrow", "ms-ico-sm ms-res-arrow")}${card(r.cards[id], { size: "xs", info: false })}</span></div>`;
+  const voteRows = ranked.map((id) => {
     const from = seats.filter((x) => r.votes[x] === id);
     return `<li class="ms-ev-vote">${avatar(playerName(id), id)}<div><div class="ms-pname">${esc(playerName(id))}${id === myId ? ` <span class="ms-tag">you</span>` : ""}${r.dead.includes(id) ? ` <span class="ms-flag ms-flag-dead">${icon("skull", "ms-ico-sm")}died</span>` : ""}</div>
-      <div class="ms-hint">${r.counts[id]} vote${r.counts[id] === 1 ? "" : "s"}, from ${esc(listNames(from.map(playerName)))}</div>${startEnd(id)}</div></li>`;
+      <div class="ms-hint">${r.counts[id] ? `${r.counts[id]} vote${r.counts[id] === 1 ? "" : "s"}, from ${esc(listNames(from.map(playerName)))}` : "No votes"}</div>${startEnd(id)}</div></li>`;
   }).join("");
   const noVote = seats.filter((id) => !r.votes[id]);
-  const votesBody = (voted.length ? `<ul class="ms-ev-votes">${voteRows}</ul>` : `<p class="ms-hint">Nobody got a vote.</p>`)
+  const votesBody = `<ul class="ms-ev-votes">${voteRows}</ul>` + (voted.length ? "" : `<p class="ms-hint">Nobody got a vote.</p>`)
     + (noVote.length ? `<p class="ms-hint">${esc(listNames(noVote.map(playerName)))} didn't vote.</p>` : "");
   const copied = Object.entries(r.copied || {}).filter(([c]) => seats.some((id) => r.cards[id] === c) || r.center.includes(c));
   const winners = seats.filter((id) => r.winners.includes(id));
