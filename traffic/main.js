@@ -393,20 +393,26 @@ function drawMark(style, x, y, r, c = ctx) {
   c.restore();
 }
 
-/** Three little z's drifting up from a driver who isn't paying attention. */
+/** Three little z's drifting up from a driver who isn't paying attention. They're overlay text
+ *  like the labels: upright, inside the safe area, and on whichever side of the road is clear. */
 function drawZzz(car, t, fade = 1) {
   const p = carPose(car.x, carLat(car).lat);
   const size = Math.max(14, Math.min(18, L.laneW * 0.8));
+  const w = size * 1.6, h = size * 2.3, off = L.laneW * 0.5 + 4;
+  // above the car on a road across the screen, beside it on a road down the screen; the other
+  // side if a label is already there
+  const across = Math.abs(Math.cos(p.a)) > 0.5;
+  const box = placeBox(w, h, across
+    ? [[p.x - w * 0.2, p.y - off - h], [p.x - w * 0.2, p.y + off]]
+    : [[p.x + off, p.y - h * 0.6], [p.x - off - w, p.y - h * 0.6]], "zzz");
+  if (!box) return;
   ctx.save();
-  ctx.font = `800 ${size}px ${COLORS.ui}`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(251,248,241,.85)"; ctx.fillStyle = "#3d5a80";
   for (let i = 0; i < 3; i++) {
     const k = ((t * 1.4 + i / 3) % 1);         // each z rises and fades, one after another
     const s = size * (0.65 + 0.45 * k);
-    // kept inside the safe area, off the header and the edges, like every other overlay
-    const x = Math.max(L.safe.left + s / 2, Math.min(L.safe.right - s / 2, p.x + size * (0.15 + 0.5 * k)));
-    const y = Math.max(L.safe.top + s / 2, Math.min(L.safe.bottom - s / 2, p.y - L.laneW * 0.45 - size * (0.2 + 1.3 * k)));
+    const x = box.left + w * (0.3 + 0.4 * k), y = box.bottom - s * 0.5 - (h - s) * k;
     ctx.globalAlpha = fade * Math.min(1, (1 - k) * 2.2) * Math.min(1, k * 5);
     ctx.font = `800 ${s}px ${COLORS.ui}`;
     ctx.strokeText("z", x, y); ctx.fillText("z", x, y);
@@ -461,13 +467,7 @@ function draw(now) {
   }
   // a driver who hasn't noticed the car ahead pulling away
   // (kept up for a moment after they wake, since the doze itself is over in a blink at 1×)
-  for (const car of road.cars) {
-    if (car.asleep > 0) dozing.set(car, now + 700);
-    const until = dozing.get(car);
-    if (until == null) continue;
-    if (until < now) { dozing.delete(car); continue; }
-    drawZzz(car, now / 1000, Math.min(1, (until - now) / 250));
-  }
+  for (const car of road.cars) if (car.asleep > 0) dozing.set(car, now + 700);
 
   // deer on top, walking in sim time so they keep pace with the cars at any speed
   for (const d of road.deer) if (!deerViews.has(d)) deerViews.set(d, { side: Math.random() < 0.5 ? 1 : -1, born: road.time, x: d.x });
@@ -483,6 +483,11 @@ function draw(now) {
   }
   drawCenterHint(now);
   drawQueue();
+  // after the labels, so the z's keep clear of them
+  for (const [car, until] of dozing) {
+    if (until < now || car.gone || !road.cars.includes(car)) { dozing.delete(car); continue; }
+    drawZzz(car, now / 1000, Math.min(1, (until - now) / 250));
+  }
   drawHover();
 }
 
@@ -492,6 +497,20 @@ function draw(now) {
 // frame (the UI test checks them).
 const overlayBoxes = [];
 /** Draw text with its anchor at (x, y), kept inside the safe area. align: left | center | right. */
+/** The first of the candidate spots (left, top) for a w×h box that, once moved inside the safe
+ *  area, doesn't cover anything already drawn over the scene. Records it; null if none fits. */
+function placeBox(w, h, spots, id) {
+  for (const [x, y] of spots) {
+    const left = Math.max(L.safe.left, Math.min(L.safe.right - w, x));
+    const top = Math.max(L.safe.top, Math.min(L.safe.bottom - h, y));
+    const box = { id, left, top, right: left + w, bottom: top + h };
+    if (overlayBoxes.some((b) => b.left < box.right && box.left < b.right && b.top < box.bottom && box.top < b.bottom)) continue;
+    overlayBoxes.push(box);
+    return box;
+  }
+  return null;
+}
+
 function overlayText(text, x, y, { align = "left", size = 13, alpha = 1, maxW = Infinity, id = text } = {}) {
   ctx.save();
   let s = size;
@@ -601,7 +620,7 @@ function measure(dt) {
   const k = stats.speed == null ? 1 : Math.min(1, dt / 5);
   stats.speed = n ? (stats.speed ?? mean) + k * (mean - (stats.speed ?? mean)) : null;
   stats.flow += k * (flow - stats.flow);
-  stats.stopped += k * (stopped - stats.stopped);
+  stats.stopped = stopped;   // a count you can check against the road, so not smoothed
 }
 let statsShown = 0;
 function showStats(now) {
@@ -758,4 +777,6 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), screen: () => ({ W, H, EDGE }) };
+window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), screen: () => ({ W, H, EDGE }),
+  // the stretch of road on screen (m), for checking the stats against what's drawn
+  view: () => (state.road.ring ? { lo: 0, hi: state.road.length } : { lo: viewOff(), hi: Math.min(state.road.length, viewOff() + L.path.len / L.ppm) }) };

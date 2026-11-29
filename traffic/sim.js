@@ -271,13 +271,18 @@ function laneEnd(road, l, x) {
   return road.drop.at - x;
 }
 
+/** How hard a driver can speed up at speed v: like a real car, much harder pulling away from a
+ *  stop than when already near highway speed (pickup is the highway figure). */
+export const LAUNCH = 0;
+function launch(v, p) { return p.a * (1 + LAUNCH * Math.max(0, 1 - v / p.v0) ** 2); }
+
 /** The IDM acceleration for speed v, gap s to a leader going vl. */
 export function idm(v, s, vl, p) {
   const free = 1 - (v / p.v0) ** 4;
-  if (!isFinite(s)) return p.a * free;
+  if (!isFinite(s)) return launch(v, p) * free;
   const dv = v - vl;
   const sStar = (p.s0 ?? MIN_GAP) + Math.max(0, v * p.T + (v * dv) / (2 * Math.sqrt(p.a * p.b)));
-  return p.a * (free - (sStar / Math.max(s, 0.01)) ** 2);
+  return launch(v, p) * (free - (sStar / Math.max(s, 0.01)) ** 2);
 }
 
 export function step(road, dt = 0.05) {
@@ -291,7 +296,7 @@ export function step(road, dt = 0.05) {
     // "perfect": does exactly what the car ahead does, the instant it does it, plus a gentle
     // pull back to the usual gap and speed. No reaction time, wobble, dawdling or dozing.
     if (STYLES[c.style]?.perfect) {
-      const free = p.a * (1 - (c.v / p.v0) ** 4);
+      const free = launch(c.v, p) * (1 - (c.v / p.v0) ** 4);
       let acc = isFinite(gap)
         ? Math.min(free, la + PK_V * (vl - c.v) + PK_GAP * (gap - MIN_GAP - c.v * p.T))
         : free;
@@ -305,7 +310,7 @@ export function step(road, dt = 0.05) {
     // "stay in the middle": also drift toward the midpoint between the cars ahead and behind,
     // and toward the average of their speeds. Any real braking for the car ahead comes first.
     if (STYLES[c.style]?.middle && isFinite(gap) && isFinite(back) && now > -p.b) {
-      now = Math.min(p.a, now + KD * (gap - back) + KV * ((vl - c.v) - (c.v - vb)));
+      now = Math.min(launch(c.v, p), now + KD * (gap - back) + KV * ((vl - c.v) - (c.v - vb)));
     }
     // reaction time: a driver acts on what they saw a moment ago. Anything scarier than a
     // comfortable stop they notice at once, so nobody drives into a car that's already stopped.

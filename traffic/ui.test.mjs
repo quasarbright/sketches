@@ -1,5 +1,7 @@
 // UI test: every road at every lane count, on phone and desktop sizes, keeps the text it draws on
-// the canvas (the waiting count, the ring's hint) inside the safe margins. All roads draw that text
+// the canvas (the waiting count, the ring's hint, a dozing driver's zzz) inside the safe margins
+// and off each other, puts the road and its label at the same place on every road, and shows a
+// stopped count that matches the cars under 2 mph on screen. All roads draw that text
 // through one function, so this guards against one road getting its own placement again.
 //
 // Run from anywhere: node traffic/ui.test.mjs  (needs Playwright's Chromium)
@@ -35,6 +37,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
   const browser = await chromium.launch();
   const problems = [];
   const labelLeft = {};   // the waiting label's left edge, by size and lanes, for each road with an entrance
+  const labelTop = {};    // and its top edge
   const roadY = {};       // where a straight road runs across the screen, by size and lanes
   try {
     for (const [name, w, h, touch] of SIZES) {
@@ -58,10 +61,30 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           const mid = t.roadAt(t.state.road.length / 2);
           return { boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
         }, [road, lanes]);
-        const { boxes, screen } = got;
+        // a deer in view stops some cars; then a driver in view dozes off, and we pause and read
+        const spot = await page.evaluate(() => { const t = window.traffic, v = t.view(), q = t.roadAt(t.state.road.ring ? t.state.road.length * 0.3 : v.lo + (v.hi - v.lo) * 0.7); t.state.paused = false; return { x: q.x, y: q.y }; });
+        if (touch) await page.touchscreen.tap(spot.x, spot.y); else await page.mouse.click(spot.x, spot.y);
+        await page.waitForTimeout(2500);
+        const later = await page.evaluate(async () => {
+          const t = window.traffic, v = t.view(), road = t.state.road;
+          const seen = road.cars.filter((c) => c.x > v.lo + 10 && c.x < v.hi - 10);
+          if (seen.length) seen[Math.floor(seen.length / 2)].asleep = 1;
+          t.state.paused = true;
+          await new Promise((r) => setTimeout(r, 400));
+          const stoppedNow = road.cars.filter((c) => !c.gone && c.x >= v.lo && c.x <= v.hi + 4.5 && c.v < 2 * 0.44704).length;
+          return { boxes: t.overlays(), shown: document.getElementById("s-stopped").textContent, stoppedNow, any: road.cars.length };
+        });
+        if (later.any && String(later.stoppedNow) !== later.shown) problems.push(`${name} ${road} ${lanes} lanes: stats say ${later.shown} stopped, ${later.stoppedNow} cars in view are under 2 mph`);
+        if (!later.boxes.some((b) => b.id === "zzz")) problems.push(`${name} ${road} ${lanes} lanes: no zzz drawn for a dozing driver`);
+        const all = [...got.boxes, ...later.boxes.filter((b) => b.id === "zzz")];
+        for (const a of later.boxes) for (const b of later.boxes) if (a !== b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+          problems.push(`${name} ${road} ${lanes} lanes: "${a.id}" overlaps "${b.id}"`);
+        await page.evaluate(() => { window.traffic.state.paused = false; });
+        const { screen } = got, boxes = all;
         const want = road === "ring" ? [] : ["waiting"];
         // (keyed by the lanes actually on the road: a merge never has fewer than two)
-        if (road !== "ring") labelLeft[`${name} ${got.lanes} lanes`] = { ...(labelLeft[`${name} ${got.lanes} lanes`] || {}), [road]: boxes.find((b) => b.id === "waiting")?.left };
+        if (road !== "ring") labelLeft[`${name} ${got.lanes} lanes`] = { ...(labelLeft[`${name} ${got.lanes} lanes`] || {}), [road]: got.boxes.find((b) => b.id === "waiting")?.left };
+        if (road !== "ring") labelTop[`${name} ${got.lanes} lanes`] = { ...(labelTop[`${name} ${got.lanes} lanes`] || {}), [road]: got.boxes.find((b) => b.id === "waiting")?.top };
         if (road !== "ring" && got.horizontal) roadY[`${name} ${got.lanes} lanes`] = { ...(roadY[`${name} ${got.lanes} lanes`] || {}), [road]: got.roadY };
         for (const id of want) if (!boxes.some((b) => b.id === id)) problems.push(`${name} ${road} ${lanes} lanes: no "${id}" label drawn`);
         for (const b of boxes) {
@@ -81,6 +104,10 @@ test("every road keeps its canvas text inside the margins, at every lane count a
   for (const [k, v] of Object.entries(labelLeft)) {
     const xs = Object.values(v).filter((x) => x != null);
     if (Math.max(...xs) - Math.min(...xs) > 2) problems.push(`${k}: waiting label at different places: ${JSON.stringify(v)}`);
+  }
+  for (const [k, v] of Object.entries(labelTop)) {
+    const ys = Object.values(v).filter((y) => y != null);
+    if (Math.max(...ys) - Math.min(...ys) > 1) problems.push(`${k}: waiting label at different heights: ${JSON.stringify(v)}`);
   }
   // and the straight roads run across the screen at the same height, whatever the header says
   for (const [k, v] of Object.entries(roadY)) {
