@@ -15,13 +15,14 @@ const DEER_SECS = 2;          // how long a deer stands on the road, sim s
 const WALK = 0.45;            // sim seconds a deer takes to step on or off the road
 const ROAD_W = 3.7;           // m: a 12 ft highway lane
 const CAR_W = 1.8;            // m: about 6 ft, a typical car
-const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice real time
+const TIME_SCALE = 2;
+const EDGE = 16;              // px: the least room between any text on the canvas and the screen edge         // 1× on the speed control runs the sim at twice real time
 
 // ---------------------------------------------------------------- state
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { lanes: 2, perMile: 64, perMin: 16, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 28, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -38,11 +39,14 @@ const MERGE_AT = 0.62;        // the merge presets: where along the road the lef
 const MERGE_LEN = 600;        // m: merge roads are this long on any screen; the view shows the stretch around the merge
 const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 /** Lanes on the road: the picker's, but a merge needs at least two. */
+// the merges start busy enough to back up, so the two kinds of merging look different
+const arrivalsKey = () => (isMerge() ? "perMinMerge" : "perMin");
+const arrivals = () => settings[arrivalsKey()];
 const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
 
 export function restart() {
   const len = roadLength();
-  state.road = makeRoad({ length: len, ring: state.kind === "ring", lanes: laneCount(), inflow: settings.perMin / 60, seed: (Math.random() * 1e9) | 0, ...driverParams(),
+  state.road = makeRoad({ length: len, ring: state.kind === "ring", lanes: laneCount(), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams(),
     drop: isMerge() ? { at: len * MERGE_AT, zipper: state.kind === "zipper" } : null });
   setBehavior(state.road, settings.behavior);
   if (state.kind === "ring") spreadCars(state.road, perMeter() * len);
@@ -112,6 +116,8 @@ export function layout() {
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   canvas.style.width = W + "px"; canvas.style.height = H + "px";
   const R = measureChrome();
+  // where text drawn over the scene may go: clear of the header, panel and bar, and off the edges
+  L.safe = { left: Math.max(R.left, EDGE), right: Math.min(R.right, W - EDGE), top: Math.max(R.top, EDGE), bottom: Math.min(R.bottom, H - EDGE) };
   let w = Math.max(120, R.right - R.left), h = Math.max(120, R.bottom - R.top);
   if (w > h * 2.4) w = h * 2.4;
   const cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2;
@@ -121,6 +127,8 @@ export function layout() {
   L.lanes = laneCount();
   L.roadW = L.laneW * L.lanes;
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
+  // where the open road starts; the merges run past it, but their labels line up with it
+  L.entry = { x: R.left + pad, y: R.top + pad };
   if (state.kind === "ring") L.path = circleLoop(cx, cy, Math.min(w, h) / 2 - pad);
   // a merge road runs off both sides of the screen, since it's longer than the view
   else if (R.right - R.left >= R.bottom - R.top) L.path = isMerge() ? straight(0, cy, W, cy) : straight(R.left + pad, cy, R.right - pad, cy);
@@ -133,12 +141,12 @@ function roadLength() {
   return isMerge() ? Math.max(MERGE_LEN, L.path.len / L.ppm) : L.path.len / L.ppm;
 }
 /** Merge roads are longer than the screen: how far along the road (m) the view starts.
- *  It shows the run-up to the merge and a bit past it. */
+ *  The merge sits in the middle of the screen. */
 function viewOff() {
   const road = state.road;
   if (!road || !road.drop) return 0;
   const vis = L.path.len / L.ppm;
-  return Math.max(0, Math.min(road.length - vis, road.drop.at - 0.65 * vis));
+  return Math.max(0, Math.min(road.length - vis, road.drop.at - 0.5 * vis));
 }
 /** On resize the road changes length: stretch everyone along it and keep the traffic per km. */
 function rescaleRoad() {
@@ -280,12 +288,36 @@ function drawRoad() {
       ctx.restore();
     };
     for (let l = 0; l < lanes; l++) {
-      if (startShown) arrow(s0 + laneW * 1.3, laneLat(l));
-      if (endShown && (!drop || l < lanes - 1)) arrow(s1 - laneW * 1.3, laneLat(l));
+      // at both ends of what's on screen, whether or not the road goes on past it
+      arrow(s0 + laneW * 1.3, laneLat(l));
+      if (!drop || l < lanes - 1) arrow(s1 - laneW * 1.3, laneLat(l));
     }
     // merge arrows in the lane that ends, bending right
     if (drop) for (const back of [70, 35]) arrow(sOf(drop.at - back), laneLat(lanes - 1), 0.5);
+    if (drop) drawLaneEndsSign(drop);
   }
+}
+
+/** A yellow "lane ends" diamond beside the ending lane, a way ahead of the merge. */
+function drawLaneEndsSign(drop) {
+  const vis = L.path.len / L.ppm, off = viewOff();
+  const x = Math.max(off + vis * 0.1, drop.at - Math.min(120, vis * 0.35));
+  const p = L.path.at(sOf(x)), lat = -L.roadW / 2 - 15;
+  const cx = p.x - Math.sin(p.a) * lat, cy = p.y + Math.cos(p.a) * lat, r = 10;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = "#f2c230"; ctx.strokeStyle = "#3b3326"; ctx.lineWidth = 1.2;
+  ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  ctx.beginPath(); ctx.moveTo(0, -r); ctx.lineTo(r, 0); ctx.lineTo(0, r); ctx.lineTo(-r, 0); ctx.closePath(); ctx.fill();
+  ctx.shadowBlur = 0; ctx.stroke();
+  // the usual picture: two lanes, the left one bending into the right, drawn in the road's direction
+  ctx.rotate(p.a + Math.PI / 2);   // "up" on the sign points along the road
+  ctx.lineWidth = 1.6; ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(2.2, 5); ctx.lineTo(2.2, -5);                       // the lane that goes on
+  ctx.moveTo(-2.6, 5); ctx.lineTo(-2.6, 0.5); ctx.quadraticCurveTo(-2.6, -2.5, 1.2, -4.5);   // the one that ends
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Where a car whose front bumper is at x (m) is drawn: its middle. */
@@ -294,16 +326,17 @@ function carPose(x, lat = 0) {
   return { x: p.x - Math.sin(p.a) * lat, y: p.y + Math.cos(p.a) * lat, a: p.a };
 }
 const smooth = (t) => t * t * (3 - 2 * t);
-/** Where a car is across the road (px), easing from its old lane while it changes lanes,
- *  and how far its nose is turned toward the new one. */
+/** Where a car is across the road (px), steering along an S-curve from its old lane while it
+ *  changes lanes, and how far its nose is turned along that curve. */
 function carLat(car) {
   if (car.lane == null) return { lat: 0, tilt: 0 };
   const from = car.fromLane ?? car.lane, u = car.shift ?? 1;
   if (u >= 1 || from === car.lane) return { lat: laneLat(car.lane), tilt: 0 };
   const lat = laneLat(from + (car.lane - from) * smooth(u));
   // sideways speed against forward speed, both in m/s
-  const side = (laneLat(car.lane) - laneLat(from)) / L.ppm * 6 * u * (1 - u) / (car.shiftDur || 2);
-  return { lat, tilt: Math.atan2(side, Math.max(car.v, 3)) };
+  // heading follows the slope of the S-curve: sideways meters per meter of road
+  const slope = (laneLat(car.lane) - laneLat(from)) / L.ppm * 6 * u * (1 - u) / (car.shiftLen || 14);
+  return { lat, tilt: Math.atan(slope) };
 }
 
 function drawCar(car, alpha = 1, scale = 1, fill = null) {
@@ -397,6 +430,7 @@ let hover = null;
 function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = COLORS.land; ctx.fillRect(0, 0, W, H);
+  overlayBoxes.length = 0;
   drawRoad();
   const road = state.road;
   const far = L.roadW / 2 + 10;
@@ -444,19 +478,39 @@ function draw(now) {
   drawHover();
 }
 
-/** Open road: how many cars are queued up at the start, waiting for room to pull in. */
+// ---------------------------------------------------------------- text over the scene
+// Every label drawn on the canvas goes through overlayText, on every road, so they all keep the
+// same margins: each one is nudged to stay inside L.safe. overlayBoxes lists what was drawn this
+// frame (the UI test checks them).
+const overlayBoxes = [];
+/** Draw text with its anchor at (x, y), kept inside the safe area. align: left | center | right. */
+function overlayText(text, x, y, { align = "left", size = 13, alpha = 1, maxW = Infinity, id = text } = {}) {
+  ctx.save();
+  let s = size;
+  ctx.font = `600 ${s}px ${COLORS.ui}`;
+  while (s > 12 && ctx.measureText(text).width > maxW) { s -= 1; ctx.font = `600 ${s}px ${COLORS.ui}`; }
+  const w = ctx.measureText(text).width, h = s * 1.2;
+  let left = align === "center" ? x - w / 2 : align === "right" ? x - w : x;
+  left = Math.max(L.safe.left, Math.min(L.safe.right - w, left));
+  const top = Math.max(L.safe.top, Math.min(L.safe.bottom - h, y - h / 2));
+  ctx.globalAlpha = alpha; ctx.fillStyle = COLORS.muted;
+  ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  ctx.fillText(text, left, top + h / 2);
+  ctx.restore();
+  overlayBoxes.push({ id, left, top, right: left + w, bottom: top + h });
+}
+
+/** Any road with an entrance: how many cars are queued up there, waiting for room to pull in.
+ *  Next to where the road comes on screen. */
 function drawQueue() {
   const road = state.road;
   if (road.ring || !road.waiting) return;
-  const p = L.path.at(0), size = 13;
-  const horizontal = Math.abs(Math.cos(p.a)) > 0.5;
-  ctx.save();
-  ctx.font = `600 ${size}px ${COLORS.ui}`; ctx.fillStyle = COLORS.muted;
-  ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  const p = L.path.at(0);
+  const text = `${road.waiting} waiting`;
   // above a horizontal road; beside a vertical one, clear of the asphalt
-  if (horizontal) ctx.fillText(`${road.waiting} waiting`, p.x, p.y - L.roadW / 2 - size);
-  else ctx.fillText(`${road.waiting} waiting`, p.x + L.roadW / 2 + 10, p.y + size);
-  ctx.restore();
+  // (at the open road's starting point, even on a merge road that runs off the screen)
+  if (Math.abs(Math.cos(p.a)) > 0.5) overlayText(text, Math.max(p.x, L.entry.x), p.y - L.roadW / 2 - 13, { id: "waiting" });
+  else overlayText(text, p.x + L.roadW / 2 + 10, Math.max(p.y, L.entry.y) + 13, { id: "waiting" });
 }
 
 /** In the middle of the ring, until the first deer: what to do. */
@@ -467,18 +521,7 @@ function drawCenterHint(now) {
   const c = roadAt(state.road.length / 2), top = roadAt(0);
   const cx = top.x, cy = (top.y + c.y) / 2, r = (c.y - top.y) / 2;
   if (r < 70) return;
-  const size = Math.max(15, Math.min(22, r / 9));
-  ctx.save();
-  ctx.globalAlpha = Math.max(0, a);
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillStyle = COLORS.muted;
-  ctx.font = `600 ${size}px ${COLORS.ui}`;
-  const text = `${verb()} the road to send a deer across`;
-  let s = size;
-  ctx.font = `600 ${s}px ${COLORS.ui}`;
-  while (s > 12 && ctx.measureText(text).width > r * 1.7) { s -= 1; ctx.font = `600 ${s}px ${COLORS.ui}`; }
-  ctx.fillText(text, cx, cy);
-  ctx.restore();
+  overlayText(`${verb()} the road to send a deer across`, cx, cy, { align: "center", size: Math.max(15, Math.min(22, r / 9)), alpha: a, maxW: r * 1.7, id: "center-hint" });
 }
 
 function drawHover() {
@@ -538,10 +581,12 @@ function frameTime(dt) {
 // flicker. Flow is cars per hour past any one point: the cars per meter times their average speed.
 const stats = { speed: null, flow: 0, stopped: 0 };
 function measure(dt) {
-  const road = state.road, cars = road.cars.filter((c) => !c.gone && c.x >= 0 && c.x <= road.length + CAR_LEN);
+  // the stretch of road on screen (all of it, except on the merges, which run past the edges)
+  const road = state.road, lo = road.ring ? 0 : viewOff(), len = road.ring ? road.length : Math.min(road.length - lo, L.path.len / L.ppm);
+  const cars = road.cars.filter((c) => !c.gone && c.x >= lo && c.x <= lo + len + CAR_LEN);
   const n = cars.length;
   const mean = n ? cars.reduce((a, c) => a + c.v, 0) / n : 0;
-  const flow = (cars.reduce((a, c) => a + c.v, 0) / road.length) * 3600;
+  const flow = (cars.reduce((a, c) => a + c.v, 0) / len) * 3600;
   const stopped = cars.filter((c) => c.v < 2 * MPH).length;
   const k = stats.speed == null ? 1 : Math.min(1, dt / 5);
   stats.speed = n ? (stats.speed ?? mean) + k * (mean - (stats.speed ?? mean)) : null;
@@ -580,9 +625,18 @@ const coarse = matchMedia("(pointer: coarse)");
 const verb = () => (coarse.matches ? "Tap" : "Click");
 /** While the ring's center says what to tap, the header only adds the rest. */
 const centerHintUp = () => !background && state.kind === "ring" && !state.tappedAt;
+/** What drivers do on each merge road, said in the header line. */
+const CAPTIONS = {
+  merge: "Early merge: drivers leave the ending lane as soon as they see it's ending.",
+  zipper: "Zipper merge: both lanes run to the end, then cars take turns.",
+};
 function syncHint() {
   const el = $("hint");
-  if (el) el.textContent = centerHintUp() ? "Cars brake for deer, and the slowdown spreads back." : `${verb()} the road to send a deer across. Cars stop for it.`;
+  if (!el) return;
+  const cap = CAPTIONS[state.kind];
+  el.textContent = cap ? `${cap} ${verb()} the road for a deer.`
+    : centerHintUp() ? "Cars brake for deer, and the slowdown spreads back."
+    : `${verb()} the road to send a deer across. Cars stop for it.`;
 }
 
 const PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>';
@@ -612,7 +666,7 @@ function syncPanel() {
   $("mix-key").hidden = settings.behavior !== "mixed";
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
   $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
-  $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin}`;
+  $("arrivals").value = arrivals(); $("v-arrivals").textContent = `${arrivals()}`;
   $("mph").value = settings.mph; $("v-mph").textContent = `${settings.mph} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
   $("reaction").value = settings.reaction; $("v-reaction").textContent = `${settings.reaction.toFixed(1)} s`;
@@ -634,7 +688,7 @@ if (!background) {
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
-  $("arrivals").addEventListener("input", (e) => { settings.perMin = +e.target.value; state.road.inflow = settings.perMin / 60; state.road.waiting = 0;   // a new rate is new demand: the old backlog took another route
+  $("arrivals").addEventListener("input", (e) => { settings[arrivalsKey()] = +e.target.value; state.road.inflow = arrivals() / 60; state.road.waiting = 0;   // a new rate is new demand: the old backlog took another route
     syncPanel(); });
   $("mph").addEventListener("input", (e) => { settings.mph = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
@@ -683,4 +737,4 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, roadAt, carPose };
+window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), screen: () => ({ W, H, EDGE }) };

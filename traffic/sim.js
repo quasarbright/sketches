@@ -62,13 +62,14 @@ export const MIX = { normal: 0.4, middle: 0.15, aggressive: 0.15, cautious: 0.2,
  *  signal: seconds of blinking before moving over; dur: seconds to cross into the lane
  *  right: the pull back to the right lane, keep right except to pass (m/s²)
  *  cool: seconds before they'll think about changing lanes again
+ *  free: only moves over when it doesn't slow down anyone in either lane
  *  yields: lets a car that has to merge in ahead of them */
 export const LANE = {
   normal:     { polite: 0.3, want: 0.2,  safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
   middle:     { polite: 0.5, want: 0.25, safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
-  aggressive: { polite: 0,   want: 0.1,  safe: 4.5, signal: 0.5, dur: 1.1, right: 0,    cool: 3, yields: false },
+  aggressive: { polite: 0,   want: 0.05, safe: 4.5, signal: 0.5, dur: 1.1, right: 0,    cool: 3, yields: false },
   cautious:   { polite: 0.6, want: 0.4,  safe: 1,   signal: 3,   dur: 2.6, right: 0.25, cool: 12, yields: true },
-  perfect:    { polite: 0.5, want: 0.2,  safe: 1.5, signal: 1.5, dur: 1.8, right: 0.15, cool: 8, yields: true },
+  perfect:    { polite: 1,   want: 0.3,  safe: 1,   signal: 1.5, dur: 1.8, right: 0.15, cool: 8, yields: true, free: true },
 };
 const laneOf = (c) => LANE[c.style] || LANE.normal;
 const EARLY_ZONE = 450;   // early merge: drivers in the ending lane look to move over this far before it ends, m
@@ -221,6 +222,18 @@ export function leaders(road) {
       out.set(c, { gap: bestD, v: bestV, la: bestA, back, vb });
     }
   }
+  // early merge: once they've seen their lane is ending, drivers in it stop passing the other
+  // lane and fall in behind the car beside them, ready to slot in
+  if (road.drop && !road.drop.zipper) {
+    const end = road.lanes - 1, zone = mergeZone(road.drop, 0);
+    for (const c of lanes[end] || []) {
+      if (c.x > road.drop.at || c.x < road.drop.at - zone) continue;
+      const { ahead: a } = around(road, lanes[end - 1], c.x + 0.5);
+      if (!a) continue;
+      const g = gapTo(road, c.x, a), cur = out.get(c);
+      if (g > -CAR_LEN && g < 40 && cur && Math.max(g, 0.5) < cur.gap) out.set(c, { ...cur, gap: Math.max(g, 0.5), v: a.v, la: a.acc || 0 });
+    }
+  }
   // letting someone in: a driver who has to merge (their lane is ending) and is signaling counts
   // as the car ahead for the car just behind them in the other lane, unless that driver won't yield
   if (road.drop) {
@@ -370,6 +383,7 @@ function mobil(road, lanes, lead, c, dir) {
     const fBefore = idm(f.v, gapTo(road, f.x, there.ahead), there.ahead ? there.ahead.v : road.v0, pf);
     if (gb < 1 || fAfter < -me.safe) safe = false;
     fCost = fAfter - fBefore;
+    if (me.free && fCost < -0.05) safe = false;
   }
   // the car behind us now gets more room once we've gone
   let oGain = 0;
@@ -388,13 +402,20 @@ function mobil(road, lanes, lead, c, dir) {
   return { gain, safe, forced, want: me.want };
 }
 
+/** How much road (m) a lane change takes at speed v: dur seconds' worth, but at least
+ *  enough to steer across at low speed. */
+export function steerLen(v, dur) { return Math.max(14, v * dur); }
+
 function laneChanges(road, lead, dt) {
   if (road.lanes < 2) return;
   const lanes = byLane(road);
   for (const c of road.cars) {
     if (c.gone) continue;
     if (c.shift < 1) {                 // crossing into the new lane; the blinker stays on until they're in
-      c.shift = Math.min(1, c.shift + dt / (c.shiftDur || 2));
+      // a car steers across: it covers the lane change over a stretch of road, so it only moves
+      // sideways while it's moving forward (never straight sideways, and not at all when stopped)
+      c.shiftLen = steerLen(c.v, c.shiftDur || 2);
+      c.shift = Math.min(1, c.shift + (c.v * dt) / c.shiftLen);
       if (c.shift >= 1) { c.signal = 0; c.cool = laneOf(c).cool; }
       continue;
     }
