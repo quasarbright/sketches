@@ -73,6 +73,7 @@ export const LANE = {
 };
 const laneOf = (c) => LANE[c.style] || LANE.normal;
 const EARLY_ZONE = 450;   // early merge: drivers in the ending lane look to move over this far before it ends, m
+const FORCED_SAFE = 4;    // m/s²: the braking a driver who must merge will ask of the car they cut in front of
 const ZIP_ZONE = 70;      // zipper merge: they stay in it until this close to the end, m
 const KD = 0.01, KV = 0.15;   // "stay in the middle": pull toward the midpoint, and match speeds
 const PK_GAP = 0.12, PK_V = 0.9; // "perfect": settle back to the right gap and speed
@@ -101,7 +102,8 @@ export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior
   return {
     length, ring, behavior,
     lanes,           // how many lanes; 0 is the right lane
-    drop,            // open road only: {at, zipper}: the left lane ends at x = at (m)
+    drop,            // open road only: {at, zipper, early}: the left lane ends at x = at (m); in an
+                     // early merge, drivers start moving over `early` m before it
     inflow,          // open road: cars arriving per second, on average
     ...DEFAULTS, ...params,
     cars: [],        // {id, lane, x (front bumper, m), v, acc, stopping, held, gone, signal, ...}
@@ -222,16 +224,17 @@ export function leaders(road) {
       out.set(c, { gap: bestD, v: bestV, la: bestA, back, vb });
     }
   }
-  // early merge: once they've seen their lane is ending, drivers in it stop passing the other
-  // lane and fall in behind the car beside them, ready to slot in
-  if (road.drop && !road.drop.zipper) {
-    const end = road.lanes - 1, zone = mergeZone(road.drop, 0);
+  // once drivers in the ending lane have to get out (from far back in an early merge, near the
+  // end in a zipper), they stop racing the other lane: they fall in behind the car beside them
+  // (even one that's barely ahead) and slot in after it
+  if (road.drop) {
+    const end = road.lanes - 1;
     for (const c of lanes[end] || []) {
-      if (c.x > road.drop.at || c.x < road.drop.at - zone) continue;
-      const { ahead: a } = around(road, lanes[end - 1], c.x + 0.5);
+      if (c.x > road.drop.at || c.x < road.drop.at - mergeZone(road.drop, c.v)) continue;
+      const { ahead: a } = around(road, lanes[end - 1], c.x - CAR_LEN * 0.5);
       if (!a) continue;
       const g = gapTo(road, c.x, a), cur = out.get(c);
-      if (g > -CAR_LEN && g < 40 && cur && Math.max(g, 0.5) < cur.gap) out.set(c, { ...cur, gap: Math.max(g, 0.5), v: a.v, la: a.acc || 0 });
+      if (g < 40 && cur && Math.max(g, 0.5) < cur.gap) out.set(c, { ...cur, gap: Math.max(g, 0.5), v: a.v, la: a.acc || 0 });
     }
   }
   // letting someone in: a driver who has to merge (their lane is ending) and is signaling counts
@@ -239,8 +242,14 @@ export function leaders(road) {
   if (road.drop) {
     for (const s of road.cars) {
       if (!s.signal || s.gone || s.lane !== road.lanes - 1 || s.x < road.drop.at - mergeZone(road.drop, s.v)) continue;
-      // the first car fully behind them yields; the one alongside goes on ahead, so they take turns
-      const { behind: f } = around(road, lanes[s.lane + s.signal] || [], s.x - CAR_LEN - 1);
+      // the first car that can still ease off for them yields (one already too close to stop
+      // gently goes on ahead), so they take turns without anyone slamming the brakes
+      const list = lanes[s.lane + s.signal] || [];
+      let { behind: f } = around(road, list, s.x - CAR_LEN - 1);
+      while (f && gapTo(road, f.x, s) < MIN_GAP + (f.v * f.v) / (2 * FORCED_SAFE)) {
+        const i = list.indexOf(f);
+        f = i > 0 ? list[i - 1] : null;
+      }
       if (!f || !laneOf(f).yields) continue;
       const g = gapTo(road, f.x, s), cur = out.get(f);
       if (cur && g > 1 && g < cur.gap) out.set(f, { ...cur, gap: g, v: s.v, la: s.acc || 0 });
@@ -251,7 +260,7 @@ export function leaders(road) {
 /** How far before the end of the ending lane a driver going v starts having to get out of it.
  *  Zipper: at the end, but at speed they need a few seconds of road to find a gap.
  *  (Both shrink on a short road, so there's still a stretch before it where nobody has to move.) */
-function mergeZone(drop, v) { return drop.zipper ? Math.min(Math.max(ZIP_ZONE, v * 5), drop.at * 0.4) : Math.min(EARLY_ZONE, drop.at * 0.7); }
+function mergeZone(drop, v) { return drop.zipper ? Math.min(Math.max(ZIP_ZONE, v * 5), drop.at * 0.4) : Math.min(drop.early ?? EARLY_ZONE, drop.at * 0.7); }
 /** How far a car at x in lane l can go before its lane ends (Infinity if it doesn't). */
 function laneEnd(road, l, x) {
   if (!road.drop || l !== road.lanes - 1 || x > road.drop.at + 0.01) return Infinity;
@@ -399,6 +408,13 @@ function mobil(road, lanes, lead, c, dir) {
   if (drop && c.lane === road.lanes - 1 && c.x < drop.at && dir < 0) {
     if (drop.at - c.x < mergeZone(drop, c.v)) { forced = true; gain += 5; }
   }
+  // a driver whose lane is running out takes a gap that makes the car behind brake firmly,
+  // which is how a real merge goes when traffic in the other lane won't slow down for them
+  if (forced && !safe && f && f !== c) {
+    const gb = gapTo(road, f.x, c);
+    const fAfter = idm(f.v, gb, c.v, driverOf(road, f));
+    safe = there.gap > 1 && gb > 1 && fAfter >= -Math.max(me.safe, FORCED_SAFE) && !(c.held || c.stopping);
+  }
   return { gain, safe, forced, want: me.want };
 }
 
@@ -422,7 +438,9 @@ function laneChanges(road, lead, dt) {
     if (c.signal) {
       c.signalT += dt;
       const m = mobil(road, lanes, lead, c, c.signal);
-      if (!m || (m.gain < m.want && !m.forced && c.signalT > 0.6)) { c.signal = 0; continue; }
+      // once the blinker is on, a driver sticks with it: they only give up when the move stops
+      // making sense at all, or when no gap has come after a few seconds of waiting
+      if (!m || (!m.forced && (m.gain < -1 || c.signalT > laneOf(c).signal + 4))) { c.signal = 0; c.cool = laneOf(c).cool; continue; }
       if (c.signalT >= laneOf(c).signal && m.safe) {
         const old = lanes[c.lane];
         old.splice(old.indexOf(c), 1);
@@ -440,7 +458,9 @@ function laneChanges(road, lead, dt) {
     let best = null, bestDir = 0;
     for (const dir of [-1, 1]) {
       const m = mobil(road, lanes, lead, c, dir);
-      if (m && (m.safe || m.forced) && (m.forced || c.cool <= 0) && m.gain > m.want && (!best || m.gain > best.gain)) { best = m; bestDir = dir; }
+      // a driver whose lane is ending signals the whole way, gap or no gap
+      if (m && m.forced) { best = m; bestDir = dir; break; }
+      if (m && m.safe && c.cool <= 0 && m.gain > m.want && (!best || m.gain > best.gain)) { best = m; bestDir = dir; }
     }
     if (best) { c.signal = bestDir; c.signalT = 0; }
   }

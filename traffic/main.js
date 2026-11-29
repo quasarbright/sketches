@@ -22,7 +22,7 @@ const EDGE = 16;              // px: the least room between any text on the canv
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 28, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 24, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -42,12 +42,15 @@ const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 // the merges start busy enough to back up, so the two kinds of merging look different
 const arrivalsKey = () => (isMerge() ? "perMinMerge" : "perMin");
 const arrivals = () => settings[arrivalsKey()];
+/** How far before the lane end early mergers start moving over: inside the view, so the ending
+ *  lane is seen emptying out on any screen. */
+const earlyZone = () => Math.min(450, (L.path.len / L.ppm) * 0.45);
 const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
 
 export function restart() {
   const len = roadLength();
   state.road = makeRoad({ length: len, ring: state.kind === "ring", lanes: laneCount(), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams(),
-    drop: isMerge() ? { at: len * MERGE_AT, zipper: state.kind === "zipper" } : null });
+    drop: isMerge() ? { at: len * MERGE_AT, zipper: state.kind === "zipper", early: earlyZone() } : null });
   setBehavior(state.road, settings.behavior);
   if (state.kind === "ring") spreadCars(state.road, perMeter() * len);
   // the ring starts evenly spaced; the open road starts already flowing, end to end
@@ -152,6 +155,7 @@ function viewOff() {
 function rescaleRoad() {
   const road = state.road;
   if (!road) return;
+  if (road.drop) road.drop.early = earlyZone();
   const next = roadLength(), k = next / road.length;
   if (Math.abs(k - 1) < 1e-6) return;
   road.length = next;
@@ -366,9 +370,10 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
     // turn signal: amber, front and back corners on the side they're moving to, blinking
     // (about 1.5 flashes a second like a real one, whatever the sim speed)
     if (car.signal && (performance.now() / 1000 * 1.5) % 1 < 0.55) {
-      const side = -car.signal * (cw / 2), r = Math.max(2, cw * 0.3);
-      ctx.fillStyle = "#ffc400"; ctx.shadowColor = "rgba(255, 196, 0, 1)"; ctx.shadowBlur = r * 4;
-      for (const fx of [cl / 2 - r * 0.7, -cl / 2 + r * 0.7]) { ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill(); }
+      // small lamps tucked inside the corners, like the brake lights
+      const r = Math.max(1.2, cw * 0.15), side = -car.signal * (cw / 2 - r * 1.1);
+      ctx.fillStyle = "#ffc400"; ctx.shadowColor = "rgba(255, 196, 0, 1)"; ctx.shadowBlur = r * 3;
+      for (const fx of [cl / 2 - r * 1.1, -cl / 2 + r * 1.1]) { ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill(); }
       ctx.shadowBlur = 0;
     }
   }
@@ -397,8 +402,10 @@ function drawZzz(car, t, fade = 1) {
   ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(251,248,241,.85)"; ctx.fillStyle = "#3d5a80";
   for (let i = 0; i < 3; i++) {
     const k = ((t * 1.4 + i / 3) % 1);         // each z rises and fades, one after another
-    const x = p.x + size * (0.15 + 0.5 * k), y = p.y - L.laneW * 0.45 - size * (0.2 + 1.3 * k);
     const s = size * (0.65 + 0.45 * k);
+    // kept inside the safe area, off the header and the edges, like every other overlay
+    const x = Math.max(L.safe.left + s / 2, Math.min(L.safe.right - s / 2, p.x + size * (0.15 + 0.5 * k)));
+    const y = Math.max(L.safe.top + s / 2, Math.min(L.safe.bottom - s / 2, p.y - L.laneW * 0.45 - size * (0.2 + 1.3 * k)));
     ctx.globalAlpha = fade * Math.min(1, (1 - k) * 2.2) * Math.min(1, k * 5);
     ctx.font = `800 ${s}px ${COLORS.ui}`;
     ctx.strokeText("z", x, y); ctx.fillText("z", x, y);
@@ -583,7 +590,9 @@ const stats = { speed: null, flow: 0, stopped: 0 };
 function measure(dt) {
   // the stretch of road on screen (all of it, except on the merges, which run past the edges)
   const road = state.road, lo = road.ring ? 0 : viewOff(), len = road.ring ? road.length : Math.min(road.length - lo, L.path.len / L.ppm);
-  const cars = road.cars.filter((c) => !c.gone && c.x >= lo && c.x <= lo + len + CAR_LEN);
+  let cars = road.cars.filter((c) => !c.gone && c.x >= lo && c.x <= lo + len + CAR_LEN);
+  // never say "no cars" while there are cars: if none are in view, count the whole road
+  if (!cars.length) cars = road.cars.filter((c) => !c.gone);
   const n = cars.length;
   const mean = n ? cars.reduce((a, c) => a + c.v, 0) / n : 0;
   const flow = (cars.reduce((a, c) => a + c.v, 0) / len) * 3600;
@@ -630,13 +639,24 @@ const CAPTIONS = {
   merge: "Early merge: drivers leave the ending lane as soon as they see it's ending.",
   zipper: "Zipper merge: both lanes run to the end, then cars take turns.",
 };
+function hintFor(kind, centerUp) {
+  const cap = CAPTIONS[kind];
+  return cap ? `${cap} ${verb()} the road for a deer.`
+    : centerUp ? "Cars brake for deer, and the slowdown spreads back."
+    : `${verb()} the road to send a deer across. Cars stop for it.`;
+}
 function syncHint() {
   const el = $("hint");
   if (!el) return;
-  const cap = CAPTIONS[state.kind];
-  el.textContent = cap ? `${cap} ${verb()} the road for a deer.`
-    : centerHintUp() ? "Cars brake for deer, and the slowdown spreads back."
-    : `${verb()} the road to send a deer across. Cars stop for it.`;
+  // the header is as tall as its longest line ever gets, so the road sits at the same height on
+  // every road instead of moving when a caption wraps onto another line
+  el.style.minHeight = "";
+  let tallest = 0;
+  for (const kind of ["ring", "open", "merge", "zipper"]) for (const up of [true, false]) {
+    el.textContent = hintFor(kind, up); tallest = Math.max(tallest, el.getBoundingClientRect().height);
+  }
+  el.style.minHeight = tallest + "px";
+  el.textContent = hintFor(state.kind, centerHintUp());
 }
 
 const PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>';

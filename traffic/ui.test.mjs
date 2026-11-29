@@ -35,6 +35,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
   const browser = await chromium.launch();
   const problems = [];
   const labelLeft = {};   // the waiting label's left edge, by size and lanes, for each road with an entrance
+  const roadY = {};       // where a straight road runs across the screen, by size and lanes
   try {
     for (const [name, w, h, touch] of SIZES) {
       const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
@@ -54,12 +55,14 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           // make every overlay show: a queue at the entrance, and the ring's hint still up
           t.state.road.waiting = 37; t.state.road.inflow = 0; t.state.tappedAt = 0;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return { boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes };
+          const mid = t.roadAt(t.state.road.length / 2);
+          return { boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
         }, [road, lanes]);
         const { boxes, screen } = got;
         const want = road === "ring" ? [] : ["waiting"];
         // (keyed by the lanes actually on the road: a merge never has fewer than two)
         if (road !== "ring") labelLeft[`${name} ${got.lanes} lanes`] = { ...(labelLeft[`${name} ${got.lanes} lanes`] || {}), [road]: boxes.find((b) => b.id === "waiting")?.left };
+        if (road !== "ring" && got.horizontal) roadY[`${name} ${got.lanes} lanes`] = { ...(roadY[`${name} ${got.lanes} lanes`] || {}), [road]: got.roadY };
         for (const id of want) if (!boxes.some((b) => b.id === id)) problems.push(`${name} ${road} ${lanes} lanes: no "${id}" label drawn`);
         for (const b of boxes) {
           const m = screen.EDGE - 0.5;
@@ -78,6 +81,11 @@ test("every road keeps its canvas text inside the margins, at every lane count a
   for (const [k, v] of Object.entries(labelLeft)) {
     const xs = Object.values(v).filter((x) => x != null);
     if (Math.max(...xs) - Math.min(...xs) > 2) problems.push(`${k}: waiting label at different places: ${JSON.stringify(v)}`);
+  }
+  // and the straight roads run across the screen at the same height, whatever the header says
+  for (const [k, v] of Object.entries(roadY)) {
+    const ys = Object.values(v);
+    if (Math.max(...ys) - Math.min(...ys) > 1) problems.push(`${k}: road at different heights: ${JSON.stringify(v)}`);
   }
   assert.deepEqual(problems, []);
 });
