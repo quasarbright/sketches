@@ -224,6 +224,8 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
     // windshield, so you can tell which way it faces
     ctx.fillStyle = "rgba(255,255,255,.4)";
     roundRect(ctx, cl * 0.06, -cw * 0.33, cl * 0.17, cw * 0.66, cw * 0.1); ctx.fill();
+    // with mixed drivers, a white roof mark says which kind each one is (color is for speed)
+    if (state.road.behavior === "mixed" && car.style && car.style !== "normal") drawMark(car.style, -cl * 0.17, 0, cw * 0.34);
     // brake lights, glowing in proportion to how hard it's braking
     const brake = Math.max(0, Math.min(1, (-(car.acc || 0) - 0.8) / 4));
     if (brake > 0.02) {
@@ -234,6 +236,17 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
     }
   }
   ctx.restore();
+}
+
+/** The roof mark for a kind of driver, centered at (x, y) with radius r. Also drawn in the key. */
+function drawMark(style, x, y, r, c = ctx) {
+  c.save();
+  c.fillStyle = "#fff"; c.strokeStyle = "#fff"; c.lineWidth = Math.max(1, r * 0.45);
+  c.beginPath();
+  if (style === "middle") { c.arc(x, y, r * 0.85, 0, Math.PI * 2); c.fill(); }                        // dot
+  else if (style === "tailgate") { c.moveTo(x + r, y); c.lineTo(x - r * 0.8, y - r); c.lineTo(x - r * 0.8, y + r); c.closePath(); c.fill(); } // arrow forward
+  else if (style === "cautious") { c.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5); c.stroke(); } // hollow square
+  c.restore();
 }
 
 /** Three little z's drifting up from a driver who isn't paying attention. */
@@ -324,7 +337,7 @@ function draw(now) {
 
 /** In the middle of the ring, until the first tap: what to do. */
 function drawCenterHint(now) {
-  if (background || state.kind !== "ring") return;
+  if (background || state.kind !== "ring" || state.tool !== "brake") return;
   const a = state.tappedAt ? 1 - (now - state.tappedAt) / 600 : 1;
   if (a <= 0) return;
   const c = roadAt(state.road.length / 2), top = roadAt(0);
@@ -336,8 +349,11 @@ function drawCenterHint(now) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = COLORS.muted;
   ctx.font = `600 ${size}px ${COLORS.ui}`;
-  ctx.fillText(`${verb()} a car`, cx, cy - size * 0.7);
-  ctx.fillText("to make it hit the brakes", cx, cy + size * 0.7);
+  const text = `${verb()} a car to slam its brakes`;
+  let s = size;
+  ctx.font = `600 ${s}px ${COLORS.ui}`;
+  while (s > 12 && ctx.measureText(text).width > r * 1.7) { s -= 1; ctx.font = `600 ${s}px ${COLORS.ui}`; }
+  ctx.fillText(text, cx, cy);
   ctx.restore();
 }
 
@@ -415,7 +431,7 @@ function onDown(e) {
   const road = state.road;
   if (state.tool === "brake" && car) {
     car.stopping = true; car.held = true; holding = car;
-    if (!state.tappedAt) state.tappedAt = performance.now();
+    if (!state.tappedAt) { state.tappedAt = performance.now(); syncHint(); }
   } else if (state.tool === "remove" && car) {
     fades.push({ x: car.x, v: car.v, acc: car.acc, t0: performance.now() });
     removeCar(road, car);
@@ -461,7 +477,7 @@ function showStats(now) {
   statsShown = now;
   const fmt = (x) => Math.round(x).toLocaleString("en-US");
   $("s-speed").textContent = stats.speed == null ? "–" : `${fmt(stats.speed / MPH)} mph`;
-  $("s-flow").textContent = `${fmt(Math.round(stats.flow / 10) * 10)} cars/hr`;
+  $("s-flow").textContent = fmt(Math.round(stats.flow / 10) * 10);
   $("s-stopped").textContent = `${Math.round(stats.stopped)}`;
 }
 
@@ -493,9 +509,11 @@ const TIPS = {
   add: () => `Add Car (A): ${verb().toLowerCase()} the road to put a car there.`,
   remove: () => `Remove Car (X): ${verb().toLowerCase()} a car to take it off the road.`,
 };
+/** While the ring's center says "tap a car to slam its brakes", the header only adds the rest. */
+const centerHintUp = () => !background && state.kind === "ring" && state.tool === "brake" && !state.tappedAt;
 function syncHint() {
   const el = $("hint");
-  if (el) el.textContent = HINTS[state.tool]();
+  if (el) el.textContent = centerHintUp() ? "Hold to keep it stopped." : HINTS[state.tool]();
   for (const b of document.querySelectorAll(".tool[data-tool]")) b.dataset.tooltip = TIPS[b.dataset.tool]();
 }
 export function setTool(t) {
@@ -523,6 +541,7 @@ function syncPanel() {
   $("c-arrivals").hidden = state.kind !== "open";
   $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile} cars/mi`;
   $("behavior").value = settings.behavior;
+  $("mix-key").hidden = settings.behavior !== "mixed";
   $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin} cars/min`;
   $("mph").value = settings.mph; $("v-mph").textContent = `${settings.mph} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
@@ -536,7 +555,7 @@ if (!background) {
   for (const b of document.querySelectorAll(".tool[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
   for (const b of document.querySelectorAll("#roads .btn")) b.addEventListener("click", () => {
     if (b.dataset.road === state.kind) return;
-    state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel();
+    state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel(); syncHint();
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });

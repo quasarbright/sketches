@@ -19,9 +19,9 @@
     <h1 class="tj-title">Traffic</h1>
     <p class="tj-hint" id="hint">&nbsp;</p>
     <p class="tj-stats" id="stats">
-      <span title="The average speed of every car on the road"><b id="s-speed">–</b> average</span>
-      <span title="How many cars pass any one point on the road each hour"><b id="s-flow">0</b></span>
-      <span title="Cars going under 2 mph"><b id="s-stopped">0</b> stopped</span>
+      <span title="The average speed of every car on the road"><b id="s-speed">–</b> avg</span>
+      · <span title="How many cars pass any one point on the road each hour"><b id="s-flow">0</b> cars/hr</span>
+      · <span title="Cars going under 2 mph"><b id="s-stopped">0</b> stopped</span>
     </p>
   </header>
 
@@ -63,6 +63,12 @@
         <option value="cautious">Cautious</option>
         <option value="mixed">Mixed</option>
       </select>
+      <div class="tj-key" id="mix-key" hidden>
+        <span><i class="tj-mark tj-mark-middle"></i>middle</span>
+        <span><i class="tj-mark tj-mark-tailgate"></i>tailgater</span>
+        <span><i class="tj-mark tj-mark-cautious"></i>cautious</span>
+        <span><i class="tj-mark"></i>normal</span>
+      </div>
     </div>
 
     <div class="control" id="c-traffic">
