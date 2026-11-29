@@ -1,0 +1,96 @@
+/* Phantom Jams: flat, top-down, pastel land with slate roads. Light theme on purpose (a map in
+   daylight); the cars' speed colors do the work. */
+:root {
+  --bg:        #ece6d8;   /* land */
+  --panel:     #fbf8f1;
+  --panel-2:   #f2ede2;
+  --border:    #ddd5c4;
+  --text:      #2b2e33;
+  --muted:     #5f5b54;
+  --faint:     #9a958b;
+  --accent:    #3d5a80;   /* ink blue: chrome only, never a car color */
+  --accent-hi: #4c6c98;
+  --on-accent: #fbf8f1;
+  --danger:    #c8463c;
+  --shadow:    0 6px 20px rgba(70, 58, 36, .16);
+
+  --road:      #50565f;
+  --stop:      #e0574a;
+  --slow:      #f0b13a;
+  --go:        #2e9c8c;
+
+  --font-ui:      "Overpass", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Overpass", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:    "Overpass Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+
+#view { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+
+.tj-head { position: fixed; left: 16px; top: 12px; z-index: 3; pointer-events: none; }
+.tj-title {
+  margin: 0; font: 800 1.35rem/1.15 var(--font-display); letter-spacing: -.01em; color: var(--text);
+}
+.tj-hint { margin: 2px 0 0; font-size: .9rem; color: var(--muted); }
+
+/* tool rail on light land */
+.tool-group { box-shadow: var(--shadow); }
+.tool { color: var(--text); }
+
+/* control panel */
+.control-panel.floating {
+  background: rgba(251, 248, 241, .9) !important; box-shadow: var(--shadow) !important;
+  width: 250px;
+}
+.control-panel.floating[collapsed] { width: auto; }
+.control-panel .control-head .name { color: var(--muted); }
+.control-panel .control-head .value { font-family: var(--font-mono); color: var(--text); }
+.tj-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tj-seg .btn { padding: 7px 4px; font: 600 .85rem var(--font-ui); text-align: center; white-space: nowrap; }
+.tj-seg .btn.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.control[hidden] { display: none; }
+
+/* bottom bar: copies the rock paper scissors bar, in light glass */
+.control-bar .btn, .tj-speed {
+  background: rgba(251, 248, 241, .86); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  border: 1px solid var(--border); color: var(--text); height: 34px;
+  box-shadow: 0 2px 8px rgba(70, 58, 36, .10);
+}
+.control-bar .btn:hover { background: #fff; }
+.control-bar .tj-icon { width: 38px; padding: 0; display: grid; place-items: center; }
+.tj-icon svg {
+  width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: round; stroke-linejoin: round;
+}
+.tj-speed {
+  min-width: 56px; display: grid; place-items: center; padding: 0 8px;
+  font-size: .85rem; border-radius: var(--radius-sm);
+}
+.control-bar about-modal .btn { font-family: var(--font-ui); font-weight: 600; }
+
+mike-footer { color: var(--muted) !important; opacity: 1 !important; font-size: .8rem !important; }
+mike-footer a { color: var(--accent); }
+
+/* about modal figures */
+.tj-c0 { color: var(--stop); font-weight: 600; }
+.tj-c1 { color: #b9820f; font-weight: 600; }
+.tj-c2 { color: var(--go); font-weight: 600; }
+.tj-fig { margin: 12px 0 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.tj-fig canvas { display: block; width: 100%; border-radius: 8px; }
+.tj-fig-strip { max-width: 460px; }
+.tj-fig-wide { max-width: 440px; }
+.tj-fig figcaption { color: var(--muted); font-size: .85rem; text-align: center; max-width: 34em; min-height: 1.4em; }
+.tj-pair { flex-direction: row; justify-content: center; gap: 12px; }
+.tj-pair > div { flex: 1 1 0; min-width: 0; max-width: 214px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+
+[data-background] .control-bar, [data-background] .tj-head, [data-background] .tool-rail { display: none; }
+
+@media (max-width: 700px) {
+  .tj-title { font-size: 1.1rem; }
+  .tj-hint { font-size: .8rem; max-width: calc(100vw - 130px); }
+  .control-bar { gap: 4px; bottom: 30px; }
+  .control-bar .tj-icon { width: 34px; }
+  .control-panel.floating { width: min(250px, calc(100vw - 24px)); }
+}

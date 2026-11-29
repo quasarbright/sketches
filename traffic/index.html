@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Phantom Jams</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&family=Overpass+Mono:wght@400;600&display=swap" />
+  <link rel="stylesheet" href="../shared/cohesion.css" />
+  <script type="module" src="../shared/cohesion.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="view"></canvas>
+
+  <header class="tj-head">
+    <h1 class="tj-title">Phantom Jams</h1>
+    <p class="tj-hint" id="hint">&nbsp;</p>
+  </header>
+
+  <div class="tool-rail" id="rail">
+    <div class="tool-group">
+      <button class="tool is-active" data-tool="brake" aria-label="Brake"
+        data-tooltip="Brake (B): tap a car to make it brake hard. Hold to keep it stopped.">
+        <svg viewBox="0 0 24 24"><path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"/><path d="M8 12h8"/></svg>
+      </button>
+      <button class="tool" data-tool="deer" aria-label="Deer"
+        data-tooltip="Deer (D): tap the road to send a deer across. Cars stop for it.">
+        <svg viewBox="0 0 24 24"><path d="M9.5 9.5 7 7V3"/><path d="M7 5.5 4.5 4"/><path d="m14.5 9.5 2.5-2.5V3"/><path d="M17 5.5 19.5 4"/><path d="M9 9.5h6l-.8 6.2a2.3 2.3 0 0 1-4.4 0z"/><path d="M9 11 6.5 10M15 11l2.5-1"/></svg>
+      </button>
+      <button class="tool" data-tool="add" aria-label="Add car"
+        data-tooltip="Add Car (A): tap the road to put a car there.">
+        <svg viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/><path d="M19 2v5M16.5 4.5h5"/></svg>
+      </button>
+      <button class="tool" data-tool="remove" aria-label="Remove car"
+        data-tooltip="Remove Car (E): tap a car to take it off the road.">
+        <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <control-panel floating title="Road">
+    <div class="control">
+      <div class="tj-seg" id="roads">
+        <button class="btn" data-road="ring" title="Cars go round and round a loop, so the number of cars never changes.">Ring Road</button>
+        <button class="btn" data-road="open" title="Cars come in at one end and leave at the other.">Open Road</button>
+      </div>
+    </div>
+
+    <div class="control" id="c-cars">
+      <div class="control-head">
+        <span class="name" title="How many cars are on the loop. Changing it adds or removes cars where they are; nobody else moves.">cars</span>
+        <span class="value" id="v-cars"></span>
+      </div>
+      <input type="range" id="cars" min="0" max="120" step="1"
+        title="How many cars are on the loop. Changing it adds or removes cars where they are; nobody else moves." />
+    </div>
+
+    <div class="control" id="c-arrivals">
+      <div class="control-head">
+        <span class="name" title="The chance, each step, that a new car comes in at the start of the road (when the start is clear).">arrivals</span>
+        <span class="value" id="v-arrivals"></span>
+      </div>
+      <input type="range" id="arrivals" min="0" max="100" step="1"
+        title="The chance, each step, that a new car comes in at the start of the road (when the start is clear)." />
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <span class="name" title="The chance, each step, that a driver eases off a little for no reason: a glance at the phone, a slow reaction.">dawdle chance</span>
+        <span class="value" id="v-dawdle"></span>
+      </div>
+      <input type="range" id="dawdle" min="0" max="100" step="1"
+        title="The chance, each step, that a driver eases off a little for no reason: a glance at the phone, a slow reaction." />
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <span class="name" title="The chance, each step, that a driver who has come to a stop waits a moment longer before pulling away.">slow start</span>
+        <span class="value" id="v-slowstart"></span>
+      </div>
+      <input type="range" id="slowstart" min="0" max="100" step="1"
+        title="The chance, each step, that a driver who has come to a stop waits a moment longer before pulling away." />
+    </div>
+
+    <div class="control">
+      <div class="control-head">
+        <span class="name" title="The fastest any car goes, in car lengths per step. 5 is about highway speed.">speed limit</span>
+        <span class="value" id="v-vmax"></span>
+      </div>
+      <input type="range" id="vmax" min="1" max="10" step="1"
+        title="The fastest any car goes, in car lengths per step. 5 is about highway speed." />
+    </div>
+  </control-panel>
+
+  <div class="control-bar" id="bar">
+    <button class="btn tj-icon" id="pause" aria-label="pause" title="pause / resume (space)"></button>
+    <button class="btn tj-icon" id="slower" aria-label="slower" title="half as many steps per second">
+      <svg viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+    </button>
+    <span class="tj-speed" id="speed" title="steps per second"></span>
+    <button class="btn tj-icon" id="faster" aria-label="faster" title="twice as many steps per second">
+      <svg viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+    </button>
+    <button class="btn tj-icon" id="restart" aria-label="start over" title="Start over with the cars evenly spaced (R)">
+      <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+    </button>
+    <about-modal label="about">
+      <h2 class="title">Phantom Jams</h2>
+      <p class="intro">Sometimes the highway slows to a crawl, you inch along for a minute, and then it
+        clears up with no crash, no lane closure, nothing. These jams have no cause you could point to.
+        This is a model of a road where they appear on their own, from four simple rules every
+        driver follows.</p>
+
+      <div class="section-label">a road made of cells</div>
+      <p>Cut a one-lane road into boxes about one car long, called <b>cells</b>. Each cell is
+        empty or holds one car. Time goes in <b>steps</b>, about a second each. A car's speed is
+        how many cells it moves in one step, so with cells about 7.5 m long, a speed of 5 is about
+        135 km/h (85 mph).</p>
+      <p>Every step, each driver does these four things, in order, all at the same time:</p>
+      <ol>
+        <li><b>Speed up</b> by 1, unless already at the speed limit.</li>
+        <li><b>Don't hit anyone:</b> if the gap to the car ahead is smaller than your speed, slow
+          down to the gap.</li>
+        <li><b>Dawdle:</b> with some small chance, slow down by 1 for no reason.</li>
+        <li><b>Move</b> forward by your speed.</li>
+      </ol>
+      <figure class="tj-fig">
+        <canvas id="fig-rules" class="tj-fig-strip"></canvas>
+        <figcaption id="fig-rules-cap">&nbsp;</figcaption>
+      </figure>
+      <p>That's the whole model, made by Kai Nagel and Michael Schreckenberg in 1992. The colors
+        are the same as on the road: <span class="tj-c0">red</span> is stopped,
+        <span class="tj-c1">yellow</span> is slow and <span class="tj-c2">green</span> is at the
+        speed limit.</p>
+
+      <div class="section-label">a picture of the whole road over time</div>
+      <p>The dark card in the middle of the road draws every car at every step. Each row is one
+        step: the whole road, straightened out, with each car a dot in its speed color. The newest
+        step is the top row, and older steps slide down. A car driving along draws a line slanting
+        to the right.</p>
+
+      <div class="section-label">where the jam comes from</div>
+      <p>Take a ring of 120 cells with 26 evenly spaced cars and no dawdling. Every car has the
+        same gap, picks the same speed, and nothing ever changes. Now let each driver dawdle a
+        quarter of the time, and red streaks appear.</p>
+      <figure class="tj-fig tj-pair">
+        <div><canvas id="fig-calm"></canvas><figcaption>no dawdling</figcaption></div>
+        <div><canvas id="fig-dawdle"></canvas><figcaption>dawdle chance 25%</figcaption></div>
+      </figure>
+      <p>A driver who dawdles opens a gap ahead and closes the gap behind. The driver behind has
+        to brake, and since braking can drop a car's speed all at once but speeding up only adds
+        1 per step, they lose more time than the dawdler did. The next driver loses more again.
+        With enough cars on the road, one small slowdown grows until someone stops.</p>
+
+      <div class="section-label">jams drift backward</div>
+      <p>Below, one car's path is drawn in white. It goes forward the whole time, slows as it
+        reaches a jam, waits, and pulls away from the front. Meanwhile the jam itself drifts
+        backward, because cars leave from its front and new cars join at its back. That's why you
+        never see what caused it: by the time you get there, the jam has moved far back from
+        wherever it started.</p>
+      <figure class="tj-fig">
+        <canvas id="fig-path" class="tj-fig-wide"></canvas>
+        <figcaption>White: one car's path. The red streaks slant the other way.</figcaption>
+      </figure>
+
+      <div class="section-label">a tipping point</div>
+      <p>Few cars means big gaps, so a dawdle never reaches anyone. Past a certain number of cars
+        per cell, it always does. The chart measures how many cars pass a point per step (the
+        <b>flow</b>) for every number of cars on the ring, using the dawdle chance set in the
+        panel right now. Flow climbs while everyone drives at the limit, then falls once jams
+        appear: adding cars past that point gets fewer of them through.</p>
+      <figure class="tj-fig">
+        <canvas id="fig-flow" class="tj-fig-wide"></canvas>
+        <figcaption id="fig-flow-cap">&nbsp;</figcaption>
+      </figure>
+
+      <div class="section-label">jams that stick around</div>
+      <p>On the ring, jams come and go. Real ones often last much longer, because pulling away
+        from a standstill takes a moment. The <b>slow start</b> setting is the chance, each step,
+        that a driver who has stopped waits one more step before going. When it's high, cars
+        leave the front of a jam more slowly than traffic arrives at its back, so a jam, once
+        started, keeps going. This tweak to the rules is from Barlovic, Santen, Schadschneider and
+        Schreckenberg in 1998.</p>
+      <p>Below are two copies of the <b>Open Road</b>, where cars come in at one end, leave at
+        the other, and nobody dawdles. Each time, the same car in both brakes hard for a moment
+        (the white mark).</p>
+      <figure class="tj-fig tj-pair">
+        <div><canvas id="fig-quick"></canvas><figcaption>slow start 0%</figcaption></div>
+        <div><canvas id="fig-slow"></canvas><figcaption>slow start 70%</figcaption></div>
+      </figure>
+      <p>With quick starts the jam is gone in a few steps. With slow starts, one tap of the brakes
+        leaves a jam that drifts back up the road long after the driver who caused it has left.
+        Try it on the Open Road: brake a car, then turn up the arrivals and try again.</p>
+    </about-modal>
+  </div>
+
+  <mike-footer overlay></mike-footer>
+
+  <script type="module" src="main.js"></script>
+</body>
+</html>
