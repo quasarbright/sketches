@@ -542,6 +542,8 @@ function syncPanel() {
   $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile} cars/mi`;
   $("behavior").value = settings.behavior;
   $("mix-key").hidden = settings.behavior !== "mixed";
+  // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
+  $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
   $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin} cars/min`;
   $("mph").value = settings.mph; $("v-mph").textContent = `${settings.mph} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;

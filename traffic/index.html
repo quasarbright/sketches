@@ -55,14 +55,15 @@
     </div>
 
     <div class="control">
-      <div class="control-head"><span class="name" title="How the drivers drive. Mixed puts all of them on the road at once.">drivers</span></div>
-      <select id="behavior" title="How the drivers drive. Mixed puts all of them on the road at once.">
-        <option value="normal">Normal</option>
-        <option value="middle">Stay in the middle</option>
-        <option value="tailgate">Tailgaters</option>
-        <option value="cautious">Cautious</option>
-        <option value="mixed">Mixed</option>
+      <div class="control-head"><span class="name" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Tailgaters: follow half a second back, speed up and brake harder. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Mixed: all of them at once, marked on each car's roof.">driver behavior</span></div>
+      <select id="behavior" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Tailgaters: follow half a second back, speed up and brake harder. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Mixed: all of them at once, marked on each car's roof.">
+        <option value="normal" title="Keep about a second behind the car ahead and react to it.">Normal</option>
+        <option value="middle" title="Also watch the car behind, and drift toward halfway between the two.">Stay in the middle</option>
+        <option value="tailgate" title="Follow half a second back, speed up and brake harder.">Tailgaters</option>
+        <option value="cautious" title="Leave almost two seconds and drive gently.">Cautious</option>
+        <option value="mixed" title="All of them at once, marked on each car&#39;s roof.">Mixed</option>
       </select>
+      <p class="tj-desc" id="behavior-desc"></p>
       <div class="tj-key" id="mix-key" hidden>
         <span><i class="tj-mark tj-mark-middle"></i>middle</span>
         <span><i class="tj-mark tj-mark-tailgate"></i>tailgater</span>
@@ -233,7 +234,7 @@
       </figure>
 
       <div class="section-label">kinds of drivers</div>
-      <p>The <b>drivers</b> menu in the panel changes how everyone drives:</p>
+      <p>The <b>driver behavior</b> menu in the panel changes how everyone drives:</p>
       <ul>
         <li><b>Normal:</b> the drivers described above.</li>
         <li><b>Stay in the middle:</b> drivers also watch the mirror. They drift toward the point

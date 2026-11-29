@@ -40,6 +40,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 }
 .tj-stats b { font-weight: 600; color: var(--text); }
 .control-panel select { width: 100%; }
+.tj-desc { margin: 6px 0 0; font-size: .8rem; line-height: 1.35; color: var(--muted); }
 /* the key for the roof marks on mixed drivers: a little car with its mark */
 .tj-key { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; font-size: .8rem; color: var(--muted); }
 .tj-key[hidden] { display: none; }
