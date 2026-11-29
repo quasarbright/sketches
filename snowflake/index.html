@@ -332,7 +332,12 @@ function resize() {
     vw = window.innerWidth;
     vh = window.innerHeight;
   } else {
-    vw = vh = Math.max(280, Math.min(iceCv.parentElement.clientWidth, 760));
+    // collapse the canvases first, so the plate's width comes from the page, not from the old
+    // canvas (otherwise a foldable phone that folds keeps the unfolded width and zooms out)
+    for (const cv of [glowCv, iceCv, fxCv]) cv.style.width = cv.style.height = "0px";
+    // and never taller than the window, so the whole crystal fits on a landscape phone
+    const fit = Math.min(iceCv.parentElement.clientWidth, 760, window.innerHeight - 24);
+    vw = vh = Math.max(280, fit);
   }
   for (const cv of [glowCv, iceCv, fxCv]) {
     cv.width = vw * dpr;
