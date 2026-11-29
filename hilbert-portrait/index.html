@@ -211,11 +211,11 @@
       /* collapsed: out of the page, a bar pinned to the bottom of the screen; the floating footer
          moves up to sit just above it */
       body.side-closed .hp-side {
-        position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; padding-bottom: 0;
+        position: fixed; left: 0; right: 0; bottom: 0; bottom: calc(0px + 100% - var(--app-h, 100%)); z-index: 6; padding-bottom: 0;
         box-shadow: 0 -8px 24px rgba(0,0,0,.45);
       }
       body.side-closed .hp-main { padding-bottom: 96px; }
-      body.side-closed mike-footer[overlay] { bottom: 45px !important; }   /* beats the component's inline style */
+      body.side-closed mike-footer[overlay] { transform: translateY(calc(-100% - 45px)) !important; }   /* beats the component's inline style */
       /* the footer floats over the scrolling controls; fade them out under it instead of
          printing on top of them */
       mike-footer[overlay] { background: linear-gradient(to bottom, transparent, var(--panel) 60%); }

@@ -46,7 +46,7 @@
     }
     html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font-ui); }
     body { touch-action: none; }
-    canvas.ms-layer { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; pointer-events: none; }
+    canvas.ms-layer { position: fixed; top: 0; left: 0; width: 100vw; height: var(--app-h, 100dvh); display: block; pointer-events: none; }
     .ms-title {
       position: fixed; left: 18px; top: 12px; margin: 0; z-index: 5; pointer-events: none;
       font: 400 1.7rem/1 var(--font-display); letter-spacing: .04em; color: #f7a840;
@@ -74,7 +74,7 @@
     .ms-bg-name { display: none; }
     [data-background] :is(.ms-title, .ms-readout, .control-bar) { display: none !important; }
     [data-background] .ms-bg-name {
-      display: block; position: fixed; left: 22px; bottom: 18px; z-index: 5; pointer-events: none;
+      display: block; position: fixed; left: 22px; bottom: 18px; bottom: calc(18px + 100% - var(--app-h, 100%)); z-index: 5; pointer-events: none;
       font: 700 24px/1 var(--font-ui); color: #f7a840;
       text-shadow: 0 0 6px #000, 0 0 14px #000, 0 2px 4px #000;
     }
@@ -185,7 +185,7 @@
     import { SOLVERS } from "./solvers.mjs";
     import { Run, drawWalls as paintWalls, drawRun, centerOf } from "./render.mjs";
     import { setupAbout } from "./about.mjs";
-    import { isBackground, onAboutModalToggle } from "../shared/cohesion.js";
+    import { isBackground, onAboutModalToggle, appHeight } from "../shared/cohesion.js";
 
     const $ = (id) => document.getElementById(id);
     const BG = isBackground();
@@ -205,7 +205,7 @@
     const gg = boardCv.getContext("2d"), wg = wallsCv.getContext("2d");
 
     function size() {
-      const W = innerWidth, H = innerHeight, d = dpr();
+      const W = innerWidth, H = appHeight(), d = dpr();
       for (const cv of [wallsCv, boardCv]) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
       for (const g of [wg, gg]) g.setTransform(d, 0, 0, d, 0, 0);
       wallsCv.scale = d;
@@ -216,7 +216,7 @@
       if (!keepSeed) seed = (Math.random() * 2 ** 31) | 0;
       cell = set.cell;
       // keep clear of the title and readout above and the control bar below
-      const W = innerWidth, H = innerHeight, margin = BG ? 0 : Math.max(12, cell);
+      const W = innerWidth, H = appHeight(), margin = BG ? 0 : Math.max(12, cell);
       const top = BG ? 0 : W < 600 ? 92 : 104, bottom = BG ? 0 : W < 600 ? 128 : 82; // a phone's control bar takes two rows
       // a background covers the whole screen, the last partial row and column cut off at the edges
       const fit = BG ? Math.ceil : Math.floor;
@@ -229,7 +229,7 @@
       reset();
     }
     function drawWalls() {
-      wg.clearRect(0, 0, innerWidth, innerHeight);
+      wg.clearRect(0, 0, innerWidth, appHeight());
       paintWalls(wg, maze, at());
     }
 
@@ -277,7 +277,7 @@
 
     // the board: floor, heat, the cached walls on top, the path and markers
     function drawGlow(now) {
-      gg.clearRect(0, 0, innerWidth, innerHeight);
+      gg.clearRect(0, 0, innerWidth, appHeight());
       drawRun(gg, run, at(), now, wallsCv);
     }
     const center = (c) => centerOf(maze, at(), c);
@@ -360,17 +360,18 @@
     // A resize keeps the maze and the run (a phone's address bar showing and hiding resizes the
     // page every scroll) and only re-centers it, unless the width changed or the maze no longer fits
     // or would leave a lot of empty room: then it's a new maze of the right size.
-    let builtW = innerWidth, builtH = innerHeight;
+    let builtW = innerWidth, builtH = appHeight();
     function resized() {
       size();
-      const W = innerWidth, H = innerHeight;
+      const W = innerWidth, H = appHeight();
       const top = BG ? 0 : W < 600 ? 92 : 104, bottom = BG ? 0 : W < 600 ? 128 : 82;
       const fits = BG ? cols * cell >= W && rows * cell >= H : cols * cell <= W && rows * cell <= H - top - bottom + cell;
       if (W !== builtW || !fits || Math.abs(H - builtH) > 160) { builtW = W; builtH = H; newMaze(true); return; }
       ox = Math.round((W - cols * cell) / 2); oy = top + Math.round((H - top - bottom - rows * cell) / 2);
       drawWalls();
     }
-    addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(resized, 150); });
+    const onResize = () => { clearTimeout(resizeT); resizeT = setTimeout(resized, 150); };
+    addEventListener("resize", onResize); visualViewport?.addEventListener("resize", onResize);
 
     // ?background: run algorithm after algorithm on fresh mazes, no UI
     let bgTimer = 0;

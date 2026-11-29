@@ -117,7 +117,7 @@
 
     /* bottom: round controls with a label under each */
     .pc-controls {
-      position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4;
+      position: fixed; left: 50%; bottom: 40px; bottom: calc(40px + 100% - var(--app-h, 100%)); transform: translateX(-50%); z-index: 4;
       display: flex; gap: 14px; align-items: flex-start;
     }
     .pc-ctl { display: flex; flex-direction: column; align-items: center; gap: 7px; }

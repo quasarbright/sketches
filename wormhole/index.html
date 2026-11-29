@@ -88,7 +88,7 @@
       transform: translate(var(--sx, 0px), var(--sy, 0px));
     }
     .wh-updown {
-      position: fixed; right: 16px; bottom: 76px; z-index: 3; display: none; flex-direction: column; gap: 8px;
+      position: fixed; right: 16px; bottom: 76px; bottom: calc(76px + 100% - var(--app-h, 100%)); z-index: 3; display: none; flex-direction: column; gap: 8px;
     }
     @media (pointer: coarse) { .wh-updown { display: flex; } }
     .wh-updown .btn { width: 48px; height: 48px; padding: 0; font-size: 18px; touch-action: none; }

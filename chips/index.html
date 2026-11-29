@@ -222,7 +222,7 @@
 
     /* ---------- the action dock ---------- */
     .dock {
-      position: fixed; left: 0; right: 0; bottom: 0; z-index: 6;
+      position: fixed; left: 0; right: 0; bottom: 0; bottom: calc(0px + 100% - var(--app-h, 100%)); z-index: 6;
       background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(12px);
       border-top: 1px solid var(--border); box-shadow: 0 -10px 30px #0006;
       padding: 10px 0 calc(10px + var(--safe-b));

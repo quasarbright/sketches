@@ -32,7 +32,7 @@
 
     html, body { height: 100%; overflow: hidden; }
 
-    .dd-stage { position: fixed; left: 0; top: 0; bottom: 0; right: var(--sidebar); }
+    .dd-stage { position: fixed; left: 0; top: 0; bottom: 0; bottom: calc(0px + 100% - var(--app-h, 100%)); right: var(--sidebar); }
     .dd-stage canvas { position: absolute; inset: 0; display: block; touch-action: none; }
 
     .dd-head { position: absolute; top: 14px; left: 22px; z-index: 3; display: flex; align-items: center; gap: 12px; }
@@ -57,7 +57,7 @@
 
     /* ---------- sidebar ---------- */
     .dd-side {
-      position: fixed; right: 0; top: 0; bottom: 0; width: var(--sidebar); z-index: 4;
+      position: fixed; right: 0; top: 0; bottom: 0; bottom: calc(0px + 100% - var(--app-h, 100%)); width: var(--sidebar); z-index: 4;
       background: var(--panel); border-left: 1px solid var(--border);
       overflow-y: auto; padding: 6px 0 48px;
     }
@@ -166,7 +166,7 @@
 
     @media (max-width: 800px) {
       :root { --sidebar: 0px; }
-      .dd-stage { bottom: 48vh; right: 0; }
+      .dd-stage { bottom: 48vh; bottom: calc(48vh + 100% - var(--app-h, 100%)); right: 0; }
       .dd-side { top: 52vh; width: auto; left: 0; border-left: 0; border-top: 1px solid var(--border); }
       .dd-title { font-size: 1.3rem; }
       .dd-head { left: 14px; top: 8px; }

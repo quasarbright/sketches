@@ -91,7 +91,7 @@ mike-footer a { color: var(--accent); }
 @media (max-width: 700px) {
   .tj-title { font-size: 1.1rem; }
   .tj-hint { font-size: .8rem; max-width: calc(100vw - 130px); }
-  .control-bar { gap: 4px; bottom: 30px; }
+  .control-bar { gap: 4px; --bar-bottom: 30px; }
   .control-bar .tj-icon { width: 34px; }
   .control-panel.floating { width: min(250px, calc(100vw - 24px)); }
 }

@@ -86,7 +86,7 @@
     /* ---- family tree drawer ---- */
     :root { --tree-h: min(320px, 38vh); }
     .tree-drawer {
-      position: fixed; left: 12px; right: 12px; bottom: 30px; height: var(--tree-h); z-index: 4;
+      position: fixed; left: 12px; right: 12px; bottom: 30px; bottom: calc(30px + 100% - var(--app-h, 100%)); height: var(--tree-h); z-index: 4;
       display: flex; flex-direction: column;
       background: color-mix(in srgb, var(--panel) 94%, transparent);
       border: 1px solid var(--border); border-radius: var(--radius);
@@ -100,7 +100,7 @@
     .tree-zoom { display: flex; gap: 4px; }
     .tree-zoom .btn { padding: 2px 9px; font-size: .8rem; min-width: 28px; }
     #treeCanvas { flex: 1; min-height: 0; width: 100%; display: block; touch-action: none; }
-    body.tree-open .control-bar { bottom: calc(var(--tree-h) + 40px); }
+    body.tree-open .control-bar { --bar-bottom: calc(var(--tree-h) + 40px); }
     .tree-tip {
       position: fixed; z-index: 10; pointer-events: none; min-width: 230px;
       background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm);

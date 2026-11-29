@@ -25,6 +25,31 @@ const params = new URLSearchParams(location.search);
 
 export function isBackground() { return params.has("background"); }
 
+// --app-h on <html>: the height that's really on screen. Chrome on a foldable iPhone can lay a page
+// out taller than what's visible (100vh, and sometimes fixed layers, use the tall height until you
+// rotate), so anything anchored to the bottom (the control bar, the footer) is placed from the top
+// with --app-h instead. Full-window canvases should size themselves with appHeight().
+const dvhProbe = Object.assign(document.createElement("div"), { style: "position:absolute;top:0;left:0;visibility:hidden;pointer-events:none;width:0;height:100dvh" });
+document.documentElement.append(dvhProbe);
+export function appHeight() {
+  const vv = window.visualViewport;
+  return Math.round(Math.min(innerHeight, dvhProbe.offsetHeight || Infinity, vv ? vv.height * Math.max(1, vv.scale || 1) : Infinity));
+}
+let lastAppH = 0;
+function syncAppHeight() {
+  const h = appHeight();
+  if (h === lastAppH) return;
+  const first = !lastAppH;
+  lastAppH = h;
+  document.documentElement.style.setProperty("--app-h", h + "px");
+  // the height can settle late with no resize event of its own; let the page's resize code re-fit
+  if (!first) dispatchEvent(new Event("resize"));
+}
+syncAppHeight();
+for (const t of ["resize", "orientationchange", "pageshow", "load"]) addEventListener(t, syncAppHeight);
+window.visualViewport?.addEventListener("resize", syncAppHeight);
+requestAnimationFrame(syncAppHeight); setTimeout(syncAppHeight, 300); setTimeout(syncAppHeight, 1200);
+
 // ?api-key=… : store it, then strip from the URL (keep other params) so it
 // doesn't linger in the address bar / history when sharing pre-keyed links.
 (function ingestApiKey() {
@@ -243,7 +268,7 @@ class MikeFooter extends HTMLElement {
       fontSize: ".85rem", padding: "16px",
     });
     if (overlay) Object.assign(this.style, {
-      position: "fixed", left: "0", right: "0", bottom: "0", zIndex: "4",
+      position: "fixed", left: "0", right: "0", top: "var(--app-h, 100dvh)", transform: "translateY(-100%)", zIndex: "4",
       pointerEvents: "none", padding: "8px", opacity: ".7",
     });
     // keep the link clickable even when the overlay ignores pointer events

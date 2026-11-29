@@ -60,7 +60,7 @@
 
     /* ---- bottom bars: one for making, one for playing ---- */
     .dm-bar {
-      position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 4;
+      position: fixed; left: 50%; bottom: 40px; bottom: calc(40px + 100% - var(--app-h, 100%)); transform: translateX(-50%); z-index: 4;
       display: flex; align-items: center; gap: 8px; padding: 6px;
       background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
       box-shadow: 0 8px 24px rgba(0,0,0,.35); white-space: nowrap;
@@ -106,7 +106,7 @@
     .cohesion-about li { margin: .35em 0; }
 
     @media (max-width: 700px) {
-      .dm-bar { bottom: 36px; gap: 5px; }
+      .dm-bar { bottom: 36px; bottom: calc(36px + 100% - var(--app-h, 100%)); gap: 5px; }
       .dm-btn { padding: 0 10px; font-size: .85rem; }
       .dm-size > span:first-child, #makeBar .dm-share span { display: none; }
       .dm-size input { width: 70px; }

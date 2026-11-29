@@ -169,8 +169,11 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 .dropzone .hint { font-size: .8rem; color: var(--faint); }
 
 /* ---- bottom control bar (fullscreen canvas sims) ---- */
+/* placed from the top with --app-h (set by cohesion.js) so it stays on screen when Chrome lays the
+ * page out taller than what's visible; move it up with --bar-bottom, not bottom */
 .control-bar {
-  position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 5;
+  position: fixed; left: 50%; top: calc(var(--app-h, 100dvh) - var(--bar-bottom, 38px)); transform: translate(-50%, -100%); z-index: 5;
+  width: max-content; max-width: calc(100vw - 24px); /* left: 50% would otherwise cap it at half the screen and wrap its buttons */
   display: flex; gap: 6px; align-items: center;
   font-family: var(--font-mono);
 }
@@ -217,7 +220,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
   }
   .tool-rail.phone-split > .tool-group { flex-direction: row; }
   .tool-rail.phone-split > .tool-group:first-child {
-    position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%);
+    position: fixed; left: 50%; top: calc(var(--app-h, 100dvh) - 38px); transform: translate(-50%, -100%);
   }
   .tool-rail.phone-split > .tool-group:first-child .tool { width: 40px; height: 40px; }
   .tool-rail.phone-split > .tool-group:not(:first-child) .tool { width: 34px; height: 34px; }

@@ -68,7 +68,7 @@
     }
 
     .sd-bar {
-      position: fixed; left: 50%; bottom: 38px; transform: translateX(-50%); z-index: 4;
+      position: fixed; left: 50%; bottom: 38px; bottom: calc(38px + 100% - var(--app-h, 100%)); transform: translateX(-50%); z-index: 4;
       display: flex; align-items: center; gap: 14px; padding: 6px 6px 6px 14px;
       background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
       box-shadow: 0 8px 24px rgba(0,0,0,.35); white-space: nowrap;
@@ -92,7 +92,7 @@
       .tool-rail .tool-group { padding: 4px; gap: 1px; }
       .tool { width: 34px; height: 34px; }
       .tool canvas { width: 24px; height: 17px; }
-      .sd-bar { bottom: 34px; gap: 12px; padding: 8px 12px; }
+      .sd-bar { bottom: 34px; bottom: calc(34px + 100% - var(--app-h, 100%)); gap: 12px; padding: 8px 12px; }
       .sd-slider { gap: 6px; font-size: .8rem; }
       .sd-slider input { width: 60px; }
       .sd-num { min-width: 4ch; font-size: .72rem; }

@@ -209,7 +209,7 @@
     @media (max-width: 760px) {
       .ts-app { grid-template-columns: 1fr; }
       .ts-shelf {
-        position: fixed; left: 0; right: 0; bottom: 0; height: 68%; border-right: 0;
+        position: fixed; left: 0; right: 0; bottom: 0; bottom: calc(0px + 100% - var(--app-h, 100%)); height: 68%; border-right: 0;
         border-top: 1px solid var(--border); border-radius: 14px 14px 0 0;
         transform: translateY(105%); transition: transform .22s ease; box-shadow: 0 -10px 30px rgba(0,0,0,.4);
       }
