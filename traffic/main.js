@@ -1,5 +1,5 @@
-// Traffic: the view. Draws the road as a rounded loop (a ring, or an open road with its two ends
-// side by side), the cars on it, and deer. All the driving lives in sim.js.
+// Traffic: the view. Draws the road (a circle for the ring, a straight line for the open road),
+// the cars on it, and deer. All the driving lives in sim.js.
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss } from "./colors.js";
@@ -11,31 +11,31 @@ const canvas = $("view");
 const ctx = canvas.getContext("2d");
 
 const DT = 1 / 40;            // sim time step, s
-const DEER_SECS = 5;          // how long a deer stands on the road, sim s
-const WALK = 0.7;             // sim seconds a deer takes to step on or off the road
+const DEER_SECS = 2;          // how long a deer stands on the road, sim s
+const WALK = 0.45;            // sim seconds a deer takes to step on or off the road
 const ROAD_W = 4.2;           // m (a lane plus a bit, so the cars read clearly)
 const CAR_W = 2.0;            // m
+const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice real time
 
 // ---------------------------------------------------------------- state
 // Driver settings are shared by both roads; each road has its own amount of traffic.
-export const settings = { perKm: 40, perMin: 36, kmh: 110, T: 1.5, a: 0.6 };
+export const settings = { perKm: 30, perMin: 24, kmh: 110, T: 1, a: 0.6, reaction: 1.5 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false, tool: "brake" };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
+const dozing = new Map();     // car -> wall time to stop showing its zzz
 const deerViews = new Map();  // deer -> {side, born (sim s), x}
 const leaving = [];           // deer stepping off: {x, side, left (sim s)}
 
-function driverParams() { return { v0: settings.kmh / 3.6, T: settings.T, a: settings.a }; }
+function driverParams() { return { v0: settings.kmh / 3.6, T: settings.T, a: settings.a, reaction: settings.reaction }; }
 
 export function restart() {
   const len = roadLength();
   state.road = makeRoad({ length: len, ring: state.kind === "ring", inflow: settings.perMin / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
   if (state.kind === "ring") spreadCars(state.road, (settings.perKm * len) / 1000);
-  // open on traffic that's already been driving a while: on the ring, jams take about three
-  // minutes to grow out of evenly spaced cars, too long to wait for at real time
-  const warm = state.kind === "ring" ? 240 : 120;
-  for (let t = 0; t < warm; t += DT * 4) step(state.road, DT * 4);
-  deerViews.clear(); leaving.length = 0; fades.length = 0; spawns.clear();
+  // the ring starts evenly spaced; the open road starts already flowing, end to end
+  else for (let t = 0; t < 120; t += DT * 4) step(state.road, DT * 4);
+  deerViews.clear(); leaving.length = 0; fades.length = 0; spawns.clear(); dozing.clear();
 }
 
 /** Keep the number of cars on the ring matching the traffic setting (cars per km). */
@@ -92,35 +92,6 @@ function measureChrome() {
   return out;
 }
 
-function roundedLoop(x0, y0, x1, y1, r) {
-  const segs = [];
-  const line = (ax, ay, bx, by) => segs.push({ line: true, ax, ay, bx, by, len: Math.hypot(bx - ax, by - ay) });
-  const arc = (cx, cy, a0) => segs.push({ line: false, cx, cy, a0, len: (Math.PI / 2) * r });
-  line(x0 + r, y0, x1 - r, y0); arc(x1 - r, y0 + r, -Math.PI / 2);
-  line(x1, y0 + r, x1, y1 - r); arc(x1 - r, y1 - r, 0);
-  line(x1 - r, y1, x0 + r, y1); arc(x0 + r, y1 - r, Math.PI / 2);
-  line(x0, y1 - r, x0, y0 + r); arc(x0 + r, y0 + r, Math.PI);
-  const len = segs.reduce((a, s) => a + s.len, 0);
-  function at(s) {
-    s = ((s % len) + len) % len;
-    for (const g of segs) {
-      if (s <= g.len || g === segs[segs.length - 1]) {
-        if (g.line) {
-          const t = g.len ? s / g.len : 0;
-          return { x: g.ax + (g.bx - g.ax) * t, y: g.ay + (g.by - g.ay) * t, a: Math.atan2(g.by - g.ay, g.bx - g.ax) };
-        }
-        const a = g.a0 + s / r;
-        return { x: g.cx + r * Math.cos(a), y: g.cy + r * Math.sin(a), a: a + Math.PI / 2 };
-      }
-      s -= g.len;
-    }
-  }
-  const samples = [];
-  const N = 900;
-  for (let i = 0; i <= N; i++) { const s = (i / N) * len; samples.push({ s, ...at(s) }); }
-  return { len, at, samples };
-}
-
 export function layout() {
   W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 3);
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
@@ -128,15 +99,21 @@ export function layout() {
   const R = measureChrome();
   let w = Math.max(120, R.right - R.left), h = Math.max(120, R.bottom - R.top);
   if (w > h * 2.4) w = h * 2.4;
+  const cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2;
   // pixels per meter: big enough that a car reads as a car on a phone
   L.ppm = Math.max(2.4, Math.min(6, Math.min(w, h) / 190));
+  if (state.kind === "open") {
+    // a straight road along the long side of the screen, zoomed out (but not so far that the
+    // cars turn to specks) to be up to 400 m long, since a jam needs room to drift back
+    const long = Math.max(R.right - R.left, R.bottom - R.top);
+    L.ppm = Math.max(2.4, Math.min(L.ppm, long / 400));
+  }
   L.roadW = ROAD_W * L.ppm;
-  const cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2;
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
-  const x0 = cx - w / 2 + pad, x1 = cx + w / 2 - pad, y0 = cy - h / 2 + pad, y1 = cy + h / 2 - pad;
-  L.path = roundedLoop(x0, y0, x1, y1, Math.min(x1 - x0, y1 - y0) * 0.3);
-  // the open road leaves a gap where its two ends meet (top left, after the corner)
-  L.gap = Math.max(L.roadW * 2.2, 14 * L.ppm);
+  if (state.kind === "ring") L.path = circleLoop(cx, cy, Math.min(w, h) / 2 - pad);
+  else if (R.right - R.left >= R.bottom - R.top) L.path = straight(R.left + pad, cy, R.right - pad, cy);
+  else L.path = straight(cx, R.top + pad, cx, R.bottom - pad);
+  L.gap = 0;
   rescaleRoad();
 }
 function roadLength() {
@@ -175,6 +152,30 @@ function roundRect(c, x, y, w, h, r) {
   c.beginPath();
   c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
   c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+}
+
+/** A path made of one shape: its length in pixels, the point and heading at a distance along
+ *  it, and samples for finding the nearest point to the pointer. */
+function makePath(len, at) {
+  const samples = [];
+  const N = 900;
+  for (let i = 0; i <= N; i++) { const s = (i / N) * len; samples.push({ s, ...at(s) }); }
+  return { len, at, samples };
+}
+/** A circle, starting at the top and going clockwise. */
+function circleLoop(cx, cy, r) {
+  const len = 2 * Math.PI * r;
+  return makePath(len, (s) => {
+    const a = -Math.PI / 2 + (((s % len) + len) % len) / r;
+    return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a), a: a + Math.PI / 2 };
+  });
+}
+function straight(ax, ay, bx, by) {
+  const len = Math.hypot(bx - ax, by - ay), a = Math.atan2(by - ay, bx - ax);
+  return makePath(len, (s) => {
+    const t = Math.max(0, Math.min(1, s / len));
+    return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, a };
+  });
 }
 
 function drawRoad() {
@@ -235,6 +236,25 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
   ctx.restore();
 }
 
+/** Three little z's drifting up from a driver who isn't paying attention. */
+function drawZzz(car, t, fade = 1) {
+  const p = carPose(car.x);
+  const size = Math.max(9, Math.min(15, L.roadW * 0.75));
+  ctx.save();
+  ctx.font = `800 ${size}px ${COLORS.ui}`;
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.lineWidth = 3; ctx.strokeStyle = "rgba(251,248,241,.9)"; ctx.fillStyle = "#3d5a80";
+  for (let i = 0; i < 3; i++) {
+    const k = ((t * 1.4 + i / 3) % 1);         // each z rises and fades, one after another
+    const x = p.x + size * (0.15 + 0.5 * k), y = p.y - L.roadW * 0.45 - size * (0.2 + 1.3 * k);
+    const s = size * (0.65 + 0.45 * k);
+    ctx.globalAlpha = fade * Math.min(1, (1 - k) * 2.2) * Math.min(1, k * 5);
+    ctx.font = `800 ${s}px ${COLORS.ui}`;
+    ctx.strokeText("z", x, y); ctx.fillText("z", x, y);
+  }
+  ctx.restore();
+}
+
 /** A deer seen from above, side-on to the road: a body, a head and two short antlers. */
 function drawDeerAt(x, off, side, alpha) {
   const base = roadAt(x);
@@ -275,6 +295,15 @@ function draw(now) {
     const t0 = spawns.get(car);
     if (t0 != null) { const k = Math.min(1, (now - t0) / 250); scale = 0.5 + 0.5 * ease(k); alpha *= k; if (k >= 1) spawns.delete(car); }
     if (alpha > 0) drawCar(car, alpha, scale);
+  }
+  // a driver who hasn't noticed the car ahead pulling away
+  // (kept up for a moment after they wake, since the doze itself is over in a blink at 1×)
+  for (const car of road.cars) {
+    if (car.asleep > 0) dozing.set(car, now + 700);
+    const until = dozing.get(car);
+    if (until == null) continue;
+    if (until < now) { dozing.delete(car); continue; }
+    drawZzz(car, now / 1000, Math.min(1, (until - now) / 250));
   }
 
   // deer on top, walking in sim time so they keep pace with the cars at any speed
@@ -395,7 +424,7 @@ function tick(now) {
   lastT = now;
   if (!state.paused) {
     // the sim always steps by DT; each frame runs as many as real time times the speed calls for
-    simAcc = Math.min(simAcc + dt * state.speed, 4);
+    simAcc = Math.min(simAcc + dt * state.speed * TIME_SCALE, 4);
     while (simAcc >= DT) { simAcc -= DT; step(state.road, DT); }
   }
   draw(now);
@@ -449,6 +478,7 @@ function syncPanel() {
   $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin} cars/min`;
   $("kmh").value = settings.kmh; $("v-kmh").textContent = `${settings.kmh} km/h`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
+  $("reaction").value = settings.reaction; $("v-reaction").textContent = `${settings.reaction.toFixed(1)} s`;
   $("pickup").value = settings.a; $("v-pickup").textContent = `${settings.a.toFixed(1)} m/s²`;
 }
 function applyDrivers() { Object.assign(state.road, driverParams()); }
@@ -457,13 +487,14 @@ if (!background) {
   for (const b of document.querySelectorAll(".tool[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
   for (const b of document.querySelectorAll("#roads .btn")) b.addEventListener("click", () => {
     if (b.dataset.road === state.kind) return;
-    state.kind = b.dataset.road; restart(); syncPanel();
+    state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel();
   });
   $("traffic").addEventListener("input", (e) => { settings.perKm = +e.target.value; matchTraffic(); syncPanel(); });
   $("arrivals").addEventListener("input", (e) => { settings.perMin = +e.target.value; state.road.inflow = settings.perMin / 60; syncPanel(); });
   $("kmh").addEventListener("input", (e) => { settings.kmh = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
   $("pickup").addEventListener("input", (e) => { settings.a = +e.target.value; applyDrivers(); syncPanel(); });
+  $("reaction").addEventListener("input", (e) => { settings.reaction = +e.target.value; applyDrivers(); syncPanel(); });
 
   $("pause").addEventListener("click", () => { state.paused = !state.paused; syncPause(); });
   $("slower").addEventListener("click", slower);

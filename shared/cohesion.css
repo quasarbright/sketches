@@ -232,6 +232,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
   .tool-rail {
     top: 56px; transform: none; gap: 6px; max-height: calc(100% - 84px); overflow-y: auto; scrollbar-width: none;
     padding: 8px 14px 18px; margin: 0 -14px;
+    /* groups sit side by side as columns, so a rail with several groups fits in the height */
+    flex-direction: row; align-items: flex-start;
   }
   .tool { width: 34px; height: 34px; }
   .tool-group { padding: 3px; }

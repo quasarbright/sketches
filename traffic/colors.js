@@ -20,10 +20,10 @@ export function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
 const STOP = hexRgb(COLORS.stop), SLOW = hexRgb(COLORS.slow), GO = hexRgb(COLORS.go);
 
-/** Red when stopped, yellow at half the limit, green at the limit. */
+/** Red when stopped, yellow at 35% of the limit, green from 70% up (cruising traffic). */
 export function speedRgb(v, vmax) {
   const f = vmax > 0 ? Math.min(1, v / vmax) : 0;
-  return f < 0.5 ? mix(STOP, SLOW, f / 0.5) : mix(SLOW, GO, (f - 0.5) / 0.5);
+  return f < 0.35 ? mix(STOP, SLOW, f / 0.35) : mix(SLOW, GO, Math.min(1, (f - 0.35) / 0.35));
 }
 export const speedCss = (v, vmax) => `rgb(${speedRgb(v, vmax).join(",")})`;
 

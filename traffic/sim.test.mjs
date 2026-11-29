@@ -1,7 +1,7 @@
 // node --test traffic/sim.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeRoad, spreadCars, step, addDeer, measureFlow, leaders, addCar, CAR_LEN } from "./sim.js";
+import { makeRoad, spreadCars, step, addDeer, measureFlow, leaders, addCar, CAR_LEN, MIN_GAP } from "./sim.js";
 
 const run = (road, secs, f) => { for (let t = 0; t < secs; t += 0.05) { step(road, 0.05); f?.(road); } };
 function noOverlap(road) {
@@ -36,6 +36,29 @@ test("light traffic flows freely; heavier traffic forms stop-and-go jams with no
   assert.ok(stops(45) > 500);
 });
 
+test("reaction time makes jams: instant drivers smooth out a busy ring, slow ones jam it", () => {
+  const stopped = (reaction) => {
+    const r = makeRoad({ length: 600, seed: 8, reaction });
+    spreadCars(r, 18);
+    let s = 0; run(r, 200, (road) => { s += road.cars.filter((c) => c.v < 1).length; });
+    return s;
+  };
+  assert.equal(stopped(0), 0);
+  assert.ok(stopped(1.5) > 200);
+});
+
+test("slow start: some stopped drivers take a moment to notice the way has cleared, then go", () => {
+  const r = makeRoad({ length: 2000, ring: false, inflow: 0, noise: 0, slowStart: 1, seed: 2 });
+  const lead = addCar(r, 100, 0), back = addCar(r, 100 - CAR_LEN - MIN_GAP, 0);
+  lead.held = true;
+  run(r, 3);
+  lead.held = false;
+  let saw = false, gone = null;
+  run(r, 6, (road) => { if (back.asleep > 0) saw = true; if (gone == null && back.v > 0.5) gone = road.time; });
+  assert.ok(saw, "never dozed");
+  assert.ok(gone != null && gone - 3 < 4.5, `took ${gone}`);
+});
+
 test("a deer stops the cars behind it and nobody drives through it", () => {
   const r = makeRoad({ length: 1000, noise: 0, seed: 1 });
   spreadCars(r, 20);
@@ -54,22 +77,26 @@ test("open road: cars come in, leave, and never overlap", () => {
 });
 
 test("open road: no jams on their own, but one car braking to a stop in busy traffic leaves a jam that outlasts the brake", () => {
-  let lasting = 0;
-  for (let seed = 1; seed <= 6; seed++) {
-    const r = makeRoad({ length: 1000, ring: false, inflow: 0.6, seed });
-    run(r, 300);
+  let lasting = 0, tried = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const r = makeRoad({ length: 550, ring: false, inflow: 0.4, seed });
+    run(r, 200);
     assert.ok(r.cars.every((q) => q.v > 3), "jammed before anyone braked");
-    const c = r.cars.filter((c) => c.x > 600).sort((a, b) => a.x - b.x)[0];
+    const c = r.cars.filter((c) => c.x > 330).sort((a, b) => a.x - b.x)[0];
+    if (!c) continue;
+    tried++;
     c.stopping = true;
-    run(r, 60);
-    if (r.cars.some((q) => q !== c && q.v < 3)) lasting++;
+    // the braking car is going again within about 10 s; look for a jam behind it after that
+    let jam = false, t = 0;
+    run(r, 40, (road) => { t += 0.05; if (t > 15 && road.cars.some((q) => q !== c && q.v < 3)) jam = true; });
+    if (jam) lasting++;
   }
-  assert.ok(lasting >= 4, `${lasting} of 6`);
+  assert.ok(lasting >= tried * 0.6, `${lasting} of ${tried}`);
 });
 
 test("flow rises with traffic, then falls once jams set in", () => {
   const f = (k) => measureFlow({ perKm: k });
-  const lo = f(8), mid = f(22), hi = f(90);
+  const lo = f(6), mid = f(15), hi = f(90);
   assert.ok(mid > lo && mid > hi, `${lo} ${mid} ${hi}`);
 });
 

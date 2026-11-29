@@ -27,11 +27,16 @@ export const MAX_BRAKE = 9;     // m/s², the most any car can brake
 
 export const DEFAULTS = {
   v0: 30,          // desired speed (the speed limit), m/s
-  T: 1.5,          // following time: how many seconds behind the car ahead a driver likes to be
+  T: 1,            // following time: how many seconds behind the car ahead a driver likes to be
   a: 0.6,          // how quickly drivers speed up, m/s²
   b: 1.5,          // comfortable braking, m/s²
   noise: 0.25,     // random wobble in each driver's acceleration, m/s²
+  reaction: 1.5,   // seconds between seeing something and doing something about it
+  dawdle: 1 / 60,  // how often a driver eases off for no reason, per second
+  slowStart: 0.3,  // chance a stopped driver doesn't notice the car ahead pulling away
 };
+const EMERGENCY = 2;     // a driver who needs to brake harder than 2× comfortable reacts at once
+const DAWDLE_EASE = 0.4; // m/s², easing off the gas while dawdling
 
 let nextId = 1;
 
@@ -51,7 +56,7 @@ export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, ...param
 function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
 export function addCar(road, x, v = 0) {
-  const car = { id: nextId++, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0 };
+  const car = { id: nextId++, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null };
   road.cars.push(car);
   sortCars(road);
   return car;
@@ -131,10 +136,28 @@ export function step(road, dt = 0.05) {
   const lead = leaders(road);
   for (const c of road.cars) {
     const { gap, v: vl } = lead.get(c);
-    let acc = idm(c.v, gap, vl, road);
+    const now = idm(c.v, gap, vl, road);
+    // reaction time: a driver acts on what they saw a moment ago. Anything scarier than a
+    // comfortable stop they notice at once, so nobody drives into a car that's already stopped.
+    let acc = now;
+    if (road.reaction > 0) {
+      (c.seen ||= []).push({ t: road.time, acc: now });
+      while (c.seen.length > 1 && c.seen[1].t <= road.time - road.reaction + 1e-9) c.seen.shift();
+      acc = c.seen[0].acc;
+      if (now < -road.b * EMERGENCY) acc = Math.min(acc, now);
+    }
     // each driver's wobble drifts smoothly instead of jumping every step
     c.noise += (road.rng() * 2 - 1) * road.noise * Math.sqrt(dt) * 3 - c.noise * dt;
     acc += c.noise;
+    // dawdling: now and then a driver's mind wanders and they ease off the gas for a moment
+    if (c.dawdle > 0) { c.dawdle -= dt; acc = Math.min(acc, -DAWDLE_EASE); }
+    else if (c.v > 3 && road.rng() < road.dawdle * dt) c.dawdle = 1 + road.rng() * 1.5;
+    // slow start: stopped, and the way ahead has cleared, but some drivers don't notice yet
+    // (they'd already have reacted to it by now, so this comes on top of their reaction time)
+    if (c.v < 0.3 && acc > 0.15) {
+      if (c.asleep == null) c.asleep = road.rng() < road.slowStart ? 0.4 + road.rng() * 0.6 : 0;
+      if (c.asleep > 0) { c.asleep -= dt; acc = Math.min(acc, 0); }
+    } else if (c.v > 1 || acc < -0.3) c.asleep = null;
     // someone slammed this car's brakes: it brakes hard until it stops (or while held)
     if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
     if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);

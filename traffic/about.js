@@ -10,7 +10,7 @@ let raf = 0, lastNow = 0;
 const seed = () => (Math.random() * 1e9) | 0;
 const driverSettings = () => {
   const s = window.traffic?.settings;
-  return s ? { v0: s.kmh / 3.6, T: s.T, a: s.a } : {};
+  return s ? { v0: s.kmh / 3.6, T: s.T, a: s.a, reaction: s.reaction } : {};
 };
 
 function fit(cv, aspect) {
@@ -153,7 +153,7 @@ function followViz(el) {
 function pairViz(el) {
   const cvs = [el.querySelector("#fig-light"), el.querySelector("#fig-heavy")];
   const s = seed();
-  const pics = [20, 40].map((perKm) => {
+  const pics = [12, 30].map((perKm) => {
     const road = makeRoad({ length: 1000, seed: s, ...DEFAULTS });
     spreadCars(road, perKm);
     run(road, 240);
@@ -168,7 +168,7 @@ function pathViz(el) {
   let pic, trail, shown, hold;
   function build() {
     const road = makeRoad({ length: 1000, seed: seed(), ...DEFAULTS });
-    spreadCars(road, 40);
+    spreadCars(road, 30);
     run(road, 300);
     pic = new SpaceTime(road, { rows: 160, cols: 240 });
     const tracks = new Map(road.cars.map((c) => [c, []]));
@@ -196,7 +196,7 @@ function pathViz(el) {
 // ---------------------------------------------------------------- 4. flow against traffic
 function flowViz(el) {
   const cv = el.querySelector("#fig-flow"), cap = el.querySelector("#fig-flow-cap");
-  const ks = []; for (let k = 5; k <= 140; k += 5) ks.push(k);
+  const ks = []; for (let k = 3; k <= 140; k += k < 30 ? 3 : 6) ks.push(k);
   let key = "", pts = [], i = 0, p = {};
   return () => {
     const now = driverSettings(), nk = JSON.stringify(now);
@@ -209,7 +209,7 @@ function flowViz(el) {
     const { c, w, h } = fit(cv, 0.58);
     c.clearRect(0, 0, w, h);
     c.fillStyle = COLORS.panel2; rr(c, 0, 0, w, h, 8); c.fill();
-    const l = 46, r = 12, t = 12, b = 34;
+    const l = 52, r = 12, t = 12, b = 34;
     const top = Math.max(500, Math.ceil(Math.max(0, ...pts.map((q) => q.f)) / 500) * 500);
     const X = (k) => l + (k / 140) * (w - l - r), Y = (f) => h - b - (f / top) * (h - t - b);
     c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 1;
@@ -220,7 +220,7 @@ function flowViz(el) {
     for (const k of [0, 35, 70, 105, 140]) c.fillText(String(k), X(k), h - b + 15);
     c.font = `11px ${COLORS.ui}`;
     c.fillText("cars per km", (l + w - r) / 2, h - 4);
-    c.save(); c.translate(12, (t + h - b) / 2); c.rotate(-Math.PI / 2); c.fillText("cars per hour", 0, 0); c.restore();
+    c.save(); c.translate(9, (t + h - b) / 2); c.rotate(-Math.PI / 2); c.fillText("cars per hour", 0, 0); c.restore();
     c.strokeStyle = COLORS.road; c.lineWidth = 2; c.beginPath();
     pts.forEach((q, j) => (j ? c.lineTo(X(q.k), Y(q.f)) : c.moveTo(X(q.k), Y(q.f)))); c.stroke();
     for (const q of pts) {
@@ -240,8 +240,8 @@ function brakeViz(el) {
   const cvs = [el.querySelector("#fig-few"), el.querySelector("#fig-many")];
   const BRAKE_EVERY = 90, FIRST = 12;     // sim seconds
   const s = seed();
-  const pics = [20, 36].map((perMin) => {
-    const road = makeRoad({ length: 1000, ring: false, inflow: perMin / 60, seed: s, ...DEFAULTS });
+  const pics = [12, 26].map((perMin) => {
+    const road = makeRoad({ length: 600, ring: false, inflow: perMin / 60, seed: s, ...DEFAULTS });
     run(road, 240);
     const p = new SpaceTime(road); p.fill(); return p;
   });
@@ -252,7 +252,7 @@ function brakeViz(el) {
     if (clock >= BRAKE_EVERY) {
       clock = 0;
       for (const p of pics) {
-        const c = p.road.cars.filter((q) => !q.gone && q.x > 420).sort((a, b) => a.x - b.x)[0];
+        const c = p.road.cars.filter((q) => !q.gone && q.x > 380).sort((a, b) => a.x - b.x)[0];
         if (c) { c.stopping = true; p.marks.push({ row: p.row, x: c.x }); }
       }
     }
