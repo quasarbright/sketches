@@ -22,7 +22,7 @@ const EDGE = 16;              // px: the least room between any text on the canv
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 24, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -42,9 +42,10 @@ const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 // the merges start busy enough to back up, so the two kinds of merging look different
 const arrivalsKey = () => (isMerge() ? "perMinMerge" : "perMin");
 const arrivals = () => settings[arrivalsKey()];
-/** How far before the lane end early mergers start moving over: inside the view, so the ending
- *  lane is seen emptying out on any screen. */
-const earlyZone = () => Math.min(450, (L.path.len / L.ppm) * 0.45);
+/** How far before the lane end early mergers start moving over: inside the view where the screen
+ *  is big enough, so the ending lane is seen emptying out, and always well before the zipper
+ *  drivers move over (up to about 150 m at full speed), so the two merges never look alike. */
+const earlyZone = () => Math.max(170, Math.min(450, (L.path.len / L.ppm) * 0.45));
 const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
 
 export function restart() {

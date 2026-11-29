@@ -415,6 +415,9 @@ function mobil(road, lanes, lead, c, dir) {
     const fAfter = idm(f.v, gb, c.v, driverOf(road, f));
     safe = there.gap > 1 && gb > 1 && fAfter >= -Math.max(me.safe, FORCED_SAFE) && !(c.held || c.stopping);
   }
+  // zipper signs say "use both lanes" once traffic backs up: in a slow queue, drivers in the
+  // ending lane stay in it until the merge point (moving freely, they move over when it suits them)
+  if (drop && drop.zipper && !forced && c.lane === road.lanes - 1 && dir < 0 && c.x < drop.at && c.v < 0.6 * road.v0) return null;
   return { gain, safe, forced, want: me.want };
 }
 

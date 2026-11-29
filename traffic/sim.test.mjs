@@ -221,3 +221,19 @@ test("merges: nobody drives past the end of the lane that ends, and both kinds c
     assert.ok(out.size / 240 * 60 > 17, `${zipper ? "zipper" : "early"}: only ${out.size / 4} a minute through`);
   }
 });
+
+test("merges look different: in a backup, zipper drivers use both lanes to the end, early mergers empty the ending lane", () => {
+  const near = (zipper) => {
+    let n = 0, k = 0;
+    for (const seed of [1, 2, 3]) {
+      const r = makeRoad({ length: 600, ring: false, lanes: 2, inflow: 30 / 60, seed, drop: { at: 372, zipper, early: 170 } });
+      for (let t = 0; t < 200; t += 0.025) {
+        step(r, 0.025);
+        if (t > 80 && (k++ % 40) === 0) n += r.cars.filter((c) => c.lane === 1 && c.x > 372 - 100 && c.x < 372).length;
+      }
+    }
+    return n;
+  };
+  const early = near(false), zipper = near(true);
+  assert.ok(zipper > 3 * early + 10, `cars seen in the last 100 m of the ending lane: early ${early}, zipper ${zipper}`);
+});
