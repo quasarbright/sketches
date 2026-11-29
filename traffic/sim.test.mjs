@@ -1,7 +1,7 @@
 // node --test traffic/sim.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeRoad, spreadCars, step, addDeer, measureFlow, leaders, addCar, CAR_LEN, MIN_GAP } from "./sim.js";
+import { STYLES, makeRoad, spreadCars, step, addDeer, measureFlow, leaders, addCar, CAR_LEN, MIN_GAP } from "./sim.js";
 
 const run = (road, secs, f) => { for (let t = 0; t < secs; t += 0.05) { step(road, 0.05); f?.(road); } };
 function noOverlap(road) {
@@ -127,7 +127,7 @@ test("mixed traffic has every kind of driver, and switching behavior changes eve
   const { setBehavior } = await import("./sim.js");
   const r = makeRoad({ length: 2000, seed: 3, behavior: "mixed" });
   spreadCars(r, 200);
-  assert.deepEqual(new Set(r.cars.map((c) => c.style)), new Set(["normal", "middle", "tailgate", "cautious"]));
+  assert.deepEqual(new Set(r.cars.map((c) => c.style)), new Set(Object.keys(STYLES)));
   setBehavior(r, "tailgate");
   assert.ok(r.cars.every((c) => c.style === "tailgate"));
 });
@@ -142,4 +142,33 @@ test("open road: more arrivals put more cars through, up to what the road can ca
   const a = through(6), b = through(12), c = through(24);
   assert.ok(a < b && b < c, `${a} ${b} ${c}`);
   assert.ok(c > 18, `only ${c} of 24 a minute got through`);
+});
+
+test("perfect drivers absorb a deer: no lasting jam, and nobody hits anything", () => {
+  // the same ring, perfect vs normal drivers, a deer for 3 s; count stopped cars 40 s later
+  const after = (behavior) => {
+    let stopped = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const r = makeRoad({ length: 1000, seed, behavior });
+      spreadCars(r, 25);
+      run(r, 30);
+      addDeer(r, r.cars[0].x + 40, 3);
+      run(r, 40, noOverlap);
+      stopped += r.cars.filter((c) => c.v < 3).length;
+    }
+    return stopped;
+  };
+  const perfect = after("perfect"), normal = after("normal");
+  assert.equal(perfect, 0, `${perfect} perfect drivers still stopped`);
+  assert.ok(normal > 0, "normal drivers should still be jammed (else the test proves nothing)");
+});
+
+test("open road: cars merge straight in, and a deer's queue drains at the default arrivals", () => {
+  const r = makeRoad({ length: 600, ring: false, inflow: 15 / 60, seed: 2 });
+  let most = 0;
+  run(r, 120, (road) => { most = Math.max(most, road.waiting); });
+  assert.equal(most, 0, "nobody should wait while traffic flows");
+  addDeer(r, 150, 4);
+  run(r, 240);
+  assert.equal(r.waiting, 0, `${r.waiting} still waiting 4 minutes after the deer`);
 });

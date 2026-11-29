@@ -52,6 +52,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .tj-mark-middle::after { width: 5px; height: 5px; border-radius: 50%; background: #fff; }
 .tj-mark-tailgate::after { width: 0; height: 0; border-left: 6px solid #fff; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
 .tj-mark-cautious::after { width: 3px; height: 3px; border: 1.5px solid #fff; }
+.tj-mark-perfect::after { width: 7px; height: 7px; background: linear-gradient(#fff,#fff) center/7px 1.5px no-repeat, linear-gradient(#fff,#fff) center/1.5px 7px no-repeat; }
 
 /* tool rail on light land */
 .tool-group { box-shadow: var(--shadow); }
@@ -104,19 +105,21 @@ mike-footer a { color: var(--accent); }
 .tj-pair { flex-direction: row; justify-content: center; gap: 12px; }
 .tj-pair > div { flex: 1 1 0; min-width: 0; max-width: 214px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
 
-/* short screens: the stats line makes the header taller, so the rail starts below it */
-@media (max-height: 600px) and (min-width: 701px) {
-  .tool-rail { top: 92px; max-height: calc(100% - 120px); }
-}
-
-[data-background] .control-bar, [data-background] .tj-head, [data-background] .tool-rail { display: none; }
+[data-background] .control-bar, [data-background] .tj-head { display: none; }
 
 @media (max-width: 700px) {
   .tj-title { font-size: 1.1rem; }
   .tj-hint { font-size: .8rem; max-width: calc(100vw - 130px); }
   .tj-stats { font-size: .72rem; letter-spacing: -.02em; }
   /* a short phone: the open panel scrolls instead of covering the bottom bar */
-  .control-panel.floating:not([collapsed]) { max-height: calc(var(--app-h, 100dvh) - 100px); overflow-y: auto; }
+  .control-panel.floating:not([collapsed]) {
+    max-height: calc(var(--app-h, 100dvh) - 100px); overflow-y: auto;
+    /* a shadow at the bottom edge while there's more below; it scrolls away at the end */
+    background:
+      linear-gradient(rgba(251, 248, 241, 0), #fbf8f1 70%) bottom / 100% 36px no-repeat local,
+      radial-gradient(farthest-side at 50% 100%, rgba(40, 30, 10, .3), transparent) bottom / 100% 16px no-repeat scroll,
+      #fbf8f1 !important;
+  }
   .control-bar { gap: 4px; --bar-bottom: 30px; }
   .control-bar .tj-icon { width: 34px; }
   .control-panel.floating { width: min(250px, calc(100vw - 24px)); }

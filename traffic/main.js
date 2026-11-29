@@ -21,7 +21,7 @@ const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice 
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { perMile: 32, perMin: 24, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { perMile: 32, perMin: 15, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -214,7 +214,8 @@ function carPose(x) { return roadAt(x - CAR_LEN / 2); }
 
 function drawCar(car, alpha = 1, scale = 1, fill = null) {
   const p = carPose(car.x);
-  const cl = CAR_LEN * L.ppm * scale, cw = CAR_W * L.ppm * scale;
+  // at least 6 px wide, so the roof marks stay readable on a phone (length stays to scale)
+  const cl = CAR_LEN * L.ppm * scale, cw = Math.max(6, CAR_W * L.ppm) * scale;
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(p.x, p.y); ctx.rotate(p.a);
@@ -225,7 +226,7 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
     ctx.fillStyle = "rgba(255,255,255,.4)";
     roundRect(ctx, cl * 0.06, -cw * 0.33, cl * 0.17, cw * 0.66, cw * 0.1); ctx.fill();
     // with mixed drivers, a white roof mark says which kind each one is (color is for speed)
-    if (state.road.behavior === "mixed" && car.style && car.style !== "normal") drawMark(car.style, -cl * 0.17, 0, cw * 0.34);
+    if (state.road.behavior === "mixed" && car.style && car.style !== "normal") drawMark(car.style, -cl * 0.17, 0, cw * 0.42);
     // brake lights, glowing in proportion to how hard it's braking
     const brake = Math.max(0, Math.min(1, (-(car.acc || 0) - 0.8) / 4));
     if (brake > 0.02) {
@@ -246,6 +247,7 @@ function drawMark(style, x, y, r, c = ctx) {
   if (style === "middle") { c.arc(x, y, r * 0.85, 0, Math.PI * 2); c.fill(); }                        // dot
   else if (style === "tailgate") { c.moveTo(x + r, y); c.lineTo(x - r * 0.8, y - r); c.lineTo(x - r * 0.8, y + r); c.closePath(); c.fill(); } // arrow forward
   else if (style === "cautious") { c.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5); c.stroke(); } // hollow square
+  else if (style === "perfect") { c.moveTo(x - r, y); c.lineTo(x + r, y); c.moveTo(x, y - r); c.lineTo(x, y + r); c.stroke(); } // plus
   c.restore();
 }
 
@@ -495,7 +497,7 @@ function syncPanel() {
   $("mix-key").hidden = settings.behavior !== "mixed";
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
   $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
-  $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin} cars/min`;
+  $("arrivals").value = settings.perMin; $("v-arrivals").textContent = `${settings.perMin}`;
   $("mph").value = settings.mph; $("v-mph").textContent = `${settings.mph} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
   $("reaction").value = settings.reaction; $("v-reaction").textContent = `${settings.reaction.toFixed(1)} s`;

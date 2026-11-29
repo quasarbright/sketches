@@ -44,10 +44,12 @@ export const STYLES = {
   middle:   { name: "Stay in the middle", middle: true },   // keeps the car behind in mind too
   tailgate: { name: "Tailgate", T: 0.45, s0: 0.5, a: 1.6, b: 1.6 },
   cautious: { name: "Cautious", T: 1.8, s0: 1.5, a: 0.9 },
+  perfect:  { name: "Perfect", perfect: true },   // copies the car ahead, no delay or wobble
 };
 /** The mix on a road where every kind of driver is out at once. */
-export const MIX = { normal: 0.45, middle: 0.15, tailgate: 0.2, cautious: 0.2 };
+export const MIX = { normal: 0.4, middle: 0.15, tailgate: 0.15, cautious: 0.2, perfect: 0.1 };
 const KD = 0.01, KV = 0.15;   // "stay in the middle": pull toward the midpoint, and match speeds
+const PK_GAP = 0.12, PK_V = 0.9; // "perfect": settle back to the right gap and speed
 
 function pickStyle(road) {
   if (road.behavior !== "mixed") return road.behavior in STYLES ? road.behavior : "normal";
@@ -132,18 +134,18 @@ export function leaders(road) {
   const n = live.length;
   for (let i = 0; i < n; i++) {
     const c = live[i];
-    let bestD = Infinity, bestV = road.v0;
+    let bestD = Infinity, bestV = road.v0, bestA = 0;
     const next = road.ring ? live[(i + 1) % n] : live[i + 1];
     if (next && next !== c) {
       let d = next.x - CAR_LEN - c.x;
       if (road.ring && d < -CAR_LEN) d += L;
-      bestD = d; bestV = next.v;
+      bestD = d; bestV = next.v; bestA = next.acc || 0;
     }
     for (const o of deer) {
       let d = o.x - c.x;
       if (road.ring) d = ((d + CAR_LEN) % L + L) % L - CAR_LEN;
       if (d < -CAR_LEN * 0.5) continue;                         // behind us
-      if (d < bestD) { bestD = d; bestV = 0; }
+      if (d < bestD) { bestD = d; bestV = 0; bestA = 0; }
     }
     // and the car behind, for drivers who keep an eye on the mirror
     let back = Infinity, vb = 0;
@@ -153,7 +155,7 @@ export function leaders(road) {
       if (road.ring && back < -CAR_LEN) back += L;
       vb = prev.v;
     }
-    out.set(c, { gap: bestD, v: bestV, back, vb });
+    out.set(c, { gap: bestD, v: bestV, la: bestA, back, vb });
   }
   return out;
 }
@@ -172,9 +174,23 @@ export function step(road, dt = 0.05) {
   road.cars = road.cars.filter((c) => !c.gone);
   const lead = leaders(road);
   for (const c of road.cars) {
-    const { gap, v: vl, back, vb } = lead.get(c);
+    const { gap, v: vl, la, back, vb } = lead.get(c);
     const p = driverOf(road, c);
     let now = idm(c.v, gap, vl, p);
+    // "perfect": does exactly what the car ahead does, the instant it does it, plus a gentle
+    // pull back to the usual gap and speed. No reaction time, wobble, dawdling or dozing.
+    if (STYLES[c.style]?.perfect) {
+      const free = p.a * (1 - (c.v / p.v0) ** 4);
+      let acc = isFinite(gap)
+        ? Math.min(free, la + PK_V * (vl - c.v) + PK_GAP * (gap - MIN_GAP - c.v * p.T))
+        : free;
+      if (now < -p.b * EMERGENCY) acc = Math.min(acc, now);   // never closer than IDM allows in a pinch
+      if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
+      if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
+      c.dawdle = 0; c.asleep = null;
+      c.acc = Math.max(-MAX_BRAKE, Math.min(p.a * 2, acc));
+      continue;
+    }
     // "stay in the middle": also drift toward the midpoint between the cars ahead and behind,
     // and toward the average of their speeds. Any real braking for the car ahead comes first.
     if (STYLES[c.style]?.middle && isFinite(gap) && isFinite(back) && now > -p.b) {
@@ -232,9 +248,18 @@ export function step(road, dt = 0.05) {
   road.time += dt;
 }
 
-/** Open road: cars arrive at random (inflow per second) and pull in when there's room. */
+/** Open road: cars arrive (inflow per second) and merge in right away, like an on-ramp.
+ *  They only wait when the entrance itself is backed up. */
 function enter(road, dt) {
-  if (road.rng() < road.inflow * dt) road.waiting = Math.min(road.waiting + 1, 99);
+  // arrivals come from the road upstream, so they're spread out (not bunched like pure chance)
+  if (road.inflow > 0) {
+    const mean = 1 / road.inflow;
+    road.nextArrival = Math.min(road.nextArrival ?? road.time, road.time + mean * 1.4);
+    while (road.nextArrival <= road.time) {
+      road.waiting = Math.min(road.waiting + 1, 99);
+      road.nextArrival += mean * (0.6 + 0.8 * road.rng());
+    }
+  } else road.nextArrival = undefined;
   if (!road.waiting) return null;
   if (road.deer.some((d) => d.t > 0 && d.x < 20)) return null;
   const live = road.cars.filter((c) => !c.gone);
@@ -242,11 +267,11 @@ function enter(road, dt) {
   let v = road.v0;
   if (first) {
     const gap = first.x - CAR_LEN;
-    // come in at the speed of the car ahead, once it's a comfortable distance down the road
-    v = Math.min(road.v0, first.v);
-    // (their usual following distance; waiting for the free-road gap would cap arrivals at
-    // well under the slider's setting)
-    if (gap < MIN_GAP + Math.max(v, 5) * road.T * 2.0) return null;
+    // merge like an on-ramp: come in right away, at a speed that's safe for the gap
+    // (their usual following distance for that speed). Cars only wait when the
+    // entrance itself is backed up.
+    if (gap < MIN_GAP + 3) return null;
+    v = Math.min(road.v0, Math.max(first.v, 0), (gap - MIN_GAP) / road.T);
   }
   road.waiting--;
   const car = addCar(road, 0, v);
