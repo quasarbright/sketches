@@ -38,11 +38,40 @@ export const DEFAULTS = {
 const EMERGENCY = 2;     // a driver who needs to brake harder than 2× comfortable reacts at once
 const DAWDLE_EASE = 0.4; // m/s², easing off the gas while dawdling
 
+/** How drivers drive. Each style tweaks the panel's settings rather than replacing them. */
+export const STYLES = {
+  normal:   { name: "Normal" },
+  middle:   { name: "Stay in the middle", middle: true },   // keeps the car behind in mind too
+  tailgate: { name: "Tailgate", T: 0.45, s0: 0.5, a: 1.6, b: 1.6 },
+  cautious: { name: "Cautious", T: 1.8, s0: 1.5, a: 0.9 },
+};
+/** The mix on a road where every kind of driver is out at once. */
+export const MIX = { normal: 0.45, middle: 0.15, tailgate: 0.2, cautious: 0.2 };
+const KD = 0.01, KV = 0.15;   // "stay in the middle": pull toward the midpoint, and match speeds
+
+function pickStyle(road) {
+  if (road.behavior !== "mixed") return road.behavior in STYLES ? road.behavior : "normal";
+  let r = road.rng();
+  for (const [k, w] of Object.entries(MIX)) { if ((r -= w) < 0) return k; }
+  return "normal";
+}
+/** Switch everyone on the road to a new way of driving. */
+export function setBehavior(road, behavior) {
+  road.behavior = behavior;
+  for (const c of road.cars) c.style = pickStyle(road);
+}
+/** The driver settings for one car: the road's, adjusted by the car's style. */
+function driverOf(road, c) {
+  const st = STYLES[c.style] || STYLES.normal;
+  if (!st.T && !st.a) return road;
+  return { v0: road.v0, T: road.T * (st.T ?? 1), s0: MIN_GAP * (st.s0 ?? 1), a: road.a * (st.a ?? 1), b: road.b * (st.b ?? 1) };
+}
+
 let nextId = 1;
 
-export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, ...params } = {}) {
+export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior = "normal", ...params } = {}) {
   return {
-    length, ring,
+    length, ring, behavior,
     inflow,          // open road: cars arriving per second, on average
     ...DEFAULTS, ...params,
     cars: [],        // {id, x (front bumper, m), v, acc, stopping, held, gone}
@@ -56,7 +85,7 @@ export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, ...param
 function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
 export function addCar(road, x, v = 0) {
-  const car = { id: nextId++, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null };
+  const car = { id: nextId++, style: pickStyle(road), x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null };
   road.cars.push(car);
   sortCars(road);
   return car;
@@ -116,7 +145,15 @@ export function leaders(road) {
       if (d < -CAR_LEN * 0.5) continue;                         // behind us
       if (d < bestD) { bestD = d; bestV = 0; }
     }
-    out.set(c, { gap: bestD, v: bestV });
+    // and the car behind, for drivers who keep an eye on the mirror
+    let back = Infinity, vb = 0;
+    const prev = road.ring ? live[(i - 1 + n) % n] : live[i - 1];
+    if (prev && prev !== c) {
+      back = c.x - CAR_LEN - prev.x;
+      if (road.ring && back < -CAR_LEN) back += L;
+      vb = prev.v;
+    }
+    out.set(c, { gap: bestD, v: bestV, back, vb });
   }
   return out;
 }
@@ -126,7 +163,7 @@ export function idm(v, s, vl, p) {
   const free = 1 - (v / p.v0) ** 4;
   if (!isFinite(s)) return p.a * free;
   const dv = v - vl;
-  const sStar = MIN_GAP + Math.max(0, v * p.T + (v * dv) / (2 * Math.sqrt(p.a * p.b)));
+  const sStar = (p.s0 ?? MIN_GAP) + Math.max(0, v * p.T + (v * dv) / (2 * Math.sqrt(p.a * p.b)));
   return p.a * (free - (sStar / Math.max(s, 0.01)) ** 2);
 }
 
@@ -135,8 +172,14 @@ export function step(road, dt = 0.05) {
   road.cars = road.cars.filter((c) => !c.gone);
   const lead = leaders(road);
   for (const c of road.cars) {
-    const { gap, v: vl } = lead.get(c);
-    const now = idm(c.v, gap, vl, road);
+    const { gap, v: vl, back, vb } = lead.get(c);
+    const p = driverOf(road, c);
+    let now = idm(c.v, gap, vl, p);
+    // "stay in the middle": also drift toward the midpoint between the cars ahead and behind,
+    // and toward the average of their speeds. Any real braking for the car ahead comes first.
+    if (STYLES[c.style]?.middle && isFinite(gap) && isFinite(back) && now > -p.b) {
+      now = Math.min(p.a, now + KD * (gap - back) + KV * ((vl - c.v) - (c.v - vb)));
+    }
     // reaction time: a driver acts on what they saw a moment ago. Anything scarier than a
     // comfortable stop they notice at once, so nobody drives into a car that's already stopped.
     let acc = now;

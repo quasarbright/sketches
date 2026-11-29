@@ -3,6 +3,7 @@ import { COLORS, speedCss, cardRgb, CARD_RGB } from "./colors.js";
 import { makeRoad, spreadCars, step, addCar, measureFlow, DEFAULTS, CAR_LEN } from "./sim.js";
 
 const DT = 0.05;
+const MILE = 1609.344, MPH = 0.44704, FT = 0.3048;   // shown in US units
 const ROW_SECS = 0.5;      // one line of a space-time picture every half second
 const PLAY = 4;            // space-time pictures run at 4× real time
 
@@ -10,7 +11,7 @@ let raf = 0, lastNow = 0;
 const seed = () => (Math.random() * 1e9) | 0;
 const driverSettings = () => {
   const s = window.traffic?.settings;
-  return s ? { v0: s.kmh / 3.6, T: s.T, a: s.a, reaction: s.reaction } : {};
+  return s ? { v0: s.mph * MPH, T: s.T, a: s.aMph * MPH, reaction: s.reaction, slowStart: s.slowStart, behavior: s.behavior } : {};
 };
 
 function fit(cv, aspect) {
@@ -143,9 +144,9 @@ function followViz(el) {
         c.beginPath(); c.arc(x + r, ry - cw / 2 + r * 1.2, r, 0, 7); c.arc(x + r, ry + cw / 2 - r * 1.2, r, 0, 7); c.fill();
       }
     }
-    const kmh = Math.round(car.v * 3.6), gap = lead.gone ? null : lead.x - CAR_LEN - car.x;
+    const mph = Math.round(car.v / MPH), gap = lead.gone ? null : lead.x - CAR_LEN - car.x;
     const doing = car.v < 0.05 ? "stopped" : car.acc < -0.3 ? "braking" : car.acc > 0.3 ? "speeding up" : "holding speed";
-    cap.textContent = `Back car: ${kmh} km/h, ${doing}` + (gap != null && gap < 400 ? `, ${Math.max(0, gap).toFixed(0)} m behind` : "");
+    cap.textContent = `Back car: ${mph} mph, ${doing}` + (gap != null && gap < 400 ? `, ${Math.round(Math.max(0, gap) / FT)} ft behind` : "");
   };
 }
 
@@ -153,9 +154,9 @@ function followViz(el) {
 function pairViz(el) {
   const cvs = [el.querySelector("#fig-light"), el.querySelector("#fig-heavy")];
   const s = seed();
-  const pics = [12, 30].map((perKm) => {
+  const pics = [20, 48].map((perMile) => {
     const road = makeRoad({ length: 1000, seed: s, ...DEFAULTS });
-    spreadCars(road, perKm);
+    spreadCars(road, (perMile * 1000) / MILE);
     run(road, 240);
     const p = new SpaceTime(road); p.fill(); return p;
   });
@@ -168,7 +169,7 @@ function pathViz(el) {
   let pic, trail, shown, hold;
   function build() {
     const road = makeRoad({ length: 1000, seed: seed(), ...DEFAULTS });
-    spreadCars(road, 30);
+    spreadCars(road, (48 * 1000) / MILE);
     run(road, 300);
     pic = new SpaceTime(road, { rows: 160, cols: 240 });
     const tracks = new Map(road.cars.map((c) => [c, []]));
@@ -196,14 +197,14 @@ function pathViz(el) {
 // ---------------------------------------------------------------- 4. flow against traffic
 function flowViz(el) {
   const cv = el.querySelector("#fig-flow"), cap = el.querySelector("#fig-flow-cap");
-  const ks = []; for (let k = 3; k <= 140; k += k < 30 ? 3 : 6) ks.push(k);
+  const ks = []; for (let k = 5; k <= 220; k += k < 50 ? 5 : 10) ks.push(k);   // cars per mile
   let key = "", pts = [], i = 0, p = {};
   return () => {
     const now = driverSettings(), nk = JSON.stringify(now);
     if (nk !== key) { key = nk; p = { ...DEFAULTS, ...now }; pts = []; i = 0; }
     const t0 = performance.now();
     while (i < ks.length && performance.now() - t0 < 8) {
-      pts.push({ k: ks[i], f: measureFlow({ perKm: ks[i], warm: 200, secs: 150, seed: 3 + i, ...p }) });
+      pts.push({ k: ks[i], f: measureFlow({ perKm: (ks[i] * 1000) / MILE, warm: 200, secs: 150, seed: 3 + i, ...p }) });
       i++;
     }
     const { c, w, h } = fit(cv, 0.58);
@@ -211,25 +212,25 @@ function flowViz(el) {
     c.fillStyle = COLORS.panel2; rr(c, 0, 0, w, h, 8); c.fill();
     const l = 52, r = 12, t = 12, b = 34;
     const top = Math.max(500, Math.ceil(Math.max(0, ...pts.map((q) => q.f)) / 500) * 500);
-    const X = (k) => l + (k / 140) * (w - l - r), Y = (f) => h - b - (f / top) * (h - t - b);
+    const X = (k) => l + (k / 220) * (w - l - r), Y = (f) => h - b - (f / top) * (h - t - b);
     c.strokeStyle = "rgba(0,0,0,.1)"; c.lineWidth = 1;
     c.font = `11px ${COLORS.mono}`; c.fillStyle = COLORS.muted; c.textAlign = "right";
     const stepF = top > 1500 ? 500 : 250;
     for (let f = 0; f <= top; f += stepF) { c.beginPath(); c.moveTo(l, Y(f)); c.lineTo(w - r, Y(f)); c.stroke(); c.fillText(String(f), l - 6, Y(f) + 4); }
     c.textAlign = "center";
-    for (const k of [0, 35, 70, 105, 140]) c.fillText(String(k), X(k), h - b + 15);
+    for (const k of [0, 50, 100, 150, 200]) c.fillText(String(k), X(k), h - b + 15);
     c.font = `11px ${COLORS.ui}`;
-    c.fillText("cars per km", (l + w - r) / 2, h - 4);
+    c.fillText("cars per mile", (l + w - r) / 2, h - 4);
     c.save(); c.translate(9, (t + h - b) / 2); c.rotate(-Math.PI / 2); c.fillText("cars per hour", 0, 0); c.restore();
     c.strokeStyle = COLORS.road; c.lineWidth = 2; c.beginPath();
     pts.forEach((q, j) => (j ? c.lineTo(X(q.k), Y(q.f)) : c.moveTo(X(q.k), Y(q.f)))); c.stroke();
     for (const q of pts) {
-      const v = (q.f / 3600) / (q.k / 1000);     // average speed, m/s
+      const v = (q.f / 3600) / (q.k / MILE);     // average speed, m/s
       c.fillStyle = speedCss(v, p.v0); c.beginPath(); c.arc(X(q.k), Y(q.f), 3.4, 0, 7); c.fill();
     }
     if (i >= ks.length) {
       const peak = pts.reduce((a, q) => (q.f > a.f ? q : a));
-      cap.textContent = `With the drivers set in the panel, the most cars get through at about ${peak.k} cars/km: ` +
+      cap.textContent = `With the drivers set in the panel, the most cars get through at about ${peak.k} cars/mi: ` +
         `${Math.round(peak.f / 50) * 50} an hour. Dots are colored by average speed.`;
     } else cap.textContent = "Measuring…";
   };

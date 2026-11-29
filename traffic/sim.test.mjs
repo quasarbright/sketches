@@ -107,3 +107,27 @@ test("gaps on a ring wrap around", () => {
   assert.ok(Math.abs(g.get(a).gap - (10 - CAR_LEN + 10)) < 1e-9);
   assert.ok(Math.abs(g.get(b).gap - (90 - CAR_LEN - 10)) < 1e-9);
 });
+
+test("drivers who stay in the middle stop less in heavy traffic than normal drivers", () => {
+  const stops = (behavior) => {
+    let s = 0;
+    for (let seed = 1; seed <= 4; seed++) {
+      const r = makeRoad({ length: 560, seed, behavior });
+      spreadCars(r, 0.03 * 560);
+      run(r, 100);
+      run(r, 100, (road) => { s += road.cars.filter((c) => c.v < 1).length; });
+    }
+    return s;
+  };
+  const normal = stops("normal"), middle = stops("middle");
+  assert.ok(middle < normal * 0.5, `${middle} vs ${normal}`);
+});
+
+test("mixed traffic has every kind of driver, and switching behavior changes everyone", async () => {
+  const { setBehavior } = await import("./sim.js");
+  const r = makeRoad({ length: 2000, seed: 3, behavior: "mixed" });
+  spreadCars(r, 200);
+  assert.deepEqual(new Set(r.cars.map((c) => c.style)), new Set(["normal", "middle", "tailgate", "cautious"]));
+  setBehavior(r, "tailgate");
+  assert.ok(r.cars.every((c) => c.style === "tailgate"));
+});

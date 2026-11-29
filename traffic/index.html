@@ -18,6 +18,11 @@
   <header class="tj-head">
     <h1 class="tj-title">Traffic</h1>
     <p class="tj-hint" id="hint">&nbsp;</p>
+    <p class="tj-stats" id="stats">
+      <span title="The average speed of every car on the road"><b id="s-speed">–</b> average</span>
+      <span title="How many cars pass any one point on the road each hour"><b id="s-flow">0</b></span>
+      <span title="Cars going under 2 mph"><b id="s-stopped">0</b> stopped</span>
+    </p>
   </header>
 
   <div class="tool-rail" id="rail">
@@ -49,13 +54,24 @@
       </div>
     </div>
 
+    <div class="control">
+      <div class="control-head"><span class="name" title="How the drivers drive. Mixed puts all of them on the road at once.">drivers</span></div>
+      <select id="behavior" title="How the drivers drive. Mixed puts all of them on the road at once.">
+        <option value="normal">Normal</option>
+        <option value="middle">Stay in the middle</option>
+        <option value="tailgate">Tailgaters</option>
+        <option value="cautious">Cautious</option>
+        <option value="mixed">Mixed</option>
+      </select>
+    </div>
+
     <div class="control" id="c-traffic">
       <div class="control-head">
-        <span class="name" title="How many cars there are for each kilometer of road. Changing it adds or removes cars where there's room; nobody else moves.">traffic</span>
+        <span class="name" title="How many cars there are for each mile of road. Changing it adds or removes cars where there&#39;s room; nobody else moves.">traffic</span>
         <span class="value" id="v-traffic"></span>
       </div>
-      <input type="range" id="traffic" min="0" max="140" step="1"
-        title="How many cars there are for each kilometer of road. Changing it adds or removes cars where there's room; nobody else moves." />
+      <input type="range" id="traffic" min="0" max="220" step="1"
+        title="How many cars there are for each mile of road. Changing it adds or removes cars where there&#39;s room; nobody else moves." />
     </div>
 
     <div class="control" id="c-arrivals">
@@ -70,9 +86,9 @@
     <div class="control">
       <div class="control-head">
         <span class="name" title="The speed every driver would like to go on an empty road.">speed limit</span>
-        <span class="value" id="v-kmh"></span>
+        <span class="value" id="v-mph"></span>
       </div>
-      <input type="range" id="kmh" min="20" max="140" step="10"
+      <input type="range" id="mph" min="15" max="85" step="5"
         title="The speed every driver would like to go on an empty road." />
     </div>
 
@@ -105,11 +121,11 @@
 
     <div class="control">
       <div class="control-head">
-        <span class="name" title="How quickly drivers speed back up, in meters per second each second. Low is a gentle driver; 3 is about as hard as a normal car can go.">acceleration</span>
+        <span class="name" title="How quickly drivers speed back up, in mph gained each second. Low is a gentle driver; 6 is about as hard as a normal car can go.">acceleration</span>
         <span class="value" id="v-pickup"></span>
       </div>
-      <input type="range" id="pickup" min="0.2" max="3" step="0.1"
-        title="How quickly drivers speed back up, in meters per second each second. Low is a gentle driver; 3 is about as hard as a normal car can go." />
+      <input type="range" id="pickup" min="0.5" max="6.5" step="0.1"
+        title="How quickly drivers speed back up, in mph gained each second. Low is a gentle driver; 6 is about as hard as a normal car can go." />
     </div>
   </control-panel>
 
@@ -118,7 +134,7 @@
     <button class="btn tj-icon" id="slower" aria-label="slower" title="half as fast ([)">
       <svg viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
     </button>
-    <span class="tj-speed" id="speed" title="how fast time runs"></span>
+    <span class="tj-speed" id="speed" title="how fast time runs: 1× is twice real time"></span>
     <button class="btn tj-icon" id="faster" aria-label="faster" title="twice as fast (])">
       <svg viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
     </button>
@@ -136,13 +152,13 @@
       <ol>
         <li><b>Speed up</b> toward the speed limit, gently at first and less as they get close
           to it.</li>
-        <li><b>Keep a following distance:</b> stay about a second behind the car ahead, plus a
-          couple of meters when stopped.</li>
+        <li><b>Keep a following distance:</b> stay about a second behind the car ahead, plus about
+          6 feet when stopped.</li>
         <li><b>Brake</b> when closing in on the car ahead, harder the faster they're closing.</li>
       </ol>
       <p>Each habit pushes the car's speed up or down, and the car does whatever they add up to,
         so speeds change smoothly. Below, a car drives up behind one that's stopped, slows to a
-        stop a couple of meters back, then follows it when it pulls away.</p>
+        stop about 6 feet back, then follows it when it pulls away.</p>
       <figure class="tj-fig">
         <canvas id="fig-follow" class="tj-fig-strip"></canvas>
         <figcaption id="fig-follow-cap">&nbsp;</figcaption>
@@ -161,7 +177,7 @@
         smaller, the last term brakes.</p>
       <p>Real drivers are a bit sloppier than that, so these ones are too:</p>
       <ul>
-        <li><b>Reaction time:</b> each driver acts on what they saw a second and a half ago. Only
+        <li><b>Reaction time:</b> each driver acts on what they saw a moment ago (the reaction time in the panel). Only
           a real emergency, like a stopped car close ahead, gets an instant reaction.</li>
         <li><b>Wobble:</b> nobody holds the pedal perfectly still.</li>
         <li><b>Dawdling:</b> about once a minute, a driver's mind wanders and they ease off the gas
@@ -178,10 +194,10 @@
 
       <div class="section-label">where jams come from</div>
       <p>Below are two rings that started with evenly spaced cars, and the same sloppy drivers.
-        With 12 cars per kilometer the trails stay straight. With 30, red streaks appear.</p>
+        With 20 cars per mile the trails stay straight. With 48, red streaks appear.</p>
       <figure class="tj-fig tj-pair">
-        <div><canvas id="fig-light"></canvas><figcaption>12 cars/km</figcaption></div>
-        <div><canvas id="fig-heavy"></canvas><figcaption>30 cars/km</figcaption></div>
+        <div><canvas id="fig-light"></canvas><figcaption>20 cars/mi</figcaption></div>
+        <div><canvas id="fig-heavy"></canvas><figcaption>48 cars/mi</figcaption></div>
       </figure>
       <p>When a driver eases off a little, the driver behind doesn't notice right away. By the time
         they react, the gap has shrunk more than it would have, so they brake harder than the
@@ -209,6 +225,22 @@
         <canvas id="fig-flow" class="tj-fig-wide"></canvas>
         <figcaption id="fig-flow-cap">&nbsp;</figcaption>
       </figure>
+
+      <div class="section-label">kinds of drivers</div>
+      <p>The <b>drivers</b> menu in the panel changes how everyone drives:</p>
+      <ul>
+        <li><b>Normal:</b> the drivers described above.</li>
+        <li><b>Stay in the middle:</b> drivers also watch the mirror. They drift toward the point
+          halfway between the car ahead and the car behind, and toward the average of their two
+          speeds. A slowdown then gets shared with the car behind instead of only passed back, so
+          waves fade instead of growing. The idea is Berthold Horn's "bilateral control."</li>
+        <li><b>Tailgaters</b> follow half a second back and speed up and brake harder. More cars
+          fit through while it flows, and when it jams, it jams harder.</li>
+        <li><b>Cautious</b> drivers leave almost two seconds and drive gently.</li>
+        <li><b>Mixed</b> puts all of them on the road at once.</li>
+      </ul>
+      <p>Watch the numbers in the top left as you switch: average speed, how many cars pass a
+        point each hour, and how many are stopped.</p>
 
       <div class="section-label">one hard brake</div>
       <p>On the <b>Open Road</b>, cars come in at one end and leave at the other. Traffic there

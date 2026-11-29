@@ -163,7 +163,11 @@ function resize() {
   cv.style.width = sw + "px"; cv.style.height = sh + "px";
   const narrow = sw < 700;
   // on a phone the title and step navigator sit above the page and the tools below it
-  const top = narrow ? 88 : 70, bottom = narrow ? 58 : 96, side = narrow ? 10 : 80, right = narrow ? 10 : 40;
+  const top = narrow ? 88 : 70, bottom = narrow ? 58 : 96, right = narrow ? 10 : 40;
+  // keep the page clear of the tool rail, which is wider on short screens (two columns)
+  const rail = document.querySelector(".tool-rail")?.getBoundingClientRect();
+  const onLeft = rail && rail.width && rail.height > rail.width;
+  const side = Math.max(narrow ? 10 : 80, onLeft ? rail.right - r.left + 14 : 0);
   k = Math.max(0.2, Math.min((sw - side - right) / W, (sh - top - bottom) / H));
   ox = side + (sw - side - right - W * k) / 2;
   oy = top + (sh - top - bottom - H * k) / 2;
