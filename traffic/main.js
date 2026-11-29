@@ -35,6 +35,7 @@ function driverParams() {
 }
 
 const MERGE_AT = 0.62;        // the merge presets: where along the road the left lane ends
+const MERGE_LEN = 600;        // m: merge roads are this long on any screen; the view shows the stretch around the merge
 const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 /** Lanes on the road: the picker's, but a merge needs at least two. */
 const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
@@ -46,7 +47,7 @@ export function restart() {
   setBehavior(state.road, settings.behavior);
   if (state.kind === "ring") spreadCars(state.road, perMeter() * len);
   // the ring starts evenly spaced; the open road starts already flowing, end to end
-  else for (let t = 0; t < 120; t += DT * 4) step(state.road, DT * 4);
+  else for (let t = 0; t < 120; t += DT * 2) step(state.road, DT * 2);
   deerViews.clear(); leaving.length = 0; fades.length = 0; spawns.clear(); dozing.clear();
 }
 
@@ -121,13 +122,23 @@ export function layout() {
   L.roadW = L.laneW * L.lanes;
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
   if (state.kind === "ring") L.path = circleLoop(cx, cy, Math.min(w, h) / 2 - pad);
-  else if (R.right - R.left >= R.bottom - R.top) L.path = straight(R.left + pad, cy, R.right - pad, cy);
+  // a merge road runs off both sides of the screen, since it's longer than the view
+  else if (R.right - R.left >= R.bottom - R.top) L.path = isMerge() ? straight(0, cy, W, cy) : straight(R.left + pad, cy, R.right - pad, cy);
   else L.path = straight(cx, R.top + pad, cx, R.bottom - pad);
   L.gap = 0;
   rescaleRoad();
 }
 function roadLength() {
-  return state.kind === "ring" ? L.path.len / L.ppm : (L.path.len - L.gap) / L.ppm;
+  if (state.kind === "ring") return L.path.len / L.ppm;
+  return isMerge() ? Math.max(MERGE_LEN, L.path.len / L.ppm) : L.path.len / L.ppm;
+}
+/** Merge roads are longer than the screen: how far along the road (m) the view starts.
+ *  It shows the run-up to the merge and a bit past it. */
+function viewOff() {
+  const road = state.road;
+  if (!road || !road.drop) return 0;
+  const vis = L.path.len / L.ppm;
+  return Math.max(0, Math.min(road.length - vis, road.drop.at - 0.65 * vis));
 }
 /** On resize the road changes length: stretch everyone along it and keep the traffic per km. */
 function rescaleRoad() {
@@ -145,7 +156,7 @@ function rescaleRoad() {
 
 /** Screen position and heading for a distance x (m) along the road. */
 export function roadAt(x) {
-  return L.path.at(state.kind === "ring" ? x * L.ppm : L.gap / 2 + x * L.ppm);
+  return L.path.at(state.kind === "ring" ? x * L.ppm : (x - viewOff()) * L.ppm);
 }
 function nearestX(px, py) {
   let best = Infinity, bs = 0;
@@ -153,7 +164,7 @@ function nearestX(px, py) {
     const d = (p.x - px) ** 2 + (p.y - py) ** 2;
     if (d < best) { best = d; bs = p.s; }
   }
-  const x = state.kind === "ring" ? bs / L.ppm : (bs - L.gap / 2) / L.ppm;
+  const x = state.kind === "ring" ? bs / L.ppm : bs / L.ppm + viewOff();
   if (state.kind !== "ring" && (x < 0 || x > state.road.length)) return { x: null, dist: Infinity };
   return { x, dist: Math.sqrt(best) };
 }
@@ -207,15 +218,17 @@ function strokePts(pts, close = false) {
   if (close) ctx.closePath();
   ctx.stroke();
 }
-const sOf = (x) => (state.kind === "ring" ? x * L.ppm : L.gap / 2 + x * L.ppm);
+const sOf = (x) => (state.kind === "ring" ? x * L.ppm : (x - viewOff()) * L.ppm);
 
 function drawRoad() {
   const { path, roadW, laneW, lanes } = L;
   const ring = state.kind === "ring", drop = state.road?.drop;
-  const s0 = ring ? 0 : L.gap / 2, s1 = ring ? path.len : path.len - L.gap / 2;
+  const s0 = 0, s1 = path.len;
+  // a merge road runs on past both edges of the view
+  const off = viewOff(), startShown = off <= 0.01, endShown = !state.road || off + path.len / L.ppm >= state.road.length - 0.01;
   ctx.save();
   ctx.strokeStyle = COLORS.road; ctx.fillStyle = COLORS.road;
-  ctx.lineCap = ring ? "butt" : "round"; ctx.lineJoin = "round";
+  ctx.lineCap = ring || !startShown || !endShown ? "butt" : "round"; ctx.lineJoin = "round";
   ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
   if (!drop) {
     ctx.lineWidth = roadW;
@@ -232,8 +245,10 @@ function drawRoad() {
     edge.concat(back).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
     ctx.closePath(); ctx.fill();
     // round off the start of that lane like the rest of the road
-    const st = offsetPts(outer + laneW / 2, s0, s0)[0];
-    ctx.beginPath(); ctx.arc(st.x, st.y, laneW / 2, 0, Math.PI * 2); ctx.fill();
+    if (startShown) {
+      const st = offsetPts(outer + laneW / 2, s0, s0)[0];
+      ctx.beginPath(); ctx.arc(st.x, st.y, laneW / 2, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
 
@@ -246,7 +261,7 @@ function drawRoad() {
       const lat = laneLat(i) - laneW / 2;
       const end = drop && i === lanes - 2 ? sOf(drop.at) : s1;
       if (ring) strokePts(offsetPts(lat, 0, path.len, 4), true);
-      else strokePts(offsetPts(lat, s0 + laneW, end - (end === s1 ? laneW : 0), 4));
+      else strokePts(offsetPts(lat, s0 + (startShown ? laneW : 0), end - (end === s1 && endShown ? laneW : 0), 4));
     }
     ctx.restore();
   }
@@ -265,8 +280,8 @@ function drawRoad() {
       ctx.restore();
     };
     for (let l = 0; l < lanes; l++) {
-      arrow(s0 + laneW * 1.3, laneLat(l));
-      if (!drop || l < lanes - 1) arrow(s1 - laneW * 1.3, laneLat(l));
+      if (startShown) arrow(s0 + laneW * 1.3, laneLat(l));
+      if (endShown && (!drop || l < lanes - 1)) arrow(s1 - laneW * 1.3, laneLat(l));
     }
     // merge arrows in the lane that ends, bending right
     if (drop) for (const back of [70, 35]) arrow(sOf(drop.at - back), laneLat(lanes - 1), 0.5);
@@ -316,10 +331,10 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
       ctx.beginPath(); ctx.arc(-cl / 2 + r * 0.9, cw / 2 - r * 1.1, r, 0, Math.PI * 2); ctx.fill();
     }
     // turn signal: amber, front and back corners on the side they're moving to, blinking
-    // (blinking in sim time, about 1.5 flashes a second like a real one)
-    if (car.signal && (state.road.time * 1.5) % 1 < 0.55) {
+    // (about 1.5 flashes a second like a real one, whatever the sim speed)
+    if (car.signal && (performance.now() / 1000 * 1.5) % 1 < 0.55) {
       const side = -car.signal * (cw / 2), r = Math.max(2, cw * 0.3);
-      ctx.fillStyle = "#ffa400"; ctx.shadowColor = "rgba(255, 164, 0, 1)"; ctx.shadowBlur = r * 4;
+      ctx.fillStyle = "#ffc400"; ctx.shadowColor = "rgba(255, 196, 0, 1)"; ctx.shadowBlur = r * 4;
       for (const fx of [cl / 2 - r * 0.7, -cl / 2 + r * 0.7]) { ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill(); }
       ctx.shadowBlur = 0;
     }
@@ -394,7 +409,10 @@ function draw(now) {
   for (const car of road.cars) {
     let alpha = 1, scale = 1;
     // open road: fade in over the first car length on the road, out over the last
-    if (state.kind !== "ring") alpha = Math.max(0, Math.min(1, (car.x - CAR_LEN) / CAR_LEN, (road.length - car.x + CAR_LEN) / CAR_LEN));
+    if (state.kind !== "ring") {
+      const lo = viewOff(), hi = Math.min(road.length, lo + L.path.len / L.ppm);
+      alpha = Math.max(0, Math.min(1, (car.x - CAR_LEN - lo) / CAR_LEN, (hi - car.x + CAR_LEN) / CAR_LEN));
+    }
     const t0 = spawns.get(car);
     if (t0 != null) { const k = Math.min(1, (now - t0) / 250); scale = 0.5 + 0.5 * ease(k); alpha *= k; if (k >= 1) spawns.delete(car); }
     if (alpha > 0) drawCar(car, alpha, scale);
@@ -430,7 +448,7 @@ function draw(now) {
 function drawQueue() {
   const road = state.road;
   if (road.ring || !road.waiting) return;
-  const p = roadAt(0), size = 13;
+  const p = L.path.at(0), size = 13;
   const horizontal = Math.abs(Math.cos(p.a)) > 0.5;
   ctx.save();
   ctx.font = `600 ${size}px ${COLORS.ui}`; ctx.fillStyle = COLORS.muted;
@@ -610,6 +628,8 @@ if (!background) {
   });
   for (const b of document.querySelectorAll("#lanes .btn")) b.addEventListener("click", () => {
     if (b.disabled || +b.dataset.lanes === laneCount()) return;
+    // keep the same traffic in each lane
+    settings.perMile = Math.min(300, Math.round(settings.perMile * +b.dataset.lanes / laneCount()));
     settings.lanes = +b.dataset.lanes; state.road = null; layout(); restart(); syncPanel();
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
