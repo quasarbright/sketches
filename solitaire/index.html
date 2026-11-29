@@ -73,7 +73,10 @@
 
     /* ---------- layout: a column, the table in the middle ---------- */
     .k-stage {
-      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+      /* --app-h is what's really on screen: Chrome on a foldable iPhone sometimes lays fixed layers
+         out as tall as the whole screen, behind its tab strip, hiding the bottom row */
+      position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100dvh);
+      display: flex; flex-direction: column; align-items: center;
       padding: max(14px, env(safe-area-inset-top)) 16px 34px;
     }
     .k-top { position: relative; width: 100%; max-width: 760px; height: 62px; flex: none; }
@@ -361,7 +364,14 @@
     // the table: the stock, the waste and the four foundations across the top, seven columns below
     const tableEl = $("table");
     let cw = 70, ch = 98, gap = 8, tw = 0, th = 0;
+    const dvhProbe = Object.assign(document.createElement("div"), { style: "position:absolute;visibility:hidden;height:100dvh;width:0" });
+    document.documentElement.append(dvhProbe);
+    function setAppHeight() {
+      const h = Math.min(innerHeight, dvhProbe.offsetHeight || Infinity, visualViewport ? visualViewport.height : Infinity);
+      document.documentElement.style.setProperty("--app-h", Math.round(h) + "px");
+    }
     function layoutTable() {
+      setAppHeight();
       const mid = $("mid").getBoundingClientRect();
       const Wd = document.documentElement.clientWidth;
       const availW = Math.min(Wd - (Wd < 600 ? 16 : 32), 760), availH = mid.height - 8;
@@ -994,6 +1004,7 @@
     $("about").onclick = () => { const { el } = openModal($("aboutTpl").innerHTML, { className: "cohesion-about" }); setupAbout(el); };
 
     // ---------- go ----------
+    visualViewport?.addEventListener("resize", () => layoutTable());
     addEventListener("resize", () => { layoutTable(); });
     const saved = loadGame();
     if (saved) { startGame({ state: saved.state, bm: saved.botMoves || 0, ms: saved.ms || 0 }); layoutTable(); }

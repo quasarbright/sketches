@@ -74,7 +74,10 @@
 
     /* ---------- layout: a column, board in the middle ---------- */
     .s-stage {
-      position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+      /* --app-h is what's really on screen: Chrome on a foldable iPhone sometimes lays fixed layers
+         out as tall as the whole screen, behind its tab strip, hiding the bottom row */
+      position: fixed; top: 0; left: 0; right: 0; height: var(--app-h, 100dvh);
+      display: flex; flex-direction: column; align-items: center;
       padding: max(14px, env(safe-area-inset-top)) 16px 34px;
     }
     .s-top { position: relative; width: 100%; max-width: 560px; height: 62px; flex: none; }
@@ -377,7 +380,14 @@
     // ---------- layout ----------
     const cv = $("board");
     let size = 0, g = null;
+    const dvhProbe = Object.assign(document.createElement("div"), { style: "position:absolute;visibility:hidden;height:100dvh;width:0" });
+    document.documentElement.append(dvhProbe);
+    function setAppHeight() {
+      const h = Math.min(innerHeight, dvhProbe.offsetHeight || Infinity, visualViewport ? visualViewport.height : Infinity);
+      document.documentElement.style.setProperty("--app-h", Math.round(h) + "px");
+    }
     function layout() {
+      setAppHeight();
       if (BG) return layoutBackground();
       const mid = $("mid").getBoundingClientRect();
       const Wd = document.documentElement.clientWidth;
@@ -778,6 +788,7 @@
 
     // ---------- go ----------
     let resizeTimer = 0;
+    visualViewport?.addEventListener("resize", () => layout());
     addEventListener("resize", () => { sizeFx(); if (BG) { clearTimeout(resizeTimer); resizeTimer = setTimeout(layout, 250); } else layout(); });
     const saved = BG ? null : loadGame();
     if (saved) startGame(saved.game, saved); else if (!BG) freshGame();
