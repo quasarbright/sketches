@@ -638,7 +638,7 @@ const centerHintUp = () => !background && state.kind === "ring" && !state.tapped
 /** What drivers do on each merge road, said in the header line. */
 const CAPTIONS = {
   merge: "Early merge: drivers leave the ending lane as soon as they see it's ending.",
-  zipper: "Zipper merge: both lanes run to the end, then cars take turns.",
+  zipper: "Zipper merge: in a backup, both lanes run to the end, then cars take turns.",
 };
 function hintFor(kind, centerUp) {
   const cap = CAPTIONS[kind];
