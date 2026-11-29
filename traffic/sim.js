@@ -1,11 +1,17 @@
-// Traffic on a one-lane road with the Intelligent Driver Model (IDM, Treiber, Hennecke and
+// Traffic on a road of one or more lanes with the Intelligent Driver Model (IDM, Treiber, Hennecke and
 // Helbing, 2000). Every driver looks only at the car ahead and picks an acceleration from three
 // things: how far below their desired speed they are, how big the gap is, and how fast they're
 // closing on it. Speeds and positions are continuous (meters, m/s), and the sim advances in
 // small time steps.
 //
 // Two kinds of road: a ring (cars go round forever) and an open road (cars come in at the start
-// and leave at the end). Deer are obstacles a car treats like a stopped car.
+// and leave at the end). An open road can lose its left lane partway along (a merge). Deer are
+// obstacles a car treats like a stopped car, in every lane.
+//
+// Lane changes follow MOBIL (Kesting, Treiber and Helbing, 2007): a driver moves over when the
+// other lane lets them speed up by more than a threshold, counting what it costs the cars behind
+// (scaled by how polite they are), and only if the car they'd cut in front of wouldn't have to
+// brake harder than a safe limit. They signal first. Lane 0 is the right lane.
 //
 // No DOM in here, so the main view, the about modal's diagrams and the tests all run this code.
 
@@ -42,12 +48,31 @@ const DAWDLE_EASE = 0.4; // m/s², easing off the gas while dawdling
 export const STYLES = {
   normal:   { name: "Normal" },
   middle:   { name: "Stay in the middle", middle: true },   // keeps the car behind in mind too
-  tailgate: { name: "Tailgate", T: 0.45, s0: 0.5, a: 1.6, b: 1.6 },
+  aggressive: { name: "Aggressive", T: 0.45, s0: 0.5, a: 1.6, b: 1.6 },   // and cuts people off (LANE below)
   cautious: { name: "Cautious", T: 1.8, s0: 1.5, a: 0.9 },
   perfect:  { name: "Perfect", perfect: true },   // copies the car ahead, no delay or wobble
 };
 /** The mix on a road where every kind of driver is out at once. */
-export const MIX = { normal: 0.4, middle: 0.15, tailgate: 0.15, cautious: 0.2, perfect: 0.1 };
+export const MIX = { normal: 0.4, middle: 0.15, aggressive: 0.15, cautious: 0.2, perfect: 0.1 };
+
+/** How each kind of driver changes lanes.
+ *  polite: how much the slowdown they cause others counts against a lane change (0 to 1)
+ *  want: how much faster (m/s² of acceleration) the other lane must be before they bother
+ *  safe: the hardest braking they'll force on the car they pull in front of (m/s²)
+ *  signal: seconds of blinking before moving over; dur: seconds to cross into the lane
+ *  right: the pull back to the right lane, keep right except to pass (m/s²)
+ *  cool: seconds before they'll think about changing lanes again
+ *  yields: lets a car that has to merge in ahead of them */
+export const LANE = {
+  normal:     { polite: 0.3, want: 0.2,  safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
+  middle:     { polite: 0.5, want: 0.25, safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
+  aggressive: { polite: 0,   want: 0.1,  safe: 4.5, signal: 0.5, dur: 1.1, right: 0,    cool: 3, yields: false },
+  cautious:   { polite: 0.6, want: 0.4,  safe: 1,   signal: 3,   dur: 2.6, right: 0.25, cool: 12, yields: true },
+  perfect:    { polite: 0.5, want: 0.2,  safe: 1.5, signal: 1.5, dur: 1.8, right: 0.15, cool: 8, yields: true },
+};
+const laneOf = (c) => LANE[c.style] || LANE.normal;
+const EARLY_ZONE = 450;   // early merge: drivers in the ending lane look to move over this far before it ends, m
+const ZIP_ZONE = 70;      // zipper merge: they stay in it until this close to the end, m
 const KD = 0.01, KV = 0.15;   // "stay in the middle": pull toward the midpoint, and match speeds
 const PK_GAP = 0.12, PK_V = 0.9; // "perfect": settle back to the right gap and speed
 
@@ -71,12 +96,14 @@ function driverOf(road, c) {
 
 let nextId = 1;
 
-export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior = "normal", ...params } = {}) {
+export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior = "normal", lanes = 1, drop = null, ...params } = {}) {
   return {
     length, ring, behavior,
+    lanes,           // how many lanes; 0 is the right lane
+    drop,            // open road only: {at, zipper}: the left lane ends at x = at (m)
     inflow,          // open road: cars arriving per second, on average
     ...DEFAULTS, ...params,
-    cars: [],        // {id, x (front bumper, m), v, acc, stopping, held, gone}
+    cars: [],        // {id, lane, x (front bumper, m), v, acc, stopping, held, gone, signal, ...}
     deer: [],        // {id, x, t}: blocks the road at x for t more seconds
     rng: mulberry32(seed),
     time: 0,
@@ -86,8 +113,9 @@ export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior
 
 function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
-export function addCar(road, x, v = 0) {
-  const car = { id: nextId++, style: pickStyle(road), x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null };
+export function addCar(road, x, v = 0, lane = 0) {
+  const car = { id: nextId++, style: pickStyle(road), lane, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null,
+    signal: 0, signalT: 0, think: (nextId % 7) / 14, fromLane: lane, shift: 1 };
   road.cars.push(car);
   sortCars(road);
   return car;
@@ -114,50 +142,107 @@ export function equilibriumSpeed(gap, p) {
   return gap <= MIN_GAP ? 0 : lo;
 }
 
-export function maxCars(road) { return Math.floor(road.length / (CAR_LEN + MIN_GAP)); }
+export function maxCars(road) { return Math.floor(road.length / (CAR_LEN + MIN_GAP)) * road.lanes; }
 
-/** Cars evenly spaced round the ring, all at the speed their gap allows. */
+/** Cars evenly spaced round the ring, shared out between the lanes, all at the speed their gap allows. */
 export function spreadCars(road, n) {
   road.cars = [];
   n = Math.max(0, Math.min(maxCars(road), Math.round(n)));
-  const v = n ? equilibriumSpeed(road.length / n - CAR_LEN, road) : 0;
-  for (let i = 0; i < n; i++) addCar(road, (i * road.length) / n, v);
+  for (let l = 0; l < road.lanes; l++) {
+    const k = Math.floor(n / road.lanes) + (l < n % road.lanes ? 1 : 0);
+    if (!k) continue;
+    const v = equilibriumSpeed(road.length / k - CAR_LEN, road);
+    const off = (l / road.lanes) * (road.length / k);   // staggered, so lanes don't line up
+    for (let i = 0; i < k; i++) addCar(road, ((i * road.length) / k + off) % road.length, v, l);
+  }
+}
+
+/** Does lane l exist at x? (Only the open road's merge takes one away.) */
+export function laneOpen(road, l, x) {
+  if (l < 0 || l >= road.lanes) return false;
+  return !(road.drop && l === road.lanes - 1 && x > road.drop.at);
+}
+
+/** Live cars in each lane, sorted front-bumper position. */
+function byLane(road) {
+  const out = Array.from({ length: road.lanes }, () => []);
+  for (const c of road.cars) if (!c.gone) out[Math.min(c.lane, road.lanes - 1)].push(c);
+  for (const l of out) l.sort((a, b) => a.x - b.x);
+  return out;
+}
+/** In a lane's sorted list, the car ahead of position x and the car behind it (wrapping on a ring). */
+function around(road, list, x, skip) {
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; list[m].x <= x ? (lo = m + 1) : (hi = m); }
+  let ahead = list[lo], behind = list[lo - 1];
+  if (behind === skip) behind = list[lo - 2];
+  if (ahead === skip) ahead = list[lo + 1];
+  if (road.ring && list.length) {
+    if (!ahead) ahead = list[0] === skip ? list[1] : list[0];
+    if (!behind) behind = list[list.length - 1] === skip ? list[list.length - 2] : list[list.length - 1];
+  }
+  return { ahead: ahead === skip ? null : ahead, behind: behind === skip ? null : behind };
+}
+/** Bumper-to-bumper gap from a car whose front is at x to the car ahead (wrapping on a ring). */
+function gapTo(road, x, ahead) {
+  if (!ahead) return Infinity;
+  let d = ahead.x - CAR_LEN - x;
+  if (road.ring && d < -CAR_LEN) d += road.length;
+  return d;
 }
 
 /** What's ahead of each live car: the gap to it (m) and its speed. Cars never pass each other,
  *  so the car ahead is the next one along the road; deer are checked one by one. */
 export function leaders(road) {
   const L = road.length;
-  const live = road.cars.filter((c) => !c.gone).sort((a, b) => a.x - b.x);
+  const lanes = byLane(road);
   const deer = road.deer.filter((d) => d.t > 0);
   const out = new Map();
-  const n = live.length;
-  for (let i = 0; i < n; i++) {
-    const c = live[i];
-    let bestD = Infinity, bestV = road.v0, bestA = 0;
-    const next = road.ring ? live[(i + 1) % n] : live[i + 1];
-    if (next && next !== c) {
-      let d = next.x - CAR_LEN - c.x;
-      if (road.ring && d < -CAR_LEN) d += L;
-      bestD = d; bestV = next.v; bestA = next.acc || 0;
+  for (const live of lanes) {
+    const n = live.length;
+    for (let i = 0; i < n; i++) {
+      const c = live[i];
+      let bestD = Infinity, bestV = road.v0, bestA = 0;
+      const next = road.ring ? live[(i + 1) % n] : live[i + 1];
+      if (next && next !== c) { bestD = gapTo(road, c.x, next); bestV = next.v; bestA = next.acc || 0; }
+      for (const o of deer) {
+        let d = o.x - c.x;
+        if (road.ring) d = ((d + CAR_LEN) % L + L) % L - CAR_LEN;
+        if (d < -CAR_LEN * 0.5) continue;                         // behind us
+        if (d < bestD) { bestD = d; bestV = 0; bestA = 0; }
+      }
+      // the end of a lane that's going away is like a car stopped there
+      const end = laneEnd(road, c.lane, c.x);
+      if (end < bestD) { bestD = end; bestV = 0; bestA = 0; }
+      // and the car behind, for drivers who keep an eye on the mirror
+      let back = Infinity, vb = 0;
+      const prev = road.ring ? live[(i - 1 + n) % n] : live[i - 1];
+      if (prev && prev !== c) { back = gapTo(road, prev.x, c); vb = prev.v; }
+      out.set(c, { gap: bestD, v: bestV, la: bestA, back, vb });
     }
-    for (const o of deer) {
-      let d = o.x - c.x;
-      if (road.ring) d = ((d + CAR_LEN) % L + L) % L - CAR_LEN;
-      if (d < -CAR_LEN * 0.5) continue;                         // behind us
-      if (d < bestD) { bestD = d; bestV = 0; bestA = 0; }
+  }
+  // letting someone in: a driver who has to merge (their lane is ending) and is signaling counts
+  // as the car ahead for the car just behind them in the other lane, unless that driver won't yield
+  if (road.drop) {
+    for (const s of road.cars) {
+      if (!s.signal || s.gone || s.lane !== road.lanes - 1 || s.x < road.drop.at - mergeZone(road.drop, s.v)) continue;
+      // the first car fully behind them yields; the one alongside goes on ahead, so they take turns
+      const { behind: f } = around(road, lanes[s.lane + s.signal] || [], s.x - CAR_LEN - 1);
+      if (!f || !laneOf(f).yields) continue;
+      const g = gapTo(road, f.x, s), cur = out.get(f);
+      if (cur && g > 1 && g < cur.gap) out.set(f, { ...cur, gap: g, v: s.v, la: s.acc || 0 });
     }
-    // and the car behind, for drivers who keep an eye on the mirror
-    let back = Infinity, vb = 0;
-    const prev = road.ring ? live[(i - 1 + n) % n] : live[i - 1];
-    if (prev && prev !== c) {
-      back = c.x - CAR_LEN - prev.x;
-      if (road.ring && back < -CAR_LEN) back += L;
-      vb = prev.v;
-    }
-    out.set(c, { gap: bestD, v: bestV, la: bestA, back, vb });
   }
   return out;
+}
+/** How far before the end of the ending lane a driver going v starts having to get out of it.
+ *  Zipper: at the end, but at speed they need a few seconds of road to find a gap.
+ *  (Both shrink on a short road, so there's still a stretch before it where nobody has to move.) */
+function mergeZone(drop, v) { return drop.zipper ? Math.min(Math.max(ZIP_ZONE, v * 5), drop.at * 0.4) : Math.min(EARLY_ZONE, drop.at * 0.7); }
+/** How far a car at x in lane l can go before its lane ends (Infinity if it doesn't). */
+function laneEnd(road, l, x) {
+  if (!road.drop || l !== road.lanes - 1 || x > road.drop.at + 0.01) return Infinity;
+  return road.drop.at - x;
 }
 
 /** The IDM acceleration for speed v, gap s to a leader going vl. */
@@ -222,6 +307,7 @@ export function step(road, dt = 0.05) {
     if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
     c.acc = Math.max(-MAX_BRAKE, acc);
   }
+  laneChanges(road, lead, dt);
   for (const c of road.cars) {
     let nv = c.v + c.acc * dt, dx;
     if (nv < 0) { dx = c.acc < 0 ? (c.v * c.v) / (-2 * c.acc) : 0; nv = 0; }   // stopped partway through the step
@@ -248,6 +334,97 @@ export function step(road, dt = 0.05) {
   road.time += dt;
 }
 
+/** The gap ahead of a car at x if it were in lane l, and the speed of whatever's there. */
+function aheadIn(road, list, l, x, skip) {
+  const { ahead } = around(road, list, x, skip);
+  let gap = gapTo(road, x, ahead), v = ahead ? ahead.v : road.v0;
+  const end = laneEnd(road, l, x);
+  if (end < gap) { gap = end; v = 0; }
+  for (const d of road.deer) {
+    if (d.t <= 0) continue;
+    let g = d.x - x;
+    if (road.ring) g = ((g + CAR_LEN) % road.length + road.length) % road.length - CAR_LEN;
+    if (g >= -CAR_LEN * 0.5 && g < gap) { gap = g; v = 0; }
+  }
+  return { ahead, gap, v };
+}
+
+/** MOBIL: is moving one lane over (dir +1 left, -1 right) worth it, and is it safe? */
+function mobil(road, lanes, lead, c, dir) {
+  const nl = c.lane + dir;
+  if (!laneOpen(road, nl, c.x + 10)) return null;
+  const drop = road.drop;
+  // nobody moves into a lane that's about to end
+  if (drop && nl === road.lanes - 1 && c.x > drop.at - mergeZone(drop, road.v0) * 1.2) return null;
+  const me = laneOf(c), p = driverOf(road, c);
+  const cur = lead.get(c);
+  const aOld = idm(c.v, cur.gap, cur.v, p);
+  const there = aheadIn(road, lanes[nl], nl, c.x);
+  const aNew = idm(c.v, there.gap, there.v, p);
+  const { behind: f } = around(road, lanes[nl], c.x);
+  let safe = there.gap > 1 && !(c.held || c.stopping);
+  let fCost = 0;
+  if (f && f !== c) {
+    const gb = gapTo(road, f.x, c), pf = driverOf(road, f);
+    const fAfter = idm(f.v, gb, c.v, pf);
+    const fBefore = idm(f.v, gapTo(road, f.x, there.ahead), there.ahead ? there.ahead.v : road.v0, pf);
+    if (gb < 1 || fAfter < -me.safe) safe = false;
+    fCost = fAfter - fBefore;
+  }
+  // the car behind us now gets more room once we've gone
+  let oGain = 0;
+  const mine = around(road, lanes[c.lane], c.x, c);
+  const o = mine.behind;
+  if (o && o !== c) {
+    const po = driverOf(road, o);
+    oGain = idm(o.v, gapTo(road, o.x, mine.ahead), mine.ahead ? mine.ahead.v : road.v0, po) - idm(o.v, gapTo(road, o.x, c), c.v, po);
+  }
+  let gain = aNew - aOld + me.polite * (fCost + oGain) + (dir < 0 ? me.right : -me.right);
+  // a lane that's ending: past the point where they mean to merge, they have to get out
+  let forced = false;
+  if (drop && c.lane === road.lanes - 1 && c.x < drop.at && dir < 0) {
+    if (drop.at - c.x < mergeZone(drop, c.v)) { forced = true; gain += 5; }
+  }
+  return { gain, safe, forced, want: me.want };
+}
+
+function laneChanges(road, lead, dt) {
+  if (road.lanes < 2) return;
+  const lanes = byLane(road);
+  for (const c of road.cars) {
+    if (c.gone) continue;
+    if (c.shift < 1) {                 // crossing into the new lane; the blinker stays on until they're in
+      c.shift = Math.min(1, c.shift + dt / (c.shiftDur || 2));
+      if (c.shift >= 1) { c.signal = 0; c.cool = laneOf(c).cool; }
+      continue;
+    }
+    if (c.signal) {
+      c.signalT += dt;
+      const m = mobil(road, lanes, lead, c, c.signal);
+      if (!m || (m.gain < m.want && !m.forced && c.signalT > 0.6)) { c.signal = 0; continue; }
+      if (c.signalT >= laneOf(c).signal && m.safe) {
+        const old = lanes[c.lane];
+        old.splice(old.indexOf(c), 1);
+        c.fromLane = c.lane; c.lane += c.signal; c.shift = 0; c.shiftDur = laneOf(c).dur;
+        c.seen = null;                   // eyes on the new lane
+        const nu = lanes[c.lane];
+        let i = 0; while (i < nu.length && nu[i].x < c.x) i++;
+        nu.splice(i, 0, c);
+      }
+      continue;
+    }
+    c.think -= dt; c.cool = (c.cool || 0) - dt;
+    if (c.think > 0) continue;
+    c.think = 0.4 + road.rng() * 0.4;
+    let best = null, bestDir = 0;
+    for (const dir of [-1, 1]) {
+      const m = mobil(road, lanes, lead, c, dir);
+      if (m && (m.safe || m.forced) && (m.forced || c.cool <= 0) && m.gain > m.want && (!best || m.gain > best.gain)) { best = m; bestDir = dir; }
+    }
+    if (best) { c.signal = bestDir; c.signalT = 0; }
+  }
+}
+
 /** Open road: cars arrive (inflow per second) and merge in right away, like an on-ramp.
  *  They only wait when the entrance itself is backed up. */
 function enter(road, dt) {
@@ -262,8 +439,13 @@ function enter(road, dt) {
   } else road.nextArrival = undefined;
   if (!road.waiting) return null;
   if (road.deer.some((d) => d.t > 0 && d.x < 20)) return null;
-  const live = road.cars.filter((c) => !c.gone);
-  const first = live[0];
+  // the lane with the most room at the entrance (ties go to the right lane)
+  const lanes = byLane(road);
+  let lane = 0, first = lanes[0][0], room = first ? first.x : Infinity;
+  for (let l = 1; l < road.lanes; l++) {
+    const f0 = lanes[l][0], r0 = f0 ? f0.x : Infinity;
+    if (r0 > room + 1) { lane = l; first = f0; room = r0; }
+  }
   let v = road.v0;
   if (first) {
     const gap = first.x - CAR_LEN;
@@ -274,7 +456,7 @@ function enter(road, dt) {
     v = Math.min(road.v0, Math.max(first.v, 0), (gap - MIN_GAP) / road.T);
   }
   road.waiting--;
-  const car = addCar(road, 0, v);
+  const car = addCar(road, 0, v, lane);
   car.fresh = true;
   return car;
 }

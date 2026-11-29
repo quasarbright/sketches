@@ -50,7 +50,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 }
 .tj-mark::after { content: ""; position: absolute; left: 6px; top: 50%; transform: translate(-50%, -50%); }
 .tj-mark-middle::after { width: 5px; height: 5px; border-radius: 50%; background: #fff; }
-.tj-mark-tailgate::after { width: 0; height: 0; border-left: 6px solid #fff; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
+.tj-mark-aggressive::after { width: 0; height: 0; border-left: 6px solid #fff; border-top: 3.5px solid transparent; border-bottom: 3.5px solid transparent; }
 .tj-mark-cautious::after { width: 3px; height: 3px; border: 1.5px solid #fff; }
 .tj-mark-perfect::after { width: 7px; height: 7px; background: linear-gradient(#fff,#fff) center/7px 1.5px no-repeat, linear-gradient(#fff,#fff) center/1.5px 7px no-repeat; }
 
@@ -68,6 +68,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .control-panel .control-head .value { font-family: var(--font-mono); color: var(--text); }
 .tj-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tj-seg .btn { padding: 7px 4px; font: 600 .85rem var(--font-ui); text-align: center; white-space: nowrap; }
+.tj-seg-3 { grid-template-columns: repeat(3, 1fr); }
+.tj-seg .btn:disabled { opacity: .4; cursor: not-allowed; }
 .tj-seg .btn.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .control[hidden] { display: none; }
 

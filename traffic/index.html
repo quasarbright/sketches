@@ -32,15 +32,26 @@
       <div class="tj-seg" id="roads">
         <button class="btn" data-road="ring" title="Cars go round and round a loop, so the number of cars never changes.">ring road</button>
         <button class="btn" data-road="open" title="Cars come in at one end and leave at the other.">open road</button>
+        <button class="btn" data-road="merge" title="The left lane ends partway along. Drivers in it move over as soon as they see it's ending, wherever they find a gap.">early merge</button>
+        <button class="btn" data-road="zipper" title="The left lane ends partway along. Drivers use both lanes right up to the end, then take turns: the car behind lets one in.">zipper merge</button>
       </div>
     </div>
 
     <div class="control">
-      <div class="control-head"><span class="name" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Tailgaters: follow half a second back, speed up and brake harder. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">driver behavior</span></div>
-      <select id="behavior" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Tailgaters: follow half a second back, speed up and brake harder. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">
+      <div class="control-head"><span class="name" title="How many lanes the road has. Drivers move over to pass, signal first, and drift back to the right lane.">lanes</span></div>
+      <div class="tj-seg tj-seg-3" id="lanes">
+        <button class="btn" data-lanes="1">1</button>
+        <button class="btn" data-lanes="2">2</button>
+        <button class="btn" data-lanes="3">3</button>
+      </div>
+    </div>
+
+    <div class="control">
+      <div class="control-head"><span class="name" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">driver behavior</span></div>
+      <select id="behavior" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">
         <option value="normal" title="Keep about a second behind the car ahead and react to it.">Normal</option>
         <option value="middle" title="Also watch the car behind, and drift toward halfway between the two.">Stay in the middle</option>
-        <option value="tailgate" title="Follow half a second back, speed up and brake harder.">Tailgaters</option>
+        <option value="aggressive" title="Follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people.">Aggressive</option>
         <option value="cautious" title="Leave almost two seconds and drive gently.">Cautious</option>
         <option value="perfect" title="Do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off.">Perfect</option>
         <option value="mixed" title="All of them at once, marked on each car&#39;s roof.">Mixed</option>
@@ -48,7 +59,7 @@
       <p class="tj-desc" id="behavior-desc"></p>
       <div class="tj-key" id="mix-key" hidden>
         <span><i class="tj-mark tj-mark-middle"></i>middle</span>
-        <span><i class="tj-mark tj-mark-tailgate"></i>tailgater</span>
+        <span><i class="tj-mark tj-mark-aggressive"></i>aggressive</span>
         <span><i class="tj-mark tj-mark-cautious"></i>cautious</span>
         <span><i class="tj-mark tj-mark-perfect"></i>perfect</span>
         <span><i class="tj-mark"></i>normal</span>
@@ -57,11 +68,11 @@
 
     <div class="control" id="c-traffic">
       <div class="control-head">
-        <span class="name" title="How many cars there are for each mile of road. Changing it adds or removes cars where there&#39;s room; nobody else moves.">cars per mile</span>
+        <span class="name" title="How many cars there are for each mile of road, counting every lane. Changing it adds or removes cars where there&#39;s room; nobody else moves.">cars per mile</span>
         <span class="value" id="v-traffic"></span>
       </div>
-      <input type="range" id="traffic" min="0" max="220" step="1"
-        title="How many cars there are for each mile of road. Changing it adds or removes cars where there&#39;s room; nobody else moves." />
+      <input type="range" id="traffic" min="0" max="300" step="1"
+        title="How many cars there are for each mile of road, counting every lane. Changing it adds or removes cars where there&#39;s room; nobody else moves." />
     </div>
 
     <div class="control" id="c-arrivals">
@@ -69,7 +80,7 @@
         <span class="name" title="How many cars arrive at the start of the road each minute, on average. They merge straight in, and only wait if traffic is backed up to the entrance.">cars per minute</span>
         <span class="value" id="v-arrivals"></span>
       </div>
-      <input type="range" id="arrivals" min="0" max="60" step="1"
+      <input type="range" id="arrivals" min="0" max="90" step="1"
         title="How many cars arrive at the start of the road each minute, on average. They merge straight in, and only wait if traffic is backed up to the entrance." />
     </div>
 
@@ -224,8 +235,10 @@
           halfway between the car ahead and the car behind, and toward the average of their two
           speeds. A slowdown then gets shared with the car behind instead of only passed back, so
           waves fade instead of growing. The idea is Berthold Horn's "bilateral control."</li>
-        <li><b>Tailgaters</b> follow half a second back and speed up and brake harder. More cars
-          fit through while it flows, and when it jams, it jams harder.</li>
+        <li><b>Aggressive</b> drivers follow half a second back and speed up and brake harder.
+          They change lanes whenever the other lane is even a little faster, and they'll cut in
+          front of someone who then has to brake hard. More cars fit through while it flows, and
+          when it jams, it jams harder.</li>
         <li><b>Cautious</b> drivers leave almost two seconds and drive gently.</li>
         <li><b>Perfect</b> drivers do exactly what the car ahead does, the instant it does it: when
           it brakes, they brake just as hard, and when it speeds up, so do they. They have no
@@ -251,6 +264,19 @@
         A road can only carry so many cars an hour, though, and a jam carries fewer. When the
         jam backs up all the way to the start, new cars have to wait, and a count shows how many
         are waiting.</p>
+
+      <div class="section-label">lanes</div>
+      <p>With more than one lane, each driver keeps asking whether the lane next to them is
+        better. They work out how hard they could speed up there compared with here, and take
+        off part of the slowdown they'd cause the car they'd pull in front of (polite drivers
+        count more of it). If the gain is big enough, and that car wouldn't have to brake harder
+        than is safe, they put the signal on, wait a moment, and move over. They also feel a small
+        pull back to the right lane. This rule is called MOBIL, from Kesting, Treiber and Helbing.</p>
+      <p>The two merge roads lose their left lane partway along. In an <b>early merge</b>,
+        drivers move over as soon as they see the lane is ending. In a <b>zipper merge</b>, they
+        use both lanes to the end and then take turns: the car behind in the other lane lets one
+        in, then goes. Turn up the cars per minute and compare where the slowdown starts and how
+        far back it reaches.</p>
     </about-modal>
   </div>
 

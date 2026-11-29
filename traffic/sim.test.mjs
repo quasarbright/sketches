@@ -128,8 +128,8 @@ test("mixed traffic has every kind of driver, and switching behavior changes eve
   const r = makeRoad({ length: 2000, seed: 3, behavior: "mixed" });
   spreadCars(r, 200);
   assert.deepEqual(new Set(r.cars.map((c) => c.style)), new Set(Object.keys(STYLES)));
-  setBehavior(r, "tailgate");
-  assert.ok(r.cars.every((c) => c.style === "tailgate"));
+  setBehavior(r, "aggressive");
+  assert.ok(r.cars.every((c) => c.style === "aggressive"));
 });
 
 test("open road: more arrivals put more cars through, up to what the road can carry", () => {
@@ -171,4 +171,53 @@ test("open road: cars merge straight in, and a deer's queue drains at the defaul
   addDeer(r, 150, 4);
   run(r, 240);
   assert.equal(r.waiting, 0, `${r.waiting} still waiting 4 minutes after the deer`);
+});
+
+test("lanes: drivers change lanes, always signal first, and never overlap", () => {
+  const r = makeRoad({ length: 1600, lanes: 3, seed: 5, behavior: "mixed" });
+  spreadCars(r, 100);
+  const lane = new Map(r.cars.map((c) => [c, c.lane])), signaled = new Map();
+  let changes = 0;
+  run(r, 200, (road) => {
+    noOverlap(road);
+    for (const c of road.cars) {
+      if (c.signal && c.shift >= 1) signaled.set(c, (signaled.get(c) || 0) + 0.05);
+      if (lane.get(c) !== c.lane) {
+        changes++;
+        assert.equal(Math.abs(c.lane - lane.get(c)), 1, "one lane at a time");
+        assert.ok((signaled.get(c) || 0) >= 0.25, `changed lanes after signaling ${signaled.get(c) || 0} s`);
+        assert.ok(c.signal, "blinker stays on while moving over");
+        signaled.set(c, 0); lane.set(c, c.lane);
+      }
+    }
+  });
+  assert.ok(changes > 20, `only ${changes} lane changes`);
+});
+
+test("lanes: aggressive drivers change lanes more than normal ones", () => {
+  const count = (behavior) => {
+    const r = makeRoad({ length: 1600, lanes: 2, seed: 3, behavior });
+    spreadCars(r, 60);
+    const lane = new Map(r.cars.map((c) => [c, c.lane]));
+    let n = 0;
+    run(r, 200, (road) => { for (const c of road.cars) if (lane.get(c) !== c.lane) { n++; lane.set(c, c.lane); } });
+    return n;
+  };
+  const a = count("aggressive"), n = count("normal");
+  assert.ok(a > n * 2, `aggressive ${a} vs normal ${n}`);
+});
+
+test("merges: nobody drives past the end of the lane that ends, and both kinds carry the traffic", () => {
+  for (const zipper of [false, true]) {
+    const r = makeRoad({ length: 900, ring: false, lanes: 2, drop: { at: 560, zipper }, inflow: 20 / 60, seed: 2 });
+    const out = new Set();
+    run(r, 300, (road) => {
+      noOverlap(road);
+      for (const c of road.cars) {
+        assert.ok(!(c.lane === 1 && c.x > 560.01), `car in the ending lane at ${c.x}`);
+        if (c.gone && road.time > 60) out.add(c);
+      }
+    });
+    assert.ok(out.size / 240 * 60 > 17, `${zipper ? "zipper" : "early"}: only ${out.size / 4} a minute through`);
+  }
 });

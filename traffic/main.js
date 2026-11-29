@@ -1,7 +1,7 @@
 // Traffic: the view. Draws the road (a circle for the ring, a straight line for the open road),
 // the cars on it, and deer. All the driving lives in sim.js.
 import { isBackground } from "../shared/cohesion.js";
-import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, CAR_LEN, MIN_GAP } from "./sim.js";
+import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss } from "./colors.js";
 import "./about.js";
 
@@ -21,7 +21,7 @@ const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice 
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { perMile: 32, perMin: 12, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -34,9 +34,15 @@ function driverParams() {
   return { v0: settings.mph * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
 }
 
+const MERGE_AT = 0.62;        // the merge presets: where along the road the left lane ends
+const isMerge = () => state.kind === "merge" || state.kind === "zipper";
+/** Lanes on the road: the picker's, but a merge needs at least two. */
+const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
+
 export function restart() {
   const len = roadLength();
-  state.road = makeRoad({ length: len, ring: state.kind === "ring", inflow: settings.perMin / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
+  state.road = makeRoad({ length: len, ring: state.kind === "ring", lanes: laneCount(), inflow: settings.perMin / 60, seed: (Math.random() * 1e9) | 0, ...driverParams(),
+    drop: isMerge() ? { at: len * MERGE_AT, zipper: state.kind === "zipper" } : null });
   setBehavior(state.road, settings.behavior);
   if (state.kind === "ring") spreadCars(state.road, perMeter() * len);
   // the ring starts evenly spaced; the open road starts already flowing, end to end
@@ -51,26 +57,28 @@ function matchTraffic() {
   const want = Math.min(maxCars(road), Math.round(perMeter() * road.length));
   while (road.cars.length > want) {
     const c = road.cars[(Math.random() * road.cars.length) | 0];
-    fades.push({ x: c.x, v: c.v, acc: 0, t0: performance.now() });
+    fades.push({ x: c.x, v: c.v, acc: 0, lane: c.lane, t0: performance.now() });
     removeCar(road, c);
   }
   while (road.cars.length < want) {
     const spot = biggestGap(road);
     if (!spot) break;
     // join halfway along the biggest gap, at the speed of the car ahead
-    const c = addCar(road, spot.x, Math.min(spot.ahead ? spot.ahead.v : road.v0, road.v0));
+    const c = addCar(road, spot.x, Math.min(spot.ahead ? spot.ahead.v : road.v0, road.v0), spot.lane);
     spawns.set(c, performance.now());
   }
 }
 function biggestGap(road) {
-  const cs = road.cars.slice().sort((a, b) => a.x - b.x);
-  if (!cs.length) return { x: 0, ahead: null };
   let best = -1, out = null;
-  for (let i = 0; i < cs.length; i++) {
-    const next = cs[(i + 1) % cs.length];
-    const nx = i + 1 < cs.length ? next.x : next.x + road.length;
-    const g = nx - CAR_LEN - cs[i].x;
-    if (g > best) { best = g; out = { x: (cs[i].x + CAR_LEN + g / 2 + CAR_LEN / 2) % road.length, ahead: next }; }
+  for (let l = 0; l < road.lanes; l++) {
+    const cs = road.cars.filter((c) => c.lane === l).sort((a, b) => a.x - b.x);
+    if (!cs.length) { if (road.length > best) { best = road.length; out = { x: (l / road.lanes) * road.length, ahead: null, lane: l }; } continue; }
+    for (let i = 0; i < cs.length; i++) {
+      const next = cs[(i + 1) % cs.length];
+      const nx = i + 1 < cs.length ? next.x : next.x + road.length;
+      const g = nx - CAR_LEN - cs[i].x;
+      if (g > best) { best = g; out = { x: (cs[i].x + CAR_LEN + g / 2 + CAR_LEN / 2) % road.length, ahead: next, lane: l }; }
+    }
   }
   return best > 2 * (CAR_LEN + MIN_GAP) ? out : null;
 }
@@ -108,7 +116,9 @@ export function layout() {
   const cx = (R.left + R.right) / 2, cy = (R.top + R.bottom) / 2;
   // pixels per meter: big enough that a car reads as a car on a phone
   L.ppm = Math.max(2.4, Math.min(6, Math.min(w, h) / 190));
-  L.roadW = ROAD_W * L.ppm;
+  L.laneW = ROAD_W * L.ppm;
+  L.lanes = laneCount();
+  L.roadW = L.laneW * L.lanes;
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
   if (state.kind === "ring") L.path = circleLoop(cx, cy, Math.min(w, h) / 2 - pad);
   else if (R.right - R.left >= R.bottom - R.top) L.path = straight(R.left + pad, cy, R.right - pad, cy);
@@ -126,6 +136,7 @@ function rescaleRoad() {
   const next = roadLength(), k = next / road.length;
   if (Math.abs(k - 1) < 1e-6) return;
   road.length = next;
+  if (road.drop) road.drop.at *= k;
   for (const c of road.cars) c.x *= k;
   for (const d of road.deer) d.x *= k;
   for (const [, v] of deerViews) v.x *= k;
@@ -143,7 +154,7 @@ function nearestX(px, py) {
     if (d < best) { best = d; bs = p.s; }
   }
   const x = state.kind === "ring" ? bs / L.ppm : (bs - L.gap / 2) / L.ppm;
-  if (state.kind === "open" && (x < 0 || x > state.road.length)) return { x: null, dist: Infinity };
+  if (state.kind !== "ring" && (x < 0 || x > state.road.length)) return { x: null, dist: Infinity };
   return { x, dist: Math.sqrt(best) };
 }
 
@@ -178,47 +189,116 @@ function straight(ax, ay, bx, by) {
   });
 }
 
-function drawRoad() {
-  const { path, roadW } = L;
-  ctx.save();
-  ctx.lineWidth = roadW; ctx.lineCap = "round"; ctx.lineJoin = "round";
-  ctx.strokeStyle = COLORS.road;
-  ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-  ctx.beginPath();
-  if (state.kind === "ring") {
-    path.samples.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-  } else {
-    const a = L.gap / 2, b = path.len - L.gap / 2;
-    for (let s = a, first = true; s <= b; s += 3, first = false) { const p = path.at(s); first ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y); }
-    const pb = path.at(b); ctx.lineTo(pb.x, pb.y);
+/** Sideways offset (px, + is the driver's right) of the middle of lane l, which may be fractional. */
+function laneLat(l) { return ((L.lanes - 1) / 2 - l) * L.laneW; }
+/** Points along the road from s0 to s1 (px along the path), shifted sideways by lat px. */
+function offsetPts(lat, s0, s1, stepPx = 3) {
+  const pts = [];
+  for (let s = s0; ; s += stepPx) {
+    const t = Math.min(s, s1), p = L.path.at(t);
+    pts.push({ x: p.x - Math.sin(p.a) * lat, y: p.y + Math.cos(p.a) * lat });
+    if (t >= s1) break;
   }
+  return pts;
+}
+function strokePts(pts, close = false) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  if (close) ctx.closePath();
   ctx.stroke();
+}
+const sOf = (x) => (state.kind === "ring" ? x * L.ppm : L.gap / 2 + x * L.ppm);
+
+function drawRoad() {
+  const { path, roadW, laneW, lanes } = L;
+  const ring = state.kind === "ring", drop = state.road?.drop;
+  const s0 = ring ? 0 : L.gap / 2, s1 = ring ? path.len : path.len - L.gap / 2;
+  ctx.save();
+  ctx.strokeStyle = COLORS.road; ctx.fillStyle = COLORS.road;
+  ctx.lineCap = ring ? "butt" : "round"; ctx.lineJoin = "round";
+  ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  if (!drop) {
+    ctx.lineWidth = roadW;
+    strokePts(ring ? path.samples : offsetPts(0, s0, s1), ring);
+  } else {
+    // the lanes that go all the way, then the left lane up to where it ends, tapering off
+    const keep = lanes - 1, at = sOf(drop.at), taper = Math.min(45, state.road.length * 0.08) * L.ppm;
+    ctx.lineWidth = keep * laneW;
+    strokePts(offsetPts(laneW / 2, s0, s1));
+    const outer = -roadW / 2, inner = outer + laneW;
+    const edge = offsetPts(outer, s0, at, 6).concat(offsetPts(inner, at + taper, at + taper));
+    const back = offsetPts(inner + 1, s0, at + taper, 6).reverse();
+    ctx.beginPath();
+    edge.concat(back).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath(); ctx.fill();
+    // round off the start of that lane like the rest of the road
+    const st = offsetPts(outer + laneW / 2, s0, s0)[0];
+    ctx.beginPath(); ctx.arc(st.x, st.y, laneW / 2, 0, Math.PI * 2); ctx.fill();
+  }
   ctx.restore();
-  if (state.kind === "open") {
-    // arrows painted at the entrance and exit, in the direction of travel
-    for (const s of [L.gap / 2 + roadW * 1.3, path.len - L.gap / 2 - roadW * 1.3]) {
-      const p = path.at(s);
-      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.a);
-      const k = roadW * 0.22;
-      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1.5, roadW * 0.1);
-      ctx.lineCap = "round"; ctx.lineJoin = "round";
-      ctx.beginPath(); ctx.moveTo(-k, -k); ctx.lineTo(0, 0); ctx.lineTo(-k, k); ctx.stroke();
-      ctx.restore();
+
+  // dashed lines between lanes: 10 ft painted, 30 ft gap
+  if (lanes > 1) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1, L.ppm * 0.15);
+    ctx.setLineDash([3 * L.ppm, 9 * L.ppm]);
+    for (let i = 0; i < lanes - 1; i++) {
+      const lat = laneLat(i) - laneW / 2;
+      const end = drop && i === lanes - 2 ? sOf(drop.at) : s1;
+      if (ring) strokePts(offsetPts(lat, 0, path.len, 4), true);
+      else strokePts(offsetPts(lat, s0 + laneW, end - (end === s1 ? laneW : 0), 4));
     }
+    ctx.restore();
+  }
+
+  if (!ring) {
+    // arrows painted at the entrance and exit, in the direction of travel, in every lane
+    const arrow = (s, lat, bend = 0) => {
+      const p = offsetPts(lat, s, s)[0], a = path.at(s).a + bend;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(a);
+      const k = laneW * 0.22;
+      ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1.5, laneW * 0.1);
+      ctx.lineCap = "round"; ctx.lineJoin = "round";
+      ctx.beginPath(); ctx.moveTo(-k, -k); ctx.lineTo(0, 0); ctx.lineTo(-k, k);
+      if (bend) { ctx.moveTo(0, 0); ctx.lineTo(-k * 2.4, 0); }
+      ctx.stroke();
+      ctx.restore();
+    };
+    for (let l = 0; l < lanes; l++) {
+      arrow(s0 + laneW * 1.3, laneLat(l));
+      if (!drop || l < lanes - 1) arrow(s1 - laneW * 1.3, laneLat(l));
+    }
+    // merge arrows in the lane that ends, bending right
+    if (drop) for (const back of [70, 35]) arrow(sOf(drop.at - back), laneLat(lanes - 1), 0.5);
   }
 }
 
 /** Where a car whose front bumper is at x (m) is drawn: its middle. */
-function carPose(x) { return roadAt(x - CAR_LEN / 2); }
+function carPose(x, lat = 0) {
+  const p = roadAt(x - CAR_LEN / 2);
+  return { x: p.x - Math.sin(p.a) * lat, y: p.y + Math.cos(p.a) * lat, a: p.a };
+}
+const smooth = (t) => t * t * (3 - 2 * t);
+/** Where a car is across the road (px), easing from its old lane while it changes lanes,
+ *  and how far its nose is turned toward the new one. */
+function carLat(car) {
+  if (car.lane == null) return { lat: 0, tilt: 0 };
+  const from = car.fromLane ?? car.lane, u = car.shift ?? 1;
+  if (u >= 1 || from === car.lane) return { lat: laneLat(car.lane), tilt: 0 };
+  const lat = laneLat(from + (car.lane - from) * smooth(u));
+  // sideways speed against forward speed, both in m/s
+  const side = (laneLat(car.lane) - laneLat(from)) / L.ppm * 6 * u * (1 - u) / (car.shiftDur || 2);
+  return { lat, tilt: Math.atan2(side, Math.max(car.v, 3)) };
+}
 
 function drawCar(car, alpha = 1, scale = 1, fill = null) {
-  const p = carPose(car.x);
+  const { lat, tilt } = carLat(car);
+  const p = carPose(car.x, lat);
   // at least 6 px wide, so the roof marks stay readable on a phone (length stays to scale)
   const cl = CAR_LEN * L.ppm * scale, cw = Math.max(6, CAR_W * L.ppm) * scale;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.translate(p.x, p.y); ctx.rotate(p.a);
+  ctx.translate(p.x, p.y); ctx.rotate(p.a + tilt);
   roundRect(ctx, -cl / 2, -cw / 2, cl, cw, Math.min(cw, cl) * 0.32);
   ctx.fillStyle = fill || speedCss(car.v, state.road.v0); ctx.fill();
   if (!fill) {
@@ -235,6 +315,14 @@ function drawCar(car, alpha = 1, scale = 1, fill = null) {
       ctx.beginPath(); ctx.arc(-cl / 2 + r * 0.9, -cw / 2 + r * 1.1, r, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(-cl / 2 + r * 0.9, cw / 2 - r * 1.1, r, 0, Math.PI * 2); ctx.fill();
     }
+    // turn signal: amber, front and back corners on the side they're moving to, blinking
+    // (blinking in sim time, about 1.5 flashes a second like a real one)
+    if (car.signal && (state.road.time * 1.5) % 1 < 0.55) {
+      const side = -car.signal * (cw / 2), r = Math.max(2, cw * 0.3);
+      ctx.fillStyle = "#ffa400"; ctx.shadowColor = "rgba(255, 164, 0, 1)"; ctx.shadowBlur = r * 4;
+      for (const fx of [cl / 2 - r * 0.7, -cl / 2 + r * 0.7]) { ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill(); }
+      ctx.shadowBlur = 0;
+    }
   }
   ctx.restore();
 }
@@ -245,7 +333,7 @@ function drawMark(style, x, y, r, c = ctx) {
   c.fillStyle = "#fff"; c.strokeStyle = "#fff"; c.lineWidth = Math.max(1, r * 0.45);
   c.beginPath();
   if (style === "middle") { c.arc(x, y, r * 0.85, 0, Math.PI * 2); c.fill(); }                        // dot
-  else if (style === "tailgate") { c.moveTo(x + r, y); c.lineTo(x - r * 0.8, y - r); c.lineTo(x - r * 0.8, y + r); c.closePath(); c.fill(); } // arrow forward
+  else if (style === "aggressive") { c.moveTo(x + r, y); c.lineTo(x - r * 0.8, y - r); c.lineTo(x - r * 0.8, y + r); c.closePath(); c.fill(); } // arrow forward
   else if (style === "cautious") { c.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5); c.stroke(); } // hollow square
   else if (style === "perfect") { c.moveTo(x - r, y); c.lineTo(x + r, y); c.moveTo(x, y - r); c.lineTo(x, y + r); c.stroke(); } // plus
   c.restore();
@@ -253,15 +341,15 @@ function drawMark(style, x, y, r, c = ctx) {
 
 /** Three little z's drifting up from a driver who isn't paying attention. */
 function drawZzz(car, t, fade = 1) {
-  const p = carPose(car.x);
-  const size = Math.max(14, Math.min(18, L.roadW * 0.8));
+  const p = carPose(car.x, carLat(car).lat);
+  const size = Math.max(14, Math.min(18, L.laneW * 0.8));
   ctx.save();
   ctx.font = `800 ${size}px ${COLORS.ui}`;
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(251,248,241,.85)"; ctx.fillStyle = "#3d5a80";
   for (let i = 0; i < 3; i++) {
     const k = ((t * 1.4 + i / 3) % 1);         // each z rises and fades, one after another
-    const x = p.x + size * (0.15 + 0.5 * k), y = p.y - L.roadW * 0.45 - size * (0.2 + 1.3 * k);
+    const x = p.x + size * (0.15 + 0.5 * k), y = p.y - L.laneW * 0.45 - size * (0.2 + 1.3 * k);
     const s = size * (0.65 + 0.45 * k);
     ctx.globalAlpha = fade * Math.min(1, (1 - k) * 2.2) * Math.min(1, k * 5);
     ctx.font = `800 ${s}px ${COLORS.ui}`;
@@ -306,7 +394,7 @@ function draw(now) {
   for (const car of road.cars) {
     let alpha = 1, scale = 1;
     // open road: fade in over the first car length on the road, out over the last
-    if (state.kind === "open") alpha = Math.max(0, Math.min(1, (car.x - CAR_LEN) / CAR_LEN, (road.length - car.x + CAR_LEN) / CAR_LEN));
+    if (state.kind !== "ring") alpha = Math.max(0, Math.min(1, (car.x - CAR_LEN) / CAR_LEN, (road.length - car.x + CAR_LEN) / CAR_LEN));
     const t0 = spawns.get(car);
     if (t0 != null) { const k = Math.min(1, (now - t0) / 250); scale = 0.5 + 0.5 * ease(k); alpha *= k; if (k >= 1) spawns.delete(car); }
     if (alpha > 0) drawCar(car, alpha, scale);
@@ -388,7 +476,7 @@ function pick(px, py) {
   let car = null, best = reach;
   for (const c of state.road.cars) {
     if (c.gone) continue;
-    const p = carPose(c.x);
+    const p = carPose(c.x, carLat(c).lat);
     const d = Math.hypot(p.x - px, p.y - py);
     if (d < best) { best = d; car = c; }
   }
@@ -495,7 +583,12 @@ function syncPanel() {
   if (!$("traffic")) return;
   for (const b of document.querySelectorAll("#roads .btn")) b.classList.toggle("is-active", b.dataset.road === state.kind);
   $("c-traffic").hidden = state.kind !== "ring";
-  $("c-arrivals").hidden = state.kind !== "open";
+  $("c-arrivals").hidden = state.kind === "ring";
+  for (const b of document.querySelectorAll("#lanes .btn")) {
+    b.classList.toggle("is-active", +b.dataset.lanes === laneCount());
+    b.disabled = isMerge() && +b.dataset.lanes < 2;
+    b.title = b.disabled ? "A merge needs at least two lanes: one of them ends." : `${b.dataset.lanes} lane${b.dataset.lanes > 1 ? "s" : ""}`;
+  }
   $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile}`;
   $("behavior").value = settings.behavior;
   $("mix-key").hidden = settings.behavior !== "mixed";
@@ -514,6 +607,10 @@ if (!background) {
   for (const b of document.querySelectorAll("#roads .btn")) b.addEventListener("click", () => {
     if (b.dataset.road === state.kind) return;
     state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel(); syncHint();
+  });
+  for (const b of document.querySelectorAll("#lanes .btn")) b.addEventListener("click", () => {
+    if (b.disabled || +b.dataset.lanes === laneCount()) return;
+    settings.lanes = +b.dataset.lanes; state.road = null; layout(); restart(); syncPanel();
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
