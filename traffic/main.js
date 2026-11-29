@@ -22,7 +22,7 @@ const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice 
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
 export const settings = { perMile: 32, perMin: 24, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
-export const state = { kind: "ring", road: null, speed: 1, paused: false, tool: "brake" };
+export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
 const dozing = new Map();     // car -> wall time to stop showing its zzz
@@ -332,12 +332,28 @@ function draw(now) {
     drawDeerAt(g.x, g.side * far * ease(k), g.side, 1 - k);
   }
   drawCenterHint(now);
+  drawQueue();
   drawHover();
 }
 
-/** In the middle of the ring, until the first tap: what to do. */
+/** Open road: how many cars are queued up at the start, waiting for room to pull in. */
+function drawQueue() {
+  const road = state.road;
+  if (road.ring || !road.waiting) return;
+  const p = roadAt(0), size = 13;
+  const horizontal = Math.abs(Math.cos(p.a)) > 0.5;
+  ctx.save();
+  ctx.font = `600 ${size}px ${COLORS.ui}`; ctx.fillStyle = COLORS.muted;
+  ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  // above a horizontal road; beside a vertical one, clear of the asphalt
+  if (horizontal) ctx.fillText(`${road.waiting} waiting`, p.x, p.y - L.roadW / 2 - size);
+  else ctx.fillText(`${road.waiting} waiting`, p.x + L.roadW / 2 + 10, p.y + size);
+  ctx.restore();
+}
+
+/** In the middle of the ring, until the first deer: what to do. */
 function drawCenterHint(now) {
-  if (background || state.kind !== "ring" || state.tool !== "brake") return;
+  if (background || state.kind !== "ring") return;
   const a = state.tappedAt ? 1 - (now - state.tappedAt) / 600 : 1;
   if (a <= 0) return;
   const c = roadAt(state.road.length / 2), top = roadAt(0);
@@ -349,7 +365,7 @@ function drawCenterHint(now) {
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = COLORS.muted;
   ctx.font = `600 ${size}px ${COLORS.ui}`;
-  const text = `${verb()} a car to slam its brakes`;
+  const text = `${verb()} the road to send a deer across`;
   let s = size;
   ctx.font = `600 ${s}px ${COLORS.ui}`;
   while (s > 12 && ctx.measureText(text).width > r * 1.7) { s -= 1; ctx.font = `600 ${s}px ${COLORS.ui}`; }
@@ -360,28 +376,8 @@ function drawCenterHint(now) {
 function drawHover() {
   if (!hover || background) { canvas.style.cursor = "default"; return; }
   const target = pick(hover.x, hover.y);
-  let cursor = "default";
-  if (state.tool === "brake" || state.tool === "remove") {
-    if (target.car && target.car !== holding) {
-      cursor = "pointer";
-      const p = carPose(target.car.x);
-      ctx.save();
-      ctx.strokeStyle = state.tool === "remove" ? COLORS.danger : COLORS.text;
-      ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(p.x, p.y, CAR_LEN * L.ppm * 0.75, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
-    }
-  } else if (target.x != null) {
-    if (state.tool === "add") {
-      const x = addSpot(target.x);
-      if (x != null) { cursor = "pointer"; drawCar({ x, v: 0 }, 0.6, 1, "#ffffff"); }
-      else cursor = "not-allowed";
-    } else {
-      cursor = "pointer";
-      drawDeerAt(deerSpot(target.x), 0, 1, 0.45);
-    }
-  }
-  canvas.style.cursor = cursor;
+  if (target.x != null) drawDeerAt(deerSpot(target.x), 0, 1, 0.45);
+  canvas.style.cursor = target.x != null ? "pointer" : "default";
 }
 
 // ---------------------------------------------------------------- picking and tools
@@ -402,16 +398,6 @@ function dist(road, a, b) {
   return road.ring ? Math.min(d, road.length - d) : d;
 }
 /** Where a new car would go for a tap at x: the front bumper, nudged up to a few meters to fit. */
-function addSpot(x) {
-  const road = state.road;
-  for (const dx of [0, 2, -2, 4, -4, 6, -6]) {
-    let front = x + CAR_LEN / 2 + dx;
-    if (road.ring) front = ((front % road.length) + road.length) % road.length;
-    else if (front < CAR_LEN || front > road.length) continue;
-    if (road.cars.every((c) => dist(road, c.x, front) >= CAR_LEN + MIN_GAP)) return front;
-  }
-  return null;
-}
 /** A deer steps into the road at x, or just behind the car that's there. */
 function deerSpot(x) {
   const road = state.road;
@@ -423,30 +409,13 @@ function deerSpot(x) {
   return x;
 }
 
-let holding = null;
 function onDown(e) {
   if (background) return;
-  canvas.setPointerCapture?.(e.pointerId);
-  const { car, x } = pick(e.clientX, e.clientY);
-  const road = state.road;
-  if (state.tool === "brake" && car) {
-    car.stopping = true; car.held = true; holding = car;
-    if (!state.tappedAt) { state.tappedAt = performance.now(); syncHint(); }
-  } else if (state.tool === "remove" && car) {
-    fades.push({ x: car.x, v: car.v, acc: car.acc, t0: performance.now() });
-    removeCar(road, car);
-    if (road.ring) { settings.perMile = Math.round((road.cars.length * MILE) / road.length); syncPanel(); }
-  } else if (state.tool === "add" && x != null) {
-    const front = addSpot(x);
-    if (front == null) return;
-    const c = addCar(road, front, 0);
-    spawns.set(c, performance.now());
-    if (road.ring) { settings.perMile = Math.round((road.cars.length * MILE) / road.length); syncPanel(); }
-  } else if (state.tool === "deer" && x != null) {
-    addDeer(road, deerSpot(x), DEER_SECS);
-  }
+  const { x } = pick(e.clientX, e.clientY);
+  if (x == null) return;
+  addDeer(state.road, deerSpot(x), DEER_SECS);
+  if (!state.tappedAt) { state.tappedAt = performance.now(); syncHint(); }
 }
-function onUp() { if (holding) { holding.held = false; holding = null; } }
 
 // ---------------------------------------------------------------- loop
 let lastT = 0, avgDt = 0, simAcc = 0;
@@ -497,29 +466,11 @@ function tick(now) {
 // ---------------------------------------------------------------- UI
 const coarse = matchMedia("(pointer: coarse)");
 const verb = () => (coarse.matches ? "Tap" : "Click");
-const HINTS = {
-  brake: () => `${verb()} a car to slam its brakes. Hold to keep it stopped.`,
-  deer: () => `${verb()} the road to send a deer across.`,
-  add: () => `${verb()} the road to add a car.`,
-  remove: () => `${verb()} a car to take it off the road.`,
-};
-const TIPS = {
-  brake: () => `Brake (B): ${verb().toLowerCase()} a car to make it brake hard to a stop. Hold to keep it stopped.`,
-  deer: () => `Deer (D): ${verb().toLowerCase()} the road to send a deer across. Cars stop for it.`,
-  add: () => `Add Car (A): ${verb().toLowerCase()} the road to put a car there.`,
-  remove: () => `Remove Car (X): ${verb().toLowerCase()} a car to take it off the road.`,
-};
-/** While the ring's center says "tap a car to slam its brakes", the header only adds the rest. */
-const centerHintUp = () => !background && state.kind === "ring" && state.tool === "brake" && !state.tappedAt;
+/** While the ring's center says what to tap, the header only adds the rest. */
+const centerHintUp = () => !background && state.kind === "ring" && !state.tappedAt;
 function syncHint() {
   const el = $("hint");
-  if (el) el.textContent = centerHintUp() ? "Hold to keep it stopped." : HINTS[state.tool]();
-  for (const b of document.querySelectorAll(".tool[data-tool]")) b.dataset.tooltip = TIPS[b.dataset.tool]();
-}
-export function setTool(t) {
-  state.tool = t;
-  for (const b of document.querySelectorAll(".tool[data-tool]")) b.classList.toggle("is-active", b.dataset.tool === t);
-  syncHint();
+  if (el) el.textContent = centerHintUp() ? "Cars brake for deer, and the slowdown spreads back." : `${verb()} the road to send a deer across. Cars stop for it.`;
 }
 
 const PAUSE_SVG = '<svg viewBox="0 0 24 24"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg>';
@@ -539,7 +490,7 @@ function syncPanel() {
   for (const b of document.querySelectorAll("#roads .btn")) b.classList.toggle("is-active", b.dataset.road === state.kind);
   $("c-traffic").hidden = state.kind !== "ring";
   $("c-arrivals").hidden = state.kind !== "open";
-  $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile} cars/mi`;
+  $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile}`;
   $("behavior").value = settings.behavior;
   $("mix-key").hidden = settings.behavior !== "mixed";
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
@@ -554,7 +505,6 @@ function syncPanel() {
 function applyDrivers() { Object.assign(state.road, driverParams()); }
 
 if (!background) {
-  for (const b of document.querySelectorAll(".tool[data-tool]")) b.addEventListener("click", () => setTool(b.dataset.tool));
   for (const b of document.querySelectorAll("#roads .btn")) b.addEventListener("click", () => {
     if (b.dataset.road === state.kind) return;
     state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel(); syncHint();
@@ -574,12 +524,9 @@ if (!background) {
   $("restart").addEventListener("click", () => restart());
 
   canvas.addEventListener("pointerdown", onDown);
-  addEventListener("pointerup", onUp);
-  addEventListener("pointercancel", onUp);
   canvas.addEventListener("pointermove", (e) => { hover = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null; });
   canvas.addEventListener("pointerleave", () => { hover = null; });
 
-  const KEYS = { b: "brake", d: "deer", a: "add", x: "remove" };
   addEventListener("keydown", (e) => {
     if (e.target.closest && e.target.closest("input, select, textarea")) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -589,7 +536,6 @@ if (!background) {
     else if (k === "r") restart();
     else if (e.key === "[" || e.key === "-") slower();
     else if (e.key === "]" || e.key === "=" || e.key === "+") faster();
-    else if (KEYS[k]) setTool(KEYS[k]);
   });
   coarse.addEventListener?.("change", syncHint);
 
@@ -613,4 +559,4 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, setTool, roadAt, carPose };
+window.traffic = { state, settings, restart, layout, L, roadAt, carPose };

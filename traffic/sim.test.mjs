@@ -131,3 +131,15 @@ test("mixed traffic has every kind of driver, and switching behavior changes eve
   setBehavior(r, "tailgate");
   assert.ok(r.cars.every((c) => c.style === "tailgate"));
 });
+
+test("open road: more arrivals put more cars through, up to what the road can carry", () => {
+  const through = (perMin) => {
+    const r = makeRoad({ length: 400, ring: false, inflow: perMin / 60, seed: 4 });
+    const out = new Set();
+    run(r, 300, (road) => { if (road.time > 60) for (const c of road.cars) if (c.gone) out.add(c); });
+    return (out.size / 240) * 60;
+  };
+  const a = through(6), b = through(12), c = through(24);
+  assert.ok(a < b && b < c, `${a} ${b} ${c}`);
+  assert.ok(c > 18, `only ${c} of 24 a minute got through`);
+});

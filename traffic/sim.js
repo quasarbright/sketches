@@ -234,7 +234,7 @@ export function step(road, dt = 0.05) {
 
 /** Open road: cars arrive at random (inflow per second) and pull in when there's room. */
 function enter(road, dt) {
-  if (road.rng() < road.inflow * dt) road.waiting = Math.min(road.waiting + 1, 3);
+  if (road.rng() < road.inflow * dt) road.waiting = Math.min(road.waiting + 1, 99);
   if (!road.waiting) return null;
   if (road.deer.some((d) => d.t > 0 && d.x < 20)) return null;
   const live = road.cars.filter((c) => !c.gone);
@@ -244,7 +244,9 @@ function enter(road, dt) {
     const gap = first.x - CAR_LEN;
     // come in at the speed of the car ahead, once it's a comfortable distance down the road
     v = Math.min(road.v0, first.v);
-    if (gap < equilibriumGap(Math.max(v, 5), road) * 0.9) return null;
+    // (their usual following distance; waiting for the free-road gap would cap arrivals at
+    // well under the slider's setting)
+    if (gap < MIN_GAP + Math.max(v, 5) * road.T * 2.0) return null;
   }
   road.waiting--;
   const car = addCar(road, 0, v);
