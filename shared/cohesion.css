@@ -227,7 +227,12 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
 /* short screens (a phone or unfolded foldable in landscape): start the rail under the title
    instead of centering it, and tighten it so it fits */
 @media (max-height: 600px) and (min-width: 701px) {
-  .tool-rail { top: 64px; transform: none; gap: 6px; max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none; }
+  /* it scrolls if it has to, so pad the scroll box (and pull it back by the same amount) to keep
+     the groups' rounded corners and shadows from being clipped into a square */
+  .tool-rail {
+    top: 56px; transform: none; gap: 6px; max-height: calc(100% - 84px); overflow-y: auto; scrollbar-width: none;
+    padding: 8px 14px 18px; margin: 0 -14px;
+  }
   .tool { width: 34px; height: 34px; }
   .tool-group { padding: 3px; }
 }

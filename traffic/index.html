@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Phantom Jams</title>
+  <title>Traffic</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,7 +16,7 @@
   <canvas id="view"></canvas>
 
   <header class="tj-head">
-    <h1 class="tj-title">Phantom Jams</h1>
+    <h1 class="tj-title">Traffic</h1>
     <p class="tj-hint" id="hint">&nbsp;</p>
   </header>
 
@@ -35,7 +35,7 @@
         <svg viewBox="0 0 24 24"><path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2"/><circle cx="7" cy="17" r="2"/><path d="M9 17h6"/><circle cx="17" cy="17" r="2"/><path d="M19 2v5M16.5 4.5h5"/></svg>
       </button>
       <button class="tool" data-tool="remove" aria-label="Remove car"
-        data-tooltip="Remove Car (E): tap a car to take it off the road.">
+        data-tooltip="Remove Car (X): tap a car to take it off the road.">
         <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a1 1 0 0 1 0-1.4l10-10a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L11 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
     </div>
@@ -49,151 +49,152 @@
       </div>
     </div>
 
-    <div class="control" id="c-cars">
+    <div class="control" id="c-traffic">
       <div class="control-head">
-        <span class="name" title="How many cars are on the loop. Changing it adds or removes cars where they are; nobody else moves.">cars</span>
-        <span class="value" id="v-cars"></span>
+        <span class="name" title="How many cars there are for each kilometer of road. Changing it adds or removes cars where there's room; nobody else moves.">traffic</span>
+        <span class="value" id="v-traffic"></span>
       </div>
-      <input type="range" id="cars" min="0" max="120" step="1"
-        title="How many cars are on the loop. Changing it adds or removes cars where they are; nobody else moves." />
+      <input type="range" id="traffic" min="0" max="140" step="1"
+        title="How many cars there are for each kilometer of road. Changing it adds or removes cars where there's room; nobody else moves." />
     </div>
 
     <div class="control" id="c-arrivals">
       <div class="control-head">
-        <span class="name" title="The chance, each step, that a new car comes in at the start of the road (when the start is clear).">arrivals</span>
+        <span class="name" title="How many cars arrive at the start of the road each minute, on average. They wait until there's room to pull in.">arrivals</span>
         <span class="value" id="v-arrivals"></span>
       </div>
-      <input type="range" id="arrivals" min="0" max="100" step="1"
-        title="The chance, each step, that a new car comes in at the start of the road (when the start is clear)." />
+      <input type="range" id="arrivals" min="0" max="60" step="1"
+        title="How many cars arrive at the start of the road each minute, on average. They wait until there's room to pull in." />
     </div>
 
     <div class="control">
       <div class="control-head">
-        <span class="name" title="The chance, each step, that a driver eases off a little for no reason: a glance at the phone, a slow reaction.">dawdle chance</span>
-        <span class="value" id="v-dawdle"></span>
+        <span class="name" title="The speed every driver would like to go on an empty road.">speed limit</span>
+        <span class="value" id="v-kmh"></span>
       </div>
-      <input type="range" id="dawdle" min="0" max="100" step="1"
-        title="The chance, each step, that a driver eases off a little for no reason: a glance at the phone, a slow reaction." />
+      <input type="range" id="kmh" min="20" max="140" step="10"
+        title="The speed every driver would like to go on an empty road." />
     </div>
 
     <div class="control">
       <div class="control-head">
-        <span class="name" title="The chance, each step, that a driver who has come to a stop waits a moment longer before pulling away.">slow start</span>
-        <span class="value" id="v-slowstart"></span>
+        <span class="name" title="How far behind the car ahead drivers like to stay, in seconds of driving. The usual advice is two seconds.">following distance</span>
+        <span class="value" id="v-follow"></span>
       </div>
-      <input type="range" id="slowstart" min="0" max="100" step="1"
-        title="The chance, each step, that a driver who has come to a stop waits a moment longer before pulling away." />
+      <input type="range" id="follow" min="0.5" max="3" step="0.1"
+        title="How far behind the car ahead drivers like to stay, in seconds of driving. The usual advice is two seconds." />
     </div>
 
     <div class="control">
       <div class="control-head">
-        <span class="name" title="The fastest any car goes, in car lengths per step. 5 is about highway speed.">speed limit</span>
-        <span class="value" id="v-vmax"></span>
+        <span class="name" title="How quickly drivers speed back up, in meters per second each second. Low is a gentle driver; 3 is about as hard as a normal car can go.">acceleration</span>
+        <span class="value" id="v-pickup"></span>
       </div>
-      <input type="range" id="vmax" min="1" max="10" step="1"
-        title="The fastest any car goes, in car lengths per step. 5 is about highway speed." />
+      <input type="range" id="pickup" min="0.2" max="3" step="0.1"
+        title="How quickly drivers speed back up, in meters per second each second. Low is a gentle driver; 3 is about as hard as a normal car can go." />
     </div>
   </control-panel>
 
   <div class="control-bar" id="bar">
     <button class="btn tj-icon" id="pause" aria-label="pause" title="pause / resume (space)"></button>
-    <button class="btn tj-icon" id="slower" aria-label="slower" title="half as many steps per second">
+    <button class="btn tj-icon" id="slower" aria-label="slower" title="half as fast ([)">
       <svg viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
     </button>
-    <span class="tj-speed" id="speed" title="steps per second"></span>
-    <button class="btn tj-icon" id="faster" aria-label="faster" title="twice as many steps per second">
+    <span class="tj-speed" id="speed" title="how fast time runs: 1× is real time"></span>
+    <button class="btn tj-icon" id="faster" aria-label="faster" title="twice as fast (])">
       <svg viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
     </button>
-    <button class="btn tj-icon" id="restart" aria-label="start over" title="Start over with the cars evenly spaced (R)">
+    <button class="btn tj-icon" id="restart" aria-label="start over" title="Start over (R)">
       <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
     </button>
     <about-modal label="about">
-      <h2 class="title">Phantom Jams</h2>
-      <p class="intro">Sometimes the highway slows to a crawl, you inch along for a minute, and then it
-        clears up with no crash, no lane closure, nothing. These jams have no cause you could point to.
-        This is a model of a road where they appear on their own, from four simple rules every
-        driver follows.</p>
+      <h2 class="title">Traffic</h2>
+      <p class="intro">Sometimes the highway slows to a crawl, you inch along for a minute, and then
+        it clears up with no crash or lane closure in sight. Here every driver follows the same few
+        habits, and those jams appear on their own.</p>
 
-      <div class="section-label">a road made of cells</div>
-      <p>Cut a one-lane road into boxes about one car long, called <b>cells</b>. Each cell is
-        empty or holds one car. Time goes in <b>steps</b>, about a second each. A car's speed is
-        how many cells it moves in one step, so with cells about 7.5 m long, a speed of 5 is about
-        135 km/h (85 mph).</p>
-      <p>Every step, each driver does these four things, in order, all at the same time:</p>
+      <div class="section-label">how each driver drives</div>
+      <p>Every driver looks only at the car right ahead of them, and does three things at once:</p>
       <ol>
-        <li><b>Speed up</b> by 1, unless already at the speed limit.</li>
-        <li><b>Don't hit anyone:</b> if the gap to the car ahead is smaller than your speed, slow
-          down to the gap.</li>
-        <li><b>Dawdle:</b> with some small chance, slow down by 1 for no reason.</li>
-        <li><b>Move</b> forward by your speed.</li>
+        <li><b>Speed up</b> toward the speed limit, gently at first and less as they get close
+          to it.</li>
+        <li><b>Keep a following distance:</b> stay a couple of seconds behind the car ahead, plus a
+          couple of meters when stopped.</li>
+        <li><b>Brake</b> when closing in on the car ahead, harder the faster they're closing.</li>
       </ol>
+      <p>Each habit pushes the car's speed up or down, and the car does whatever they add up to,
+        so speeds change smoothly. Below, a car drives up behind one that's stopped, slows to a
+        stop a couple of meters back, then follows it when it pulls away.</p>
       <figure class="tj-fig">
-        <canvas id="fig-rules" class="tj-fig-strip"></canvas>
-        <figcaption id="fig-rules-cap">&nbsp;</figcaption>
+        <canvas id="fig-follow" class="tj-fig-strip"></canvas>
+        <figcaption id="fig-follow-cap">&nbsp;</figcaption>
       </figure>
-      <p>That's the whole model, made by Kai Nagel and Michael Schreckenberg in 1992. The colors
-        are the same as on the road: <span class="tj-c0">red</span> is stopped,
-        <span class="tj-c1">yellow</span> is slow and <span class="tj-c2">green</span> is at the
-        speed limit.</p>
+      <p>Cars are colored by speed, from <span class="tj-c0">red</span> when stopped through
+        <span class="tj-c1">yellow</span> to <span class="tj-c2">green</span> at the speed limit.
+        Brake lights glow when a car brakes hard.</p>
+      <p>This is the <b>Intelligent Driver Model</b> (Treiber, Hennecke and Helbing, 2000). With
+        speed $v$, speed limit $v_0$, gap $s$ to the car ahead, closing speed $\Delta v$,
+        following distance $T$ seconds, acceleration $a$, comfortable braking $b$ and stopped gap
+        $s_0$, each driver's acceleration is</p>
+      <p>$$\dot v = a\left[1 - \left(\frac{v}{v_0}\right)^4 - \left(\frac{s^*}{s}\right)^2\right]$$</p>
+      <p>where</p>
+      <p>$$s^* = s_0 + vT + \frac{v\,\Delta v}{2\sqrt{ab}}$$</p>
+      <p>The first term is speeding up, and $s^*$ is the gap the driver wants. When the real gap is
+        smaller, the last term brakes. Every driver also wobbles a little, the way nobody holds the
+        pedal perfectly still.</p>
 
-      <div class="section-label">a picture of the whole road over time</div>
-      <p>The dark card in the middle of the road draws every car at every step. Each row is one
-        step: the whole road, straightened out, with each car a dot in its speed color. The newest
-        step is the top row, and older steps slide down. A car driving along draws a line slanting
-        to the right.</p>
+      <div class="section-label">a picture of the road over time</div>
+      <p>To see a whole ring road at once, cut it at one point and straighten it into a line, with
+        cars driving left to right. Draw that line every half second, each one under the last. Each
+        car leaves a trail: a line slanting down and to the right while it drives, and straight
+        down while it's stopped.</p>
 
-      <div class="section-label">where the jam comes from</div>
-      <p>Take a ring of 120 cells with 26 evenly spaced cars and no dawdling. Every car has the
-        same gap, picks the same speed, and nothing ever changes. Now let each driver dawdle a
-        quarter of the time, and red streaks appear.</p>
+      <div class="section-label">where jams come from</div>
+      <p>Below are two rings with evenly spaced cars and the same small wobble. With 20 cars per
+        kilometer the trails stay straight. With 40, red streaks appear.</p>
       <figure class="tj-fig tj-pair">
-        <div><canvas id="fig-calm"></canvas><figcaption>no dawdling</figcaption></div>
-        <div><canvas id="fig-dawdle"></canvas><figcaption>dawdle chance 25%</figcaption></div>
+        <div><canvas id="fig-light"></canvas><figcaption>20 cars/km</figcaption></div>
+        <div><canvas id="fig-heavy"></canvas><figcaption>40 cars/km</figcaption></div>
       </figure>
-      <p>A driver who dawdles opens a gap ahead and closes the gap behind. The driver behind has
-        to brake, and since braking can drop a car's speed all at once but speeding up only adds
-        1 per step, they lose more time than the dawdler did. The next driver loses more again.
-        With enough cars on the road, one small slowdown grows until someone stops.</p>
+      <p>When a driver eases off a little, the driver behind sees the gap shrink. They brake a
+        little harder than the first one slowed, because they react both to the gap and to how
+        fast it's closing, and they speed back up only gently. So they pass on a bigger slowdown
+        than they got, the next driver passes on a bigger one still, and a few cars back someone
+        has to stop. In light traffic the gaps are big enough to soak up the wobble before it
+        grows. Drivers who speed back up faster also stop it from growing: set the acceleration
+        to 2 and the jams go away.</p>
 
       <div class="section-label">jams drift backward</div>
-      <p>Below, one car's path is drawn in white. It goes forward the whole time, slows as it
-        reaches a jam, waits, and pulls away from the front. Meanwhile the jam itself drifts
-        backward, because cars leave from its front and new cars join at its back. That's why you
-        never see what caused it: by the time you get there, the jam has moved far back from
-        wherever it started.</p>
+      <p>Here one car's trail is white. It drives along, reaches a jam, waits, and pulls away from
+        its front. The jam itself drifts backward, because cars leave its front and new ones join
+        its back. That's why you never see what caused one: by the time you get there, it has
+        moved far back from wherever it started.</p>
       <figure class="tj-fig">
         <canvas id="fig-path" class="tj-fig-wide"></canvas>
-        <figcaption>White: one car's path. The red streaks slant the other way.</figcaption>
+        <figcaption>White: one car's trail. The red streaks slant the other way.</figcaption>
       </figure>
 
       <div class="section-label">a tipping point</div>
-      <p>Few cars means big gaps, so a dawdle never reaches anyone. Past a certain number of cars
-        per cell, it always does. The chart measures how many cars pass a point per step (the
-        <b>flow</b>) for every number of cars on the ring, using the dawdle chance set in the
-        panel right now. Flow climbs while everyone drives at the limit, then falls once jams
-        appear: adding cars past that point gets fewer of them through.</p>
+      <p>The chart measures how many cars pass a point each hour (the <b>flow</b>) for each amount
+        of traffic on the ring, using the driver settings in the panel right now. Flow climbs while
+        everyone can drive at the limit, then falls once jams appear: past that point, putting
+        more cars on the road gets fewer of them through.</p>
       <figure class="tj-fig">
         <canvas id="fig-flow" class="tj-fig-wide"></canvas>
         <figcaption id="fig-flow-cap">&nbsp;</figcaption>
       </figure>
 
-      <div class="section-label">jams that stick around</div>
-      <p>On the ring, jams come and go. Real ones often last much longer, because pulling away
-        from a standstill takes a moment. The <b>slow start</b> setting is the chance, each step,
-        that a driver who has stopped waits one more step before going. When it's high, cars
-        leave the front of a jam more slowly than traffic arrives at its back, so a jam, once
-        started, keeps going. This tweak to the rules is from Barlovic, Santen, Schadschneider and
-        Schreckenberg in 1998.</p>
-      <p>Below are two copies of the <b>Open Road</b>, where cars come in at one end, leave at
-        the other, and nobody dawdles. Each time, the same car in both brakes hard for a moment
-        (the white mark).</p>
+      <div class="section-label">one hard brake</div>
+      <p>On the <b>Open Road</b>, cars come in at one end and leave at the other. Traffic there
+        flows smoothly until something disturbs it. Below, the same car brakes to a stop (the
+        white ring) on two copies of the road with different amounts of traffic.</p>
       <figure class="tj-fig tj-pair">
-        <div><canvas id="fig-quick"></canvas><figcaption>slow start 0%</figcaption></div>
-        <div><canvas id="fig-slow"></canvas><figcaption>slow start 70%</figcaption></div>
+        <div><canvas id="fig-few"></canvas><figcaption>20 cars/min</figcaption></div>
+        <div><canvas id="fig-many"></canvas><figcaption>36 cars/min</figcaption></div>
       </figure>
-      <p>With quick starts the jam is gone in a few steps. With slow starts, one tap of the brakes
-        leaves a jam that drifts back up the road long after the driver who caused it has left.
-        Try it on the Open Road: brake a car, then turn up the arrivals and try again.</p>
+      <p>With fewer cars, the slowdown fades out. With more, it grows into a jam that drifts back up
+        the road long after the driver who braked has gone. Try it on the Open Road: tap a car,
+        then watch the cars behind it.</p>
     </about-modal>
   </div>
 

@@ -1,4 +1,4 @@
-/* Phantom Jams: flat, top-down, pastel land with slate roads. Light theme on purpose (a map in
+/* Traffic: flat, top-down, pastel land with slate roads. Light theme on purpose (a map in
    daylight); the cars' speed colors do the work. */
 :root {
   --bg:        #ece6d8;   /* land */
@@ -17,7 +17,7 @@
   --road:      #50565f;
   --stop:      #e0574a;
   --slow:      #f0b13a;
-  --go:        #2e9c8c;
+  --go:        #3f9e5a;
 
   --font-ui:      "Overpass", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: "Overpass", ui-sans-serif, system-ui, sans-serif;
@@ -74,9 +74,10 @@ mike-footer { color: var(--muted) !important; opacity: 1 !important; font-size: 
 mike-footer a { color: var(--accent); }
 
 /* about modal figures */
-.tj-c0 { color: var(--stop); font-weight: 600; }
-.tj-c1 { color: #b9820f; font-weight: 600; }
-.tj-c2 { color: var(--go); font-weight: 600; }
+.tj-c0 { color: #b23a2f; font-weight: 600; }
+.tj-c1 { color: #8a5f00; font-weight: 600; }
+.tj-c2 { color: #2c6e3f; font-weight: 600; }
+.cohesion-about .katex-display { overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
 .tj-fig { margin: 12px 0 18px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .tj-fig canvas { display: block; width: 100%; border-radius: 8px; }
 .tj-fig-strip { max-width: 460px; }

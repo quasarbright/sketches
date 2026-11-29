@@ -1,14 +1,11 @@
-// Nagel–Schreckenberg traffic: a one-lane road cut into cells about one car long. Each step,
-// every car runs four rules in order: speed up by one (up to the speed limit), slow down to the
-// gap ahead so it can't hit anything, with some chance slow down by one more for no reason
-// (dawdle), then move forward by its speed. All cars update together.
+// Traffic on a one-lane road with the Intelligent Driver Model (IDM, Treiber, Hennecke and
+// Helbing, 2000). Every driver looks only at the car ahead and picks an acceleration from three
+// things: how far below their desired speed they are, how big the gap is, and how fast they're
+// closing on it. Speeds and positions are continuous (meters, m/s), and the sim advances in
+// small time steps.
 //
-// Optional "slow start" (Barlovic et al. 1998): a car that was stopped dawdles with its own,
-// usually higher, chance, because pulling away from a standstill takes a moment. That makes
-// jams last: they lose cars from the front more slowly than free traffic can feed them.
-//
-// Two kinds of road: a ring (cars go round forever) and an open straight road (cars come in at
-// the start and leave at the end). Deer are obstacles that block one cell for a while.
+// Two kinds of road: a ring (cars go round forever) and an open road (cars come in at the start
+// and leave at the end). Deer are obstacles a car treats like a stopped car.
 //
 // No DOM in here, so the main view, the about modal's diagrams and the tests all run this code.
 
@@ -23,148 +20,179 @@ export function mulberry32(seed) {
   };
 }
 
+export const CAR_LEN = 4.5;     // m
+export const MIN_GAP = 2;       // s0: bumper-to-bumper gap when stopped, m
+export const HARD_BRAKE = 7;    // m/s², a driver slamming the brakes
+export const MAX_BRAKE = 9;     // m/s², the most any car can brake
+
+export const DEFAULTS = {
+  v0: 30,          // desired speed (the speed limit), m/s
+  T: 1.5,          // following time: how many seconds behind the car ahead a driver likes to be
+  a: 0.6,          // how quickly drivers speed up, m/s²
+  b: 1.5,          // comfortable braking, m/s²
+  noise: 0.25,     // random wobble in each driver's acceleration, m/s²
+};
+
 let nextId = 1;
 
-export function makeRoad({ length, ring = true, vmax = 5, dawdle = 0.25, slowStart = null, inflow = 0.35, seed = 1 } = {}) {
+export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, ...params } = {}) {
   return {
-    // slowStart: the dawdle chance for a car that was stopped (null = same as everyone)
-    length, ring, vmax, dawdle, slowStart, inflow,
-    cars: [],          // {id, x, v, px, brake, held, gone}; px is x before the last move
-    deer: [],          // {id, x, steps}: blocks cell x while steps > 0
+    length, ring,
+    inflow,          // open road: cars arriving per second, on average
+    ...DEFAULTS, ...params,
+    cars: [],        // {id, x (front bumper, m), v, acc, stopping, held, gone}
+    deer: [],        // {id, x, t}: blocks the road at x for t more seconds
     rng: mulberry32(seed),
     time: 0,
-    moved: 0,          // sum of every car's move in the last step (for flow)
+    waiting: 0,
   };
-}
-
-export function addCar(road, x, v = 0) {
-  const car = { id: nextId++, x, v, px: x, brake: 0, held: false, gone: false };
-  road.cars.push(car);
-  sortCars(road);
-  return car;
-}
-
-export function removeCar(road, car) {
-  const i = road.cars.indexOf(car);
-  if (i >= 0) road.cars.splice(i, 1);
-}
-
-export function addDeer(road, x, steps = 24) {
-  const d = { id: nextId++, x, steps };
-  road.deer.push(d);
-  return d;
 }
 
 function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
-/** Cars spaced as evenly as the cells allow, everyone at the speed their gap allows. */
+export function addCar(road, x, v = 0) {
+  const car = { id: nextId++, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0 };
+  road.cars.push(car);
+  sortCars(road);
+  return car;
+}
+export function removeCar(road, car) {
+  const i = road.cars.indexOf(car);
+  if (i >= 0) road.cars.splice(i, 1);
+}
+export function addDeer(road, x, t = 4) {
+  const d = { id: nextId++, x, t };
+  road.deer.push(d);
+  return d;
+}
+
+/** The gap a driver settles at when everyone drives at speed v (IDM's steady state). */
+export function equilibriumGap(v, p) {
+  const r = 1 - (v / p.v0) ** 4;
+  return r <= 0 ? Infinity : (MIN_GAP + v * p.T) / Math.sqrt(r);
+}
+/** The steady speed for a given gap (the inverse of equilibriumGap). */
+export function equilibriumSpeed(gap, p) {
+  let lo = 0, hi = p.v0;
+  for (let k = 0; k < 40; k++) { const m = (lo + hi) / 2; equilibriumGap(m, p) < gap ? (lo = m) : (hi = m); }
+  return gap <= MIN_GAP ? 0 : lo;
+}
+
+export function maxCars(road) { return Math.floor(road.length / (CAR_LEN + MIN_GAP)); }
+
+/** Cars evenly spaced round the ring, all at the speed their gap allows. */
 export function spreadCars(road, n) {
   road.cars = [];
-  n = Math.max(0, Math.min(road.length, Math.round(n)));
-  for (let i = 0; i < n; i++) addCar(road, Math.floor((i * road.length) / n));
-  const gap = n ? Math.floor(road.length / n) - 1 : 0;
-  for (const c of road.cars) c.v = Math.min(road.vmax, gap);
+  n = Math.max(0, Math.min(maxCars(road), Math.round(n)));
+  const v = n ? equilibriumSpeed(road.length / n - CAR_LEN, road) : 0;
+  for (let i = 0; i < n; i++) addCar(road, (i * road.length) / n, v);
 }
 
-export function isOccupied(road, x) {
-  return road.cars.some((c) => !c.gone && c.x === x) || road.deer.some((d) => d.steps > 0 && d.x === x);
-}
-
-/** Empty cells between each live car and the next car or deer ahead of it. */
-export function gaps(road) {
+/** What's ahead of each live car: the gap to it (m) and its speed. Cars never pass each other,
+ *  so the car ahead is the next one along the road; deer are checked one by one. */
+export function leaders(road) {
   const L = road.length;
-  const live = road.cars.filter((c) => !c.gone);
-  const blocks = live.map((c) => c.x).concat(road.deer.filter((d) => d.steps > 0).map((d) => d.x));
+  const live = road.cars.filter((c) => !c.gone).sort((a, b) => a.x - b.x);
+  const deer = road.deer.filter((d) => d.t > 0);
   const out = new Map();
-  for (const c of live) {
-    let best = Infinity;
-    for (const b of blocks) {
-      if (b === c.x) continue;
-      let d = b - c.x;
-      if (road.ring) d = ((d % L) + L) % L;
-      else if (d < 0) continue;
-      if (d < best) best = d;
+  const n = live.length;
+  for (let i = 0; i < n; i++) {
+    const c = live[i];
+    let bestD = Infinity, bestV = road.v0;
+    const next = road.ring ? live[(i + 1) % n] : live[i + 1];
+    if (next && next !== c) {
+      let d = next.x - CAR_LEN - c.x;
+      if (road.ring && d < -CAR_LEN) d += L;
+      bestD = d; bestV = next.v;
     }
-    if (best === Infinity) out.set(c, road.ring ? L - 1 : Infinity);
-    else out.set(c, best - 1);
+    for (const o of deer) {
+      let d = o.x - c.x;
+      if (road.ring) d = ((d + CAR_LEN) % L + L) % L - CAR_LEN;
+      if (d < -CAR_LEN * 0.5) continue;                         // behind us
+      if (d < bestD) { bestD = d; bestV = 0; }
+    }
+    out.set(c, { gap: bestD, v: bestV });
   }
   return out;
 }
 
-// The four rules, one function each, so the about modal can show them one at a time.
-export function accelerate(road) {
-  for (const c of road.cars) {
-    if (c.gone) continue;
-    c.stopped = c.v === 0;   // remembered for slow starts
-    c.v = Math.min(c.v + 1, road.vmax);
-  }
-}
-export function slowToGap(road) {
-  const g = gaps(road);
-  for (const c of road.cars) if (!c.gone) c.v = Math.min(c.v, g.get(c));
-}
-export function dawdle(road) {
-  for (const c of road.cars) {
-    if (c.gone) continue;
-    const p = c.stopped && road.slowStart != null ? road.slowStart : road.dawdle;
-    if (road.rng() < p) c.v = Math.max(c.v - 1, 0);
-    // a car someone is braking stops dead, on top of the rules
-    if (c.held || c.brake > 0) { c.v = 0; if (c.brake > 0) c.brake--; }
-  }
-}
-export function move(road) {
-  const L = road.length;
-  road.moved = 0;
-  for (const c of road.cars) {
-    if (c.gone) continue;
-    c.px = c.x;
-    c.x += c.v;
-    road.moved += c.v;
-    if (road.ring) c.x %= L;
-    else if (c.x >= L) c.gone = true;   // drawn sliding off the end for one more step
-  }
-  sortCars(road);
+/** The IDM acceleration for speed v, gap s to a leader going vl. */
+export function idm(v, s, vl, p) {
+  const free = 1 - (v / p.v0) ** 4;
+  if (!isFinite(s)) return p.a * free;
+  const dv = v - vl;
+  const sStar = MIN_GAP + Math.max(0, v * p.T + (v * dv) / (2 * Math.sqrt(p.a * p.b)));
+  return p.a * (free - (sStar / Math.max(s, 0.01)) ** 2);
 }
 
-/** Open road: a car comes in at the start with chance `inflow`, if the first cell is free. */
-export function enter(road) {
-  if (road.ring || road.rng() >= road.inflow) return null;
-  // a car only pulls in when there's room to get going (two clear cells)
-  if (isOccupied(road, 0) || isOccupied(road, 1)) return null;
-  const car = addCar(road, 0);
-  const g = gaps(road).get(car);
-  car.v = Math.min(road.vmax, g);
-  car.px = -car.v;            // it slid in from before the start of the road
+export function step(road, dt = 0.05) {
+  const L = road.length;
+  road.cars = road.cars.filter((c) => !c.gone);
+  const lead = leaders(road);
+  for (const c of road.cars) {
+    const { gap, v: vl } = lead.get(c);
+    let acc = idm(c.v, gap, vl, road);
+    // each driver's wobble drifts smoothly instead of jumping every step
+    c.noise += (road.rng() * 2 - 1) * road.noise * Math.sqrt(dt) * 3 - c.noise * dt;
+    acc += c.noise;
+    // someone slammed this car's brakes: it brakes hard until it stops (or while held)
+    if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
+    if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
+    c.acc = Math.max(-MAX_BRAKE, acc);
+  }
+  for (const c of road.cars) {
+    let nv = c.v + c.acc * dt, dx;
+    if (nv < 0) { dx = c.acc < 0 ? (c.v * c.v) / (-2 * c.acc) : 0; nv = 0; }   // stopped partway through the step
+    else dx = ((c.v + nv) / 2) * dt;
+    c.v = nv;
+    c.moved = dx;
+    c.x += dx;
+    if (road.ring) { if (c.x >= L) c.x -= L; }
+    else if (c.x - CAR_LEN > L) c.gone = true;
+  }
+  // never through the car ahead: a car that would overlap stops right behind it
+  const after = leaders(road);
+  for (const c of road.cars) {
+    const g = after.get(c);
+    if (c.gone || !g || g.gap >= 0.3) continue;
+    c.x -= 0.3 - g.gap;
+    if (road.ring && c.x < 0) c.x += L;
+    c.v = Math.min(c.v, g.v);
+  }
+  sortCars(road);
+  for (const d of road.deer) d.t -= dt;
+  road.deer = road.deer.filter((d) => d.t > 0);
+  if (!road.ring) enter(road, dt);
+  road.time += dt;
+}
+
+/** Open road: cars arrive at random (inflow per second) and pull in when there's room. */
+function enter(road, dt) {
+  if (road.rng() < road.inflow * dt) road.waiting = Math.min(road.waiting + 1, 3);
+  if (!road.waiting) return null;
+  if (road.deer.some((d) => d.t > 0 && d.x < 20)) return null;
+  const live = road.cars.filter((c) => !c.gone);
+  const first = live[0];
+  let v = road.v0;
+  if (first) {
+    const gap = first.x - CAR_LEN;
+    // come in at the speed of the car ahead, once it's a comfortable distance down the road
+    v = Math.min(road.v0, first.v);
+    if (gap < equilibriumGap(Math.max(v, 5), road) * 0.9) return null;
+  }
+  road.waiting--;
+  const car = addCar(road, 0, v);
+  car.fresh = true;
   return car;
 }
 
-export function step(road) {
-  road.cars = road.cars.filter((c) => !c.gone);
-  for (const c of road.cars) c.px = c.x;
-  accelerate(road);
-  slowToGap(road);
-  dawdle(road);
-  move(road);
-  for (const d of road.deer) if (d.steps > 0) d.steps--;
-  road.deer = road.deer.filter((d) => d.steps > 0);
-  enter(road);
-  road.time++;
-}
-
-/** One row of a space-time picture: 0 empty, 1 + speed for a car, 255 for a deer. */
-export function row(road, out = new Uint8Array(road.length)) {
-  out.fill(0);
-  for (const d of road.deer) if (d.steps > 0) out[d.x] = 255;
-  for (const c of road.cars) if (!c.gone && c.x >= 0 && c.x < road.length) out[c.x] = 1 + c.v;
-  return out;
-}
-
-/** Average flow on a ring: cars passing a point per step, measured after a warm-up. */
-export function measureFlow({ length = 200, density, dawdle, vmax = 5, warm = 200, steps = 400, seed = 7 }) {
-  const road = makeRoad({ length, ring: true, vmax, dawdle, seed });
-  spreadCars(road, density * length);
-  for (let i = 0; i < warm; i++) step(road);
-  let total = 0;
-  for (let i = 0; i < steps; i++) { step(road); total += road.moved; }
-  return total / steps / length;
+/** Average flow on a ring, in cars per hour past a point, after a warm-up. */
+export function measureFlow({ length = 1000, perKm, warm = 300, secs = 300, seed = 7, ...params }) {
+  const road = makeRoad({ length, ring: true, seed, ...params });
+  spreadCars(road, (perKm * length) / 1000);
+  const dt = 0.1;
+  for (let t = 0; t < warm; t += dt) step(road, dt);
+  let dist = 0;
+  for (let t = 0; t < secs; t += dt) { step(road, dt); for (const c of road.cars) dist += c.moved; }
+  return (dist / secs / length) * 3600;
 }

@@ -1,79 +1,82 @@
 // node --test traffic/sim.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeRoad, spreadCars, step, addDeer, addCar, measureFlow, gaps } from "./sim.js";
+import { makeRoad, spreadCars, step, addDeer, measureFlow, leaders, addCar, CAR_LEN } from "./sim.js";
 
+const run = (road, secs, f) => { for (let t = 0; t < secs; t += 0.05) { step(road, 0.05); f?.(road); } };
 function noOverlap(road) {
-  const xs = road.cars.filter((c) => !c.gone).map((c) => c.x);
-  assert.equal(new Set(xs).size, xs.length, "two cars in one cell");
-  for (const d of road.deer) if (d.steps > 0) assert.ok(!xs.includes(d.x) || true);
+  for (const [, g] of leaders(road)) assert.ok(g.gap > -0.01, `overlap ${g.gap}`);
 }
 
-test("ring keeps every car and never stacks two in a cell", () => {
-  const r = makeRoad({ length: 150, dawdle: 0.3, seed: 3 });
-  spreadCars(r, 40);
-  for (let i = 0; i < 2000; i++) { step(r); noOverlap(r); }
-  assert.equal(r.cars.length, 40);
+test("ring keeps every car, and no car ever drives into the one ahead", () => {
+  const r = makeRoad({ length: 1000, seed: 3 });
+  spreadCars(r, 45);
+  run(r, 600, noOverlap);
+  assert.equal(r.cars.length, 45);
 });
 
-test("no dawdling at even spacing stays a perfect flow", () => {
-  const r = makeRoad({ length: 150, dawdle: 0, seed: 3 });
-  spreadCars(r, 30);
-  for (let i = 0; i < 500; i++) step(r);
-  assert.ok(r.cars.every((c) => c.v === r.cars[0].v && c.v > 0));
+test("speeds change smoothly: no car's speed jumps more than hard braking allows", () => {
+  const r = makeRoad({ length: 1000, seed: 4 });
+  spreadCars(r, 45);
+  const prev = new Map(r.cars.map((c) => [c, c.v]));
+  run(r, 300, (road) => {
+    for (const c of road.cars) { assert.ok(Math.abs(c.v - prev.get(c)) <= 9 * 0.05 + 1e-9); prev.set(c, c.v); }
+  });
 });
 
-test("dawdling past the tipping point makes stopped cars appear", () => {
-  const r = makeRoad({ length: 150, dawdle: 0.25, seed: 5 });
-  spreadCars(r, 35);
-  let stopped = 0;
-  for (let i = 0; i < 400; i++) { step(r); stopped += r.cars.filter((c) => c.v === 0).length; }
-  assert.ok(stopped > 100, `only ${stopped} stopped car-steps`);
+test("light traffic flows freely; heavier traffic forms stop-and-go jams with no cause", () => {
+  const stops = (n) => {
+    const r = makeRoad({ length: 1000, seed: 5 });
+    spreadCars(r, n);
+    run(r, 400);
+    let s = 0; run(r, 100, (road) => { s += road.cars.filter((c) => c.v < 1).length; });
+    return s;
+  };
+  assert.equal(stops(15), 0);
+  assert.ok(stops(45) > 500);
 });
 
-test("a deer stops the traffic behind it and nobody drives through it", () => {
-  const r = makeRoad({ length: 100, dawdle: 0, seed: 1 });
-  spreadCars(r, 10);
-  const d = addDeer(r, 50, 30);
-  for (let i = 0; i < 30; i++) {
-    step(r);
-    if (d.steps > 0) assert.ok(r.cars.every((c) => c.x !== 50));
-    for (const c of r.cars) if (c.px < 50 && d.steps > 0) assert.ok(c.x < 50 || c.px > 50);
+test("a deer stops the cars behind it and nobody drives through it", () => {
+  const r = makeRoad({ length: 1000, noise: 0, seed: 1 });
+  spreadCars(r, 20);
+  const d = addDeer(r, 500, 20);
+  run(r, 20, (road) => {
+    if (d.t <= 0) return;
+    for (const c of road.cars) if (c.x < 500 + CAR_LEN && c.x > 400) assert.ok(c.x <= 500.01, `car at ${c.x}`);
+  });
+});
+
+test("open road: cars come in, leave, and never overlap", () => {
+  const r = makeRoad({ length: 1000, ring: false, inflow: 0.5, seed: 2 });
+  let entered = 0;
+  run(r, 400, (road) => { noOverlap(road); entered = Math.max(entered, road.cars.length); });
+  assert.ok(entered > 10);
+});
+
+test("open road: no jams on their own, but one car braking to a stop in busy traffic leaves a jam that outlasts the brake", () => {
+  let lasting = 0;
+  for (let seed = 1; seed <= 6; seed++) {
+    const r = makeRoad({ length: 1000, ring: false, inflow: 0.6, seed });
+    run(r, 300);
+    assert.ok(r.cars.every((q) => q.v > 3), "jammed before anyone braked");
+    const c = r.cars.filter((c) => c.x > 600).sort((a, b) => a.x - b.x)[0];
+    c.stopping = true;
+    run(r, 60);
+    if (r.cars.some((q) => q !== c && q.v < 3)) lasting++;
   }
+  assert.ok(lasting >= 4, `${lasting} of 6`);
 });
 
-test("open road: cars come in, leave, and never stack", () => {
-  const r = makeRoad({ length: 120, ring: false, dawdle: 0.1, inflow: 0.5, seed: 2 });
-  let left = 0;
-  for (let i = 0; i < 1000; i++) { step(r); noOverlap(r); left += r.cars.filter((c) => c.gone).length; }
-  assert.ok(left > 200);
-});
-
-test("flow peaks at a low density and falls after it", () => {
-  const f = (d) => measureFlow({ density: d, dawdle: 0.25 });
-  const lo = f(0.05), peak = Math.max(f(0.1), f(0.15)), hi = f(0.5);
-  assert.ok(peak > lo && peak > hi, `${lo} ${peak} ${hi}`);
+test("flow rises with traffic, then falls once jams set in", () => {
+  const f = (k) => measureFlow({ perKm: k });
+  const lo = f(8), mid = f(22), hi = f(90);
+  assert.ok(mid > lo && mid > hi, `${lo} ${mid} ${hi}`);
 });
 
 test("gaps on a ring wrap around", () => {
-  const r = makeRoad({ length: 10 });
-  const a = addCar(r, 8), b = addCar(r, 1);
-  const g = gaps(r);
-  assert.equal(g.get(a), 2); assert.equal(g.get(b), 6);
-});
-
-test("slow starts make one hard brake leave a lasting jam on the open road", () => {
-  const stoppedAfterBrake = (slowStart) => {
-    let total = 0;
-    for (let seed = 1; seed <= 10; seed++) {
-      const r = makeRoad({ length: 120, ring: false, dawdle: 0, slowStart, inflow: 0.45, seed });
-      for (let i = 0; i < 300; i++) step(r);
-      const c = r.cars.filter((c) => !c.gone && c.x > 80).sort((a, b) => a.x - b.x)[0];
-      c.brake = 3;
-      for (let i = 0; i < 200; i++) { step(r); total += r.cars.filter((q) => !q.gone && q.v === 0 && q.x > 3).length; }
-    }
-    return total / 10;
-  };
-  const quick = stoppedAfterBrake(0), slow = stoppedAfterBrake(0.7);
-  assert.ok(slow > quick * 10, `quick ${quick}, slow ${slow}`);
+  const r = makeRoad({ length: 100 });
+  const a = addCar(r, 90), b = addCar(r, 10);
+  const g = leaders(r);
+  assert.ok(Math.abs(g.get(a).gap - (10 - CAR_LEN + 10)) < 1e-9);
+  assert.ok(Math.abs(g.get(b).gap - (90 - CAR_LEN - 10)) < 1e-9);
 });

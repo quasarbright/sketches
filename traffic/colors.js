@@ -7,7 +7,7 @@ export const COLORS = {
   road: tok("--road", "#50565f"),
   stop: tok("--stop", "#e0574a"),
   slow: tok("--slow", "#f0b13a"),
-  go: tok("--go", "#2e9c8c"),
+  go: tok("--go", "#3f9e5a"),
   deer: "#9a6a43",
   danger: tok("--danger", "#c8463c"),
   text: tok("--text", "#2b2e33"),
