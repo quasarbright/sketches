@@ -164,7 +164,7 @@ test("perfect drivers absorb a deer: no lasting jam, and nobody hits anything", 
 });
 
 test("open road: cars merge straight in, and a deer's queue drains at the default arrivals", () => {
-  const r = makeRoad({ length: 600, ring: false, inflow: 15 / 60, seed: 2 });
+  const r = makeRoad({ length: 600, ring: false, inflow: 12 / 60, seed: 2 });
   let most = 0;
   run(r, 120, (road) => { most = Math.max(most, road.waiting); });
   assert.equal(most, 0, "nobody should wait while traffic flows");

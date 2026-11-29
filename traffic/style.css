@@ -124,3 +124,6 @@ mike-footer a { color: var(--accent); }
   .control-bar .tj-icon { width: 34px; }
   .control-panel.floating { width: min(250px, calc(100vw - 24px)); }
 }
+
+/* an empty road: say so instead of a lone dash */
+.tj-stats.tj-none #s-all { display: none; }

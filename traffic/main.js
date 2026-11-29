@@ -21,7 +21,7 @@ const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice 
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { perMile: 32, perMin: 15, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { perMile: 32, perMin: 12, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -447,7 +447,11 @@ function showStats(now) {
   if (now - statsShown < 250 || !$("stats")) return;
   statsShown = now;
   const fmt = (x) => Math.round(x).toLocaleString("en-US");
-  $("s-speed").textContent = stats.speed == null ? "–" : `${fmt(stats.speed / MPH)} mph`;
+  const none = stats.speed == null;
+  $("stats").classList.toggle("tj-none", none);
+  $("s-none").textContent = none ? "no cars" : "";
+  if (none) return;
+  $("s-speed").textContent = `${fmt(stats.speed / MPH)} mph`;
   $("s-flow").textContent = fmt(Math.round(stats.flow / 10) * 10);
   $("s-stopped").textContent = `${Math.round(stats.stopped)}`;
 }
@@ -513,7 +517,8 @@ if (!background) {
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
-  $("arrivals").addEventListener("input", (e) => { settings.perMin = +e.target.value; state.road.inflow = settings.perMin / 60; syncPanel(); });
+  $("arrivals").addEventListener("input", (e) => { settings.perMin = +e.target.value; state.road.inflow = settings.perMin / 60; state.road.waiting = 0;   // a new rate is new demand: the old backlog took another route
+    syncPanel(); });
   $("mph").addEventListener("input", (e) => { settings.mph = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
   $("pickup").addEventListener("input", (e) => { settings.aMph = +e.target.value; applyDrivers(); syncPanel(); });

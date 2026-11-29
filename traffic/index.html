@@ -19,9 +19,11 @@
     <h1 class="tj-title">Traffic</h1>
     <p class="tj-hint" id="hint">&nbsp;</p>
     <p class="tj-stats" id="stats">
+      <span id="s-all">
       <span title="The average speed of every car on the road"><b id="s-speed">–</b> avg</span>
       · <span title="How many cars pass any one point on the road each hour"><b id="s-flow">0</b> cars/hr</span>
       · <span title="Cars going under 2 mph"><b id="s-stopped">0</b> stopped</span>
+      </span><span id="s-none"></span>
     </p>
   </header>
 
@@ -126,7 +128,7 @@
     <button class="btn tj-icon" id="faster" aria-label="faster" title="twice as fast (])">
       <svg viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
     </button>
-    <button class="btn tj-icon" id="restart" aria-label="start over" title="Start over (R)">
+    <button class="btn tj-icon" id="restart" aria-label="start over" title="Start over with a fresh road (R)">
       <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
     </button>
     <about-modal label="about">
