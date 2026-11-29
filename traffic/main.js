@@ -42,10 +42,9 @@ const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 // the merges start busy enough to back up, so the two kinds of merging look different
 const arrivalsKey = () => (isMerge() ? "perMinMerge" : "perMin");
 const arrivals = () => settings[arrivalsKey()];
-/** How far before the lane end early mergers start moving over: inside the view where the screen
- *  is big enough, so the ending lane is seen emptying out, and always well before the zipper
- *  drivers move over (up to about 150 m at full speed), so the two merges never look alike. */
-const earlyZone = () => Math.max(170, Math.min(450, (L.path.len / L.ppm) * 0.45));
+/** How far before the lane end early mergers start moving over: inside the view, so the ending
+ *  lane is seen emptying out on any screen. Zipper drivers wait at least twice as long (sim.js). */
+const earlyZone = () => Math.min(450, (L.path.len / L.ppm) * 0.45);
 const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
 
 export function restart() {
@@ -307,7 +306,8 @@ function drawRoad() {
 function drawLaneEndsSign(drop) {
   const vis = L.path.len / L.ppm, off = viewOff();
   const x = Math.max(off + vis * 0.1, drop.at - Math.min(120, vis * 0.35));
-  const p = L.path.at(sOf(x)), lat = -L.roadW / 2 - 15;
+  // on the right shoulder, where the sign really goes (and clear of the labels above the road)
+  const p = L.path.at(sOf(x)), lat = L.roadW / 2 + 15;
   const cx = p.x - Math.sin(p.a) * lat, cy = p.y + Math.cos(p.a) * lat, r = 10;
   ctx.save();
   ctx.translate(cx, cy);

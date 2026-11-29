@@ -260,7 +260,11 @@ export function leaders(road) {
 /** How far before the end of the ending lane a driver going v starts having to get out of it.
  *  Zipper: at the end, but at speed they need a few seconds of road to find a gap.
  *  (Both shrink on a short road, so there's still a stretch before it where nobody has to move.) */
-function mergeZone(drop, v) { return drop.zipper ? Math.min(Math.max(ZIP_ZONE, v * 5), drop.at * 0.4) : Math.min(drop.early ?? EARLY_ZONE, drop.at * 0.7); }
+function mergeZone(drop, v) {
+  const early = Math.min(drop.early ?? EARLY_ZONE, drop.at * 0.7);
+  // zipper drivers wait until well past where early mergers would have gone
+  return drop.zipper ? Math.min(Math.max(ZIP_ZONE, v * 5), drop.at * 0.4, early * 0.5) : early;
+}
 /** How far a car at x in lane l can go before its lane ends (Infinity if it doesn't). */
 function laneEnd(road, l, x) {
   if (!road.drop || l !== road.lanes - 1 || x > road.drop.at + 0.01) return Infinity;
