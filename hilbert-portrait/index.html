@@ -1347,7 +1347,7 @@
       document.body.classList.add("background");
     }
 
-    window.addEventListener("resize", () => { if (path) { fitCanvas(); render(); } });
+    window.addEventListener("resize", () => { fitCanvas(); if (path) render(); });
 
     /* ------------------------------------------------------------------ *
      * about-modal diagrams: the real curve() on small made-up pictures
