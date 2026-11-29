@@ -224,6 +224,14 @@ input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px;
   .tool-rail.phone-split > .tool-group:not(:first-child) .tool svg { width: 19px; height: 19px; }
 }
 
+/* short screens (a phone or unfolded foldable in landscape): start the rail under the title
+   instead of centering it, and tighten it so it fits */
+@media (max-height: 600px) and (min-width: 701px) {
+  .tool-rail { top: 64px; transform: none; gap: 6px; max-height: calc(100% - 100px); overflow-y: auto; scrollbar-width: none; }
+  .tool { width: 34px; height: 34px; }
+  .tool-group { padding: 3px; }
+}
+
 /* ---- instant tooltip (cohesion.js shows it for any [data-tooltip]) ---- */
 .cohesion-tip {
   position: fixed; z-index: 60; pointer-events: none; max-width: 240px;

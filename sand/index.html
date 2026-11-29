@@ -97,6 +97,10 @@
       .sd-slider input { width: 60px; }
       .sd-num { min-width: 4ch; font-size: .72rem; }
     }
+    /* on phones and foldables the centered rail ran up into the title and hint: start it below them */
+    @media (max-height: 640px), (max-width: 700px) {
+      .tool-rail { top: 96px; transform: none; flex-direction: row; align-items: flex-start; } /* pause/step/clear beside the materials, so it all fits */
+    }
     @media (max-height: 640px) {
       .tool { width: 32px; height: 30px; }
       .tool canvas { width: 22px; height: 16px; }
