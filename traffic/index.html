@@ -96,6 +96,15 @@
 
     <div class="control">
       <div class="control-head">
+        <span class="name" title="How often a stopped driver doesn&#39;t notice the car ahead pulling away, and takes an extra moment to go. A zzz shows over them.">slow starts</span>
+        <span class="value" id="v-snooze"></span>
+      </div>
+      <input type="range" id="snooze" min="0" max="1" step="0.05"
+        title="How often a stopped driver doesn&#39;t notice the car ahead pulling away, and takes an extra moment to go. A zzz shows over them." />
+    </div>
+
+    <div class="control">
+      <div class="control-head">
         <span class="name" title="How quickly drivers speed back up, in meters per second each second. Low is a gentle driver; 3 is about as hard as a normal car can go.">acceleration</span>
         <span class="value" id="v-pickup"></span>
       </div>
@@ -157,8 +166,8 @@
         <li><b>Wobble:</b> nobody holds the pedal perfectly still.</li>
         <li><b>Dawdling:</b> about once a minute, a driver's mind wanders and they ease off the gas
           for a second or two.</li>
-        <li><b>Slow starts:</b> when the car ahead pulls away, some stopped drivers take an extra
-          moment to notice. You'll see a little <b>zzz</b> over them.</li>
+        <li><b>Slow starts:</b> when the car ahead pulls away, a few stopped drivers (1 in 10, or
+          whatever the panel says) take an extra moment to notice. You'll see a little <b>zzz</b> over them.</li>
       </ul>
 
       <div class="section-label">a picture of the road over time</div>

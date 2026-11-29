@@ -19,7 +19,7 @@ const TIME_SCALE = 2;         // 1× on the speed control runs the sim at twice 
 
 // ---------------------------------------------------------------- state
 // Driver settings are shared by both roads; each road has its own amount of traffic.
-export const settings = { perKm: 30, perMin: 24, kmh: 110, T: 1, a: 0.6, reaction: 1.5 };
+export const settings = { perKm: 30, perMin: 24, kmh: 110, T: 1, a: 0.6, reaction: 1.5, slowStart: 0.1 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false, tool: "brake" };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -27,7 +27,7 @@ const dozing = new Map();     // car -> wall time to stop showing its zzz
 const deerViews = new Map();  // deer -> {side, born (sim s), x}
 const leaving = [];           // deer stepping off: {x, side, left (sim s)}
 
-function driverParams() { return { v0: settings.kmh / 3.6, T: settings.T, a: settings.a, reaction: settings.reaction }; }
+function driverParams() { return { v0: settings.kmh / 3.6, T: settings.T, a: settings.a, reaction: settings.reaction, slowStart: settings.slowStart }; }
 
 export function restart() {
   const len = roadLength();
@@ -479,6 +479,7 @@ function syncPanel() {
   $("kmh").value = settings.kmh; $("v-kmh").textContent = `${settings.kmh} km/h`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
   $("reaction").value = settings.reaction; $("v-reaction").textContent = `${settings.reaction.toFixed(1)} s`;
+  $("snooze").value = settings.slowStart; $("v-snooze").textContent = `${Math.round(settings.slowStart * 100)}%`;
   $("pickup").value = settings.a; $("v-pickup").textContent = `${settings.a.toFixed(1)} m/s²`;
 }
 function applyDrivers() { Object.assign(state.road, driverParams()); }
@@ -495,6 +496,7 @@ if (!background) {
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
   $("pickup").addEventListener("input", (e) => { settings.a = +e.target.value; applyDrivers(); syncPanel(); });
   $("reaction").addEventListener("input", (e) => { settings.reaction = +e.target.value; applyDrivers(); syncPanel(); });
+  $("snooze").addEventListener("input", (e) => { settings.slowStart = +e.target.value; applyDrivers(); syncPanel(); });
 
   $("pause").addEventListener("click", () => { state.paused = !state.paused; syncPause(); });
   $("slower").addEventListener("click", slower);

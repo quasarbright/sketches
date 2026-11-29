@@ -33,7 +33,7 @@ export const DEFAULTS = {
   noise: 0.25,     // random wobble in each driver's acceleration, m/s²
   reaction: 1.5,   // seconds between seeing something and doing something about it
   dawdle: 1 / 60,  // how often a driver eases off for no reason, per second
-  slowStart: 0.3,  // chance a stopped driver doesn't notice the car ahead pulling away
+  slowStart: 0.1,  // chance a stopped driver doesn't notice the car ahead pulling away
 };
 const EMERGENCY = 2;     // a driver who needs to brake harder than 2× comfortable reacts at once
 const DAWDLE_EASE = 0.4; // m/s², easing off the gas while dawdling
