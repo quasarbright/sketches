@@ -103,6 +103,7 @@
       text-shadow: 0 2px 4px rgba(0,0,0,.95), 0 0 16px rgba(0,0,0,.85), 0 0 2px rgba(0,0,0,1);
     }
     .contagion-eyebrow::before { content: "\1F332  "; }
+    @media (max-width: 480px) { .contagion-eyebrow { top: 16px; left: 16px; font-size: 1.05rem; } } /* clear the Controls button on a folded phone */
 
     /* raw (non-cohesion) UI elements don't auto-hide under ?background like <control-panel>,
        <about-modal>, and <mike-footer> do — hide them manually via the attribute cohesion.js

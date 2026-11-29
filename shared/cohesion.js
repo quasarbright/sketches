@@ -199,7 +199,8 @@ export function onAboutModalToggle(onOpen, onClose) {
 
 // <control-panel title="Controls" floating collapsed>  slotted children = the controls
 //   floating   → fixed top-right, semitransparent + blurred (for over a canvas)
-//   collapsed  → start collapsed
+//   collapsed  → start collapsed (floating panels also start collapsed on phones, and collapse
+//                when the screen shrinks)
 // Header click toggles collapse. Hidden under ?background.
 class ControlPanel extends HTMLElement {
   connectedCallback() {
@@ -217,6 +218,13 @@ class ControlPanel extends HTMLElement {
     if (this.hasAttribute("floating")) this.classList.add("floating");
     this.append(header, body);
     header.addEventListener("click", () => this.toggleAttribute("collapsed"));
+    // A floating panel over the subject starts collapsed on a phone, and folds itself up when the
+    // screen gets small (a foldable folding, a phone turning to landscape) so it doesn't bury it.
+    if (this.classList.contains("floating")) {
+      const small = matchMedia("(max-width: 700px), (max-height: 600px) and (pointer: coarse)");
+      if (small.matches) this.setAttribute("collapsed", "");
+      small.addEventListener("change", (e) => { if (e.matches) this.setAttribute("collapsed", ""); });
+    }
   }
 }
 
