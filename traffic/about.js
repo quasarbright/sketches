@@ -1,5 +1,5 @@
 // Live diagrams for the about modal. Every one runs the real driver model from sim.js.
-import { COLORS, speedCss, cardRgb, CARD_RGB } from "./colors.js";
+import { COLORS, speedCss, cardRgb, CARD_RGB, screenDpr } from "./colors.js";
 import { makeRoad, spreadCars, step, addCar, measureFlow, DEFAULTS, CAR_LEN } from "./sim.js";
 
 const DT = 0.05;
@@ -15,7 +15,7 @@ const driverSettings = () => {
 };
 
 function fit(cv, aspect) {
-  const dpr = Math.min(devicePixelRatio || 1, 3);
+  const dpr = screenDpr();
   const w = cv.clientWidth || 300;
   const h = Math.round(w * aspect);
   if (cv.style.height !== h + "px") cv.style.height = h + "px";

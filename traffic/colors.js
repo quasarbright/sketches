@@ -36,3 +36,13 @@ export function cardRgb(v, vmax) {
   const f = vmax > 0 ? Math.min(1, v / vmax) : 0;
   return mix(CARD_RGB, speedRgb(v, vmax), 1 - 0.5 * f);
 }
+
+/** Backing pixels per CSS pixel for a sharp canvas, the same way as Mini KSP: iOS Chrome can load
+ *  the page subtly zoomed out and report a lower devicePixelRatio (2.x instead of 3), and iOS
+ *  restores an old pinch-zoom; either leaves a canvas soft. Media queries give the hardware ratio
+ *  regardless of zoom, so never draw below that, and fold any page zoom into the density. */
+export function screenDpr() {
+  let hw = 1;
+  for (const r of [4, 3, 2.5, 2, 1.5]) if (matchMedia(`(-webkit-min-device-pixel-ratio: ${r})`).matches) { hw = r; break; }
+  return Math.min(Math.max(devicePixelRatio || 1, hw) * (visualViewport?.scale || 1), 4);
+}

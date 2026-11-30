@@ -2,7 +2,7 @@
 // the cars on it, and deer. All the driving lives in sim.js.
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
-import { COLORS, speedCss } from "./colors.js";
+import { COLORS, speedCss, screenDpr } from "./colors.js";
 import "./about.js";
 
 const background = isBackground();
@@ -115,7 +115,10 @@ function measureChrome() {
 }
 
 export function layout() {
-  W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 3);
+  dpr = screenDpr();
+  // the visual viewport is the truest measure of what's on screen (iOS Chrome's inner* can lag)
+  W = Math.round(Math.max(innerWidth, visualViewport?.width || 0));
+  H = Math.round(Math.max(innerHeight, visualViewport?.height || 0));
   canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
   canvas.style.width = W + "px"; canvas.style.height = H + "px";
   const R = measureChrome();
@@ -770,6 +773,17 @@ if (!background) {
 }
 
 addEventListener("resize", () => { layout(); syncHint(); });
+// iOS: redraw sharp if the visual viewport (zoom, URL bar) changes, and for a while after load,
+// since iOS restores zoom and settles the window size without firing any event
+visualViewport?.addEventListener("resize", () => layout());
+{
+  let sig = "";
+  const watch = setInterval(() => {
+    const s = `${innerWidth},${innerHeight},${visualViewport?.scale || 1},${devicePixelRatio}`;
+    if (s !== sig) { sig = s; layout(); }
+  }, 400);
+  setTimeout(() => clearInterval(watch), 15000);
+}
 
 layout();
 restart();
