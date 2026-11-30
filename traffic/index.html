@@ -32,7 +32,7 @@
       <div class="tj-seg" id="roads">
         <button class="btn" data-road="ring" title="Cars go round and round a loop, so the number of cars never changes.">ring road</button>
         <button class="btn" data-road="open" title="Cars come in at one end and leave at the other.">open road</button>
-        <button class="btn" data-road="merge" title="The left lane ends partway along. Drivers in it move over as soon as they see it's ending, wherever they find a gap.">early merge</button>
+        <button class="btn" data-road="merge" title="The left lane ends partway along. Drivers in it move over as soon as they see it's ending, and join the back of any queue instead of driving past it.">early merge</button>
         <button class="btn" data-road="zipper" title="The left lane ends partway along. When traffic backs up, drivers use both lanes right up to the end, then take turns: the car behind lets one in.">zipper merge</button>
       </div>
     </div>
@@ -122,11 +122,11 @@
 
     <div class="control">
       <div class="control-head">
-        <span class="name" title="How quickly drivers speed back up, in mph gained each second. Low is a gentle driver; 6 is about as hard as a normal car can go.">acceleration</span>
+        <span class="name" title="How quickly drivers speed back up near the speed limit, in mph gained each second. From a stop they pull away about three times as hard. Low is a gentle driver; 6 is about as hard as a normal car can go.">acceleration</span>
         <span class="value" id="v-pickup"></span>
       </div>
       <input type="range" id="pickup" min="0.5" max="6.5" step="0.1"
-        title="How quickly drivers speed back up, in mph gained each second. Low is a gentle driver; 6 is about as hard as a normal car can go." />
+        title="How quickly drivers speed back up near the speed limit, in mph gained each second. From a stop they pull away about three times as hard. Low is a gentle driver; 6 is about as hard as a normal car can go." />
     </div>
   </control-panel>
 
@@ -151,8 +151,9 @@
       <div class="section-label">how each driver drives</div>
       <p>Every driver looks only at the car right ahead of them, and does three things at once:</p>
       <ol>
-        <li><b>Speed up</b> toward the speed limit, gently at first and less as they get close
-          to it.</li>
+        <li><b>Speed up</b> toward the speed limit, less as they get close to it. Like a real
+          car, they can pull away from a stop about three times as hard as they speed up near the
+          speed limit.</li>
         <li><b>Keep a following distance:</b> stay about a second behind the car ahead, plus about
           6 feet when stopped.</li>
         <li><b>Brake</b> when closing in on the car ahead, harder the faster they're closing.</li>
@@ -174,7 +175,9 @@
       <p>$$\dot v = a\left[1 - \left(\frac{v}{v_0}\right)^4 - \left(\frac{s^*}{s}\right)^2\right]$$</p>
       <p>where</p>
       <p>$$s^* = s_0 + vT + \frac{v\,\Delta v}{2\sqrt{ab}}$$</p>
-      <p>The first term is speeding up, and $s^*$ is the gap the driver wants. When the real gap is
+      <p>The first term is speeding up, and $s^*$ is the gap the driver wants. Here $a$ grows at
+        low speed, $a\left[1 + 2\left(1 - v/v_0\right)^2\right]$, since a car pulls away from a stop
+        harder than it gains speed on the highway. When the real gap is
         smaller, the last term brakes.</p>
       <p>Real drivers are a bit sloppier than that, so these ones are too:</p>
       <ul>
@@ -273,11 +276,15 @@
         than is safe, they put the signal on, wait a moment, and move over. They also feel a small
         pull back to the right lane. This rule is called MOBIL, from Kesting, Treiber and Helbing.</p>
       <p>The two merge roads lose their left lane partway along. In an <b>early merge</b>,
-        drivers move over as soon as they see the lane is ending. In a <b>zipper merge</b>, once
+        drivers move over as soon as they see the lane is ending, and won't drive past a line of
+        waiting cars: they join the back of it, which leaves their lane empty beside the queue
+        (except for aggressive drivers, who ride the empty lane to the end and cut in). In a <b>zipper merge</b>, once
         traffic backs up, they use both lanes to the end and then take turns: the car behind in the
         other lane lets one in, then goes. In light traffic the two look alike, since most drivers
         keep right anyway. Turn up the cars per minute and compare how far back the queue reaches:
-        the zipper's is shorter, because it fills both lanes.</p>
+        the zipper's is shorter, because it fills both lanes. Once a merge has jammed solid, it
+        carries fewer cars than it did while flowing (real roads do this too,
+        an effect called capacity drop), so a jam only clears after the arrivals drop.</p>
     </about-modal>
   </div>
 

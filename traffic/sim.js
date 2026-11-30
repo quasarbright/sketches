@@ -75,7 +75,7 @@ const laneOf = (c) => LANE[c.style] || LANE.normal;
 const EARLY_ZONE = 450;   // early merge: drivers in the ending lane look to move over this far before it ends, m
 const FORCED_SAFE = 4;    // m/s²: the braking a driver who must merge will ask of the car they cut in front of
 const ZIP_ZONE = 70;      // zipper merge: they stay in it until this close to the end, m
-const KD = 0.01, KV = 0.15;   // "stay in the middle": pull toward the midpoint, and match speeds
+const KD = 0.01, KV = 0.3;   // "stay in the middle": pull toward the midpoint, and match speeds
 const PK_GAP = 0.12, PK_V = 0.9; // "perfect": settle back to the right gap and speed
 
 function pickStyle(road) {
@@ -230,7 +230,7 @@ export function leaders(road) {
   if (road.drop) {
     const end = road.lanes - 1;
     for (const c of lanes[end] || []) {
-      if (c.x > road.drop.at || c.x < road.drop.at - mergeZone(road.drop, c.v)) continue;
+      if (!mustMerge(road, lanes, c)) continue;
       const { ahead: a } = around(road, lanes[end - 1], c.x - CAR_LEN * 0.5);
       if (!a) continue;
       const g = gapTo(road, c.x, a), cur = out.get(c);
@@ -241,7 +241,7 @@ export function leaders(road) {
   // as the car ahead for the car just behind them in the other lane, unless that driver won't yield
   if (road.drop) {
     for (const s of road.cars) {
-      if (!s.signal || s.gone || s.lane !== road.lanes - 1 || s.x < road.drop.at - mergeZone(road.drop, s.v)) continue;
+      if (!s.signal || s.gone || !mustMerge(road, lanes, s)) continue;
       // the first car that can still ease off for them yields (one already too close to stop
       // gently goes on ahead), so they take turns without anyone slamming the brakes
       const list = lanes[s.lane + s.signal] || [];
@@ -260,6 +260,19 @@ export function leaders(road) {
 /** How far before the end of the ending lane a driver going v starts having to get out of it.
  *  Zipper: at the end, but at speed they need a few seconds of road to find a gap.
  *  (Both shrink on a short road, so there's still a stretch before it where nobody has to move.) */
+/** Whether a driver in the lane that's ending has to get out now: inside the merge zone, or, in
+ *  an early merge, on reaching the back of a queue in the other lane (early mergers don't drive
+ *  past people waiting; they join the end of the line, which leaves their own lane empty). */
+const SEE_SIGN = 400;   // m: how far before the lane end drivers know it's ending
+function mustMerge(road, lanes, c) {
+  const drop = road.drop, end = road.lanes - 1;
+  if (!drop || c.lane !== end || c.x > drop.at) return false;
+  if (drop.at - c.x < mergeZone(drop, c.v)) return true;
+  // (aggressive drivers don't: they ride the empty lane to the end and cut in there)
+  if (drop.zipper || drop.at - c.x > SEE_SIGN || !laneOf(c).yields) return false;
+  const { ahead: a } = around(road, lanes[end - 1], c.x - CAR_LEN);
+  return !!a && gapTo(road, c.x, a) < 60 && a.v < 0.5 * road.v0;
+}
 function mergeZone(drop, v) {
   const early = Math.min(drop.early ?? EARLY_ZONE, drop.at * 0.7);
   // zipper drivers wait until well past where early mergers would have gone
@@ -273,7 +286,7 @@ function laneEnd(road, l, x) {
 
 /** How hard a driver can speed up at speed v: like a real car, much harder pulling away from a
  *  stop than when already near highway speed (pickup is the highway figure). */
-export const LAUNCH = 0;
+export const LAUNCH = 2;
 function launch(v, p) { return p.a * (1 + LAUNCH * Math.max(0, 1 - v / p.v0) ** 2); }
 
 /** The IDM acceleration for speed v, gap s to a leader going vl. */
@@ -415,7 +428,7 @@ function mobil(road, lanes, lead, c, dir) {
   // a lane that's ending: past the point where they mean to merge, they have to get out
   let forced = false;
   if (drop && c.lane === road.lanes - 1 && c.x < drop.at && dir < 0) {
-    if (drop.at - c.x < mergeZone(drop, c.v)) { forced = true; gain += 5; }
+    if (mustMerge(road, lanes, c)) { forced = true; gain += 5; }
   }
   // a driver whose lane is running out takes a gap that makes the car behind brake firmly,
   // which is how a real merge goes when traffic in the other lane won't slow down for them
