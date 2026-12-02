@@ -492,6 +492,48 @@ function draw(now) {
     drawZzz(car, now / 1000, Math.min(1, (until - now) / 250));
   }
   drawHover();
+  if (DEBUG) drawStripes();
+}
+
+// ?debug: an on-screen readout of the scaling numbers, for finding why the canvas looks soft on a
+// phone (the same check as Mini KSP's). The stripes below are one device pixel wide, drawn into
+// the main canvas; the patch in the readout is the same pattern on a tiny separate canvas. If the
+// readout's stripes are crisp and the main canvas's are mush, the main canvas is being resampled.
+const DEBUG = new URLSearchParams(location.search).has("debug");
+function drawStripes() {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const x0 = Math.round(canvas.width / 2 - 60), y0 = Math.round(canvas.height * 0.35);
+  for (let x = 0; x < 120; x++) { ctx.fillStyle = x % 2 ? "#fff" : "#000"; ctx.fillRect(x0 + x, y0, 1, 40); }
+  ctx.restore();
+}
+if (DEBUG) {
+  const box = document.createElement("div");
+  box.style.cssText = "position:fixed;left:8px;top:45%;z-index:99;background:#000d;color:#0f0;font:12px/1.35 monospace;padding:8px;white-space:pre;pointer-events:none;border-radius:6px";
+  const text = document.createElement("div"), mini = document.createElement("canvas");
+  const mdpr = screenDpr();
+  mini.width = 120; mini.height = 30;
+  mini.style.cssText = `display:block;margin-top:6px;width:${120 / mdpr}px;height:${30 / mdpr}px`;
+  const mg = mini.getContext("2d");
+  for (let x = 0; x < 120; x++) { mg.fillStyle = x % 2 ? "#fff" : "#000"; mg.fillRect(x, 0, 1, 30); }
+  box.append(text, mini);
+  document.body.append(box);
+  let hw = 1;
+  for (const r of [4, 3, 2.5, 2, 1.5]) if (matchMedia(`(-webkit-min-device-pixel-ratio: ${r})`).matches) { hw = r; break; }
+  setInterval(() => {
+    const r = canvas.getBoundingClientRect(), vv = visualViewport;
+    text.textContent = [
+      `inner     ${innerWidth} x ${innerHeight}`,
+      `vv        ${vv?.width.toFixed(1)} x ${vv?.height.toFixed(1)} scale ${vv?.scale.toFixed(3)}`,
+      `dpr       ${devicePixelRatio}  hw ${hw}  used ${dpr.toFixed(3)}`,
+      `backing   ${canvas.width} x ${canvas.height}`,
+      `css size  ${canvas.style.width} x ${canvas.style.height}`,
+      `laid out  ${r.width.toFixed(1)} x ${r.height.toFixed(1)} at ${r.x.toFixed(1)},${r.y.toFixed(1)}`,
+      `px/css    ${(canvas.width / r.width).toFixed(3)} x ${(canvas.height / r.height).toFixed(3)}`,
+      `docW      ${document.documentElement.clientWidth}  screen ${screen.width} x ${screen.height}`,
+      `ua        ${navigator.userAgent.match(/(CriOS|Version)\/[\d.]+/)?.[0] || ""}`,
+    ].join("\n");
+  }, 400);
 }
 
 // ---------------------------------------------------------------- text over the scene
