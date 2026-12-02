@@ -27,7 +27,9 @@
 
 html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
 
-#view { position: fixed; left: 0; top: 0; display: block; touch-action: none; }
+/* absolute, not fixed, like Mini KSP: iOS composites a big fixed-position canvas at a lower
+   resolution and stretches it, which made the whole road soft on phones (Chrome and Safari) */
+#view { position: absolute; left: 0; top: 0; display: block; touch-action: none; }
 
 .tj-head { position: fixed; left: 16px; top: 12px; z-index: 3; pointer-events: none; }
 .tj-title {

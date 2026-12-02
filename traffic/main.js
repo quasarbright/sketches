@@ -508,6 +508,8 @@ function drawStripes() {
   ctx.restore();
 }
 if (DEBUG) {
+  // ?debug&fixed puts the canvas back to position: fixed, to compare the two on a phone
+  if (new URLSearchParams(location.search).has("fixed")) canvas.style.position = "fixed";
   const box = document.createElement("div");
   box.style.cssText = "position:fixed;left:8px;top:45%;z-index:99;background:#000d;color:#0f0;font:12px/1.35 monospace;padding:8px;white-space:pre;pointer-events:none;border-radius:6px";
   const text = document.createElement("div"), mini = document.createElement("canvas");
@@ -527,7 +529,7 @@ if (DEBUG) {
       `vv        ${vv?.width.toFixed(1)} x ${vv?.height.toFixed(1)} scale ${vv?.scale.toFixed(3)}`,
       `dpr       ${devicePixelRatio}  hw ${hw}  used ${dpr.toFixed(3)}`,
       `backing   ${canvas.width} x ${canvas.height}`,
-      `css size  ${canvas.style.width} x ${canvas.style.height}`,
+      `css size  ${canvas.style.width} x ${canvas.style.height}  ${getComputedStyle(canvas).position}`,
       `laid out  ${r.width.toFixed(1)} x ${r.height.toFixed(1)} at ${r.x.toFixed(1)},${r.y.toFixed(1)}`,
       `px/css    ${(canvas.width / r.width).toFixed(3)} x ${(canvas.height / r.height).toFixed(3)}`,
       `docW      ${document.documentElement.clientWidth}  screen ${screen.width} x ${screen.height}`,
