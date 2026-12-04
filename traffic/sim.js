@@ -360,9 +360,12 @@ export function drive(road, c, { gap, v: vl, la = 0, back = Infinity, vb = 0 }, 
   // comfortable stop they notice at once, so nobody drives into a car that's already stopped.
   let acc = now;
   if (road.reaction > 0) {
-    (c.seen ||= []).push({ t: road.time, acc: now });
-    while (c.seen.length > 1 && c.seen[1].t <= road.time - road.reaction + 1e-9) c.seen.shift();
-    acc = c.seen[0].acc;
+    // (a queue of [time, acc] pairs, read from a moving head so nothing gets copied each step)
+    const m = (c.seen ||= { q: [], h: 0 }), q = m.q;
+    q.push(road.time, now);
+    while (m.h + 2 < q.length && q[m.h + 2] <= road.time - road.reaction + 1e-9) m.h += 2;
+    acc = q[m.h + 1];
+    if (m.h > 256) { q.splice(0, m.h); m.h = 0; }
     if (now < -road.b * EMERGENCY) acc = Math.min(acc, now);
   }
   // each driver's wobble drifts smoothly instead of jumping every step

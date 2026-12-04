@@ -255,14 +255,20 @@ function enter(road) {
 }
 
 function index(road) {
-  for (const s of road.segs) { s.cars.length = 0; s.tails.length = 0; }
+  // (only the segments that had cars last time need clearing: most of a big grid is empty)
+  // (and the street ends, where enter() adds cars between indexings)
+  for (const s of road.used ?? road.segs) { s.cars.length = 0; s.tails.length = 0; }
+  for (const e of road.entries) { e.seg.cars.length = 0; e.seg.tails.length = 0; }
+  const used = road.used = [];
   for (const c of road.cars) {
     if (c.gone) continue;
-    c.path[c.si].cars.push(c);
+    const s = c.path[c.si];
+    if (!s.cars.length && !s.tails.length) used.push(s);
+    s.cars.push(c);
     // a car just past a fork still has its tail back before it, in everyone's way there
-    if (c.si > 0 && c.off < c.path[c.si].clear) { const p = c.path[c.si - 1]; p.tails.push({ car: c, off: p.len + c.off }); }
+    if (c.si > 0 && c.off < s.clear) { const p = c.path[c.si - 1]; if (!p.cars.length && !p.tails.length) used.push(p); p.tails.push({ car: c, off: p.len + c.off }); }
   }
-  for (const s of road.segs) s.cars.sort((a, b) => a.off - b.off);
+  for (const s of used) if (s.cars.length > 1) s.cars.sort((a, b) => a.off - b.off);
 }
 
 /** The car ahead of c along its way, and the gap to it (bumper to bumper, m). Where its way
@@ -474,7 +480,7 @@ export function stepCross(road, dt = 0.05) {
   // never through the car ahead
   index(road);
   for (const c of road.cars) {
-    if (c.gone) continue;
+    if (c.gone || !c.moved) continue;   // (a car that didn't move can't have run into anyone)
     const a = carAhead(c);
     // (it only gives back what it just moved: a car never jumps backward)
     if (a && a.gap < 0.3) { const back = Math.min(0.3 - a.gap, c.moved, c.off); c.off -= back; c.v = Math.min(c.v, a.car.v); }

@@ -969,7 +969,14 @@ function tick(now) {
   if (!state.paused) {
     // the sim always steps by DT; each frame runs as many as real time times the speed calls for
     simAcc = Math.min(simAcc + dt * state.speed * TIME_SCALE, 4);
-    while (simAcc >= DT) { simAcc -= DT; (state.road.cross ? stepCross : step)(state.road, DT); measure(DT); }
+    // (the crossings take a longer step: their drivers are as smooth at it and a big grid has
+    // many cars. And never more than ~12 ms of sim per frame: when the computer can't keep up,
+    // the sim runs slower instead of the page stuttering)
+    const h = state.road.cross ? 1 / 20 : DT, t0 = performance.now();
+    while (simAcc >= h) {
+      simAcc -= h; (state.road.cross ? stepCross : step)(state.road, h); measure(h);
+      if (performance.now() - t0 > 12) { simAcc = 0; break; }
+    }
   }
   draw(now);
   showStats(now);
