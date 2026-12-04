@@ -150,6 +150,9 @@ export function layout() {
     // the crossing sits in the middle, close enough in to see each car turn
     L.ppm = Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
     L.center = { x: cx, y: cy };
+    // the band the streets may be drawn in: clear of the header above and the bar below, so no
+    // text ever sits on the asphalt
+    L.band = { top: R.top, bottom: R.bottom };
     L.path = straight(cx, cy, cx + 1, cy);   // (unused: nothing runs along one line here)
     // a bigger screen than the crossing was built for needs longer arms
     if (state.road?.cross && state.road.arm < crossArm() - 10) restart();
@@ -332,6 +335,20 @@ function drawRoad() {
 /** Screen point for a point in the crossing's meters (center at 0,0). */
 const XY = (x, y) => ({ x: L.center.x + x * L.ppm, y: L.center.y + y * L.ppm });
 function drawCross() {
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, L.band.top, W, L.band.bottom - L.band.top); ctx.clip();
+  drawCrossing();
+  // the streets fade out where the band ends, as if they run on out of sight
+  const fade = Math.min(36, (L.band.bottom - L.band.top) * 0.08);
+  for (const [y, dir] of [[L.band.top, 1], [L.band.bottom, -1]]) {
+    const g = ctx.createLinearGradient(0, y, 0, y + dir * fade);
+    g.addColorStop(0, COLORS.land); g.addColorStop(1, "rgba(236,230,216,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, Math.min(y, y + dir * fade), W, fade);
+  }
+  ctx.restore();
+  drawCrossWaiting();
+}
+function drawCrossing() {
   const road = state.road, k = L.ppm, c = L.center, ring = !!road.round;
   const reach = road.arm * k, half = LANE_W * k;
   ctx.save();
@@ -415,12 +432,17 @@ function drawCross() {
     else if (road.control === "stop" && !ring) drawStopSign(at);
     else if (ring || a % 2 === 1) drawYieldSign(at);
   }
+}
+/** How many cars are queued to come in on each arm, where that arm comes into view. */
+function drawCrossWaiting() {
+  const road = state.road;
   for (let a = 0; a < 4; a++) {
     const n = road.waiting[a];
     if (!n) continue;
     const [ux, uy] = ARMS[a];
     // where the arm comes on screen, beside its incoming lane
-    const lim = Math.min(Math.abs(ux) ? (W / 2) / L.ppm : (H / 2) / L.ppm, road.arm) - 8;
+    const room = ux > 0 ? W - L.center.x : ux < 0 ? L.center.x : uy < 0 ? L.center.y - L.band.top : L.band.bottom - L.center.y;
+    const lim = Math.min(room / L.ppm, road.arm) - 8;
     const p = XY(lim * ux + (LANE_W + 2) * uy, lim * uy - (LANE_W + 2) * ux);
     overlayText(`${n} waiting`, p.x, p.y, { align: ux > 0 ? "right" : ux < 0 ? "left" : "center", id: `waiting${a}` });
   }

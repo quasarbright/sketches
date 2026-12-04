@@ -70,7 +70,7 @@ test("the crossing, under every control and at every size, keeps its waiting cou
   const browser = await chromium.launch();
   const problems = [];
   try {
-    for (const [name, w, h, touch] of [["chrome folded", 386, 534, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]]) {
+    for (const [name, w, h, touch] of [["chrome folded", 386, 534, true], ["duo portrait", 669, 755, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]]) {
       const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
@@ -86,8 +86,18 @@ test("the crossing, under every control and at every size, keeps its waiting cou
           t.layout();
           t.state.road.waiting = [37, 37, 37, 37]; t.state.road.inflow = 0;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control };
+          // the streets stay out of the header, the bar and the footer: look at the canvas right
+          // where the north-south street would run under each of them
+          const cv = document.getElementById("view"), g = cv.getContext("2d"), k = cv.width / innerWidth;
+          const under = [...document.querySelectorAll(".tj-head > *, #bar, mike-footer")].map((el) => el.getBoundingClientRect()).filter((r) => r.height);
+          let onText = 0;
+          for (const r of under) for (let y = r.top + 2; y < r.bottom - 2; y += 3) {
+            const d = g.getImageData(Math.round(t.L.center.x * k), Math.round(y * k), 1, 1).data;
+            if (d[0] + d[1] + d[2] < 400) onText++;   // asphalt is dark; the land is light
+          }
+          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText };
         }, control);
+        if (got.onText) problems.push(`${name} ${control}: the street is drawn under the header, bar or footer text`);
         if (got.active !== control) problems.push(`${name}: the ${control} button isn't shown as picked`);
         const waits = got.boxes.filter((b) => b.id.startsWith("waiting"));
         if (waits.length !== 4) problems.push(`${name} ${control}: ${waits.length} of 4 waiting counts drawn`);
