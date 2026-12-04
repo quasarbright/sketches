@@ -243,13 +243,16 @@ function routeOn(road, path, legs, J, k, first) {
   }
 }
 /** A driver who has sat at the line a while because the street they want is backed up past the
- *  crossing takes another way, if one has room: real drivers give up and go round. */
+ *  crossing, or the crossing is blocked, takes another way that has room and a clear path through
+ *  the box, if there is one: real drivers give up and go round. That's what lets a gridlock clear
+ *  once cars stop coming. */
 const REROUTE = 15;   // s
 function reroute(road, c) {
   const J = c.J, k = c.from;
   for (const t of Object.keys(TURN_MIX)) {
     if (t === c.turn || !J.ways[k + t] || !roomOn(J.outb[(k + TURNS[t]) % 4])) continue;
     const { path, legs } = routeOn(road, c.path.slice(0, c.si + 1), c.legs.slice(0, c.leg), J, k, t);
+    if (path[c.si + 1].conflicts && !boxClear(road, path[c.si + 1], c)) continue;   // (that way is blocked in the box too)
     const stoppedAt = c.stoppedAt;
     c.path = path; c.legs = legs; toLeg(c, c.leg); c.stoppedAt = stoppedAt; c.stuckSince = null;
     return;
@@ -347,7 +350,10 @@ function boxClear(road, conn, me) {
   }
   return true;
 }
-/** Room to get out the other side, so nobody stops in the middle of the crossing. */
+/** Who keeps the box clear: cautious and perfect drivers wait at the line until there's room to
+ *  get out the other side. Everyone else goes whenever there's space in front of them, even if
+ *  they'll end up stopped in the middle of the crossing, which is what locks up a grid. */
+export const waitsForRoom = (c) => c.style === "cautious" || c.style === "perfect";
 /** Room to get all the way out the other side, past whoever's already on their way there, so
  *  nobody stops in the middle of the crossing. */
 function exitRoom(c) { return roomOn(c.path[c.legs[c.leg].outSi]); }
@@ -362,7 +368,7 @@ const eta = (o, d) => d / Math.max(o.v, 0.5);
 /** May the first car at arm k's line go now? */
 function mayGo(road, c) {
   const k = c.from, d = toLine(c), conn = c.path[c.si + 1];
-  if (!exitRoom(c)) return false;
+  if (waitsForRoom(c) && !exitRoom(c)) return false;
   switch (road.control) {
     case "light": {
       const l = lightFor(road, k);
@@ -492,8 +498,9 @@ export function stepCross(road, dt = 0.05) {
     if (c.go) continue;
     const d = toLine(c);
     if (road.control === "stop" && c.stoppedAt == null && d < 3 && c.v < 0.3) c.stoppedAt = road.time;
-    // (stuck behind a full street: after a while, try another way)
-    if (d < 2 && c.v < 0.3 && !exitRoom(c)) {
+    // (stuck at the line, behind a full street or a box full of cars that can't get out: after a
+    // while, try another way. Not at a red light, where everyone waits their turn.)
+    if (d < 2 && c.v < 0.3 && !(road.control === "light" && lightFor(road, c.from) !== "green") && !mayGo(road, c)) {
       c.stuckSince ??= road.time;
       if (road.time - c.stuckSince > REROUTE) reroute(road, c);
     } else c.stuckSince = null;

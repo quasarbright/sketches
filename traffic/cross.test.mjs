@@ -172,13 +172,24 @@ test("grid: nine crossings run by the same rules: no overlaps, no jumps, everyon
   }
 });
 
-test("grid: a jam clears once no more cars come (drivers stuck behind a full street go another way)", () => {
-  for (const [rows, cols, controls] of [[4, 4, CONTROLS], [8, 8, ["light", "roundabout"]]]) for (const control of controls) {
-    const r = makeCross({ control, rows, cols, block: 70, arm: 400, oneWay: true, inflow: 400 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+test("grid: when every driver keeps the box clear, a jam clears once no more cars come", () => {
+  for (const behavior of ["cautious", "perfect"]) for (const [rows, cols, controls] of [[4, 4, CONTROLS], [8, 8, ["light", "roundabout"]]]) for (const control of controls) {
+    const r = makeCross({ control, rows, cols, block: 70, arm: 400, oneWay: true, inflow: 400 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior });
     for (let t = 0; t < 300; t += 0.05) stepCross(r, 0.05);
     const jam = r.cars.length;
     r.inflow = 0; r.waiting = r.waiting.map(() => 0);
     for (let t = 0; t < 900; t += 0.05) stepCross(r, 0.05);
-    assert.ok(jam > 300 && r.cars.length <= jam * 0.05, `${control} ${rows}x${cols}: ${r.cars.length} of ${jam} cars still in the grid 15 minutes after the last one came`);
+    assert.ok(jam > 300 && r.cars.length <= jam * 0.05, `${behavior} ${control} ${rows}x${cols}: ${r.cars.length} of ${jam} cars still in the grid 15 minutes after the last one came`);
   }
+});
+
+test("grid: drivers who pull into a crossing they can't get out of lock it up", () => {
+  // normal drivers go whenever there's space in front of them: with enough cars, some crossings
+  // end up with cars stuck in the middle, and the grid stays locked even after cars stop coming
+  const r = makeCross({ control: "yield", rows: 4, cols: 4, block: 70, arm: 400, oneWay: true, inflow: 120 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "normal" });
+  for (let t = 0; t < 300; t += 0.05) stepCross(r, 0.05);
+  r.inflow = 0; r.waiting = r.waiting.map(() => 0);
+  for (let t = 0; t < 600; t += 0.05) stepCross(r, 0.05);
+  const inBox = r.cars.filter((c) => c.path[c.si].box && c.v < 0.3).length;
+  assert.ok(inBox >= 4 && r.cars.length > 100, `only ${inBox} cars stuck in a crossing, ${r.cars.length} left`);
 });
