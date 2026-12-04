@@ -346,8 +346,12 @@ function drawRoad() {
 const XY = (x, y) => ({ x: L.center.x + x * L.ppm, y: L.center.y + y * L.ppm });
 function drawCross() {
   ctx.save();
+  // (the band is on the screen, so it stays put while you zoom)
+  screenTransform();
   ctx.beginPath(); ctx.rect(0, L.band.top, W, L.band.bottom - L.band.top); ctx.clip();
+  worldTransform();
   drawCrossing();
+  screenTransform();
   // the streets fade out where the band ends, as if they run on out of sight
   const fade = Math.min(36, (L.band.bottom - L.band.top) * 0.08);
   for (const [y, dir] of [[L.band.top, 1], [L.band.bottom, -1]]) {
@@ -356,6 +360,7 @@ function drawCross() {
     ctx.fillStyle = g; ctx.fillRect(0, Math.min(y, y + dir * fade), W, fade);
   }
   ctx.restore();
+  worldTransform();
   if (!isGrid()) drawCrossWaiting();
 }
 /** The streets don't change from frame to frame, so they're drawn once into an offscreen canvas
@@ -364,15 +369,25 @@ let streetCache = null;
 function drawCrossing() {
   const road = state.road, cv = ctx.canvas;
   const key = [cv.width, cv.height, L.ppm, L.center.x, L.center.y].join();
-  if (!streetCache || streetCache.road !== road || streetCache.key !== key) {
-    const off = streetCache?.canvas ?? document.createElement("canvas");
-    off.width = cv.width; off.height = cv.height;
-    const real = ctx;
-    ctx = off.getContext("2d"); ctx.setTransform(real.getTransform());
-    try { drawStreets(); } finally { ctx = real; }
-    streetCache = { road, key, canvas: off };
+  const same = streetCache && streetCache.road === road && streetCache.key === key;
+  const moved = same && (streetCache.z !== view.z || streetCache.x !== view.x || streetCache.y !== view.y);
+  if (moved && performance.now() - view.changed < 160) {
+    // mid-zoom or mid-pan: stretch the last picture (redrawing the big grid every frame is slow),
+    // and redraw it sharp once the view settles
+    const c = streetCache, k = view.z / c.z;
+    ctx.save(); ctx.setTransform(k, 0, 0, k, dpr * (view.x - c.x * k), dpr * (view.y - c.y * k));
+    ctx.drawImage(c.canvas, 0, 0); ctx.restore();
+  } else {
+    if (!same || moved) {
+      const off = streetCache?.canvas ?? document.createElement("canvas");
+      off.width = cv.width; off.height = cv.height;
+      const real = ctx;
+      ctx = off.getContext("2d"); ctx.setTransform(real.getTransform());
+      try { drawStreets(); } finally { ctx = real; }
+      streetCache = { road, key, canvas: off, z: view.z, x: view.x, y: view.y };
+    }
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(streetCache.canvas, 0, 0); ctx.restore();
   }
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(streetCache.canvas, 0, 0); ctx.restore();
   drawCrossTraffic();
 }
 function drawStreets() {
@@ -716,6 +731,7 @@ function drawZzz(car, t, fade = 1) {
     : [[p.x + off, p.y - h * 0.6], [p.x - off - w, p.y - h * 0.6]], "zzz");
   if (!box) return;
   ctx.save();
+  screenTransform();
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(251,248,241,.85)"; ctx.fillStyle = "#3d5a80";
   for (let i = 0; i < 3; i++) {
@@ -749,10 +765,39 @@ function drawDeerAt(x, off, side, alpha) {
 }
 const ease = (t) => 1 - (1 - t) * (1 - t);
 
+// ---------------------------------------------------------------- zoom and pan
+// The scene is drawn in "world" pixels (the layout at zoom 1) and shown at screen = world·z + p.
+// Text over the scene (labels, z's) stays in screen space: upright, the same size, in the safe area.
+const view = { z: 1, x: 0, y: 0, kind: null, changed: 0 };
+const MAX_ZOOM = 8;
+const toScreen = (x, y) => ({ x: x * view.z + view.x, y: y * view.z + view.y });
+const toWorld = (x, y) => ({ x: (x - view.x) / view.z, y: (y - view.y) / view.z });
+/** Keep the view on the scene: never smaller than the screen, never panned off it. */
+function clampView(moved = true) {
+  view.z = Math.max(1, Math.min(MAX_ZOOM, view.z));
+  view.x = Math.max(W - W * view.z, Math.min(0, view.x));
+  view.y = Math.max(H - H * view.z, Math.min(0, view.y));
+  if (moved) view.changed = performance.now();
+}
+/** Zoom by k around the screen point (sx, sy), which stays put. */
+function zoomAt(sx, sy, k) {
+  const w = toWorld(sx, sy);
+  view.z = Math.max(1, Math.min(MAX_ZOOM, view.z * k));
+  view.x = sx - w.x * view.z; view.y = sy - w.y * view.z;
+  clampView();
+}
+function resetView() { view.z = 1; view.x = 0; view.y = 0; view.changed = performance.now(); }
+const worldTransform = () => ctx.setTransform(dpr * view.z, 0, 0, dpr * view.z, dpr * view.x, dpr * view.y);
+const screenTransform = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
 let hover = null;
 function draw(now) {
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // a new road opens fitted (the grid: every crossing in view); a new grid size keeps the zoom
+  if (view.kind !== state.kind) { view.kind = state.kind; resetView(); }
+  clampView(false);   // (the screen may have changed size)
+  screenTransform();
   ctx.fillStyle = COLORS.land; ctx.fillRect(0, 0, W, H);
+  worldTransform();
   overlayBoxes.length = 0; signBoxes.length = 0;
   if (isCross()) { drawCross(); drawHover(); return; }
   drawRoad();
@@ -856,7 +901,8 @@ const signBoxes = [];
 /** The first of the candidate spots (left, top) for a w×h box that, once moved inside the safe
  *  area, doesn't cover anything already drawn over the scene. Records it; null if none fits. */
 function placeBox(w, h, spots, id) {
-  for (const [x, y] of spots) {
+  for (const [wx, wy] of spots) {
+    const { x, y } = toScreen(wx, wy);
     const left = Math.max(L.safe.left, Math.min(L.safe.right - w, x));
     const top = Math.max(L.safe.top, Math.min(L.safe.bottom - h, y));
     const box = { id, left, top, right: left + w, bottom: top + h };
@@ -867,8 +913,10 @@ function placeBox(w, h, spots, id) {
   return null;
 }
 
-function overlayText(text, x, y, { align = "left", size = 13, alpha = 1, maxW = Infinity, id = text } = {}) {
+function overlayText(text, wx, wy, { align = "left", size = 13, alpha = 1, maxW = Infinity, id = text } = {}) {
+  const { x, y } = toScreen(wx, wy);
   ctx.save();
+  screenTransform();
   let s = size;
   ctx.font = `600 ${s}px ${COLORS.ui}`;
   while (s > 12 && ctx.measureText(text).width > maxW) { s -= 1; ctx.font = `600 ${s}px ${COLORS.ui}`; }
@@ -908,8 +956,8 @@ function drawCenterHint(now) {
 }
 
 function drawHover() {
-  if (!hover || background) { canvas.style.cursor = "default"; return; }
-  const target = pick(hover.x, hover.y);
+  if (!hover || background || gesture.drag) { canvas.style.cursor = gesture.drag ? "grabbing" : "default"; return; }
+  const w = toWorld(hover.x, hover.y), target = pick(w.x, w.y);
   if (target.x != null) drawDeerAt(deerSpot(target.x), 0, 1, 0.45);
   canvas.style.cursor = target.x != null ? "pointer" : "default";
 }
@@ -944,9 +992,48 @@ function deerSpot(x) {
   return x;
 }
 
+// One finger or the mouse: a tap sends a deer, a drag pans. Two fingers pinch to zoom and pan.
+const gesture = { pts: new Map(), drag: false, start: null, last: null };
+const TAP_SLOP = 8;
 function onDown(e) {
   if (background) return;
-  const { x } = pick(e.clientX, e.clientY);
+  canvas.setPointerCapture?.(e.pointerId);
+  gesture.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (gesture.pts.size === 1) { gesture.start = { x: e.clientX, y: e.clientY }; gesture.drag = false; }
+  else gesture.drag = true;   // a second finger: never a tap
+  gesture.last = pinchOf();
+}
+/** The middle of the fingers and how far apart they are. */
+function pinchOf() {
+  const ps = [...gesture.pts.values()], n = ps.length;
+  if (!n) return null;
+  const x = ps.reduce((a, p) => a + p.x, 0) / n, y = ps.reduce((a, p) => a + p.y, 0) / n;
+  return { x, y, d: n > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0, n };
+}
+function onMove(e) {
+  if (!gesture.pts.has(e.pointerId)) return;
+  gesture.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!gesture.drag && Math.hypot(e.clientX - gesture.start.x, e.clientY - gesture.start.y) > TAP_SLOP) gesture.drag = true;
+  if (!gesture.drag) return;
+  const now = pinchOf(), was = gesture.last;
+  if (was && now.n === was.n) {
+    if (now.n > 1 && was.d > 0) zoomAt(was.x, was.y, now.d / was.d);
+    view.x += now.x - was.x; view.y += now.y - was.y;
+    clampView();
+  }
+  gesture.last = now;
+}
+function onUp(e) {
+  if (!gesture.pts.has(e.pointerId)) return;
+  gesture.pts.delete(e.pointerId);
+  if (!gesture.pts.size && !gesture.drag && e.type === "pointerup") onTap(e);
+  gesture.last = pinchOf();
+  if (!gesture.pts.size) gesture.drag = false;
+}
+function onTap(e) {
+  if (background) return;
+  const w = toWorld(e.clientX, e.clientY);
+  const { x } = pick(w.x, w.y);
   if (x == null) return;
   addDeer(state.road, deerSpot(x), DEER_SECS);
   if (!state.tappedAt) { state.tappedAt = performance.now(); syncHint(); }
@@ -1165,8 +1252,17 @@ if (!background) {
   $("restart").addEventListener("click", () => restart());
 
   canvas.addEventListener("pointerdown", onDown);
-  canvas.addEventListener("pointermove", (e) => { hover = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null; });
+  canvas.addEventListener("pointermove", (e) => { onMove(e); hover = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null; });
+  canvas.addEventListener("pointerup", onUp);
+  canvas.addEventListener("pointercancel", onUp);
   canvas.addEventListener("pointerleave", () => { hover = null; });
+  canvas.addEventListener("wheel", (e) => {
+    if (background) return;
+    e.preventDefault();
+    // a mouse wheel's notch and a trackpad's pinch (which comes as ctrl + wheel) both zoom
+    const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+    zoomAt(e.clientX, e.clientY, Math.exp(-d * (e.ctrlKey ? 0.01 : 0.0015)));
+  }, { passive: false });
 
   addEventListener("keydown", (e) => {
     if (e.target.closest && e.target.closest("input, select, textarea")) return;
@@ -1175,6 +1271,7 @@ if (!background) {
     const k = e.key.toLowerCase();
     if (e.code === "Space") { e.preventDefault(); state.paused = !state.paused; syncPause(); }
     else if (k === "r") restart();
+    else if (k === "0") resetView();
     else if (e.key === "[" || e.key === "-") slower();
     else if (e.key === "]" || e.key === "=" || e.key === "+") faster();
   });
@@ -1211,6 +1308,6 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), screen: () => ({ W, H, EDGE }),
+window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), zoom: () => ({ ...view }), toScreen, screen: () => ({ W, H, EDGE }),
   // the stretch of road on screen (m), for checking the stats against what's drawn
   view: () => (state.road.ring ? { lo: 0, hi: state.road.length } : { lo: viewOff(), hi: Math.min(state.road.length, viewOff() + L.path.len / L.ppm) }) };

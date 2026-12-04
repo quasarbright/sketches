@@ -254,3 +254,86 @@ test("every road keeps its canvas text inside the margins, at every lane count a
   }
   assert.deepEqual(problems, []);
 });
+
+// Zoom and pan: the wheel zooms around the cursor, a drag pans, a click still sends a deer, two
+// fingers pinch, a new road opens fitted and a new grid size keeps the zoom.
+test("zoom and pan on every road, without losing tap-for-deer", { timeout: 200000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  const url = `http://localhost:${server.address().port}/traffic/index.html`;
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await page.goto(url);
+    await page.waitForFunction(() => window.traffic?.state?.road);
+    await page.waitForTimeout(300);
+    const T = (f, a) => page.evaluate(f, a);
+    for (const kind of ["ring", "open", "merge", "zipper", "crossing", "grid"]) {
+      await T((k) => document.querySelector(`#roads .btn[data-road="${k}"]`).click(), kind);
+      await page.waitForTimeout(200);
+      assert.equal((await T(() => window.traffic.zoom())).z, 1, `${kind} opens fitted`);
+      // wheel in at a point: that point stays under the cursor
+      const at = await T(() => { const s = window.traffic.L.safe; return { x: Math.round((s.left + s.right) / 2 + 60), y: Math.round((s.top + s.bottom) / 2 + 40) }; });
+      await page.mouse.move(at.x, at.y);
+      const before = await T(() => window.traffic.zoom());
+      for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -200);
+      await page.waitForTimeout(100);
+      const v = await T(() => window.traffic.zoom());
+      assert.ok(v.z > 2, `${kind}: wheel zoomed to ${v.z}`);
+      const wx = (at.x - before.x) / before.z, wy = (at.y - before.y) / before.z;
+      assert.ok(Math.abs(wx * v.z + v.x - at.x) < 1.5 && Math.abs(wy * v.z + v.y - at.y) < 1.5, `${kind}: zoom kept the cursor's point`);
+      // drag pans
+      await page.mouse.down(); await page.mouse.move(at.x - 80, at.y - 50, { steps: 5 }); await page.mouse.up();
+      const p = await T(() => window.traffic.zoom());
+      assert.ok(Math.abs(p.x - v.x + 80) < 2 && Math.abs(p.y - v.y + 50) < 2, `${kind}: drag panned`);
+      // labels stay inside the safe area while zoomed
+      await page.waitForTimeout(400);
+      const { boxes, safe } = await T(() => ({ boxes: window.traffic.overlays(), safe: window.traffic.L.safe }));
+      for (const b of boxes) assert.ok(b.left >= safe.left - 0.5 && b.right <= safe.right + 0.5 && b.top >= safe.top - 0.5 && b.bottom <= safe.bottom + 0.5, `${kind}: ${b.id} off the safe area while zoomed`);
+      await page.keyboard.press("0");
+      assert.equal((await T(() => window.traffic.zoom())).z, 1, `${kind}: 0 resets`);
+    }
+    // a click on the ring's road, zoomed in, still sends a deer exactly where it was clicked
+    await T(() => document.querySelector('#roads .btn[data-road="ring"]').click());
+    await page.waitForTimeout(200);
+    const spot = await T(() => window.traffic.toScreen(window.traffic.roadAt(window.traffic.state.road.length * 0.6).x, window.traffic.roadAt(window.traffic.state.road.length * 0.6).y));
+    await page.mouse.move(spot.x, spot.y);
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -200);
+    await page.waitForTimeout(100);
+    const n0 = await T(() => window.traffic.state.road.deer.length);
+    await page.mouse.click(spot.x, spot.y);
+    const d = await T(() => { const r = window.traffic.state.road; return { n: r.deer.length, x: r.deer.at(-1)?.x, want: r.length * 0.6 }; });
+    assert.equal(d.n, n0 + 1, "a click while zoomed sends a deer");
+    assert.ok(Math.abs(d.x - d.want) < 8, `deer at ${d.x}, clicked at ${d.want}`);
+    // a drag is not a tap
+    await page.mouse.move(spot.x, spot.y); await page.mouse.down(); await page.mouse.move(spot.x + 40, spot.y, { steps: 4 }); await page.mouse.up();
+    assert.equal(await T(() => window.traffic.state.road.deer.length), n0 + 1, "a drag sent no deer");
+    // the grid keeps its zoom when its size changes
+    await T(() => document.querySelector('#roads .btn[data-road="grid"]').click());
+    await page.waitForTimeout(200);
+    await page.mouse.move(600, 400);
+    for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -200);
+    const z = (await T(() => window.traffic.zoom())).z;
+    await T(() => { const r = document.getElementById("rows"); r.value = 5; r.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.waitForTimeout(200);
+    assert.equal((await T(() => window.traffic.zoom())).z, z, "rows change keeps the zoom");
+    await page.close();
+
+    // a phone: two fingers pinch apart to zoom in
+    const ctx = await browser.newContext({ viewport: { width: 386, height: 534 }, hasTouch: true, isMobile: true });
+    const ph = await ctx.newPage();
+    await ph.goto(url);
+    await ph.waitForFunction(() => window.traffic?.state?.road);
+    await ph.waitForTimeout(300);
+    const cdp = await ctx.newCDPSession(ph);
+    const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+    await touch("touchStart", [[160, 280], [220, 280]]);
+    for (let i = 1; i <= 6; i++) await touch("touchMove", [[160 - i * 15, 280], [220 + i * 15, 280]]);
+    await touch("touchEnd", []);
+    await ph.waitForTimeout(100);
+    const pz = (await ph.evaluate(() => window.traffic.zoom())).z;
+    assert.ok(pz > 2, `pinch zoomed to ${pz}`);
+    await ctx.close();
+  } finally {
+    await browser.close(); server.close();
+  }
+});
