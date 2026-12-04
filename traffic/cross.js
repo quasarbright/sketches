@@ -418,6 +418,31 @@ export function stepCross(road, dt = 0.05) {
   road.time += dt;
 }
 
+/** The street surface, in one place for drawing it and for testing that cars stay on it. Each
+ *  arm is a lane each way; the curbs are rounded where two arms meet; a roundabout adds its
+ *  ring (around a grass island) and its entry and exit lanes, each paved along the way cars take. */
+export const CURB = { cross: BOX - LANE_W, ring: 6 };
+export const RING_HALF = (LANE_W + 1.4) / 2, ISLAND_R = RING_R - LANE_W / 2 - 0.7, RAMP_W = LANE_W;
+export const ramps = (road) => (road.round ? [...road.round.entry, ...road.round.exit] : []);
+function nearPolyline(pts, x, y, r) {
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(ax + t * dx - x, ay + t * dy - y) <= r) return true;
+  }
+  return false;
+}
+export function onAsphalt(road, x, y) {
+  const ring = !!road.round, ax = Math.abs(x), ay = Math.abs(y);
+  if (ring && Math.hypot(x, y) < ISLAND_R) return false;
+  if ((ay <= LANE_W && ax <= road.arm) || (ax <= LANE_W && ay <= road.arm)) return true;
+  // the rounded corner: the curb follows sqrt(u) + sqrt(v) = sqrt(curb) (a quadratic curve)
+  const curb = ring ? CURB.ring : CURB.cross, u = ax - LANE_W, v = ay - LANE_W;
+  if (u >= 0 && v >= 0 && Math.sqrt(u) + Math.sqrt(v) <= Math.sqrt(curb)) return true;
+  if (ring && Math.abs(Math.hypot(x, y) - RING_R) <= RING_HALF) return true;
+  return ramps(road).some((s) => nearPolyline(s.pts, x, y, RAMP_W / 2));
+}
+
 /** The point on c's way `back` meters behind its front bumper. */
 function behind(c, back) {
   let si = c.si, off = c.off - back;

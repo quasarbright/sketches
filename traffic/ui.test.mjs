@@ -95,8 +95,14 @@ test("the crossing, under every control and at every size, keeps its waiting cou
             const d = g.getImageData(Math.round(t.L.center.x * k), Math.round(y * k), 1, 1).data;
             if (d[0] + d[1] + d[2] < 400) onText++;   // asphalt is dark; the land is light
           }
-          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText };
+          // the streets as screen rectangles (one lane each way: half a street is a lane wide)
+          const hw = 3.7 * t.L.ppm, c = t.L.center;
+          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, c };
         }, control);
+        for (const b of got.boxes.filter((b) => b.id.startsWith("waiting"))) {
+          const onNS = b.left < got.c.x + got.hw && b.right > got.c.x - got.hw, onEW = b.top < got.c.y + got.hw && b.bottom > got.c.y - got.hw;
+          if (onNS || onEW) problems.push(`${name} ${control}: ${b.id} sits on the street`);
+        }
         if (got.onText) problems.push(`${name} ${control}: the street is drawn under the header, bar or footer text`);
         if (got.active !== control) problems.push(`${name}: the ${control} button isn't shown as picked`);
         const waits = got.boxes.filter((b) => b.id.startsWith("waiting"));
@@ -109,6 +115,45 @@ test("the crossing, under every control and at every size, keeps its waiting cou
       if (errors.length) problems.push(`${name}: ${errors.join("; ")}`);
       await page.close();
     }
+  } finally { await browser.close(); server.close(); }
+  assert.deepEqual([...new Set(problems)], []);
+});
+
+// Every slider on every road changes the sim without stopping it: moving the arrivals slider
+// on the crossing once froze it for good.
+test("every slider on every road keeps the sim running", { timeout: 200000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  const problems = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(String(e)));
+    await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+    await page.waitForFunction(() => window.traffic?.state?.road);
+    const roads = await page.evaluate(() => [...document.querySelectorAll("#roads .btn")].map((b) => b.dataset.road));
+    for (const road of roads) {
+      const got = await page.evaluate(async (road) => {
+        const frames = (n) => new Promise((ok) => { const f = () => (--n ? requestAnimationFrame(f) : ok()); requestAnimationFrame(f); });
+        const panel = document.querySelector("control-panel");
+        panel.removeAttribute("collapsed");
+        document.querySelector(`#roads .btn[data-road="${road}"]`).click();
+        await frames(3);
+        const out = [];
+        for (const el of document.querySelectorAll("control-panel input[type=range]")) {
+          if (el.closest("[hidden]")) continue;
+          for (const v of [el.max, el.min, (+el.min + +el.max) / 2]) { el.value = v; el.dispatchEvent(new Event("input", { bubbles: true })); }
+          // (long enough for a few cars to arrive, then check it's still going)
+          await frames(90);
+          const t0 = window.traffic.state.road.time;
+          await frames(10);
+          if (!(window.traffic.state.road.time > t0)) out.push(`${road}: the sim stopped after moving #${el.id}`);
+        }
+        return out;
+      }, road);
+      problems.push(...got);
+    }
+    if (errors.length) problems.push(errors.join("; "));
   } finally { await browser.close(); server.close(); }
   assert.deepEqual([...new Set(problems)], []);
 });

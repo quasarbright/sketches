@@ -3,7 +3,7 @@
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss, screenDpr } from "./colors.js";
-import { makeCross, stepCross, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN } from "./cross.js";
+import { makeCross, stepCross, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN, CURB, RING_HALF, ISLAND_R, RAMP_W, ramps } from "./cross.js";
 import "./about.js";
 
 const background = isBackground();
@@ -25,7 +25,7 @@ const EDGE = 16;              // px: the least room between any text on the canv
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
 export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed",
   // the crossing: a town street, so its own speed limit and traffic
-  control: "light", perMinCross: 20, mphCross: 30 };
+  control: "light", perMinCross: 14, mphCross: 30 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -355,7 +355,7 @@ function drawCrossing() {
   ctx.fillStyle = COLORS.road; ctx.strokeStyle = COLORS.road;
   ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
   // the two roads, with the curbs rounded off where they meet
-  const curb = (ring ? 6 : BOX - LANE_W) * k;
+  const curb = (ring ? CURB.ring : CURB.cross) * k;
   // one outline: along each road edge, rounding each corner where two roads meet
   ctx.beginPath();
   for (let i = 0; i < 4; i++) {
@@ -374,10 +374,17 @@ function drawCrossing() {
   ctx.shadowColor = "transparent";
   if (ring) {
     // the circle, its island, and the road under the island hidden
-    ctx.lineWidth = (LANE_W + 1.4) * k;
+    ctx.lineWidth = 2 * RING_HALF * k;
     ctx.beginPath(); ctx.arc(c.x, c.y, RING_R * k, 0, Math.PI * 2); ctx.stroke();
+    // the lanes into and out of it, paved along the way cars take
+    ctx.lineWidth = RAMP_W * k; ctx.lineCap = "butt"; ctx.lineJoin = "round";
+    for (const s of ramps(road)) {
+      ctx.beginPath();
+      s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(c.x + x * k, c.y + y * k) : ctx.moveTo(c.x + x * k, c.y + y * k)));
+      ctx.stroke();
+    }
     ctx.fillStyle = "#cfd8b4";
-    ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 0.7) * k, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(c.x, c.y, ISLAND_R * k, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#b9c79a";
     ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 2.2) * k, 0, Math.PI * 2); ctx.fill();
   }
@@ -386,13 +393,12 @@ function drawCrossing() {
   // paint: the line down the middle of each road, and the lines drivers stop or yield at
   const stop = ring ? RING_IN : BOX;
   ctx.save();
-  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1, k * 0.15);
-  ctx.setLineDash([3 * k, 9 * k]);
-  for (const [ux, uy] of ARMS) {
-    const a = XY(ux * (stop + 3), uy * (stop + 3)), b = XY(ux * road.arm, uy * road.arm);
+  // (two-way streets in the US get a double yellow line down the middle)
+  ctx.strokeStyle = "rgba(242, 194, 48, .85)"; ctx.lineWidth = Math.max(1, k * 0.12);
+  for (const [ux, uy] of ARMS) for (const side of [-0.15, 0.15]) {
+    const a = XY(ux * stop + side * uy, uy * stop - side * ux), b = XY(ux * road.arm + side * uy, uy * road.arm - side * ux);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
-  ctx.setLineDash([]);
   for (let a = 0; a < 4; a++) {
     const [ux, uy] = ARMS[a], line = road.inb[a];
     const p = segAt(line, line.len);
@@ -443,8 +449,10 @@ function drawCrossWaiting() {
     // where the arm comes on screen, beside its incoming lane
     const room = ux > 0 ? W - L.center.x : ux < 0 ? L.center.x : uy < 0 ? L.center.y - L.band.top : L.band.bottom - L.center.y;
     const lim = Math.min(room / L.ppm, road.arm) - 8;
-    const p = XY(lim * ux + (LANE_W + 2) * uy, lim * uy - (LANE_W + 2) * ux);
-    overlayText(`${n} waiting`, p.x, p.y, { align: ux > 0 ? "right" : ux < 0 ? "left" : "center", id: `waiting${a}` });
+    // just off the curb beside the incoming lane, reading away from the street
+    const e = XY(lim * ux + LANE_W * uy, lim * uy - LANE_W * ux), gap = 6;
+    if (ux) overlayText(`${n} waiting`, e.x, e.y + (ux > 0 ? -1 : 1) * (gap + 8), { align: ux > 0 ? "right" : "left", id: `waiting${a}` });
+    else overlayText(`${n} waiting`, e.x + (uy > 0 ? gap : -gap), e.y + (uy > 0 ? -8 : 8), { align: uy > 0 ? "left" : "right", id: `waiting${a}` });
   }
 }
 const signSize = () => Math.max(7, Math.min(12, L.ppm * 1.3));
@@ -983,6 +991,8 @@ function syncPanel() {
   $("snooze").value = settings.slowStart; $("v-snooze").textContent = `${Math.round(settings.slowStart * 100)}%`;
   $("pickup").value = settings.aMph; $("v-pickup").textContent = `${settings.aMph.toFixed(1)} mph/s`;
 }
+/** Forget the cars queued to come in (one count on most roads, one per arm at the crossing). */
+function clearBacklog(road) { road.waiting = Array.isArray(road.waiting) ? road.waiting.map(() => 0) : 0; }
 function applyDrivers() { Object.assign(state.road, driverParams()); }
 
 if (!background) {
@@ -1002,7 +1012,7 @@ if (!background) {
   });
   $("traffic").addEventListener("input", (e) => { settings.perMile = +e.target.value; matchTraffic(); syncPanel(); });
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
-  $("arrivals").addEventListener("input", (e) => { settings[arrivalsKey()] = +e.target.value; state.road.inflow = arrivals() / 60; state.road.waiting = 0;   // a new rate is new demand: the old backlog took another route
+  $("arrivals").addEventListener("input", (e) => { settings[arrivalsKey()] = +e.target.value; state.road.inflow = arrivals() / 60; clearBacklog(state.road);   // a new rate is new demand: the old backlog took another route
     syncPanel(); });
   $("mph").addEventListener("input", (e) => { settings[mphKey()] = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });

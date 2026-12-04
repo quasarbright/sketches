@@ -1,7 +1,7 @@
 // Tests for the crossing. Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeCross, stepCross, carPoint, lightFor, CONTROLS } from "./cross.js";
+import { makeCross, stepCross, carPoint, lightFor, onAsphalt, CONTROLS } from "./cross.js";
 
 const MPH = 0.44704;
 const crossing = (control, perMin, seed) => makeCross({ control, inflow: perMin / 60, seed, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
@@ -103,6 +103,23 @@ test("crossing: cars move smoothly, never backward, never faster than their spee
         let da = Math.abs(q.a - o.a); if (da > Math.PI) da = 2 * Math.PI - da;
         // the tightest turn is a ~7 m radius; a car turns at most about 1/7 rad per meter it moves
         assert.ok(da <= 0.3 * d + 0.01, `${where} heading snapped ${da.toFixed(3)} rad over ${d.toFixed(2)} m`);
+      }
+    }
+  }
+});
+
+test("crossing: every car's whole body stays on the street, curbs and roundabout included", () => {
+  for (const control of CONTROLS) for (const seed of [1, 2]) {
+    const r = crossing(control, 24, seed);
+    for (let t = 0; t < 200; t += 0.1) {
+      stepCross(r, 0.1);
+      for (const c of r.cars) {
+        const p = carPoint(c), ca = Math.cos(p.a), sa = Math.sin(p.a);
+        for (const [l, w] of [[2.25, 0.9], [2.25, -0.9], [-2.25, 0.9], [-2.25, -0.9]]) {
+          const x = p.x + l * ca - w * sa, y = p.y + l * sa + w * ca;
+          if (Math.max(Math.abs(x), Math.abs(y)) > r.arm - 1) continue;   // coming on or going off the end
+          assert.ok(onAsphalt(r, x, y), `${control} seed ${seed} t ${t.toFixed(1)}: car ${c.id} on ${c.path[c.si].id} has a corner off the street at (${x.toFixed(1)}, ${y.toFixed(1)})`);
+        }
       }
     }
   }
