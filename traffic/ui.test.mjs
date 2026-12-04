@@ -97,7 +97,10 @@ test("the crossing, under every control and at every size, keeps its waiting cou
           }
           // the streets as screen rectangles (one lane each way: half a street is a lane wide)
           const hw = 3.7 * t.L.ppm, c = t.L.center;
-          return { signs: t.signs(), boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, xs: t.state.road.J.map((J) => c.x + J.o[0] * t.L.ppm), ys: t.state.road.J.map((J) => c.y + J.o[1] * t.L.ppm) };
+          await new Promise((r) => setTimeout(r, 400));
+          const waitShown = document.getElementById("s-wait-wrap").hidden ? null : +document.getElementById("s-wait").textContent.replace(/,/g, "");
+          const waitTotal = t.state.road.waiting.reduce((a, b) => a + b, 0);
+          return { waitShown, waitTotal, signs: t.signs(), boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, xs: t.state.road.J.map((J) => c.x + J.o[0] * t.L.ppm), ys: t.state.road.J.map((J) => c.y + J.o[1] * t.L.ppm) };
         }, [kind, control]);
         const name0 = name; { const name = `${name0} ${kind}`;
         for (const b of got.boxes.filter((b) => b.id.startsWith("waiting"))) {
@@ -108,7 +111,9 @@ test("the crossing, under every control and at every size, keeps its waiting cou
         if (got.onText) problems.push(`${name} ${control}: the street is drawn under the header, bar or footer text`);
         if (got.active !== control) problems.push(`${name}: the ${control} button isn't shown as picked`);
         const waits = got.boxes.filter((b) => b.id.startsWith("waiting"));
-        if (waits.length !== 4) problems.push(`${name} ${control}: ${waits.length} of 4 waiting counts drawn`);
+        if (kind === "grid" && !(Math.abs(got.waitShown - got.waitTotal) <= 30))   // (cars keep driving in while it reads)
+          problems.push(`${name} ${control}: the readout shows ${got.waitShown} waiting, not ${got.waitTotal}`);
+        if (waits.length !== (kind === "grid" ? 0 : 4)) problems.push(`${name} ${control}: ${waits.length} of 4 waiting counts drawn`);
         for (const b of got.boxes) {
           if (b.left < got.safe.left - 0.5 || b.right > got.safe.right + 0.5 || b.top < got.safe.top - 0.5 || b.bottom > got.safe.bottom + 0.5) problems.push(`${name} ${control}: ${b.id} outside the margins`);
           for (const o of got.boxes) if (o !== b && b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom) problems.push(`${name} ${control}: ${b.id} overlaps ${o.id}`);
@@ -192,7 +197,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           t.state.road.waiting = 37; t.state.road.inflow = 0; t.state.tappedAt = 0;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const mid = t.roadAt(t.state.road.length / 2);
-          return { signs: t.signs(), boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
+          return { boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
         }, [road, lanes]);
         // a deer in view stops some cars; then a driver in view dozes off, and we pause and read
         const spot = await page.evaluate(() => { const t = window.traffic, v = t.view(), q = t.roadAt(t.state.road.ring ? t.state.road.length * 0.3 : v.lo + (v.hi - v.lo) * 0.7); t.state.paused = false; return { x: q.x, y: q.y }; });
@@ -205,7 +210,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           t.state.paused = true;
           await new Promise((r) => setTimeout(r, 400));
           const stoppedNow = road.cars.filter((c) => !c.gone && c.x >= v.lo && c.x <= v.hi + 4.5 && c.v < 2 * 0.44704).length;
-          return { signs: t.signs(), boxes: t.overlays(), shown: document.getElementById("s-stopped").textContent, stoppedNow, any: road.cars.length };
+          return { boxes: t.overlays(), shown: document.getElementById("s-stopped").textContent, stoppedNow, any: road.cars.length };
         });
         if (later.any && String(later.stoppedNow) !== later.shown) problems.push(`${name} ${road} ${lanes} lanes: stats say ${later.shown} stopped, ${later.stoppedNow} cars in view are under 2 mph`);
         if (!later.boxes.some((b) => b.id === "zzz")) problems.push(`${name} ${road} ${lanes} lanes: no zzz drawn for a dozing driver`);

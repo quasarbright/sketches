@@ -25,6 +25,7 @@
       <span title="The average speed of every car on the road"><b id="s-speed">–</b> avg</span>
       · <span title="How many cars pass any one point on the road each hour"><b id="s-flow">0</b> cars/hr</span>
       · <span title="Cars going under 2 mph"><b id="s-stopped">0</b> stopped</span>
+      <span id="s-wait-wrap" hidden>· <span title="Cars at the edges waiting for room to drive in"><b id="s-wait">0</b> waiting</span></span>
       </span><span id="s-none"></span>
     </p>
   </header>
@@ -37,7 +38,7 @@
         <button class="btn" data-road="merge" title="The left lane ends partway along. Drivers in it move over as soon as they see it's ending, and join the back of any queue instead of driving past it.">early merge</button>
         <button class="btn" data-road="zipper" title="The left lane ends partway along. When traffic backs up, drivers use both lanes right up to the end, then take turns: the car behind lets one in.">zipper merge</button>
         <button class="btn" data-road="crossing" title="Two town streets cross. Cars go straight or turn, and you choose what runs the crossing: a traffic light, stop signs, yield signs or a roundabout.">crossing</button>
-        <button class="btn" data-road="grid" title="Nine crossings on a grid of town streets, each run the same way. Cars turn at random at every crossing.">grid</button>
+        <button class="btn" data-road="grid" title="A grid of town streets, as many rows and columns as you like, every crossing run the same way. Cars turn at random at every crossing.">grid</button>
       </div>
     </div>
 
@@ -49,6 +50,13 @@
         <button class="btn" data-control="yield" title="The main road (left to right) just goes. The side road waits for a gap.">yield signs</button>
         <button class="btn" data-control="roundabout" title="Everyone goes around counterclockwise. Cars coming in yield to cars already going around.">roundabout</button>
       </div>
+    </div>
+
+    <div class="control" id="c-grid" hidden>
+      <div class="control-head"><span class="name" title="How many east-west streets the grid has.">rows</span><span class="value" id="v-rows"></span></div>
+      <input type="range" id="rows" min="2" max="8" step="1" title="How many east-west streets the grid has." />
+      <div class="control-head"><span class="name" title="How many north-south streets the grid has.">columns</span><span class="value" id="v-cols"></span></div>
+      <input type="range" id="cols" min="2" max="8" step="1" title="How many north-south streets the grid has." />
     </div>
 
     <div class="control" id="c-lanes">

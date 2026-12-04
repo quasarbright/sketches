@@ -26,8 +26,8 @@ const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
 export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed",
   // the crossing: a town street, so its own speed limit and traffic
   control: "light", perMinCross: 14, mphCross: 30,
-  // the grid of crossings: the same streets, nine crossings
-  perMinGrid: 40 };
+  // the grid of crossings: the same streets, rows by columns of them
+  perMinGrid: 60, gridRows: 4, gridCols: 4 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -38,8 +38,11 @@ const leaving = [];           // deer stepping off: {x, side, left (sim s)}
 const perMeter = () => settings.perMile / MILE;
 const isCross = () => state.kind === "crossing" || state.kind === "grid";   // both run on cross.js
 const isGrid = () => state.kind === "grid";
-/** The grid: 3 by 3 crossings, a short town block apart. */
-const GRID = { rows: 3, cols: 3, block: 70 };
+/** The grid: crossings a short town block apart, as many rows and columns as you pick. */
+const BLOCK = 70;
+const grid = () => ({ rows: settings.gridRows, cols: settings.gridCols, block: BLOCK });
+/** The most cars per minute the slider goes to: the grid has many more ways in. */
+const maxArrivals = () => (isGrid() ? 400 : 90);
 const mphKey = () => (isCross() ? "mphCross" : "mph");
 function driverParams() {
   return { v0: settings[mphKey()] * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
@@ -61,7 +64,7 @@ const laneCount = () => (isCross() ? 1 : isMerge() ? Math.max(2, settings.lanes)
 const crossArm = () => Math.ceil(Math.hypot(W, H) / 2 / L.ppm + 15);
 export function restart() {
   if (isCross()) {
-    state.road = makeCross({ control: settings.control, arm: crossArm(), ...(isGrid() ? GRID : {}), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
+    state.road = makeCross({ control: settings.control, arm: crossArm(), ...(isGrid() ? grid() : {}), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
     setBehavior(state.road, settings.behavior);
     for (let t = 0; t < 60; t += DT * 2) stepCross(state.road, DT * 2);
     fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null;
@@ -153,8 +156,8 @@ export function layout() {
   L.roadW = L.laneW * L.lanes;
   if (isCross()) {
     // the crossing sits in the middle, close enough in to see each car turn
-    // (the grid: all nine crossings in view, as close in as fits)
-    L.ppm = isGrid() ? Math.max(1.4, Math.min(6, Math.min(w, h) / (2 * GRID.block + 46)))
+    // (the grid: every crossing in view, as close in as fits)
+    L.ppm = isGrid() ? Math.max(0.9, Math.min(6, w / ((settings.gridCols - 1) * BLOCK + 46), h / ((settings.gridRows - 1) * BLOCK + 46)))
       : Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
     L.center = { x: cx, y: cy };
     // the band the streets may be drawn in: clear of the header above and the bar below, so no
@@ -162,7 +165,7 @@ export function layout() {
     L.band = { top: R.top, bottom: R.bottom };
     L.path = straight(cx, cy, cx + 1, cy);   // (unused: nothing runs along one line here)
     // a bigger screen than the crossing was built for needs longer arms
-    if (state.road?.cross && (state.road.arm < crossArm() - 10 || state.road.J.length !== (isGrid() ? GRID.rows * GRID.cols : 1))) restart();
+    if (state.road?.cross && (state.road.arm < crossArm() - 10 || (isGrid() ? state.road.rows !== settings.gridRows || state.road.cols !== settings.gridCols : state.road.J.length !== 1))) restart();
     return;
   }
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
@@ -353,7 +356,7 @@ function drawCross() {
     ctx.fillStyle = g; ctx.fillRect(0, Math.min(y, y + dir * fade), W, fade);
   }
   ctx.restore();
-  drawCrossWaiting();
+  if (!isGrid()) drawCrossWaiting();
 }
 function drawCrossing() {
   const road = state.road, k = L.ppm, ring = road.control === "roundabout";
@@ -451,7 +454,7 @@ function drawCrossing() {
     let ex = 0, ey = 0;
     if (road.control === "light" && !ring) {
       drawLight(p, lightFor(road, a), [-ux, -uy]);
-      const r = Math.max(2.6, Math.min(4.5, L.ppm * 0.5)), along = r * 3.8, across = r * 1.45;
+      const r = Math.max(1.8, Math.min(4.5, L.ppm * 0.5)), along = r * 3.8, across = r * 1.45;
       [ex, ey] = ux ? [along, across] : [across, along];
     } else if (road.control === "stop" && !ring) { drawStopSign(p); ex = ey = signSize(); }
     else if (ring || a % 2 === 1) { drawYieldSign(p); ex = ey = signSize() * 1.15; }
@@ -508,7 +511,7 @@ function drawCrossWaiting() {
     }
   }
 }
-const signSize = () => Math.max(7, Math.min(12, L.ppm * 1.3));
+const signSize = () => Math.max(5, Math.min(12, L.ppm * 1.3));
 function drawStopSign(p) {
   const r = signSize();
   ctx.save(); ctx.translate(p.x, p.y);
@@ -532,7 +535,7 @@ function drawYieldSign(p) {
  *  their lane, red at the end farthest ahead of them (the top, from where they sit). `toward` is
  *  the way those drivers are going. */
 function drawLight(p, on, [dx, dy] = [0, -1]) {
-  const r = Math.max(2.6, Math.min(4.5, L.ppm * 0.5)), w = r * 2.9, h = r * 7.6;
+  const r = Math.max(1.8, Math.min(4.5, L.ppm * 0.5)), w = r * 2.9, h = r * 7.6;
   ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dx, -dy));
   ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
   ctx.fillStyle = "#2f3237"; roundRect(ctx, -w / 2, -h / 2, w, h, r); ctx.fill();
@@ -955,6 +958,9 @@ function showStats(now) {
   $("s-speed").textContent = `${fmt(stats.speed / MPH)} mph`;
   $("s-flow").textContent = fmt(Math.round(stats.flow / 10) * 10);
   $("s-stopped").textContent = `${Math.round(stats.stopped)}`;
+  // the grid has too many ways in to label each: one total, up here
+  $("s-wait-wrap").hidden = !isGrid();
+  if (isGrid()) $("s-wait").textContent = fmt(state.road.waiting.reduce((a, b) => a + b, 0));
 }
 
 function tick(now) {
@@ -988,13 +994,13 @@ const CROSS_CAPTIONS = {
   roundabout: "Roundabout: cars coming in yield to cars already going around.",
 };
 const GRID_CAPTIONS = {
-  light: "Nine crossings, each with a traffic light.",
-  stop: "Nine crossings, each an all-way stop.",
-  yield: "Nine crossings, the side streets yielding at each.",
-  roundabout: "Nine roundabouts.",
+  light: "A grid of crossings, each with a traffic light.",
+  stop: "A grid of crossings, each an all-way stop.",
+  yield: "A grid of crossings, the side streets yielding at each.",
+  roundabout: "A grid of roundabouts.",
 };
 function hintFor(kind, centerUp, control = settings.control) {
-  if (kind === "grid") return `${GRID_CAPTIONS[control]} Cars turn at random at every crossing.`;
+  if (kind === "grid") return `${GRID_CAPTIONS[control]} Cars turn at random at every crossing. Add cars to see if it locks up.`;
   if (kind === "crossing") return CROSS_CAPTIONS[control];
   const cap = CAPTIONS[kind];
   return cap ? `${cap} ${verb()} the road for a deer.`
@@ -1049,6 +1055,10 @@ function syncPanel() {
   if (settings.behavior === "mixed") drawKey();
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
   $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
+  $("arrivals").max = maxArrivals(); $("arrivals").step = isGrid() ? 5 : 1;
+  $("c-grid").hidden = !isGrid();
+  $("rows").value = settings.gridRows; $("v-rows").textContent = `${settings.gridRows}`;
+  $("cols").value = settings.gridCols; $("v-cols").textContent = `${settings.gridCols}`;
   $("arrivals").value = arrivals(); $("v-arrivals").textContent = `${arrivals()}`;
   $("mph").value = settings[mphKey()]; $("v-mph").textContent = `${settings[mphKey()]} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
@@ -1079,6 +1089,10 @@ if (!background) {
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
   $("arrivals").addEventListener("input", (e) => { settings[arrivalsKey()] = +e.target.value; state.road.inflow = arrivals() / 60; clearBacklog(state.road);   // a new rate is new demand: the old backlog took another route
     syncPanel(); });
+  for (const [id, key] of [["rows", "gridRows"], ["cols", "gridCols"]]) $(id).addEventListener("input", (e) => {
+    if (+e.target.value === settings[key]) return;
+    settings[key] = +e.target.value; layout(); syncPanel();
+  });
   $("mph").addEventListener("input", (e) => { settings[mphKey()] = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
   $("pickup").addEventListener("input", (e) => { settings.aMph = +e.target.value; applyDrivers(); syncPanel(); });
