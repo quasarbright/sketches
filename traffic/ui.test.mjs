@@ -382,3 +382,29 @@ test("the grid's stats line fits on one line on a phone, even with the biggest c
     assert.ok(r.h < r.line, `stats wrap onto a second line (${r.h}px tall)`);
   } finally { await browser.close(); server.close(); }
 });
+
+// The graph: it fills as the sim runs, a setting change draws a line in it, and tapping a number
+// graphs that one instead.
+test("the graph records each stat, marks a setting change, and switches stat on a tap", { timeout: 60000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await page.clock.install();
+    await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+    await page.clock.runFor(500);
+    await page.evaluate(() => document.querySelector('#roads .btn[data-road="grid"]').click());
+    await page.clock.runFor(8000);
+    let g = await page.evaluate(() => window.traffic.graph());
+    assert.ok(g.pts > 3, `only ${g.pts} points after 8 s`);
+    assert.equal(g.marks, 0, "switching road starts a fresh graph");
+    await page.evaluate(() => { const el = document.getElementById("arrivals"); el.value = 100; el.dispatchEvent(new Event("input", { bubbles: true })); });
+    await page.clock.runFor(2000);
+    g = await page.evaluate(() => window.traffic.graph());
+    assert.equal(g.marks, 1, "a setting change marks the graph once");
+    await page.click('[data-metric="stopped"]');
+    g = await page.evaluate(() => window.traffic.graph());
+    assert.equal(g.metric, "stopped");
+    assert.ok(await page.evaluate(() => document.querySelector('[data-metric="stopped"]').classList.contains("is-graphed")));
+  } finally { await browser.close(); server.close(); }
+});

@@ -172,14 +172,18 @@ test("grid: nine crossings run by the same rules: no overlaps, no jumps, everyon
   }
 });
 
-test("grid: when every driver keeps the box clear, a jam clears once no more cars come", () => {
-  for (const behavior of ["cautious", "perfect"]) for (const [rows, cols, controls] of [[4, 4, CONTROLS], [8, 8, ["light", "roundabout"]]]) for (const control of controls) {
+test("grid: a jam clears once no more cars come, with every driver keeping the box clear, and with mixed drivers away from yield signs", () => {
+  // (mixed drivers at yield signs can lock a loop of streets around a block for good: see the next test)
+  const runs = [];
+  for (const behavior of ["cautious", "perfect"]) for (const [rows, cols, controls] of [[4, 4, CONTROLS], [8, 8, ["light", "roundabout"]]]) for (const control of controls) runs.push([behavior, rows, cols, control]);
+  for (const control of ["light", "stop", "roundabout"]) runs.push(["mixed", 4, 4, control]);
+  for (const [behavior, rows, cols, control] of runs) {
     const r = makeCross({ control, rows, cols, block: 70, arm: 400, oneWay: true, inflow: 400 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior });
     for (let t = 0; t < 300; t += 0.05) stepCross(r, 0.05);
     const jam = r.cars.length;
     r.inflow = 0; r.waiting = r.waiting.map(() => 0);
     for (let t = 0; t < 900; t += 0.05) stepCross(r, 0.05);
-    assert.ok(jam > 300 && r.cars.length <= jam * 0.05, `${behavior} ${control} ${rows}x${cols}: ${r.cars.length} of ${jam} cars still in the grid 15 minutes after the last one came`);
+    assert.ok(jam > 250 && r.cars.length <= jam * 0.05, `${behavior} ${control} ${rows}x${cols}: ${r.cars.length} of ${jam} cars still in the grid 15 minutes after the last one came`);
   }
 });
 

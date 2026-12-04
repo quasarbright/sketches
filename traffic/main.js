@@ -1110,6 +1110,9 @@ function showStats(now) {
   const fmtK = (x) => (x < 1000 ? fmt(x) : x < 9950 ? `${(x / 1000).toFixed(1)}k` : `${Math.round(x / 1000)}k`);
   const none = stats.speed == null;
   $("stats").classList.toggle("tj-none", none);
+  $("graph-wrap")?.classList.toggle("tj-none", none && !graph.pts.length);
+  if (!$("s-wait-wrap").hidden || graph.metric !== "waiting") drawGraph();
+  else { graph.metric = "speed"; syncGraphPick(); }
   $("s-none").textContent = none ? "no cars" : "";
   if (none) return;
   $("s-speed").textContent = `${fmt(stats.speed / MPH)} mph`;
@@ -1118,6 +1121,69 @@ function showStats(now) {
   // the grid has too many ways in to label each: one total, up here
   $("s-wait-wrap").hidden = !isGrid();
   if (isGrid()) $("s-wait").textContent = fmtK(state.road.waiting.reduce((a, b) => a + b, 0));
+}
+
+// ---------------------------------------------------------------- the graph
+// A rolling window of one stat over the last few minutes of sim time, with a line at each change
+// of setting, so you can see what the change did.
+const GRAPH_SECS = 240;
+const METRICS = {
+  speed: { get: () => (stats.speed == null ? null : stats.speed / MPH), unit: "mph" },
+  flow: { get: () => stats.flow, unit: "cars/hr" },
+  stopped: { get: () => stats.stopped, unit: "stopped" },
+  waiting: { get: () => (isGrid() ? state.road.waiting.reduce((a, b) => a + b, 0) : null), unit: "waiting" },
+};
+const graph = { metric: "speed", t: 0, pts: [], marks: [], kind: null, road: null, last: 0 };
+/** Each second of sim time, note every stat (so switching what's graphed shows its history too). */
+function recordGraph() {
+  const road = state.road;
+  if (graph.kind !== state.kind) { graph.kind = state.kind; graph.pts.length = 0; graph.marks.length = 0; graph.road = road; graph.last = road.time; }
+  // (a restart, from a new grid size say, keeps the history, with a line where it happened)
+  if (graph.road !== road) { if (graph.road) markChange(); graph.road = road; graph.last = road.time; }
+  graph.t += road.time - graph.last; graph.last = road.time;
+  const lastT = graph.pts.at(-1)?.t ?? -Infinity;
+  if (graph.t - lastT < 1) return;
+  const p = { t: graph.t };
+  for (const [k, m] of Object.entries(METRICS)) p[k] = m.get();
+  graph.pts.push(p);
+  while (graph.pts.length && graph.pts[0].t < graph.t - GRAPH_SECS) graph.pts.shift();
+  while (graph.marks.length && graph.marks[0] < graph.t - GRAPH_SECS) graph.marks.shift();
+}
+/** A setting changed: a line in the graph here (a slider dragged for a while makes one line). */
+function markChange() {
+  if (graph.marks.length && graph.t - graph.marks.at(-1) < 3) graph.marks[graph.marks.length - 1] = graph.t;
+  else graph.marks.push(graph.t);
+}
+function drawGraph() {
+  const cv = $("graph"); if (!cv) return;
+  const w = cv.clientWidth, h = cv.clientHeight, r = screenDpr();
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * r) || cv.height !== Math.round(h * r)) { cv.width = Math.round(w * r); cv.height = Math.round(h * r); }
+  const g = cv.getContext("2d");
+  g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h);
+  const css = getComputedStyle(document.documentElement), ink = css.getPropertyValue("--accent").trim() || "#3d5a80", muted = css.getPropertyValue("--muted").trim() || "#5f5b54";
+  const key = graph.metric, pts = graph.pts.filter((p) => p[key] != null);
+  const t1 = graph.t, t0 = t1 - GRAPH_SECS, top = 12, bottom = h - 2;
+  const X = (t) => ((t - t0) / GRAPH_SECS) * w;
+  const max = Math.max(1, ...pts.map((p) => p[key])) * 1.1;
+  const Y = (v) => bottom - (v / max) * (bottom - top);
+  // the floor, and the scale at the top left
+  g.strokeStyle = "rgba(95,91,84,.35)"; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(0, bottom + 0.5); g.lineTo(w, bottom + 0.5); g.stroke();
+  g.fillStyle = muted; g.font = `500 9px ${css.getPropertyValue("--font-mono") || "monospace"}`; g.textBaseline = "top";
+  const fmt = (x) => (x >= 1000 ? `${(x / 1000).toFixed(x >= 9950 ? 0 : 1)}k` : `${Math.round(x)}`);
+  g.fillText(`${fmt(max / 1.1)} ${METRICS[key].unit} max`, 0, 0);
+  // a line at each change of setting
+  g.strokeStyle = "rgba(95,91,84,.7)"; g.setLineDash([2, 2]);
+  for (const m of graph.marks) { const x = Math.round(X(m)) + 0.5; g.beginPath(); g.moveTo(x, top - 2); g.lineTo(x, bottom); g.stroke(); }
+  g.setLineDash([]);
+  if (pts.length < 2) return;
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(X(p.t), Y(p[key])) : g.moveTo(X(p.t), Y(p[key]))));
+  g.strokeStyle = ink; g.lineWidth = 1.5; g.lineJoin = "round"; g.stroke();
+}
+function syncGraphPick() {
+  for (const el of document.querySelectorAll("[data-metric]")) el.classList.toggle("is-graphed", el.dataset.metric === graph.metric);
 }
 
 function tick(now) {
@@ -1131,7 +1197,7 @@ function tick(now) {
     // the sim runs slower instead of the page stuttering)
     const h = state.road.cross ? 1 / 20 : DT, t0 = performance.now();
     while (simAcc >= h) {
-      simAcc -= h; (state.road.cross ? stepCross : step)(state.road, h); measure(h);
+      simAcc -= h; (state.road.cross ? stepCross : step)(state.road, h); measure(h); recordGraph();
       if (performance.now() - t0 > 12) { simAcc = 0; break; }
     }
   }
@@ -1268,6 +1334,13 @@ if (!background) {
   $("faster").addEventListener("click", faster);
   $("restart").addEventListener("click", () => restart());
 
+  // the graph: tap a number to graph it; a line wherever a setting changes
+  for (const el of document.querySelectorAll("[data-metric]")) el.addEventListener("click", () => { graph.metric = el.dataset.metric; syncGraphPick(); drawGraph(); });
+  syncGraphPick();
+  const panelEl = document.querySelector("control-panel");
+  panelEl?.addEventListener("input", (e) => { if (e.target.matches("input, select")) markChange(); });
+  panelEl?.addEventListener("change", (e) => { if (e.target.matches("select")) markChange(); });
+  panelEl?.addEventListener("click", (e) => { if (e.target.closest("#control .btn, #lanes .btn")) markChange(); });
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", (e) => { onMove(e); hover = e.pointerType === "mouse" ? { x: e.clientX, y: e.clientY } : null; });
   canvas.addEventListener("pointerup", onUp);
@@ -1325,6 +1398,6 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), zoom: () => ({ ...view }), toScreen, screen: () => ({ W, H, EDGE }),
+window.traffic = { graph: () => ({ pts: graph.pts.length, marks: graph.marks.length, metric: graph.metric }), state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), zoom: () => ({ ...view }), toScreen, screen: () => ({ W, H, EDGE }),
   // the stretch of road on screen (m), for checking the stats against what's drawn
   view: () => (state.road.ring ? { lo: 0, hi: state.road.length } : { lo: viewOff(), hi: Math.min(state.road.length, viewOff() + L.path.len / L.ppm) }) };

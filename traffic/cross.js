@@ -258,10 +258,12 @@ function routeOn(road, path, legs, J, k, first) {
   }
 }
 /** A driver who has sat at the line a while because the street they want is backed up past the
- *  crossing, or the crossing is blocked, takes another way that has room and a clear path through
- *  the box, if there is one: real drivers give up and go round. That's what lets a gridlock clear
+ *  crossing, or the crossing is blocked, takes the next best way: one that has room and a clear
+ *  path through the box, if there is one (Mike: whenever a car's best way is blocked, it picks
+ *  the next best, at a roundabout or anywhere). That's what lets a gridlock clear
  *  once cars stop coming. */
 const REROUTE = 15;   // s
+const REROUTE_BLOCKED = 1;   // s: a beat to see it
 function reroute(road, c) {
   const J = c.J, k = c.from;
   for (const t of Object.keys(TURN_MIX)) {
@@ -272,6 +274,34 @@ function reroute(road, c) {
     c.path = path; c.legs = legs; toLeg(c, c.leg); c.stoppedAt = stoppedAt; c.stuckSince = null;
     return;
   }
+}
+/** On a roundabout, a driver coming up to their exit while the street beyond is backed up to it
+ *  doesn't stop on the ring: they stay on it and take the next exit that has room (once round,
+ *  if need be), as real drivers do. */
+function goRoundAgain(road, c) {
+  const next = c.path[c.si + 1];
+  if (!c.path[c.si].ring || !next?.exit || c.off < c.path[c.si].len - 12) return;
+  const full = (o) => o.cars.length && o.cars[0].off - CAR_LEN < CAR_LEN + MIN_GAP + 1;
+  const J = c.J, R = J.round, j = next.to;
+  if (!full(J.outb[j])) return;
+  const ring = [];
+  for (let m = 0; m < 4; m++) {
+    const e = (j + m) % 4;
+    if (m > 0 && J.outb[e] && !full(J.outb[e])) {
+      const path = [...c.path.slice(0, c.si + 1), ...ring, R.exit[e], J.outb[e]];
+      const legs = c.legs.slice(0, c.leg + 1).map((l) => ({ ...l }));
+      legs.at(-1).outSi = path.length - 1;
+      const out = J.outb[e];
+      const way = out.to ? routeOn(road, path, legs, out.to, out.arm) : { path, legs };
+      c.path = way.path; c.legs = way.legs;
+      return;
+    }
+    ring.push(R.short[e], R.long[e]);
+  }
+  // (every exit backed up: once more round, toward the one they wanted)
+  const path = [...c.path.slice(0, c.si + 1), ...ring, ...c.path.slice(c.si + 1)];
+  for (const l of c.legs) { if (l.si > c.si) l.si += ring.length; if (l.outSi > c.si) l.outSi += ring.length; }
+  c.path = path;
 }
 /** Put car c on the next crossing of its way: the line it comes up to, and its turn there. */
 function toLeg(c, i) {
@@ -572,7 +602,10 @@ export function stepCross(road, dt = 0.05) {
     // while, try another way. Not at a red light, where everyone waits their turn.)
     if (d < 2 && c.v < 0.3 && !(road.control === "light" && lightFor(road, c.from) !== "green") && !mayGo(road, c)) {
       c.stuckSince ??= road.time;
-      if (road.time - c.stuckSince > REROUTE) reroute(road, c);
+      // (their way blocked outright, by a street backed up to the crossing or a car stuck in it:
+      // they take the next best way at once. Only waiting a turn at the crossing: a while first)
+      const blocked = !exitRoom(c) || road.cars.some((o) => o.v < 0.3 && o.path[o.si].box && inWay(o, o.path[o.si], c.path[c.si + 1]));
+      if (road.time - c.stuckSince > (blocked ? REROUTE_BLOCKED : REROUTE)) reroute(road, c);
     } else c.stuckSince = null;
     if (d < Math.max(12, c.v * 2.5) && mayGo(road, c)) {
       c.go = true; c.goAt = road.time; c.path[c.legs[c.leg].outSi].committed++;
@@ -582,6 +615,7 @@ export function stepCross(road, dt = 0.05) {
     }
   }
   for (const c of road.cars) {
+    if (road.control === "roundabout") goRoundAgain(road, c);
     drive(road, c, leaderFor(road, c), dt);
     // blinkers: for a turn, from a little before the line until they're round the corner; on a
     // roundabout, right as they come up to their exit
