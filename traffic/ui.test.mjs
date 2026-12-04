@@ -70,7 +70,7 @@ test("the crossing, under every control and at every size, keeps its waiting cou
   const browser = await chromium.launch();
   const problems = [];
   try {
-    for (const [name, w, h, touch] of [["chrome folded", 386, 534, true], ["duo portrait", 669, 755, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]]) {
+    for (const [name, w, h, touch] of [["chrome folded", 386, 534, true], ["duo portrait", 669, 755, true], ["duo landscape", 871, 553, true], ["laptop", 1200, 800, false], ["desktop", 1440, 900, false]]) {
       const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
       const errors = [];
       page.on("pageerror", (e) => errors.push(String(e)));
@@ -97,12 +97,13 @@ test("the crossing, under every control and at every size, keeps its waiting cou
           }
           // the streets as screen rectangles (one lane each way: half a street is a lane wide)
           const hw = 3.7 * t.L.ppm, c = t.L.center;
-          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, xs: t.state.road.J.map((J) => c.x + J.o[0] * t.L.ppm), ys: t.state.road.J.map((J) => c.y + J.o[1] * t.L.ppm) };
+          return { signs: t.signs(), boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, xs: t.state.road.J.map((J) => c.x + J.o[0] * t.L.ppm), ys: t.state.road.J.map((J) => c.y + J.o[1] * t.L.ppm) };
         }, [kind, control]);
         const name0 = name; { const name = `${name0} ${kind}`;
         for (const b of got.boxes.filter((b) => b.id.startsWith("waiting"))) {
           const onNS = got.xs.some((x) => b.left < x + got.hw && b.right > x - got.hw), onEW = got.ys.some((y) => b.top < y + got.hw && b.bottom > y - got.hw);
           if (onNS || onEW) problems.push(`${name} ${control}: ${b.id} sits on the street`);
+          for (const o of got.signs) if (b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom) problems.push(`${name} ${control}: ${b.id} sits on ${o.id}`);
         }
         if (got.onText) problems.push(`${name} ${control}: the street is drawn under the header, bar or footer text`);
         if (got.active !== control) problems.push(`${name}: the ${control} button isn't shown as picked`);
@@ -191,7 +192,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           t.state.road.waiting = 37; t.state.road.inflow = 0; t.state.tappedAt = 0;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           const mid = t.roadAt(t.state.road.length / 2);
-          return { boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
+          return { signs: t.signs(), boxes: t.overlays(), safe: t.L.safe, screen: t.screen(), lanes: t.state.road.lanes, horizontal: Math.abs(Math.cos(mid.a)) > 0.99, roadY: t.L.path.at(0).y };
         }, [road, lanes]);
         // a deer in view stops some cars; then a driver in view dozes off, and we pause and read
         const spot = await page.evaluate(() => { const t = window.traffic, v = t.view(), q = t.roadAt(t.state.road.ring ? t.state.road.length * 0.3 : v.lo + (v.hi - v.lo) * 0.7); t.state.paused = false; return { x: q.x, y: q.y }; });
@@ -204,7 +205,7 @@ test("every road keeps its canvas text inside the margins, at every lane count a
           t.state.paused = true;
           await new Promise((r) => setTimeout(r, 400));
           const stoppedNow = road.cars.filter((c) => !c.gone && c.x >= v.lo && c.x <= v.hi + 4.5 && c.v < 2 * 0.44704).length;
-          return { boxes: t.overlays(), shown: document.getElementById("s-stopped").textContent, stoppedNow, any: road.cars.length };
+          return { signs: t.signs(), boxes: t.overlays(), shown: document.getElementById("s-stopped").textContent, stoppedNow, any: road.cars.length };
         });
         if (later.any && String(later.stoppedNow) !== later.shown) problems.push(`${name} ${road} ${lanes} lanes: stats say ${later.shown} stopped, ${later.stoppedNow} cars in view are under 2 mph`);
         if (!later.boxes.some((b) => b.id === "zzz")) problems.push(`${name} ${road} ${lanes} lanes: no zzz drawn for a dozing driver`);

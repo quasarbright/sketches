@@ -448,9 +448,14 @@ function drawCrossing() {
     const [ux, uy] = ARMS[a];
     const r = stop + 1.5, side = LANE_W + 1.6;
     const p = at(J, r * ux + side * uy, r * uy - side * ux);
-    if (road.control === "light" && !ring) drawLight(p, lightFor(road, a), [-ux, -uy]);
-    else if (road.control === "stop" && !ring) drawStopSign(p);
-    else if (ring || a % 2 === 1) drawYieldSign(p);
+    let ex = 0, ey = 0;
+    if (road.control === "light" && !ring) {
+      drawLight(p, lightFor(road, a), [-ux, -uy]);
+      const r = Math.max(2.6, Math.min(4.5, L.ppm * 0.5)), along = r * 3.8, across = r * 1.45;
+      [ex, ey] = ux ? [along, across] : [across, along];
+    } else if (road.control === "stop" && !ring) { drawStopSign(p); ex = ey = signSize(); }
+    else if (ring || a % 2 === 1) { drawYieldSign(p); ex = ey = signSize() * 1.15; }
+    if (ex) signBoxes.push({ id: `sign${J.id}.${a}`, left: p.x - ex, right: p.x + ex, top: p.y - ey, bottom: p.y + ey });
   }
 }
 /** How many cars are queued to come in on each side, where the middle street on that side comes
@@ -468,16 +473,39 @@ function drawCrossWaiting() {
     const lim = Math.min(room / L.ppm, road.arm - Math.abs(ux ? J.o[0] : J.o[1])) - 8;
     // just off the curb beside the incoming lane, reading away from the street
     const e = XY(J.o[0] + lim * ux + LANE_W * uy, J.o[1] + lim * uy - LANE_W * ux), gap = 6;
+    // (never on a sign or light: slide it further from the street until it's clear)
+    const clear = (x, y, align) => {
+      ctx.save(); ctx.font = `600 13px ${COLORS.ui}`; const tw = ctx.measureText(`${n} waiting`).width; ctx.restore();
+      const hw = LANE_W * L.ppm, xs = road.J.map((J) => XY(J.o[0], 0).x), ys = road.J.map((J) => XY(0, J.o[1]).y);
+      const box = (x, y) => { const l = align === "right" ? x - tw : x; return { left: l - 3, right: l + tw + 3, top: y - 11, bottom: y + 11 }; };
+      const hits = (b) => signBoxes.find((o) => o.left < b.right && b.left < o.right && o.top < b.bottom && b.top < o.bottom);
+      const onStreet = (b) => xs.some((sx) => b.left < sx + hw && b.right > sx - hw) || ys.some((sy) => b.top < sy + hw && b.bottom > sy - hw);
+      // where it goes, else slid off the sign it hit: away from the street, then along it either way
+      const tries = [[x, y]];
+      for (let i = 0; i < tries.length && i < 12; i++) {
+        const [tx, ty] = tries[i], b = box(tx, ty), hit = hits(b);
+        if (!hit && !onStreet(b)) return [tx, ty];
+        if (!hit) continue;
+        if (ux) tries.push([tx, ux > 0 ? hit.top - 12 : hit.bottom + 12], [hit.left - 4 - (align === "right" ? 0 : tw), ty], [hit.right + 4 + (align === "right" ? tw : 0), ty]);
+        else tries.push([uy > 0 ? hit.right + 8 : hit.left - 8, ty], [tx, hit.top - 12], [tx, hit.bottom + 12]);
+      }
+      return [x, y];
+    };
     if (ux) {
       // (between the last cross street and the screen edge; on a narrow screen with no room there,
       // in the block just inside it)
       ctx.save(); ctx.font = `600 13px ${COLORS.ui}`; const tw = ctx.measureText(`${n} waiting`).width; ctx.restore();
       const hw = LANE_W * L.ppm, x = ux > 0 ? Math.min(e.x, L.safe.right) : Math.max(e.x, L.safe.left);
       const tight = ux > 0 ? x - tw < c.x + hw + gap : x + tw > c.x - hw - gap;
-      const ax = tight ? c.x - ux * (hw + gap) : x;
-      overlayText(`${n} waiting`, ax, e.y + (ux > 0 ? -1 : 1) * (gap + 8), { align: ux > 0 ? "right" : "left", id: `waiting${a}` });
+      const align = ux > 0 ? "right" : "left";
+      const [px, py] = clear(tight ? c.x - ux * (hw + gap) : x, e.y + (ux > 0 ? -1 : 1) * (gap + 8), align);
+      overlayText(`${n} waiting`, px, py, { align, id: `waiting${a}` });
     }
-    else overlayText(`${n} waiting`, e.x + (uy > 0 ? gap : -gap), e.y + (uy > 0 ? -8 : 8), { align: uy > 0 ? "left" : "right", id: `waiting${a}` });
+    else {
+      const align = uy > 0 ? "left" : "right";
+      const [px, py] = clear(e.x + (uy > 0 ? gap : -gap), e.y + (uy > 0 ? -8 : 8), align);
+      overlayText(`${n} waiting`, px, py, { align, id: `waiting${a}` });
+    }
   }
 }
 const signSize = () => Math.max(7, Math.min(12, L.ppm * 1.3));
@@ -678,7 +706,7 @@ let hover = null;
 function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = COLORS.land; ctx.fillRect(0, 0, W, H);
-  overlayBoxes.length = 0;
+  overlayBoxes.length = 0; signBoxes.length = 0;
   if (isCross()) { drawCross(); drawHover(); return; }
   drawRoad();
   const road = state.road;
@@ -775,6 +803,8 @@ if (DEBUG) {
 // same margins: each one is nudged to stay inside L.safe. overlayBoxes lists what was drawn this
 // frame (the UI test checks them).
 const overlayBoxes = [];
+/** The signs and lights drawn this frame (screen boxes), for keeping text off them. */
+const signBoxes = [];
 /** Draw text with its anchor at (x, y), kept inside the safe area. align: left | center | right. */
 /** The first of the candidate spots (left, top) for a w×h box that, once moved inside the safe
  *  area, doesn't cover anything already drawn over the scene. Records it; null if none fits. */
@@ -1107,6 +1137,6 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), screen: () => ({ W, H, EDGE }),
+window.traffic = { state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), screen: () => ({ W, H, EDGE }),
   // the stretch of road on screen (m), for checking the stats against what's drawn
   view: () => (state.road.ring ? { lo: 0, hi: state.road.length } : { lo: viewOff(), hi: Math.min(state.road.length, viewOff() + L.path.len / L.ppm) }) };
