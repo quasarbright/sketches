@@ -143,7 +143,7 @@ test("crossing: nobody sits stopped with open road ahead of them", () => {
 test("grid: nine crossings run by the same rules: no overlaps, no jumps, everyone on the street", () => {
   const dt = 0.05;
   for (const control of CONTROLS) {
-    const r = makeCross({ control, rows: 3, cols: 3, block: 70, arm: 150, inflow: 45 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+    const r = makeCross({ control, rows: 3, cols: 3, block: 70, arm: 150, oneWay: true, inflow: 45 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
     const last = new Map();
     for (let t = 0; t < 200; t += dt) {
       const vBefore = new Map(r.cars.map((c) => [c, c.v]));
@@ -169,5 +169,16 @@ test("grid: nine crossings run by the same rules: no overlaps, no jumps, everyon
       }
     }
     assert.ok(r.out.length > 30, `${control}: only ${r.out.length} cars made it through the grid`);
+  }
+});
+
+test("grid: a jam clears once no more cars come (drivers stuck behind a full street go another way)", () => {
+  for (const [rows, cols, controls] of [[4, 4, CONTROLS], [8, 8, ["light", "roundabout"]]]) for (const control of controls) {
+    const r = makeCross({ control, rows, cols, block: 70, arm: 400, oneWay: true, inflow: 400 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+    for (let t = 0; t < 300; t += 0.05) stepCross(r, 0.05);
+    const jam = r.cars.length;
+    r.inflow = 0; r.waiting = r.waiting.map(() => 0);
+    for (let t = 0; t < 900; t += 0.05) stepCross(r, 0.05);
+    assert.ok(jam > 300 && r.cars.length <= jam * 0.05, `${control} ${rows}x${cols}: ${r.cars.length} of ${jam} cars still in the grid 15 minutes after the last one came`);
   }
 });

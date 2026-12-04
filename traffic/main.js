@@ -40,7 +40,7 @@ const isCross = () => state.kind === "crossing" || state.kind === "grid";   // b
 const isGrid = () => state.kind === "grid";
 /** The grid: crossings a short town block apart, as many rows and columns as you pick. */
 const BLOCK = 70;
-const grid = () => ({ rows: settings.gridRows, cols: settings.gridCols, block: BLOCK });
+const grid = () => ({ rows: settings.gridRows, cols: settings.gridCols, block: BLOCK, oneWay: true });
 /** The most cars per minute the slider goes to: the grid has many more ways in. */
 const maxArrivals = () => (isGrid() ? 400 : 90);
 const mphKey = () => (isCross() ? "mphCross" : "mph");
@@ -157,7 +157,7 @@ export function layout() {
   if (isCross()) {
     // the crossing sits in the middle, close enough in to see each car turn
     // (the grid: every crossing in view, as close in as fits)
-    L.ppm = isGrid() ? Math.max(0.9, Math.min(6, w / ((settings.gridCols - 1) * BLOCK + 46), h / ((settings.gridRows - 1) * BLOCK + 46)))
+    L.ppm = isGrid() ? Math.max(0.3, Math.min(6, w / ((settings.gridCols - 1) * BLOCK + 46), h / ((settings.gridRows - 1) * BLOCK + 46)))
       : Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
     L.center = { x: cx, y: cy };
     // the band the streets may be drawn in: clear of the header above and the bar below, so no
@@ -360,14 +360,14 @@ function drawCross() {
 }
 function drawCrossing() {
   const road = state.road, k = L.ppm, ring = road.control === "roundabout";
-  const reach = road.arm * k, half = LANE_W * k;
+  const reach = road.arm * k, half = road.hw * k;
   const at = (J, x, y) => XY(J.o[0] + x, J.o[1] + y);   // m from crossing J's center, on screen
   ctx.save();
   ctx.fillStyle = COLORS.road; ctx.strokeStyle = COLORS.road;
   ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
   // the streets, end to end, and the curbs rounded off at every corner where two meet, all one
   // shape so the shadow falls once
-  const curb = (ring ? CURB.ring : CURB.cross) * k;
+  const curb = road.curb * k;
   const xs = [...new Set(road.J.map((J) => J.o[0]))], ys = [...new Set(road.J.map((J) => J.o[1]))];
   ctx.beginPath();
   for (const y of ys) { const p = XY(0, y); ctx.rect(p.x - reach, p.y - half, 2 * reach, 2 * half); }
@@ -409,15 +409,31 @@ function drawCrossing() {
   // (two-way streets in the US get a double yellow line down the middle), from each crossing out
   // to the next one's (meeting halfway) or the end of the street
   ctx.strokeStyle = "rgba(242, 194, 48, .85)"; ctx.lineWidth = Math.max(1, k * 0.12);
-  for (const J of road.J) for (let a = 0; a < 4; a++) {
+  if (!road.oneWay) for (const J of road.J) for (let a = 0; a < 4; a++) {
     const [ux, uy] = ARMS[a], end = J.outb[a].to ? road.block / 2 : road.arm;
     for (const side of [-0.15, 0.15]) {
       const p = at(J, ux * stop + side * uy, uy * stop - side * ux), q = at(J, ux * end + side * uy, uy * end - side * ux);
       ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
     }
   }
+  // one-way streets: an arrow down the middle of every block, and on every street coming in
+  if (road.oneWay) {
+    ctx.fillStyle = "rgba(255,255,255,.55)";
+    for (const seg of road.segs) if (seg.street) {
+      const [[x0, y0], [x1, y1]] = seg.pts, L2 = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / L2, dy = (y1 - y0) / L2;
+      const m = XY(x1 - dx * Math.min(L2 / 2, 30), y1 - dy * Math.min(L2 / 2, 30)), a = 1.1 * k, len = 3.2 * k;
+      ctx.beginPath();
+      ctx.moveTo(m.x + dx * len, m.y + dy * len);
+      ctx.lineTo(m.x - dy * a * 1.4, m.y + dx * a * 1.4);
+      ctx.lineTo(m.x + dy * a * 1.4, m.y - dx * a * 1.4);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = a * 0.8;
+      ctx.beginPath(); ctx.moveTo(m.x - dx * len, m.y - dy * len); ctx.lineTo(m.x, m.y); ctx.stroke();
+    }
+  }
   for (const J of road.J) for (let a = 0; a < 4; a++) {
     const [ux, uy] = ARMS[a], line = J.inb[a];
+    if (!line) continue;
     const p = segAt(line, line.len);
     // across the incoming lane: solid where drivers may have to stop, teeth where they yield
     const ex = uy, ey = -ux;   // across the road, toward the curb
@@ -449,12 +465,13 @@ function drawCrossing() {
   // signs and lights on the right-hand curb at each line, drawn over the cars that pass them
   for (const J of road.J) for (let a = 0; a < 4; a++) {
     const [ux, uy] = ARMS[a];
-    const r = stop + 1.5, side = LANE_W + 1.6;
+    if (!J.inb[a]) continue;
+    const r = stop + 1.5, side = road.hw + 1.6;
     const p = at(J, r * ux + side * uy, r * uy - side * ux);
     let ex = 0, ey = 0;
     if (road.control === "light" && !ring) {
       drawLight(p, lightFor(road, a), [-ux, -uy]);
-      const r = Math.max(1.8, Math.min(4.5, L.ppm * 0.5)), along = r * 3.8, across = r * 1.45;
+      const r = signSize() * 0.36, along = r * 3.8, across = r * 1.45;
       [ex, ey] = ux ? [along, across] : [across, along];
     } else if (road.control === "stop" && !ring) { drawStopSign(p); ex = ey = signSize(); }
     else if (ring || a % 2 === 1) { drawYieldSign(p); ex = ey = signSize() * 1.15; }
@@ -511,7 +528,8 @@ function drawCrossWaiting() {
     }
   }
 }
-const signSize = () => Math.max(5, Math.min(12, L.ppm * 1.3));
+/** One scale for every sign and light: with the street, down to the smallest grid. */
+const signSize = () => Math.max(2, Math.min(12, L.ppm * 1.3));
 function drawStopSign(p) {
   const r = signSize();
   ctx.save(); ctx.translate(p.x, p.y);
@@ -535,7 +553,7 @@ function drawYieldSign(p) {
  *  their lane, red at the end farthest ahead of them (the top, from where they sit). `toward` is
  *  the way those drivers are going. */
 function drawLight(p, on, [dx, dy] = [0, -1]) {
-  const r = Math.max(1.8, Math.min(4.5, L.ppm * 0.5)), w = r * 2.9, h = r * 7.6;
+  const r = signSize() * 0.36, w = r * 2.9, h = r * 7.6;
   ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dx, -dy));
   ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
   ctx.fillStyle = "#2f3237"; roundRect(ctx, -w / 2, -h / 2, w, h, r); ctx.fill();

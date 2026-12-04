@@ -77,8 +77,10 @@ function bezier(p0, d0, p3, d3, n = 24, kf = 0.5523) {
   return out;
 }
 // the lane coming in along arm k (on the driver's right) and the one going out, r m from the center
-const inPt = (k, r, o = [0, 0]) => { const [ux, uy] = ARMS[k], h = LANE_W / 2; return [o[0] + r * ux + h * uy, o[1] + r * uy - h * ux]; };
-const outPt = (k, r, o = [0, 0]) => { const [ux, uy] = ARMS[k], h = LANE_W / 2; return [o[0] + r * ux - h * uy, o[1] + r * uy + h * ux]; };
+// (on a one-way street its single lane runs down the middle)
+let laneOff = LANE_W / 2;
+const inPt = (k, r, o = [0, 0]) => { const [ux, uy] = ARMS[k], h = laneOff; return [o[0] + r * ux + h * uy, o[1] + r * uy - h * ux]; };
+const outPt = (k, r, o = [0, 0]) => { const [ux, uy] = ARMS[k], h = laneOff; return [o[0] + r * ux - h * uy, o[1] + r * uy + h * ux]; };
 const neg = ([x, y]) => [-x, -y];
 const ringPt = (phi, o = [0, 0]) => [o[0] + RING_R * Math.cos(phi), o[1] + RING_R * Math.sin(phi)];
 const ringDir = (phi) => [Math.sin(phi), -Math.cos(phi)];   // counterclockwise on screen: phi decreasing
@@ -86,9 +88,15 @@ const armAngle = (k) => -k * Math.PI / 2;
 
 /** The streets: `rows` by `cols` crossings, `block` m apart, every street running out to `arm` m
  *  from the middle. Each crossing is built the same way, from its own lanes in and out; between
- *  two crossings, one's lane out is the next one's lane in. */
-function build(control, arm, rows, cols, block) {
-  const g = { segs: [], J: [], entries: [] };
+ *  two crossings, one's lane out is the next one's lane in. One-way streets alternate like
+ *  Manhattan's: the top row runs east, the next west; the left column runs south, the next north. */
+function build(control, arm, rows, cols, block, oneWay) {
+  laneOff = oneWay ? 0 : LANE_W / 2;
+  // which way traffic may go along arm k of crossing J: in toward it, or out away from it
+  const outward = (J, k) => !oneWay || (k % 2 === 0 ? (J.r % 2 === 0) === (k === 0) : (J.q % 2 === 0) === (k === 3));
+  const inward = (J, k) => !oneWay || !outward(J, k);
+  const hw = oneWay ? LANE_W * 0.65 : LANE_W;   // half the street's width
+  const g = { segs: [], J: [], entries: [], oneWay, hw, curb: control === "roundabout" ? 6 : BOX - hw };
   const add = (s) => (g.segs.push(s), s);
   const ring = control === "roundabout", stop = ring ? RING_IN : BOX;
   for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
@@ -102,22 +110,26 @@ function build(control, arm, rows, cols, block) {
     const N = step(J, k), out = stop + (ring ? RING_OUT : 0);
     if (N) {
       // the block between two crossings: J's lane out is N's lane in, from the far side
+      if (!outward(J, k)) continue;   // (one way: built from the other end)
       const link = add(seg(`out${k}${tag(J)}`, [outPt(k, out, J.o), inPt((k + 2) % 4, stop, N.o)]));
       J.outb[k] = N.inb[(k + 2) % 4] = link;
-      link.to = N; link.arm = (k + 2) % 4;
+      link.to = N; link.arm = (k + 2) % 4; link.street = true;
     } else {
       // out to the edge: how far this street still runs before it's out of sight
       const reach = arm - Math.abs(ARMS[k][0] ? J.o[0] : J.o[1]);
-      J.inb[k] = add(seg(`in${k}${tag(J)}`, [inPt(k, reach, J.o), inPt(k, stop, J.o)]));
-      J.inb[k].to = J; J.inb[k].arm = k;
-      J.outb[k] = add(seg(`out${k}${tag(J)}`, [outPt(k, out, J.o), outPt(k, reach, J.o)]));
-      g.entries.push({ J, k, seg: J.inb[k] });
+      if (inward(J, k)) {
+        J.inb[k] = add(seg(`in${k}${tag(J)}`, [inPt(k, reach, J.o), inPt(k, stop, J.o)]));
+        J.inb[k].to = J; J.inb[k].arm = k; J.inb[k].street = true;
+        g.entries.push({ J, k, seg: J.inb[k] });
+      }
+      if (outward(J, k)) { J.outb[k] = add(seg(`out${k}${tag(J)}`, [outPt(k, out, J.o), outPt(k, reach, J.o)])); J.outb[k].street = true; }
     }
   }
   for (const J of g.J) {
     if (!ring) {
       for (let k = 0; k < 4; k++) for (const [turn, n] of Object.entries(TURNS)) {
         const j = (k + n) % 4;
+        if (!J.inb[k] || !J.outb[j]) continue;
         const pts = turn === "straight" ? [inPt(k, stop, J.o), outPt(j, stop, J.o)] : bezier(inPt(k, stop, J.o), neg(ARMS[k]), outPt(j, stop, J.o), ARMS[j]);
         const c = add(seg(`c${k}${turn}${tag(J)}`, pts));
         c.box = true; c.from = k; c.to = j; c.turn = turn;
@@ -141,12 +153,13 @@ function build(control, arm, rows, cols, block) {
         R.long[k] = arc(a - RING_D, a - Math.PI / 2 + RING_D, `rl${k}${tag(J)}`); // from arm k's entry to the next arm's exit
         R.short[k].ring = R.long[k].ring = true;
         const ein = a - RING_D, eout = a + RING_D;
-        R.entry[k] = add(seg(`re${k}${tag(J)}`, bezier(inPt(k, stop, J.o), neg(ARMS[k]), ringPt(ein, J.o), ringDir(ein), 24, 0.5)));
-        R.exit[k] = add(seg(`rx${k}${tag(J)}`, bezier(ringPt(eout, J.o), ringDir(eout), outPt(k, stop + RING_OUT, J.o), ARMS[k], 24, 0.5)));
-        R.entry[k].from = k; R.exit[k].to = k; R.exit[k].exit = true;
+        if (J.inb[k]) { R.entry[k] = add(seg(`re${k}${tag(J)}`, bezier(inPt(k, stop, J.o), neg(ARMS[k]), ringPt(ein, J.o), ringDir(ein), 24, 0.5))); R.entry[k].from = k; }
+        if (J.outb[k]) { R.exit[k] = add(seg(`rx${k}${tag(J)}`, bezier(ringPt(eout, J.o), ringDir(eout), outPt(k, stop + RING_OUT, J.o), ARMS[k], 24, 0.5))); R.exit[k].to = k; R.exit[k].exit = true; }
       }
       for (let k = 0; k < 4; k++) for (const [turn, n] of Object.entries(TURNS)) {
-        const j = (k + n) % 4, w = [R.entry[k], R.long[k]];
+        const j = (k + n) % 4;
+        if (!J.inb[k] || !J.outb[j]) continue;
+        const w = [R.entry[k], R.long[k]];
         for (let m = 1; m < n; m++) w.push(R.short[(k + m) % 4], R.long[(k + m) % 4]);
         w.push(R.exit[j]);
         J.ways[k + turn] = w;
@@ -155,6 +168,7 @@ function build(control, arm, rows, cols, block) {
     }
     // which segments lead into each one, for spotting cars about to join it
     for (let k = 0; k < 4; k++) for (const [turn, n] of Object.entries(TURNS)) {
+      if (!J.ways[k + turn]) continue;
       const p = [J.inb[k], ...J.ways[k + turn], J.outb[(k + n) % 4]];
       for (let i = 1; i < p.length; i++) p[i].feeds.add(p[i - 1]);
     }
@@ -181,8 +195,8 @@ function crosses(a, b) {
 const dense = (s) => Array.from({ length: Math.ceil(s.len / 0.4) + 1 }, (_, i) => segAt(s, Math.min(s.len, i * 0.4)));
 
 // ---------------------------------------------------------------- the crossing
-export function makeCross({ control = "light", arm = 150, rows = 1, cols = 1, block = 70, inflow = 0.5, seed = 1, behavior = "normal", ...params } = {}) {
-  const g = build(control, arm, rows, cols, block);
+export function makeCross({ control = "light", arm = 150, rows = 1, cols = 1, block = 70, oneWay = false, inflow = 0.5, seed = 1, behavior = "normal", ...params } = {}) {
+  const g = build(control, arm, rows, cols, block, oneWay);
   return {
     cross: true, control, arm, rows, cols, block, behavior, inflow, ...DEFAULTS, ...params,
     ...g, cars: [], deer: [], rng: mulberry32(seed), time: 0,
@@ -199,21 +213,26 @@ export function lightFor(road, k) {
   return u < GREEN ? "green" : u < GREEN + YELLOW ? "yellow" : "red";
 }
 
-function pickTurn(road) {
-  let r = road.rng();
-  for (const [k, w] of Object.entries(TURN_MIX)) if ((r -= w) < 0) return k;
-  return "straight";
+/** A turn at random from the usual mix, among the ones crossing J allows coming in on arm k. */
+function pickTurn(road, J = road.J[0], k = 0) {
+  const ok = Object.entries(TURN_MIX).filter(([t]) => J.ways[k + t]);
+  let r = road.rng() * ok.reduce((a, [, w]) => a + w, 0);
+  for (const [t, w] of ok) if ((r -= w) < 0) return t;
+  return ok.at(-1)[0];
 }
 
 /** A car's way through the streets, coming in at entry e: at each crossing it turns at random
  *  (the same mix as at the lone crossing) until a street takes it out of sight. `legs` are the
  *  crossings on the way: where it comes up to each line, which arm it comes in on and its turn. */
 function route(road, e) {
-  const path = [e.seg], legs = [];
-  let J = e.J, k = e.k;
+  return routeOn(road, [e.seg], [], e.J, e.k);
+}
+/** The rest of a way, from the line on arm k of crossing J (the last segment of `path`), taking
+ *  turn `first` there if given. */
+function routeOn(road, path, legs, J, k, first) {
   for (let n = 0; ; n++) {
     // (on a long way round, it heads straight on out sooner or later)
-    const turn = n < 12 ? pickTurn(road) : "straight", j = (k + TURNS[turn]) % 4;
+    const turn = n === 0 && first ? first : n < 12 ? pickTurn(road, J, k) : "straight", j = (k + TURNS[turn]) % 4;
     legs.push({ J, from: k, turn, si: path.length - 1 });
     path.push(...J.ways[k + turn]);
     const out = J.outb[j];
@@ -221,6 +240,19 @@ function route(road, e) {
     legs.at(-1).outSi = path.length - 1;
     if (!out.to) return { path, legs };
     J = out.to; k = out.arm;
+  }
+}
+/** A driver who has sat at the line a while because the street they want is backed up past the
+ *  crossing takes another way, if one has room: real drivers give up and go round. */
+const REROUTE = 15;   // s
+function reroute(road, c) {
+  const J = c.J, k = c.from;
+  for (const t of Object.keys(TURN_MIX)) {
+    if (t === c.turn || !J.ways[k + t] || !roomOn(J.outb[(k + TURNS[t]) % 4])) continue;
+    const { path, legs } = routeOn(road, c.path.slice(0, c.si + 1), c.legs.slice(0, c.leg), J, k, t);
+    const stoppedAt = c.stoppedAt;
+    c.path = path; c.legs = legs; toLeg(c, c.leg); c.stoppedAt = stoppedAt; c.stuckSince = null;
+    return;
   }
 }
 /** Put car c on the next crossing of its way: the line it comes up to, and its turn there. */
@@ -259,10 +291,13 @@ function index(road) {
   // (and the street ends, where enter() adds cars between indexings)
   for (const s of road.used ?? road.segs) { s.cars.length = 0; s.tails.length = 0; }
   for (const e of road.entries) { e.seg.cars.length = 0; e.seg.tails.length = 0; }
+  for (const s of road.streets ??= road.segs.filter((s) => s.street)) s.committed = 0;
   const used = road.used = [];
   for (const c of road.cars) {
     if (c.gone) continue;
     const s = c.path[c.si];
+    // (cars let through a crossing, still on their way to the street past it)
+    if (c.go && c.si < c.legs[c.leg].outSi) c.path[c.legs[c.leg].outSi].committed++;
     if (!s.cars.length && !s.tails.length) used.push(s);
     s.cars.push(c);
     // a car just past a fork still has its tail back before it, in everyone's way there
@@ -313,9 +348,14 @@ function boxClear(road, conn, me) {
   return true;
 }
 /** Room to get out the other side, so nobody stops in the middle of the crossing. */
-function exitRoom(c) {
-  const out = c.path[c.legs[c.leg].outSi], last = out.cars[0];
-  return !last || last.off - CAR_LEN > MIN_GAP + 1;
+/** Room to get all the way out the other side, past whoever's already on their way there, so
+ *  nobody stops in the middle of the crossing. */
+function exitRoom(c) { return roomOn(c.path[c.legs[c.leg].outSi]); }
+function roomOn(out) {
+  // (a street that's moving makes its own room: count where its last car will be in a couple of
+  // seconds, by when anyone let through now gets there)
+  const last = out.cars[0], free = last ? last.off - CAR_LEN + last.v * 2 : Infinity;
+  return free > (out.committed + 1) * (CAR_LEN + MIN_GAP) - CAR_LEN + 1;
 }
 const eta = (o, d) => d / Math.max(o.v, 0.5);
 
@@ -368,6 +408,7 @@ function oncomingClear(road, c) {
   const o = (c.from + 2) % 4, conn = c.path[c.si + 1];
   // the oncoming line, front first, until a car that's waiting to turn left itself: nobody
   // behind it is coming through
+  if (!c.J.inb[o]) return true;   // (a one-way street: nobody comes the other way)
   const line = c.J.inb[o].cars;
   for (let i = line.length - 1; i >= 0; i--) {
     const x = line[i];
@@ -412,7 +453,7 @@ function ringClear(road, c) {
 /** The first car at each line of crossing J (or of every crossing). */
 function firsts(J) {
   const out = [];
-  for (const s of J.inb) if (s.cars.length) { const c = s.cars[s.cars.length - 1]; if (c.J === J && c.si === c.lineSi) out.push(c); }
+  for (const s of J.inb) if (s && s.cars.length) { const c = s.cars[s.cars.length - 1]; if (c.J === J && c.si === c.lineSi) out.push(c); }
   return out;
 }
 
@@ -451,8 +492,13 @@ export function stepCross(road, dt = 0.05) {
     if (c.go) continue;
     const d = toLine(c);
     if (road.control === "stop" && c.stoppedAt == null && d < 3 && c.v < 0.3) c.stoppedAt = road.time;
+    // (stuck behind a full street: after a while, try another way)
+    if (d < 2 && c.v < 0.3 && !exitRoom(c)) {
+      c.stuckSince ??= road.time;
+      if (road.time - c.stuckSince > REROUTE) reroute(road, c);
+    } else c.stuckSince = null;
     if (d < Math.max(12, c.v * 2.5) && mayGo(road, c)) {
-      c.go = true; c.goAt = road.time;
+      c.go = true; c.goAt = road.time; c.path[c.legs[c.leg].outSi].committed++;
       // their own call (a gap, their turn): they've been watching for it, so no reaction delay.
       // A light turning green they still have to notice.
       if (road.control !== "light" || c.turn === "left") c.seen = null;
@@ -494,7 +540,7 @@ export function stepCross(road, dt = 0.05) {
  *  ring (around a grass island) and its entry and exit lanes, each paved along the way cars take. */
 export const CURB = { cross: BOX - LANE_W, ring: 6 };
 export const RING_HALF = (LANE_W + 1.4) / 2, ISLAND_R = RING_R - LANE_W / 2 - 0.7, RAMP_W = LANE_W;
-export const ramps = (road) => road.J.flatMap((J) => (J.round ? [...J.round.entry, ...J.round.exit] : []));
+export const ramps = (road) => road.J.flatMap((J) => (J.round ? [...J.round.entry, ...J.round.exit].filter(Boolean) : []));
 function nearPolyline(pts, x, y, r) {
   for (let i = 1; i < pts.length; i++) {
     const [ax, ay] = pts[i - 1], [bx, by] = pts[i], dx = bx - ax, dy = by - ay;
@@ -507,12 +553,13 @@ export function onAsphalt(road, x, y) {
   const ring = road.control === "roundabout";
   for (const J of road.J) if (ring && Math.hypot(x - J.o[0], y - J.o[1]) < ISLAND_R) return false;
   // the streets, end to end
-  if (Math.abs(x) <= road.arm && road.J.some((J) => Math.abs(y - J.o[1]) <= LANE_W)) return true;
-  if (Math.abs(y) <= road.arm && road.J.some((J) => Math.abs(x - J.o[0]) <= LANE_W)) return true;
+  const hw = road.hw;
+  if (Math.abs(x) <= road.arm && road.J.some((J) => Math.abs(y - J.o[1]) <= hw)) return true;
+  if (Math.abs(y) <= road.arm && road.J.some((J) => Math.abs(x - J.o[0]) <= hw)) return true;
   for (const J of road.J) {
     const ax = Math.abs(x - J.o[0]), ay = Math.abs(y - J.o[1]);
     // the rounded corner: the curb follows sqrt(u) + sqrt(v) = sqrt(curb) (a quadratic curve)
-    const curb = ring ? CURB.ring : CURB.cross, u = ax - LANE_W, v = ay - LANE_W;
+    const curb = road.curb, u = ax - hw, v = ay - hw;
     if (u >= 0 && v >= 0 && Math.sqrt(u) + Math.sqrt(v) <= Math.sqrt(curb)) return true;
     if (ring && Math.abs(Math.hypot(ax, ay) - RING_R) <= RING_HALF) return true;
   }
