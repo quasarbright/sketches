@@ -1106,16 +1106,18 @@ function showStats(now) {
   if (now - statsShown < 250 || !$("stats")) return;
   statsShown = now;
   const fmt = (x) => Math.round(x).toLocaleString("en-US");
+  // (counts of a thousand or more as 1.4k or 12k, so the line fits on a phone)
+  const fmtK = (x) => (x < 1000 ? fmt(x) : x < 9950 ? `${(x / 1000).toFixed(1)}k` : `${Math.round(x / 1000)}k`);
   const none = stats.speed == null;
   $("stats").classList.toggle("tj-none", none);
   $("s-none").textContent = none ? "no cars" : "";
   if (none) return;
   $("s-speed").textContent = `${fmt(stats.speed / MPH)} mph`;
-  $("s-flow").textContent = fmt(Math.round(stats.flow / 10) * 10);
-  $("s-stopped").textContent = `${Math.round(stats.stopped)}`;
+  $("s-flow").textContent = fmtK(Math.round(stats.flow / 10) * 10);
+  $("s-stopped").textContent = fmtK(stats.stopped);
   // the grid has too many ways in to label each: one total, up here
   $("s-wait-wrap").hidden = !isGrid();
-  if (isGrid()) $("s-wait").textContent = fmt(state.road.waiting.reduce((a, b) => a + b, 0));
+  if (isGrid()) $("s-wait").textContent = fmtK(state.road.waiting.reduce((a, b) => a + b, 0));
 }
 
 function tick(now) {

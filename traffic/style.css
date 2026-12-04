@@ -37,9 +37,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 }
 .tj-hint { margin: 2px 0 0; font-size: .9rem; color: var(--muted); }
 .tj-stats {
-  margin: 6px 0 0; pointer-events: auto; white-space: nowrap;
+  margin: 6px 0 0; pointer-events: auto;
   font: 400 .82rem var(--font-mono); color: var(--muted);
 }
+/* (each stat stays whole; on a narrow screen the line wraps between them rather than running off) */
+.tj-stats #s-all > span { white-space: nowrap; }
+/* (a phone: "avg" goes, so the grid's four stats fit on one line even at 12k cars/hr) */
+@media (max-width: 420px) { .tj-avg { display: none; } }
 .tj-stats b { font-weight: 600; color: var(--text); }
 .control-panel select { width: 100%; }
 .tj-desc { margin: 6px 0 0; font-size: .8rem; line-height: 1.35; color: var(--muted); }

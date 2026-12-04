@@ -358,3 +358,27 @@ test("zoom and pan on every road, without losing tap-for-deer", { timeout: 20000
     await browser.close(); server.close();
   }
 });
+
+// The stats line fits on one line at the folded iPhone Duo's width, with the grid's biggest numbers.
+test("the grid's stats line fits on one line on a phone, even with the biggest counts", { timeout: 60000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 386, height: 534 }, isMobile: true, hasTouch: true });
+    await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+    await page.waitForFunction(() => window.traffic?.state?.road);
+    await page.evaluate(() => document.querySelector('#roads .btn[data-road="grid"]').click());
+    await page.waitForTimeout(1500);
+    await page.evaluate(() => { window.traffic.state.paused = true; });
+    await page.waitForTimeout(200);
+    const r = await page.evaluate(() => {
+      const $ = (id) => document.getElementById(id);
+      $("stats").classList.remove("tj-none"); $("s-wait-wrap").hidden = false;
+      $("s-speed").textContent = "29 mph"; $("s-flow").textContent = "12k"; $("s-stopped").textContent = "9.9k"; $("s-wait").textContent = "9.9k";
+      const s = $("stats").getBoundingClientRect(), line = parseFloat(getComputedStyle($("stats")).fontSize) * 1.6;
+      return { right: Math.max(...[...document.querySelectorAll("#s-all > span")].map((e) => e.getBoundingClientRect().right)), h: s.height, line, W: innerWidth };
+    });
+    assert.ok(r.right <= r.W - 8, `stats run to ${r.right} of ${r.W}`);
+    assert.ok(r.h < r.line, `stats wrap onto a second line (${r.h}px tall)`);
+  } finally { await browser.close(); server.close(); }
+});
