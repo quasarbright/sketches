@@ -21,7 +21,8 @@ const MAJOR = (k) => k % 2 === 0;   // east-west is the main road (it has the ri
 export const BOX = 9;                       // m from the center to the stop lines at a crossroads (curbs rounded for turning)
 export const RING_R = 13;                  // m, the middle of the roundabout's lane
 export const RING_IN = RING_R + LANE_W / 2 + 6;   // m from the center to a roundabout's yield lines
-const RING_D = 0.5;                 // radians either side of an arm where its lanes meet the ring
+const RING_OUT = 0;                 // m further out that the exits straighten up, so they're gentler
+const RING_D = 0.6;                  // radians either side of an arm where its lanes meet the ring
 const LAT = 3.5;                    // m/s², how hard drivers are willing to corner
 const LOOK = 120;                   // m, how far ahead a driver looks along their way
 
@@ -31,7 +32,7 @@ const CYCLE = 2 * (GREEN + YELLOW + ALL_RED);
 // how much time drivers want before oncoming or crossing traffic gets there (s)
 const GAP_LEFT = 4.5;               // a left turn across oncoming traffic
 const GAP_SIDE = { right: 4.5, straight: 5, left: 5.5 };   // pulling out of the side road
-const GAP_RING = 1.5;               // s: into a roundabout, at least this far ahead of a car already on it
+const GAP_RING = 2.0;               // s: into a roundabout, at least this far ahead of a car already on it
 const STOP_WAIT = 0.8;              // s: at a stop sign, a full stop lasts at least this long
 
 // ---------------------------------------------------------------- geometry
@@ -88,7 +89,7 @@ function build(control, arm) {
   const stop = control === "roundabout" ? RING_IN : BOX;
   for (let k = 0; k < 4; k++) {
     g.inb[k] = add(seg(`in${k}`, [inPt(k, arm), inPt(k, stop)]));
-    g.outb[k] = add(seg(`out${k}`, [outPt(k, stop), outPt(k, arm)]));
+    g.outb[k] = add(seg(`out${k}`, [outPt(k, stop + (control === "roundabout" ? RING_OUT : 0)), outPt(k, arm)]));
   }
   if (control !== "roundabout") {
     for (let k = 0; k < 4; k++) for (const [turn, n] of Object.entries(TURNS)) {
@@ -116,8 +117,8 @@ function build(control, arm) {
       ring.long[k] = arc(a - RING_D, a - Math.PI / 2 + RING_D, `rl${k}`); // from arm k's entry to the next arm's exit
       ring.short[k].ring = ring.long[k].ring = true;
       const ein = a - RING_D, eout = a + RING_D;
-      ring.entry[k] = add(seg(`re${k}`, bezier(inPt(k, stop), neg(ARMS[k]), ringPt(ein), ringDir(ein), 16)));
-      ring.exit[k] = add(seg(`rx${k}`, bezier(ringPt(eout), ringDir(eout), outPt(k, stop), ARMS[k], 16)));
+      ring.entry[k] = add(seg(`re${k}`, bezier(inPt(k, stop), neg(ARMS[k]), ringPt(ein), ringDir(ein), 24, 0.5)));
+      ring.exit[k] = add(seg(`rx${k}`, bezier(ringPt(eout), ringDir(eout), outPt(k, stop + RING_OUT), ARMS[k], 24, 0.5)));
       ring.entry[k].from = k; ring.exit[k].to = k;
     }
     for (let k = 0; k < 4; k++) for (const [turn, n] of Object.entries(TURNS)) {
@@ -214,7 +215,9 @@ export function carAhead(c) {
   for (let i = c.si; i < c.path.length && d < LOOK; i++) {
     const s = c.path[i];
     if (best && best.gap < d) break;
-    if (i > c.si) for (const f of s.feeds) {
+    // (only the join just ahead: further on, whoever runs the crossing keeps them apart, and a
+    // car still waiting at its line isn't racing anyone)
+    if (i === c.si + 1) for (const f of s.feeds) {
       if (f === c.path[i - 1]) continue;
       for (const o of f.cars) { const od = f.len - o.off; if (od < d) take(o, d - od - CAR_LEN); }
     }
@@ -317,21 +320,24 @@ function oncomingClear(road, c) {
 /** A roundabout: wait for a gap among the cars already going around toward this entrance. */
 function ringClear(road, c) {
   const k = c.from, r = road.round;
-  const sh = r.short[k], up = r.long[(k + 3) % 4], down = r.long[k];
+  const sh = r.short[k], down = r.long[k];
   // how long until they'd be on the ring, pulling away from where they are
   const d0 = toLine(c) + r.entry[k].len, a = 1.5;
   const mine = (-c.v + Math.sqrt(c.v * c.v + 2 * a * d0)) / a;
   for (const o of road.cars) {
-    if (o.gone) continue;
+    if (o === c || o.gone) continue;
     const s = o.path[o.si];
-    let d = Infinity;
-    if (s === sh) d = sh.len - o.off;
-    else if (s === up) {
-      if (o.path[o.si + 1] !== sh) continue;    // it leaves before it gets here
-      d = up.len - o.off + sh.len;
-    } else if (s === down && o.off < CAR_LEN + 1) return false;   // still across the entrance
-    else if (s === r.entry[k] && o !== c) return false;           // someone from here still pulling in
-    if (d < 6 || eta(o, d) < mine + GAP_RING) return false;
+    if (s === down && o.off < CAR_LEN + 1) return false;   // still across the entrance
+    if (s === r.entry[k]) return false;                    // someone from here still pulling in
+    if (o.si === 0 && !o.go) continue;                     // still waiting at its own line
+    // how far it has to go, along its own way, to get past this entrance (if it's coming this way)
+    let d = -o.off, j = o.si;
+    for (; j < o.path.length && o.path[j] !== sh && d < 80; j++) d += o.path[j].len;
+    if (o.path[j] !== sh) continue;
+    d += sh.len;
+    // (judged at the ring's own speed: a car that's slowed for a moment will be back up to it by
+    // the time it gets here, and shouldn't have to brake for someone who pulled in just ahead)
+    if (d < 6 || d / Math.max(o.v, sh.vmax) < mine + GAP_RING) return false;
   }
   return true;
 }
@@ -377,7 +383,7 @@ export function stepCross(road, dt = 0.05) {
     const d = toLine(c);
     if (road.control === "stop" && c.stoppedAt == null && d < 3 && c.v < 0.3) c.stoppedAt = road.time;
     if (d < Math.max(12, c.v * 2.5) && mayGo(road, c)) {
-      c.go = true;
+      c.go = true; c.goAt = road.time;
       // their own call (a gap, their turn): they've been watching for it, so no reaction delay.
       // A light turning green they still have to notice.
       if (road.control !== "light" || c.turn === "left") c.seen = null;
@@ -405,15 +411,24 @@ export function stepCross(road, dt = 0.05) {
   for (const c of road.cars) {
     if (c.gone) continue;
     const a = carAhead(c);
-    if (a && a.gap < 0.3) { const back = 0.3 - a.gap; if (c.off - back >= 0) c.off -= back; c.v = Math.min(c.v, a.car.v); }
+    // (it only gives back what it just moved: a car never jumps backward)
+    if (a && a.gap < 0.3) { const back = Math.min(0.3 - a.gap, c.moved, c.off); c.off -= back; c.v = Math.min(c.v, a.car.v); }
   }
   while (road.out.length && road.out[0] < road.time - 120) road.out.shift();
   road.time += dt;
 }
 
-/** Where a car is: its middle, in meters, and its heading. */
-export function carPoint(c) {
-  let si = c.si, off = c.off - CAR_LEN / 2;
+/** The point on c's way `back` meters behind its front bumper. */
+function behind(c, back) {
+  let si = c.si, off = c.off - back;
   while (off < 0 && si > 0) { si--; off += c.path[si].len; }
   return segAt(c.path[si], Math.max(0, off));
+}
+/** Where a car is: its middle, in meters, and its heading. The heading is the line from its rear
+ *  wheels to its front wheels, both on its way, so it turns smoothly through every bend and
+ *  join instead of snapping from one piece of the path to the next. */
+export function carPoint(c) {
+  const mid = behind(c, CAR_LEN / 2), f = behind(c, CAR_LEN * 0.18), r = behind(c, CAR_LEN * 0.82);
+  if (Math.hypot(f.x - r.x, f.y - r.y) > 0.5) mid.a = Math.atan2(f.y - r.y, f.x - r.x);
+  return mid;
 }

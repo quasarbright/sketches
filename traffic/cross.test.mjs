@@ -38,7 +38,7 @@ test("crossing: nobody starts across on a red light", () => {
       stepCross(r, 0.025);
       for (const c of r.cars) if (c.go && !go.has(c)) {
         go.add(c);
-        assert.notEqual(lightFor(r, c.from), "red", `seed ${seed} t ${t.toFixed(1)}: car ${c.id} went on red`);
+        assert.notEqual(lightFor({ time: c.goAt }, c.from), "red", `seed ${seed} t ${t.toFixed(1)}: car ${c.id} went on red`);
       }
     }
   }
@@ -55,14 +55,17 @@ test("crossing: at an all-way stop, every car stops at the line before going", (
 });
 
 test("crossing: at yield signs the main road keeps moving and the side road waits for gaps", () => {
-  const r = crossing("yield", 20, 5);
+  const r = crossing("yield", 32, 5);
   let mainStops = 0, mainCars = 0, sideStops = 0, sideCars = 0;
   for (let t = 0; t < 300; t += 0.025) {
     stepCross(r, 0.025);
     for (const c of r.cars) {
-      if (c.si !== 0 || c.counted || c.path[0].len - c.off > 2) continue;
+      // the slowest each car goes in the last few meters before the line, counted once it's across
+      if (c.si === 0 && c.path[0].len - c.off < 6) c.slowest = Math.min(c.slowest ?? Infinity, c.v);
+      if (c.si === 0 || c.counted || c.slowest == null) continue;
       c.counted = true;
-      if (c.from % 2 === 0) { mainCars++; if (c.v < 1) mainStops++; } else { sideCars++; if (c.v < 1) sideStops++; }
+      const stopped = c.slowest < 1;
+      if (c.from % 2 === 0) { mainCars++; if (stopped) mainStops++; } else { sideCars++; if (stopped) sideStops++; }
     }
   }
   assert.ok(mainStops / mainCars < 0.35 && sideStops / sideCars > mainStops / mainCars + 0.1, `stopped at the line: main ${mainStops}/${mainCars}, side ${sideStops}/${sideCars}`);
@@ -78,4 +81,29 @@ test("crossing: on a roundabout, cars already going around don't stop for cars c
   }
   // (now and then one stops briefly behind a car slowing to leave; never for long)
   assert.ok(stopped / ring < 0.05, `${stopped} of ${ring} ring samples stopped`);
+});
+
+test("crossing: cars move smoothly, never backward, never faster than their speed, never snapping their heading", () => {
+  const dt = 0.025;
+  for (const control of CONTROLS) for (const seed of [1, 2]) for (const arm of [80, 105, 150]) {
+    const r = makeCross({ control, arm, inflow: 24 / 60, seed, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+    const last = new Map();
+    for (let t = 0; t < 150; t += dt) {
+      const vBefore = new Map(r.cars.map((c) => [c, c.v]));
+      stepCross(r, dt);
+      for (const c of r.cars) {
+        const q = carPoint(c), o = last.get(c);
+        last.set(c, q);
+        if (!o) continue;
+        const where = `${control} arm ${arm} seed ${seed} t ${t.toFixed(2)} car ${c.id}`;
+        const d = Math.hypot(q.x - o.x, q.y - o.y);
+        const fwd = (q.x - o.x) * Math.cos(o.a) + (q.y - o.y) * Math.sin(o.a);
+        assert.ok(fwd > -0.05, `${where} moved ${(-fwd).toFixed(2)} m backward`);
+        assert.ok(d <= Math.max(c.v, vBefore.get(c)) * dt + 0.05, `${where} jumped ${d.toFixed(2)} m in one frame`);
+        let da = Math.abs(q.a - o.a); if (da > Math.PI) da = 2 * Math.PI - da;
+        // the tightest turn is a ~7 m radius; a car turns at most about 1/7 rad per meter it moves
+        assert.ok(da <= 0.3 * d + 0.01, `${where} heading snapped ${da.toFixed(3)} rad over ${d.toFixed(2)} m`);
+      }
+    }
+  }
 });
