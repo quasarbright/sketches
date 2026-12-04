@@ -9,7 +9,7 @@ import "./about.js";
 const background = isBackground();
 const $ = (id) => document.getElementById(id);
 const canvas = $("view");
-const ctx = canvas.getContext("2d");
+let ctx = canvas.getContext("2d");   // (pointed at an offscreen canvas while the streets are cached)
 
 const DT = 1 / 40;            // sim time step, s
 const DEER_SECS = 2;          // how long a deer stands on the road, sim s
@@ -358,7 +358,24 @@ function drawCross() {
   ctx.restore();
   if (!isGrid()) drawCrossWaiting();
 }
+/** The streets don't change from frame to frame, so they're drawn once into an offscreen canvas
+ *  (their soft shadow is the slowest thing on a big grid) and copied each frame. */
+let streetCache = null;
 function drawCrossing() {
+  const road = state.road, cv = ctx.canvas;
+  const key = [cv.width, cv.height, L.ppm, L.center.x, L.center.y].join();
+  if (!streetCache || streetCache.road !== road || streetCache.key !== key) {
+    const off = streetCache?.canvas ?? document.createElement("canvas");
+    off.width = cv.width; off.height = cv.height;
+    const real = ctx;
+    ctx = off.getContext("2d"); ctx.setTransform(real.getTransform());
+    try { drawStreets(); } finally { ctx = real; }
+    streetCache = { road, key, canvas: off };
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(streetCache.canvas, 0, 0); ctx.restore();
+  drawCrossTraffic();
+}
+function drawStreets() {
   const road = state.road, k = L.ppm, ring = road.control === "roundabout";
   const reach = road.arm * k, half = road.hw * k;
   const at = (J, x, y) => XY(J.o[0] + x, J.o[1] + y);   // m from crossing J's center, on screen
@@ -457,7 +474,10 @@ function drawCrossing() {
     }
   }
   ctx.restore();
-
+}
+function drawCrossTraffic() {
+  const road = state.road, k = L.ppm, ring = road.control === "roundabout", stop = ring ? RING_IN : BOX;
+  const at = (J, x, y) => XY(J.o[0] + x, J.o[1] + y);
   for (const car of road.cars) {
     const q = crossPoint(car), p = XY(q.x, q.y);
     drawCar(car, 1, 1, null, { x: p.x, y: p.y, a: q.a });
@@ -530,10 +550,12 @@ function drawCrossWaiting() {
 }
 /** One scale for every sign and light: with the street, down to the smallest grid. */
 const signSize = () => Math.max(2, Math.min(12, L.ppm * 1.3));
+/** Soft shadows and glows cost a lot to draw: only where there are few signs (the lone crossing). */
+const fewSigns = () => !(state.road?.J?.length > 1);
 function drawStopSign(p) {
   const r = signSize();
   ctx.save(); ctx.translate(p.x, p.y);
-  ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  if (fewSigns()) { ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1; }
   ctx.fillStyle = "#c8463c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1, r * 0.14);
   ctx.beginPath();
   for (let i = 0; i < 8; i++) { const t = Math.PI / 8 + (i * Math.PI) / 4; ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r); }
@@ -543,7 +565,7 @@ function drawStopSign(p) {
 function drawYieldSign(p) {
   const r = signSize();
   ctx.save(); ctx.translate(p.x, p.y);
-  ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  if (fewSigns()) { ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1; }
   const tri = (s) => { ctx.beginPath(); ctx.moveTo(-s, -s * 0.6); ctx.lineTo(s, -s * 0.6); ctx.lineTo(0, s * 1.1); ctx.closePath(); };
   ctx.fillStyle = "#c8463c"; tri(r); ctx.fill();
   ctx.shadowColor = "transparent"; ctx.fillStyle = "#fff"; tri(r * 0.55); ctx.translate(0, -r * 0.08); ctx.fill();
@@ -555,14 +577,15 @@ function drawYieldSign(p) {
 function drawLight(p, on, [dx, dy] = [0, -1]) {
   const r = signSize() * 0.36, w = r * 2.9, h = r * 7.6;
   ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dx, -dy));
-  ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  const glow = fewSigns();
+  if (glow) { ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1; }
   ctx.fillStyle = "#2f3237"; roundRect(ctx, -w / 2, -h / 2, w, h, r); ctx.fill();
   ctx.shadowColor = "transparent";
   const lamps = [["red", "#ff5a4a"], ["yellow", "#ffc83a"], ["green", "#47d17a"]];
   lamps.forEach(([name, col], i) => {
     const y = -h / 2 + r * 1.3 + i * r * 2.5;
     ctx.fillStyle = name === on ? col : "rgba(255,255,255,.12)";
-    if (name === on) { ctx.shadowColor = col; ctx.shadowBlur = r * 2.5; }
+    if (name === on && glow) { ctx.shadowColor = col; ctx.shadowBlur = r * 2.5; }
     ctx.beginPath(); ctx.arc(0, y, r * 0.95, 0, Math.PI * 2); ctx.fill();
     ctx.shadowColor = "transparent";
   });
@@ -615,7 +638,8 @@ function drawCar(car, alpha = 1, scale = 1, fill = null, pose = null) {
   const { lat, tilt } = pose ? { lat: 0, tilt: 0 } : carLat(car);
   const p = pose || carPose(car.x, lat);
   // at least 6 px wide, so the roof marks stay readable on a phone (length stays to scale)
-  const cl = CAR_LEN * L.ppm * scale, cw = Math.max(6, CAR_W * L.ppm) * scale;
+  // (but never wider than half its length, on a big grid seen from far out)
+  const cl = CAR_LEN * L.ppm * scale, cw = Math.max(Math.min(6, cl * 0.55), CAR_W * L.ppm * scale);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(p.x, p.y); ctx.rotate(p.a + tilt);
@@ -631,7 +655,7 @@ function drawCar(car, alpha = 1, scale = 1, fill = null, pose = null) {
     const brake = Math.max(0, Math.min(1, (-(car.acc || 0) - 0.8) / 4));
     if (brake > 0.02) {
       ctx.fillStyle = `rgba(190, 18, 18, ${0.3 + 0.7 * brake})`;
-      const r = Math.max(0.9, cw * 0.17);
+      const r = cw * 0.17;   // (in proportion to the car, however small)
       ctx.beginPath(); ctx.arc(-cl / 2 + r * 0.9, -cw / 2 + r * 1.1, r, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(-cl / 2 + r * 0.9, cw / 2 - r * 1.1, r, 0, Math.PI * 2); ctx.fill();
     }
@@ -639,10 +663,12 @@ function drawCar(car, alpha = 1, scale = 1, fill = null, pose = null) {
     // (about 1.5 flashes a second like a real one, whatever the sim speed)
     if (car.signal && (performance.now() / 1000 * 1.5) % 1 < 0.55) {
       // small lamps tucked inside the corners, like the brake lights
-      const r = Math.max(1.2, cw * 0.15), side = -car.signal * (cw / 2 - r * 1.1);
-      ctx.fillStyle = "#ffc400"; ctx.shadowColor = "rgba(255, 196, 0, 1)"; ctx.shadowBlur = r * 3;
-      for (const fx of [cl / 2 - r * 1.1, -cl / 2 + r * 1.1]) { ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill(); }
-      ctx.shadowBlur = 0;
+      // (a faint halo for the glow: a real blur on every blinking car is slow to draw)
+      const r = cw * 0.15, side = -car.signal * (cw / 2 - r * 1.1);
+      for (const fx of [cl / 2 - r * 1.1, -cl / 2 + r * 1.1]) {
+        ctx.fillStyle = "rgba(255, 196, 0, .35)"; ctx.beginPath(); ctx.arc(fx, side, r * 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#ffc400"; ctx.beginPath(); ctx.arc(fx, side, r, 0, Math.PI * 2); ctx.fill();
+      }
     }
   }
   ctx.restore();
