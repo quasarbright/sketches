@@ -15,7 +15,7 @@ document.title = TITLE;
 
 const params = new URLSearchParams(location.search);
 const LOCAL = params.get("net") === "local";
-const NET = makeNet(LOCAL ? "local" : "peer");
+const NET = makeNet(LOCAL ? "local" : "trystero");
 const HEARTBEAT = 2000;
 const DEAD_AFTER = 8000;
 // ?fast: short night steps, for tests and trying it out alone
@@ -272,7 +272,9 @@ function joinAsGuest(code, as) {
   mode = "guest";
   roomCode = code;
   setRoomInUrl(code);
-  if (!everJoined) screen = "connecting";
+  if (!everJoined) { screen = "connecting"; lostSince ||= now(); }
+  // give this try time to find the host before the heartbeat counts the host as gone
+  lastHostMsg = now();
   render();
   const net = NET.guest(code, {
     onOpen() {
@@ -313,8 +315,10 @@ function joinAsGuest(code, as) {
 function hostLost(reason) {
   if (mode !== "guest") return;
   if (!everJoined) {
+    // finding the host can take a few seconds (the relays introduce the browsers), so a room
+    // counts as missing once the tries since the first have run past 10 seconds
     lostSince ||= now();
-    if (now() - lostSince > 6000) { screen = "notfound"; render(); return; }
+    if (now() - lostSince > 10000) { screen = "notfound"; render(); return; }
     setTimeout(() => mode === "guest" && !guestNet && joinAsGuest(roomCode), 1200);
     return;
   }
@@ -1623,11 +1627,9 @@ async function boot() {
   else { screen = "home"; render(); }
 }
 
-if (!LOCAL && !window.Peer) {
+NET.ready().then(boot, () => {
   app.innerHTML = messageScreen("Couldn't load", "The library that connects the players didn't load. Check your connection and refresh.");
-} else {
-  boot();
-}
+});
 
 // for tests
 window.__onuw = { get view() { return view; }, get mode() { return mode; }, get myId() { return myId; }, get state() { return S; }, send, publish, wack: WACK };
