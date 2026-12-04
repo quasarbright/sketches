@@ -1,7 +1,7 @@
 // Tests for the crossing. Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeCross, stepCross, carPoint, lightFor, onAsphalt, CONTROLS } from "./cross.js";
+import { makeCross, stepCross, carPoint, carAhead, lightFor, onAsphalt, CONTROLS } from "./cross.js";
 
 const MPH = 0.44704;
 const crossing = (control, perMin, seed) => makeCross({ control, inflow: perMin / 60, seed, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
@@ -120,6 +120,21 @@ test("crossing: every car's whole body stays on the street, curbs and roundabout
           if (Math.max(Math.abs(x), Math.abs(y)) > r.arm - 1) continue;   // coming on or going off the end
           assert.ok(onAsphalt(r, x, y), `${control} seed ${seed} t ${t.toFixed(1)}: car ${c.id} on ${c.path[c.si].id} has a corner off the street at (${x.toFixed(1)}, ${y.toFixed(1)})`);
         }
+      }
+    }
+  }
+});
+
+test("crossing: nobody sits stopped with open road ahead of them", () => {
+  for (const control of CONTROLS) for (const seed of [1, 2, 3]) {
+    const r = crossing(control, 18, seed), since = new Map();
+    for (let t = 0; t < 300; t += 0.025) {
+      stepCross(r, 0.025);
+      for (const c of r.cars) {
+        const a = carAhead(c), line = c.si === 0 ? c.path[0].len - c.off : Infinity;
+        if (!(c.v < 0.3 && (!a || a.gap > 8) && line > 8)) { since.delete(c); continue; }
+        if (!since.has(c)) since.set(c, t);
+        assert.ok(t - since.get(c) < 3, `${control} seed ${seed} t ${t.toFixed(1)}: car ${c.id} has sat stopped 3 s with ${a ? a.gap.toFixed(0) + " m" : "nothing"} ahead`);
       }
     }
   }

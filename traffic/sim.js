@@ -229,7 +229,7 @@ export function leaders(road) {
       const c = live[i];
       let bestD = Infinity, bestV = road.v0, bestA = 0;
       const next = road.ring ? live[(i + 1) % n] : live[i + 1];
-      if (next && next !== c) { bestD = gapTo(road, c.x, next); bestV = next.v; bestA = next.acc || 0; }
+      if (next && next !== c) { bestD = gapTo(road, c.x, next); bestV = next.v; bestA = leadAcc(next); }
       for (const o of deer) {
         let d = o.x - c.x;
         if (road.ring) d = ((d + CAR_LEN) % L + L) % L - CAR_LEN;
@@ -263,7 +263,7 @@ export function leaders(road) {
       const p = driverOf(road, c), hold = (p.s0 ?? MIN_GAP) + CREEP * p.T + 1;
       // (seen from far back at speed, they ease down to it rather than stand on the brakes)
       const lv = Math.max(a.v, CREEP), lg = Math.max(g, hold + Math.max(0, c.v * c.v - lv * lv) / (2 * p.b));
-      if (lg < cur.gap) out.set(c, { ...cur, gap: lg, v: lv, la: a.v < CREEP ? 0 : a.acc || 0 });
+      if (lg < cur.gap) out.set(c, { ...cur, gap: lg, v: lv, la: leadAcc(a) });
     }
   }
   // letting someone in: a driver who has to merge (their lane is ending) and is signaling counts
@@ -281,7 +281,7 @@ export function leaders(road) {
       }
       if (!f || !laneOf(f).yields) continue;
       const g = gapTo(road, f.x, s), cur = out.get(f);
-      if (cur && g > 1 && g < cur.gap) out.set(f, { ...cur, gap: g, v: s.v, la: s.acc || 0 });
+      if (cur && g > 1 && g < cur.gap) out.set(f, { ...cur, gap: g, v: s.v, la: leadAcc(s) });
     }
   }
   return out;
@@ -331,6 +331,9 @@ export function idm(v, s, vl, p) {
 /** One driver's acceleration this step (sets c.acc), given what's ahead of them: the gap to it
  *  (m), its speed and acceleration, and the gap to and speed of the car behind. Every road uses
  *  this, so drivers drive the same everywhere. */
+/** What the car ahead is doing, for drivers who match it: a car standing still isn't braking
+ *  any more, whatever its foot is doing, so nobody behind it brakes to copy it. */
+export const leadAcc = (o) => (o.v < 0.3 ? Math.max(0, o.acc || 0) : o.acc || 0);
 export function drive(road, c, { gap, v: vl, la = 0, back = Infinity, vb = 0 }, dt) {
   const p = driverOf(road, c);
   let now = idm(c.v, gap, vl, p);

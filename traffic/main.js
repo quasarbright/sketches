@@ -434,7 +434,7 @@ function drawCrossing() {
     const [ux, uy] = ARMS[a];
     const r = stop + 1.5, side = LANE_W + 1.6;
     const at = XY(r * ux + side * uy, r * uy - side * ux);
-    if (road.control === "light" && !ring) drawLight(at, lightFor(road, a));
+    if (road.control === "light" && !ring) drawLight(at, lightFor(road, a), [-ux, -uy]);
     else if (road.control === "stop" && !ring) drawStopSign(at);
     else if (ring || a % 2 === 1) drawYieldSign(at);
   }
@@ -475,9 +475,12 @@ function drawYieldSign(p) {
   ctx.shadowColor = "transparent"; ctx.fillStyle = "#fff"; tri(r * 0.55); ctx.translate(0, -r * 0.08); ctx.fill();
   ctx.restore();
 }
-function drawLight(p, on) {
+/** A traffic light seen from above, turned to the drivers it's for: its long side runs along
+ *  their lane, red at the end farthest ahead of them (the top, from where they sit). `toward` is
+ *  the way those drivers are going. */
+function drawLight(p, on, [dx, dy] = [0, -1]) {
   const r = Math.max(2.6, Math.min(4.5, L.ppm * 0.5)), w = r * 2.9, h = r * 7.6;
-  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(Math.atan2(dx, -dy));
   ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
   ctx.fillStyle = "#2f3237"; roundRect(ctx, -w / 2, -h / 2, w, h, r); ctx.fill();
   ctx.shadowColor = "transparent";

@@ -4,7 +4,7 @@
 // segments (polylines in meters, the center of the crossing at 0,0, y pointing down the screen),
 // and paths that share a segment share its cars, so a car follows whoever is ahead on its way.
 
-import { newCar, drive, driverOf, idm, mulberry32, DEFAULTS, CAR_LEN, MIN_GAP } from "./sim.js";
+import { newCar, drive, leadAcc, driverOf, idm, mulberry32, DEFAULTS, CAR_LEN, MIN_GAP } from "./sim.js";
 
 export const LANE_W = 3.7;          // m, one lane each way
 export const CONTROLS = ["light", "stop", "yield", "roundabout"];
@@ -357,7 +357,7 @@ function leaderFor(road, c) {
     if (a < worst) { worst = a; best = cand; }
   };
   const a = carAhead(c);
-  if (a) consider({ gap: a.gap, v: a.car.v, la: a.car.acc || 0 });
+  if (a) consider({ gap: a.gap, v: a.car.v, la: leadAcc(a.car) });
   // the line: a car that may not go yet treats it like a stopped car right there
   if (c.si === 0 && !c.go) {
     const d = toLine(c);
