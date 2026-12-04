@@ -40,7 +40,7 @@
     </div>
 
     <div class="control">
-      <div class="control-head"><span class="name" title="How many lanes the road has. Drivers move over to pass, signal first, and drift back to the right lane.">lanes</span></div>
+      <div class="control-head"><span class="name" title="How many lanes the road has. Drivers move over when the next lane is clearly better for a few seconds, signal first, drift across, and go back to the right lane when it's no worse.">lanes</span></div>
       <div class="tj-seg tj-seg-3" id="lanes">
         <button class="btn" data-lanes="1">1</button>
         <button class="btn" data-lanes="2">2</button>
@@ -49,22 +49,22 @@
     </div>
 
     <div class="control">
-      <div class="control-head"><span class="name" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">driver behavior</span></div>
-      <select id="behavior" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: leave almost two seconds and drive gently.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">
+      <div class="control-head"><span class="name" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: drive about 77 in a 70, follow half a second back, speed up and brake harder, and change lanes a lot, even to move up a few car lengths, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: drive about 64 in a 70, leave almost two seconds, drive gently and rarely change lanes.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">driver behavior</span></div>
+      <select id="behavior" title="How the drivers drive.&#10;Normal: keep about a second behind the car ahead and react to it.&#10;Stay in the middle: also watch the car behind, and drift toward halfway between the two. Slowdowns fade instead of growing.&#10;Aggressive: drive about 77 in a 70, follow half a second back, speed up and brake harder, and change lanes a lot, even to move up a few car lengths, cutting in front of people. More cars get through until it jams, then it jams harder.&#10;Cautious: drive about 64 in a 70, leave almost two seconds, drive gently and rarely change lanes.&#10;Perfect: do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off. Slowdowns never grow.&#10;Mixed: all of them at once, marked on each car's roof.">
         <option value="normal" title="Keep about a second behind the car ahead and react to it.">Normal</option>
         <option value="middle" title="Also watch the car behind, and drift toward halfway between the two.">Stay in the middle</option>
-        <option value="aggressive" title="Follow half a second back, speed up and brake harder, and change lanes a lot, cutting in front of people.">Aggressive</option>
-        <option value="cautious" title="Leave almost two seconds and drive gently.">Cautious</option>
+        <option value="aggressive" title="Drive about 77 in a 70, follow half a second back, speed up and brake harder, and change lanes a lot, even to move up a few car lengths, cutting in front of people.">Aggressive</option>
+        <option value="cautious" title="Drive about 64 in a 70, leave almost two seconds, drive gently and rarely change lanes.">Cautious</option>
         <option value="perfect" title="Do exactly what the car ahead does, the instant it does it. No reaction time, no wobble, nobody dozes off.">Perfect</option>
         <option value="mixed" title="All of them at once, marked on each car&#39;s roof.">Mixed</option>
       </select>
       <p class="tj-desc" id="behavior-desc"></p>
       <div class="tj-key" id="mix-key" hidden>
-        <span><i class="tj-mark tj-mark-middle"></i>middle</span>
-        <span><i class="tj-mark tj-mark-aggressive"></i>aggressive</span>
-        <span><i class="tj-mark tj-mark-cautious"></i>cautious</span>
-        <span><i class="tj-mark tj-mark-perfect"></i>perfect</span>
-        <span><i class="tj-mark"></i>normal</span>
+        <span><canvas class="tj-mark" data-style="middle"></canvas>middle</span>
+        <span><canvas class="tj-mark" data-style="aggressive"></canvas>aggressive</span>
+        <span><canvas class="tj-mark" data-style="cautious"></canvas>cautious</span>
+        <span><canvas class="tj-mark" data-style="perfect"></canvas>perfect</span>
+        <span><canvas class="tj-mark"></canvas>normal</span>
       </div>
     </div>
 
@@ -240,16 +240,18 @@
           halfway between the car ahead and the car behind, and toward the average of their two
           speeds. A slowdown then gets shared with the car behind instead of only passed back, so
           waves fade instead of growing. The idea is Berthold Horn's "bilateral control."</li>
-        <li><b>Aggressive</b> drivers follow half a second back and speed up and brake harder.
-          They change lanes whenever the other lane is even a little faster, and they'll cut in
+        <li><b>Aggressive</b> drivers do about 77 in a 70, follow half a second back, and speed
+          up and brake harder. They'll change lanes just to move up a few car lengths, and cut in
           front of someone who then has to brake hard. More cars fit through while it flows, and
           when it jams, it jams harder.</li>
-        <li><b>Cautious</b> drivers leave almost two seconds and drive gently.</li>
+        <li><b>Cautious</b> drivers do about 64 in a 70, leave almost two seconds and drive gently.
+          They rarely change lanes.</li>
         <li><b>Perfect</b> drivers do exactly what the car ahead does, the instant it does it: when
           it brakes, they brake just as hard, and when it speeds up, so do they. They have no
           reaction time, no wobble, and never doze off. A slowdown reaches each car the same size
           it started, so it never grows into a jam.</li>
-        <li><b>Mixed</b> puts all of them on the road at once, marked on each car's roof.</li>
+        <li><b>Mixed</b> puts all of them on the road at once, marked on each car's roof. This is
+          where it starts.</li>
       </ul>
       <p>Watch the numbers in the top left as you switch: average speed, how many cars pass a
         point each hour, and how many are stopped.</p>
@@ -272,15 +274,24 @@
 
       <div class="section-label">lanes</div>
       <p>With more than one lane, each driver keeps asking whether the lane next to them is
-        better. They work out how hard they could speed up there compared with here, and take
-        off part of the slowdown they'd cause the car they'd pull in front of (polite drivers
-        count more of it). If the gain is big enough, and that car wouldn't have to brake harder
-        than is safe, they put the signal on, wait a moment, and move over. They also feel a small
-        pull back to the right lane. This rule is called MOBIL, from Kesting, Treiber and Helbing.</p>
+        better: how hard could they speed up there compared with here, and how much more open road
+        is there ahead? They only count what they can see, the next few car lengths, so with the
+        road clear ahead there's nothing to gain and they stay put. They also take off part of the
+        slowdown they'd cause the car they'd pull in front of, and never move over if that car
+        would have to brake harder than they think is safe. This rule is called MOBIL, from
+        Kesting, Treiber and Helbing.</p>
+      <p>The other lane has to stay better for a few seconds before they act, so a car ahead
+        tapping its brakes doesn't send anyone over. Then they signal, and drift across over
+        three to five seconds. Afterward they leave it alone for a while, and when it's no worse on
+        the right, they move back. Drivers differ in temper: most are patient and need a clear
+        reason, while pushy ones decide in under a second, accept tighter gaps, and will change
+        lanes just to move up a few car lengths, even when both lanes are going the same speed.</p>
       <p>The two merge roads lose their left lane partway along. In an <b>early merge</b>,
         drivers move over as soon as they see the lane is ending, and won't drive past a line of
-        waiting cars: they join the back of it, which leaves their lane empty beside the queue
-        (except for aggressive drivers, who ride the empty lane to the end and cut in). In a <b>zipper merge</b>, once
+        waiting cars: they get in at the back of it, which mostly leaves their lane empty beside
+        the queue (aggressive drivers ride the empty lane to the end and cut in). Anyone who has
+        to merge and can't get in yet doesn't stop: they creep along beside the line, looking for
+        someone to let them in, and only stop at the very end of their lane. In a <b>zipper merge</b>, once
         traffic backs up, they use both lanes to the end and then take turns: the car behind in the
         other lane lets one in, then goes. In light traffic the two look alike, since most drivers
         keep right anyway. Turn up the cars per minute and compare how far back the queue reaches:

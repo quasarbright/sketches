@@ -44,34 +44,49 @@ export const DEFAULTS = {
 const EMERGENCY = 2;     // a driver who needs to brake harder than 2× comfortable reacts at once
 const DAWDLE_EASE = 0.4; // m/s², easing off the gas while dawdling
 
-/** How drivers drive. Each style tweaks the panel's settings rather than replacing them. */
+/** How drivers drive. Each style tweaks the panel's settings rather than replacing them
+ *  (v0 scales the speed limit: aggressive drivers do about 77 in a 70, cautious ones about 64). */
 export const STYLES = {
   normal:   { name: "Normal" },
   middle:   { name: "Stay in the middle", middle: true },   // keeps the car behind in mind too
-  aggressive: { name: "Aggressive", T: 0.45, s0: 0.5, a: 1.6, b: 1.6 },   // and cuts people off (LANE below)
-  cautious: { name: "Cautious", T: 1.8, s0: 1.5, a: 0.9 },
+  aggressive: { name: "Aggressive", T: 0.45, s0: 0.5, a: 1.6, b: 1.6, v0: 1.1 },   // and cuts people off (laneOf below)
+  cautious: { name: "Cautious", T: 1.8, s0: 1.5, a: 0.9, v0: 0.92 },
   perfect:  { name: "Perfect", perfect: true },   // copies the car ahead, no delay or wobble
 };
 /** The mix on a road where every kind of driver is out at once. */
 export const MIX = { normal: 0.4, middle: 0.15, aggressive: 0.15, cautious: 0.2, perfect: 0.1 };
 
-/** How each kind of driver changes lanes.
- *  polite: how much the slowdown they cause others counts against a lane change (0 to 1)
- *  want: how much faster (m/s² of acceleration) the other lane must be before they bother
- *  safe: the hardest braking they'll force on the car they pull in front of (m/s²)
- *  signal: seconds of blinking before moving over; dur: seconds to cross into the lane
+/** How each driver decides to change lanes. Every driver has a temper, from patient (0) to pushy
+ *  (1), and their lane-change habits sit between these two ends. Most drivers are patient.
+ *  want: how much better (m/s² of acceleration) the other lane must be before they bother
+ *  persist: seconds the other lane has to stay that much better before they act on it
+ *  ahead: m/s² per meter of extra room ahead in the other lane, worth taking even at the same
+ *    speed (only the pushy bother to move up a few car lengths)
+ *  safe: the hardest braking they'll make the car they pull in front of do (m/s²)
+ *  polite: how much that car's slowdown counts against moving over
+ *  signal: seconds of blinking before moving over; dur: seconds to drift across into the lane
  *  right: the pull back to the right lane, keep right except to pass (m/s²)
- *  cool: seconds before they'll think about changing lanes again
- *  free: only moves over when it doesn't slow down anyone in either lane
+ *  cool: seconds after a change before they'll think about another
  *  yields: lets a car that has to merge in ahead of them */
-export const LANE = {
-  normal:     { polite: 0.3, want: 0.2,  safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
-  middle:     { polite: 0.5, want: 0.25, safe: 2,   signal: 2,   dur: 2,   right: 0.15, cool: 8, yields: true },
-  aggressive: { polite: 0,   want: 0.05, safe: 4.5, signal: 0.5, dur: 1.1, right: 0,    cool: 3, yields: false },
-  cautious:   { polite: 0.6, want: 0.4,  safe: 1,   signal: 3,   dur: 2.6, right: 0.25, cool: 12, yields: true },
-  perfect:    { polite: 1,   want: 0.3,  safe: 1,   signal: 1.5, dur: 1.8, right: 0.15, cool: 8, yields: true, free: true },
-};
-const laneOf = (c) => LANE[c.style] || LANE.normal;
+const PATIENT = { want: 0.35, persist: 3, ahead: 0, safe: 1.5, polite: 0.5, signal: 2.5, dur: 4.5, right: 0.15, cool: 12 };
+const PUSHY = { want: 0.05, persist: 0.8, ahead: 0.03, safe: 4, polite: 0, signal: 0.8, dur: 3, right: 0.03, cool: 3 };
+const SEE = 60;   // m: how far ahead a driver judges the room in each lane
+/** A driver's temper, 0 (patient) to 1 (pushy), from their style and their own nature. */
+function temper(c) {
+  if (c.style === "aggressive") return 0.85 + 0.15 * c.nature;
+  if (c.style === "cautious" || c.style === "perfect") return 0;
+  return c.nature ** 3 * 0.7;     // most people are patient; a few are pushy
+}
+function laneOf(c) {
+  if (c.laneFor === c.style) return c.laneP;
+  const k = temper(c), out = { yields: k < 0.6, temper: k };
+  for (const key in PATIENT) out[key] = PATIENT[key] + (PUSHY[key] - PATIENT[key]) * k;
+  if (c.style === "cautious") Object.assign(out, { want: 0.45, persist: 4, safe: 1, signal: 3, cool: 15, right: 0.25 });
+  // perfect: moves over only when it slows nobody down, in either lane
+  if (c.style === "perfect") Object.assign(out, { polite: 1, safe: 1, persist: 1.5, signal: 1.5, free: true });
+  c.laneFor = c.style; c.laneP = out;
+  return out;
+}
 const EARLY_ZONE = 450;   // early merge: drivers in the ending lane look to move over this far before it ends, m
 const FORCED_SAFE = 4;    // m/s²: the braking a driver who must merge will ask of the car they cut in front of
 const ZIP_ZONE = 70;      // zipper merge: they stay in it until this close to the end, m
@@ -93,7 +108,7 @@ export function setBehavior(road, behavior) {
 function driverOf(road, c) {
   const st = STYLES[c.style] || STYLES.normal;
   if (!st.T && !st.a) return road;
-  return { v0: road.v0, T: road.T * (st.T ?? 1), s0: MIN_GAP * (st.s0 ?? 1), a: road.a * (st.a ?? 1), b: road.b * (st.b ?? 1) };
+  return { v0: road.v0 * (st.v0 ?? 1), T: road.T * (st.T ?? 1), s0: MIN_GAP * (st.s0 ?? 1), a: road.a * (st.a ?? 1), b: road.b * (st.b ?? 1) };
 }
 
 let nextId = 1;
@@ -116,9 +131,12 @@ export function makeRoad({ length, ring = true, inflow = 0.5, seed = 1, behavior
 
 function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
+/** Each driver's own nature, 0 to 1, fixed for that car (a hash of its id, so it doesn't use up
+ *  the road's random numbers). */
+function natureOf(id) { const x = Math.sin(id * 12.9898) * 43758.5453; return x - Math.floor(x); }
 export function addCar(road, x, v = 0, lane = 0) {
   const car = { id: nextId++, style: pickStyle(road), lane, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null,
-    signal: 0, signalT: 0, think: (nextId % 7) / 14, fromLane: lane, shift: 1 };
+    signal: 0, signalT: 0, think: (nextId % 7) / 14, fromLane: lane, shift: 1, nature: natureOf(nextId), lean: 0, leanT: 0 };
   road.cars.push(car);
   sortCars(road);
   return car;
@@ -234,7 +252,14 @@ export function leaders(road) {
       const { ahead: a } = around(road, lanes[end - 1], c.x - CAR_LEN * 0.5);
       if (!a) continue;
       const g = gapTo(road, c.x, a), cur = out.get(c);
-      if (g < 40 && cur && Math.max(g, 0.5) < cur.gap) out.set(c, { ...cur, gap: Math.max(g, 0.5), v: a.v, la: a.acc || 0 });
+      if (!(g < 40 && cur)) continue;
+      // they never stop for the car beside them, though: when the line beside them is crawling or
+      // stopped, they creep on, looking for someone to let them in, and only stop at the end of
+      // their lane (or behind a car in it)
+      const p = driverOf(road, c), hold = (p.s0 ?? MIN_GAP) + CREEP * p.T + 1;
+      // (seen from far back at speed, they ease down to it rather than stand on the brakes)
+      const lv = Math.max(a.v, CREEP), lg = Math.max(g, hold + Math.max(0, c.v * c.v - lv * lv) / (2 * p.b));
+      if (lg < cur.gap) out.set(c, { ...cur, gap: lg, v: lv, la: a.v < CREEP ? 0 : a.acc || 0 });
     }
   }
   // letting someone in: a driver who has to merge (their lane is ending) and is signaling counts
@@ -263,7 +288,8 @@ export function leaders(road) {
 /** Whether a driver in the lane that's ending has to get out now: inside the merge zone, or, in
  *  an early merge, on reaching the back of a queue in the other lane (early mergers don't drive
  *  past people waiting; they join the end of the line, which leaves their own lane empty). */
-const SEE_SIGN = 400;   // m: how far before the lane end drivers know it's ending
+const SEE_SIGN = 400;
+const CREEP = 1.5;      // m/s: how fast a driver who has to merge inches along beside a stopped line   // m: how far before the lane end drivers know it's ending
 function mustMerge(road, lanes, c) {
   const drop = road.drop, end = road.lanes - 1;
   if (!drop || c.lane !== end || c.x > drop.at) return false;
@@ -416,15 +442,12 @@ function mobil(road, lanes, lead, c, dir) {
     fCost = fAfter - fBefore;
     if (me.free && fCost < -0.05) safe = false;
   }
-  // the car behind us now gets more room once we've gone
-  let oGain = 0;
-  const mine = around(road, lanes[c.lane], c.x, c);
-  const o = mine.behind;
-  if (o && o !== c) {
-    const po = driverOf(road, o);
-    oGain = idm(o.v, gapTo(road, o.x, mine.ahead), mine.ahead ? mine.ahead.v : road.v0, po) - idm(o.v, gapTo(road, o.x, c), c.v, po);
-  }
-  let gain = aNew - aOld + me.polite * (fCost + oGain) + (dir < 0 ? me.right : -me.right);
+  // what's in it for them: how much harder they could speed up there than here, plus (for pushy
+  // drivers) a few car lengths of extra room even when both lanes go the same speed, less what
+  // it costs the driver they'd pull in front of, plus the pull to keep right. Only their own
+  // gain counts: nobody moves over just to get out of the way of the car behind them.
+  const room = Math.min(there.gap, SEE) - Math.min(cur.gap, SEE);
+  let gain = aNew - aOld + me.ahead * room + me.polite * fCost + (dir < 0 ? me.right : -me.right);
   // a lane that's ending: past the point where they mean to merge, they have to get out
   let forced = false;
   if (drop && c.lane === road.lanes - 1 && c.x < drop.at && dir < 0) {
@@ -440,7 +463,12 @@ function mobil(road, lanes, lead, c, dir) {
   // zipper signs say "use both lanes" once traffic backs up: in a slow queue, drivers in the
   // ending lane stay in it until the merge point (moving freely, they move over when it suits them)
   if (drop && drop.zipper && !forced && c.lane === road.lanes - 1 && dir < 0 && c.x < drop.at && c.v < 0.6 * road.v0) return null;
-  return { gain, safe, forced, want: me.want };
+  // keep right except to pass: back into the lane to the right whenever it's no worse there
+  const keepRight = dir < 0 && aNew - aOld > -0.05;
+  // a lane that's ending ahead: once they've seen the sign, any safe gap will do, and they don't
+  // wait to be sure about it (it only gets more urgent)
+  const urgent = !!drop && c.lane === road.lanes - 1 && dir < 0 && c.x < drop.at && drop.at - c.x < SEE_SIGN;
+  return { gain, safe, forced, keepRight: keepRight || urgent, urgent, want: me.want };
 }
 
 /** How much road (m) a lane change takes at speed v: dur seconds' worth, but at least
@@ -465,11 +493,15 @@ function laneChanges(road, lead, dt) {
       const m = mobil(road, lanes, lead, c, c.signal);
       // once the blinker is on, a driver sticks with it: they only give up when the move stops
       // making sense at all, or when no gap has come after a few seconds of waiting
-      if (!m || (!m.forced && (m.gain < -1 || c.signalT > laneOf(c).signal + 4))) { c.signal = 0; c.cool = laneOf(c).cool; continue; }
-      if (c.signalT >= laneOf(c).signal && m.safe) {
+      if (!m || (!m.forced && !m.urgent && (m.gain < -1 || c.signalT > laneOf(c).signal + 4))) { c.signal = 0; c.cool = laneOf(c).cool; continue; }
+      // a driver whose lane is ending doesn't dawdle over it: a short blink and a quick move
+      const hurry = m.forced || m.urgent;
+      if (c.signalT >= (hurry ? Math.min(1.5, laneOf(c).signal) : laneOf(c).signal) && m.safe) {
         const old = lanes[c.lane];
         old.splice(old.indexOf(c), 1);
-        c.fromLane = c.lane; c.lane += c.signal; c.shift = 0; c.shiftDur = laneOf(c).dur;
+        c.fromLane = c.lane; c.lane += c.signal; c.shift = 0;
+        // a lane change by choice is a slow drift; getting out of a lane that's ending is quicker
+        c.shiftDur = hurry ? Math.min(2, laneOf(c).dur) : laneOf(c).dur;
         c.seen = null;                   // eyes on the new lane
         const nu = lanes[c.lane];
         let i = 0; while (i < nu.length && nu[i].x < c.x) i++;
@@ -485,9 +517,15 @@ function laneChanges(road, lead, dt) {
       const m = mobil(road, lanes, lead, c, dir);
       // a driver whose lane is ending signals the whole way, gap or no gap
       if (m && m.forced) { best = m; bestDir = dir; break; }
-      if (m && m.safe && c.cool <= 0 && m.gain > m.want && (!best || m.gain > best.gain)) { best = m; bestDir = dir; }
+      if (m && m.safe && c.cool <= 0 && (m.gain > m.want || m.keepRight) && (!best || m.gain > best.gain)) { best = m; bestDir = dir; }
     }
-    if (best) { c.signal = bestDir; c.signalT = 0; }
+    // a better lane has to stay better for a few seconds (less for pushy drivers) before they
+    // act on it, so a car ahead tapping its brakes doesn't send anyone over
+    if (best && !best.forced && !best.urgent) {
+      if (c.lean !== bestDir) { c.lean = bestDir; c.leanT = road.time; }
+      if (road.time - c.leanT < laneOf(c).persist) best = null;
+    } else if (!best) c.lean = 0;
+    if (best) { c.signal = bestDir; c.signalT = 0; c.lean = 0; }
   }
 }
 

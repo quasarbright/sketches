@@ -238,3 +238,38 @@ test("merges look different: in a backup, zipper drivers use both lanes to the e
   const early = near(false), zipper = near(true);
   assert.ok(zipper > 3 * early + 10, `cars seen in the last 100 m of the ending lane: early ${early}, zipper ${zipper}`);
 });
+
+test("lanes: a driver with an empty road ahead never moves left, even pulling away from a stop with a queue behind", () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const r = makeRoad({ length: 1200, ring: false, lanes: 2, inflow: 0, seed });
+    // a queue stopped in the right lane, the left lane empty, nothing ahead of the front car
+    const front = addCar(r, 400, 0, 0);
+    for (let i = 1; i < 8; i++) addCar(r, 400 - i * (CAR_LEN + MIN_GAP), 0, 0);
+    for (let t = 0; t < 20; t += 0.05) {
+      step(r, 0.05);
+      assert.ok(!front.signal && front.lane === 0, `seed ${seed}: the front car signaled or moved left at ${t.toFixed(1)} s with nobody ahead`);
+      if (front.x > 1100) break;
+    }
+  }
+});
+
+test("merges: a driver who has to merge never stops before the end of their lane unless a car in their own lane is in the way", () => {
+  for (const zipper of [false, true]) {
+    let bad = 0, where = "";
+    for (const seed of [1, 2, 3]) {
+      const r = makeRoad({ length: 600, ring: false, lanes: 2, inflow: 30 / 60, seed, drop: { at: 372, zipper, early: 170 } });
+      for (let t = 0; t < 200; t += 0.025) {
+        step(r, 0.025);
+        if (t < 40) continue;
+        // (cars still crossing out of the lane are in the way too; a car just arriving at the
+        // entrance of a backed-up road is the entrance's doing, not the merge's)
+        const own = r.cars.filter((c) => !c.gone && (c.lane === 1 || (c.shift < 1 && c.fromLane === 1))).sort((a, b) => a.x - b.x);
+        own.forEach((c, i) => {
+          const next = own[i + 1], room = next ? next.x - CAR_LEN - c.x : Infinity;
+          if (c.lane === 1 && c.shift >= 1 && c.v < 0.05 && c.x > 1 && 372 - c.x > 12 && room > 10) { bad++; where ||= `seed ${seed} t ${t.toFixed(1)}: stopped ${(372 - c.x).toFixed(0)} m before the end`; }
+        });
+      }
+    }
+    assert.equal(bad, 0, `${zipper ? "zipper" : "early"}: ${where}`);
+  }
+});

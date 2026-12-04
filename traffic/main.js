@@ -22,7 +22,7 @@ const EDGE = 16;              // px: the least room between any text on the canv
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "normal" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed" };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -391,9 +391,25 @@ function drawMark(style, x, y, r, c = ctx) {
   c.beginPath();
   if (style === "middle") { c.arc(x, y, r * 0.85, 0, Math.PI * 2); c.fill(); }                        // dot
   else if (style === "aggressive") { c.moveTo(x + r, y); c.lineTo(x - r * 0.8, y - r); c.lineTo(x - r * 0.8, y + r); c.closePath(); c.fill(); } // arrow forward
-  else if (style === "cautious") { c.rect(x - r * 0.75, y - r * 0.75, r * 1.5, r * 1.5); c.stroke(); } // hollow square
+  else if (style === "cautious") { c.rect(x - r * 0.3, y - r, r * 0.6, r * 2); c.fill(); }        // bar across, like a stop line
   else if (style === "perfect") { c.moveTo(x - r, y); c.lineTo(x + r, y); c.moveTo(x, y - r); c.lineTo(x, y + r); c.stroke(); } // plus
   c.restore();
+}
+
+/** The panel's key to the roof marks: little cars drawn by the same code as the ones on the road. */
+function drawKey() {
+  const dpr = screenDpr();
+  for (const cv of document.querySelectorAll("canvas.tj-mark")) {
+    const w = cv.clientWidth || 22, h = cv.clientHeight || 10;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const c = cv.getContext("2d");
+    c.setTransform(dpr, 0, 0, dpr, w / 2 * dpr, h / 2 * dpr);
+    roundRect(c, -w / 2, -h / 2, w, h, h * 0.32);
+    c.fillStyle = COLORS.go; c.fill();
+    c.fillStyle = "rgba(255,255,255,.4)";
+    roundRect(c, w * 0.06, -h * 0.33, w * 0.17, h * 0.66, h * 0.1); c.fill();
+    if (cv.dataset.style) drawMark(cv.dataset.style, -w * 0.17, 0, h * 0.42, c);
+  }
 }
 
 /** Three little z's drifting up from a driver who isn't paying attention. They're overlay text
@@ -751,6 +767,7 @@ function syncPanel() {
   $("traffic").value = settings.perMile; $("v-traffic").textContent = `${settings.perMile}`;
   $("behavior").value = settings.behavior;
   $("mix-key").hidden = settings.behavior !== "mixed";
+  if (settings.behavior === "mixed") drawKey();
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
   $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
   $("arrivals").value = arrivals(); $("v-arrivals").textContent = `${arrivals()}`;
