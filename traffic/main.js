@@ -3,7 +3,7 @@
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss, screenDpr } from "./colors.js";
-import { makeCross, stepCross, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN, CURB, RING_HALF, ISLAND_R, RAMP_W, ramps } from "./cross.js";
+import { makeCross, stepCross, seedCars, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN, CURB, RING_HALF, ISLAND_R, RAMP_W, ramps } from "./cross.js";
 import "./about.js";
 
 const background = isBackground();
@@ -27,7 +27,7 @@ export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mp
   // the crossing: a town street, so its own speed limit and traffic
   control: "light", perMinCross: 14, mphCross: 30,
   // the grid of crossings: the same streets, rows by columns of them
-  perMinGrid: 60, gridRows: 4, gridCols: 4 };
+  perMinGrid: 400, gridRows: 8, gridCols: 8 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -42,7 +42,7 @@ const isGrid = () => state.kind === "grid";
 const BLOCK = 70;
 const grid = () => ({ rows: settings.gridRows, cols: settings.gridCols, block: BLOCK, oneWay: true });
 /** The most cars per minute the slider goes to: the grid has many more ways in. */
-const maxArrivals = () => (isGrid() ? 400 : 90);
+const maxArrivals = () => (isGrid() ? 800 : 90);
 const mphKey = () => (isCross() ? "mphCross" : "mph");
 function driverParams() {
   return { v0: settings[mphKey()] * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
@@ -66,7 +66,9 @@ export function restart() {
   if (isCross()) {
     state.road = makeCross({ control: settings.control, arm: crossArm(), ...(isGrid() ? grid() : {}), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
     setBehavior(state.road, settings.behavior);
-    for (let t = 0; t < 60; t += DT * 2) stepCross(state.road, DT * 2);
+    // the grid starts with its blocks already busy, so a jam can start soon
+    if (isGrid()) seedCars(state.road, 0.8);
+    for (let t = 0; t < (isGrid() ? 8 : 60); t += DT * 2) stepCross(state.road, DT * 2);
     fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null; stats.flow0 = null;
     return;
   }

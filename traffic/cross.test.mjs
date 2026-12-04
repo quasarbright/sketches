@@ -1,7 +1,7 @@
 // Tests for the crossing. Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { makeCross, stepCross, carPoint, carAhead, lightFor, onAsphalt, CONTROLS } from "./cross.js";
+import { boxBlockers, carPoint as boxCarPoint, segAt as boxSegAt, makeCross, stepCross, carPoint, carAhead, lightFor, onAsphalt, CONTROLS } from "./cross.js";
 
 const MPH = 0.44704;
 const crossing = (control, perMin, seed) => makeCross({ control, inflow: perMin / 60, seed, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
@@ -192,4 +192,27 @@ test("grid: drivers who pull into a crossing they can't get out of lock it up", 
   for (let t = 0; t < 600; t += 0.05) stepCross(r, 0.05);
   const inBox = r.cars.filter((c) => c.path[c.si].box && c.v < 0.3).length;
   assert.ok(inBox >= 4 && r.cars.length > 100, `only ${inBox} cars stuck in a crossing, ${r.cars.length} left`);
+});
+
+test("grid: a car stopped at the far side of a crossing doesn't block a turn whose way it's already past", () => {
+  // (Mike's screenshot: a car stuck at the end of the box, and the car at the next line wrongly
+  // waiting for it although its own way doesn't come near it)
+  const r = makeCross({ control: "light", rows: 4, cols: 4, block: 70, arm: 150, oneWay: true, inflow: 120 / 60, seed: 3, v0: 30 * MPH, a: 1.3 * MPH, behavior: "normal" });
+  let checked = 0;
+  for (let t = 0; t < 240; t += 0.05) {
+    stepCross(r, 0.05);
+    if (Math.round(t * 20) % 20) continue;
+    for (const c of r.cars) {
+      if (c.si !== c.lineSi || c.go || c.path[c.si].len - c.off > 2 || !c.path[c.si + 1]?.box) continue;
+      const way = c.path[c.si + 1], pts = Array.from({ length: Math.ceil(way.len / 0.5) + 1 }, (_, i) => boxSegAt(way, Math.min(way.len, i * 0.5)));
+      for (const o of boxBlockers(r, c)) {
+        // (about to go in, still moving through, or not yet at our way: fair to wait for)
+        if (o.si === o.lineSi || o.v > 0.3 || !(o.path[o.si].box && o.path[o.si].to !== way.to && o.off >= o.path[o.si].start.get(way))) continue;
+        const p = boxCarPoint(o), near = Math.min(...pts.map((q) => Math.hypot(p.x - q.x, p.y - q.y)));
+        checked++;
+        assert.ok(near < 2.6 + 2.5, `t ${t.toFixed(0)}: car ${c.id} (${c.turn}) waits for car ${o.id} (${o.turn}, ${o.path[o.si].box ? "box off " + o.off.toFixed(1) + "/" + o.path[o.si].len.toFixed(1) : "past box, off " + o.off.toFixed(1)}, same exit ${o.path[o.si].box ? o.path[o.si].to === way.to : "?"}), ${near.toFixed(1)} m from its way`);
+      }
+    }
+  }
+  assert.ok(checked > 0, "no waits to check");
 });

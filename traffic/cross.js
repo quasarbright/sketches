@@ -140,6 +140,21 @@ function build(control, arm, rows, cols, block, oneWay) {
       // follow each other)
       const conns = Object.values(J.conn);
       for (const a of conns) a.conflicts = new Set(conns.filter((b) => b !== a && b.from !== a.from && (b.to === a.to || crosses(a, b))));
+      // how far along b a car's front has to be before its tail is past a's way (a car stopped
+      // in the box beyond where the ways cross is no longer in a's way)
+      for (const b of conns) {
+        b.past = new Map(); b.start = new Map();
+        for (const a of b.conflicts) {
+          const A = dense(a);
+          let first = Infinity, last = 0;
+          for (let off = 0; off <= b.len + 0.01; off += 0.25) {
+            const p = segAt(b, Math.min(b.len, off));
+            if (A.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 2.6)) { first = Math.min(first, off); last = off; }
+          }
+          b.past.set(a, b.to === a.to ? Infinity : last + CAR_LEN + 0.5);
+          b.start.set(a, b.to === a.to ? -Infinity : first);   // where a car's front reaches a's way
+        }
+      }
     } else {
       const R = { entry: [], exit: [], short: [], long: [] };
       const arc = (p0, p1, id) => {
@@ -289,6 +304,25 @@ function enter(road) {
   });
 }
 
+/** Fill the grid's blocks with cars already on their way, `fill` of the way to bumper to bumper,
+ *  so a busy grid starts busy instead of waiting for cars to drive in from the edges. */
+export function seedCars(road, fill) {
+  const space = CAR_LEN + MIN_GAP + 2;
+  for (const s of road.segs) {
+    if (!s.street || typeof s.to !== "object" || !s.id.startsWith("out")) continue;   // the blocks between crossings
+    const room = s.len - 6 - CAR_LEN, n = Math.floor(room / space * Math.min(0.9, fill)), d = room / Math.max(1, n);
+    for (let i = 0; i < n; i++) {
+      const off = CAR_LEN + d * i + (d - space) * road.rng();   // (never closer than `space`)
+      const { path, legs } = routeOn(road, [s], [], s.to, s.arm);
+      const c = newCar(road, { path, legs, si: 0, off });
+      toLeg(c, 0);
+      c.v = 0;
+      road.cars.push(c); s.cars.push(c);
+    }
+  }
+  road.used = null;
+}
+
 function index(road) {
   // (only the segments that had cars last time need clearing: most of a big grid is empty)
   // (and the street ends, where enter() adds cars between indexings)
@@ -342,13 +376,48 @@ function inBoxOn(o) {
   if (o.si === o.lineSi && o.go) return o.path[o.si + 1];                            // about to go in
   return null;
 }
+/** Is car o, on way b through the box, in the way of conn? Not once its tail is past where
+ *  the two ways cross (a car stuck at the far side of the box doesn't block a turn behind it). */
+function inWay(o, b, conn) {
+  if (!b || !conn.conflicts.has(b)) return false;
+  const off = o.path[o.si] === b ? o.off : o.path[o.si - 1] === b ? b.len + o.off : -Infinity;
+  if (off >= (b.past?.get(conn) ?? Infinity)) return false;
+  // stopped in the box short of conn's way, queued behind a stopped car: it waits for whoever is
+  // crossing in front of it (crossingAhead) before it moves again
+  if (o.path[o.si] === b && o.v < 0.3 && off < (b.start?.get(conn) ?? -Infinity) - 1.5) {
+    const a = carAhead(o);
+    if (a && a.gap < 3 && a.car.v < 0.3) return false;
+  }
+  return true;
+}
+/** For a car in the box: the nearest car crossing its way just ahead, which it waits for. */
+function crossingAhead(road, c) {
+  const b = c.path[c.si];
+  if (!b.box || !b.start) return null;
+  let best = null;
+  for (const a of b.conflicts) {
+    const st = b.start.get(a);
+    if (!isFinite(st) || st < c.off) continue;
+    for (const o of a.cars) {
+      // (only someone already on the part of its way that crosses ours, and not yet past it)
+      if (o.off < a.start.get(b) || o.off >= a.past.get(b)) continue;
+      const gap = st - c.off - 1;
+      if (!best || gap < best) best = gap;
+    }
+  }
+  return best;
+}
 function boxClear(road, conn, me) {
   for (const o of road.cars) {
     if (o === me || o.gone) continue;
-    const b = inBoxOn(o);
-    if (b && conn.conflicts.has(b)) return false;
+    if (inWay(o, inBoxOn(o), conn)) return false;
   }
   return true;
+}
+/** (for tests) the cars in the box that keep c, first at its line, from starting across */
+export function boxBlockers(road, c) {
+  const conn = c.path[c.si + 1];
+  return road.cars.filter((o) => o !== c && !o.gone && inWay(o, inBoxOn(o), conn));
 }
 /** Who keeps the box clear: cautious and perfect drivers wait at the line until there's room to
  *  get out the other side. Everyone else goes whenever there's space in front of them, even if
@@ -424,8 +493,7 @@ function oncomingClear(road, c) {
   }
   for (const x of road.cars) {
     if (x.gone || x.J !== c.J || x.from !== o || x.turn === "left" || x.si <= x.lineSi) continue;
-    const b = inBoxOn(x);
-    if (b && conn.conflicts.has(b)) return false;
+    if (inWay(x, inBoxOn(x), conn)) return false;
   }
   return true;
 }
@@ -474,6 +542,8 @@ function leaderFor(road, c) {
   };
   const a = carAhead(c);
   if (a) consider({ gap: a.gap, v: a.car.v, la: leadAcc(a.car) });
+  const x = crossingAhead(road, c);
+  if (x != null) consider({ gap: Math.max(0.01, x), v: 0, la: 0 });
   // the line: a car that may not go yet treats it like a stopped car right there
   if (c.si === c.lineSi && !c.go) {
     const d = toLine(c);
