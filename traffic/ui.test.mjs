@@ -316,6 +316,27 @@ test("zoom and pan on every road, without losing tap-for-deer", { timeout: 20000
     await T(() => { const r = document.getElementById("rows"); r.value = 5; r.dispatchEvent(new Event("input", { bubbles: true })); });
     await page.waitForTimeout(200);
     assert.equal((await T(() => window.traffic.zoom())).z, z, "rows change keeps the zoom");
+    // zooming back out never leaves the streets blank for a moment: every crossing's middle is
+    // asphalt on the very next frame
+    await page.keyboard.press("0");
+    await page.mouse.move(300, 300);
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(400);   // (the sharp picture at that zoom is drawn by now)
+    for (let i = 0; i < 4; i++) await page.mouse.wheel(0, 300);
+    const blank = await T(() => new Promise((ok) => requestAnimationFrame(() => {
+      const t = window.traffic, L = t.L, cv = document.getElementById("view"), g = cv.getContext("2d"), dpr = cv.width / cv.clientWidth;
+      const bad = [];
+      for (const J of t.state.road.J) {
+        const s = t.toScreen(L.center.x + J.o[0] * L.ppm, L.center.y + J.o[1] * L.ppm);
+        if (s.x < 0 || s.y < L.band.top + 40 || s.x > cv.clientWidth || s.y > L.band.bottom - 40) continue;
+        const d = g.getImageData(Math.round(s.x * dpr), Math.round(s.y * dpr), 1, 1).data;
+        if (Math.abs(d[0] - 236) + Math.abs(d[1] - 230) + Math.abs(d[2] - 216) < 30) bad.push(J.id);   // bare land showing
+      }
+      ok({ bad, z: t.zoom().z, since: performance.now() });
+    })));
+    assert.ok(blank.z < 2, `zoomed back out to ${blank.z}`);
+    assert.deepEqual(blank.bad, [], "crossings drawn blank right after zooming out");
+
     await page.close();
 
     // a phone: two fingers pinch apart to zoom in

@@ -371,26 +371,39 @@ let streetCache = null;
 function drawCrossing() {
   const road = state.road, cv = ctx.canvas;
   const key = [cv.width, cv.height, L.ppm, L.center.x, L.center.y].join();
-  const same = streetCache && streetCache.road === road && streetCache.key === key;
-  const moved = same && (streetCache.z !== view.z || streetCache.x !== view.x || streetCache.y !== view.y);
-  if (moved && performance.now() - view.changed < 160) {
-    // mid-zoom or mid-pan: stretch the last picture (redrawing the big grid every frame is slow),
-    // and redraw it sharp once the view settles
-    const c = streetCache, k = view.z / c.z;
-    ctx.save(); ctx.setTransform(k, 0, 0, k, dpr * (view.x - c.x * k), dpr * (view.y - c.y * k));
-    ctx.drawImage(c.canvas, 0, 0); ctx.restore();
+  // two pictures of the streets: the whole scene unzoomed (always there to fall back on), and a
+  // sharp one at the current zoom
+  if (!streetCache || streetCache.road !== road || streetCache.key !== key) {
+    streetCache = { road, key, base: renderStreets(streetCache?.base, 1, 0, 0), sharp: null };
+  }
+  const c = streetCache, sharp = c.sharp;
+  const fit = sharp && sharp.z === view.z && sharp.x === view.x && sharp.y === view.y;
+  if (!fit && (view.z === 1 && view.x === 0 && view.y === 0)) { stretch(c.base); }
+  else if (!fit && performance.now() - view.changed < 160) {
+    // mid-zoom or mid-pan: stretch what we have (redrawing the big grid every frame is slow): the
+    // whole scene first, so nothing is ever blank, then the last sharp picture over it
+    stretch(c.base);
+    if (sharp) stretch(sharp);
   } else {
-    if (!same || moved) {
-      const off = streetCache?.canvas ?? document.createElement("canvas");
-      off.width = cv.width; off.height = cv.height;
-      const real = ctx;
-      ctx = off.getContext("2d"); ctx.setTransform(real.getTransform());
-      try { drawStreets(); } finally { ctx = real; }
-      streetCache = { road, key, canvas: off, z: view.z, x: view.x, y: view.y };
-    }
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(streetCache.canvas, 0, 0); ctx.restore();
+    if (!fit) c.sharp = renderStreets(sharp?.canvas, view.z, view.x, view.y);
+    stretch(c.sharp);
   }
   drawCrossTraffic();
+}
+/** Draw a street picture made at view (z, x, y) where it belongs in the current view. */
+function stretch(p) {
+  const k = view.z / p.z;
+  ctx.save(); ctx.setTransform(k, 0, 0, k, dpr * (view.x - p.x * k), dpr * (view.y - p.y * k));
+  ctx.drawImage(p.canvas, 0, 0); ctx.restore();
+}
+/** The streets drawn offscreen at view (z, x, y). */
+function renderStreets(old, z, x, y) {
+  const cv = ctx.canvas, off = old?.canvas ?? old ?? document.createElement("canvas");
+  off.width = cv.width; off.height = cv.height;
+  const real = ctx;
+  ctx = off.getContext("2d"); ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * x, dpr * y);
+  try { drawStreets(); } finally { ctx = real; }
+  return { canvas: off, z, x, y };
 }
 function drawStreets() {
   const road = state.road, k = L.ppm, ring = road.control === "roundabout";
