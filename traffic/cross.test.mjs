@@ -139,3 +139,35 @@ test("crossing: nobody sits stopped with open road ahead of them", () => {
     }
   }
 });
+
+test("grid: nine crossings run by the same rules: no overlaps, no jumps, everyone on the street", () => {
+  const dt = 0.05;
+  for (const control of CONTROLS) {
+    const r = makeCross({ control, rows: 3, cols: 3, block: 70, arm: 150, inflow: 45 / 60, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+    const last = new Map();
+    for (let t = 0; t < 200; t += dt) {
+      const vBefore = new Map(r.cars.map((c) => [c, c.v]));
+      stepCross(r, dt);
+      const P = r.cars.map((c) => [c, carPoint(c)]);
+      for (const [c, q] of P) {
+        const o = last.get(c), where = `${control} t ${t.toFixed(1)} car ${c.id}`;
+        last.set(c, q);
+        if (o) {
+          const d = Math.hypot(q.x - o.x, q.y - o.y), fwd = (q.x - o.x) * Math.cos(o.a) + (q.y - o.y) * Math.sin(o.a);
+          assert.ok(fwd > -0.05 && d <= Math.max(c.v, vBefore.get(c)) * dt + 0.05, `${where} jumped`);
+        }
+        const ca = Math.cos(q.a), sa = Math.sin(q.a);
+        for (const [l, w] of [[2.25, 0.9], [2.25, -0.9], [-2.25, 0.9], [-2.25, -0.9]]) {
+          const x = q.x + l * ca - w * sa, y = q.y + l * sa + w * ca;
+          if (Math.max(Math.abs(x), Math.abs(y)) > r.arm - 1) continue;
+          assert.ok(onAsphalt(r, x, y), `${where} on ${c.path[c.si].id} is off the street`);
+        }
+      }
+      for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
+        const [a, p] = P[i], [b, q] = P[j];
+        assert.ok(Math.hypot(p.x - q.x, p.y - q.y) >= 2.6 || a.path[a.si] === b.path[b.si], `${control} t ${t.toFixed(1)}: cars ${a.id} and ${b.id} overlap`);
+      }
+    }
+    assert.ok(r.out.length > 30, `${control}: only ${r.out.length} cars made it through the grid`);
+  }
+});

@@ -76,15 +76,15 @@ test("the crossing, under every control and at every size, keeps its waiting cou
       page.on("pageerror", (e) => errors.push(String(e)));
       await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
       await page.waitForFunction(() => window.traffic?.state?.road);
-      for (const control of ["light", "stop", "yield", "roundabout"]) {
-        const got = await page.evaluate(async (control) => {
+      for (const kind of ["crossing", "grid"]) for (const control of ["light", "stop", "yield", "roundabout"]) {
+        const got = await page.evaluate(async ([kind, control]) => {
           const t = window.traffic, panel = document.querySelector("control-panel");
           panel.removeAttribute("collapsed");
-          document.querySelector('#roads .btn[data-road="crossing"]').click();
+          document.querySelector(`#roads .btn[data-road="${kind}"]`).click();
           document.querySelector(`#control .btn[data-control="${control}"]`).click();
           panel.setAttribute("collapsed", "");
           t.layout();
-          t.state.road.waiting = [37, 37, 37, 37]; t.state.road.inflow = 0;
+          t.state.road.waiting = t.state.road.waiting.map(() => 37); t.state.road.inflow = 0;
           await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
           // the streets stay out of the header, the bar and the footer: look at the canvas right
           // where the north-south street would run under each of them
@@ -97,10 +97,11 @@ test("the crossing, under every control and at every size, keeps its waiting cou
           }
           // the streets as screen rectangles (one lane each way: half a street is a lane wide)
           const hw = 3.7 * t.L.ppm, c = t.L.center;
-          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, c };
-        }, control);
+          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control, onText, hw, xs: t.state.road.J.map((J) => c.x + J.o[0] * t.L.ppm), ys: t.state.road.J.map((J) => c.y + J.o[1] * t.L.ppm) };
+        }, [kind, control]);
+        const name0 = name; { const name = `${name0} ${kind}`;
         for (const b of got.boxes.filter((b) => b.id.startsWith("waiting"))) {
-          const onNS = b.left < got.c.x + got.hw && b.right > got.c.x - got.hw, onEW = b.top < got.c.y + got.hw && b.bottom > got.c.y - got.hw;
+          const onNS = got.xs.some((x) => b.left < x + got.hw && b.right > x - got.hw), onEW = got.ys.some((y) => b.top < y + got.hw && b.bottom > y - got.hw);
           if (onNS || onEW) problems.push(`${name} ${control}: ${b.id} sits on the street`);
         }
         if (got.onText) problems.push(`${name} ${control}: the street is drawn under the header, bar or footer text`);
@@ -110,6 +111,7 @@ test("the crossing, under every control and at every size, keeps its waiting cou
         for (const b of got.boxes) {
           if (b.left < got.safe.left - 0.5 || b.right > got.safe.right + 0.5 || b.top < got.safe.top - 0.5 || b.bottom > got.safe.bottom + 0.5) problems.push(`${name} ${control}: ${b.id} outside the margins`);
           for (const o of got.boxes) if (o !== b && b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom) problems.push(`${name} ${control}: ${b.id} overlaps ${o.id}`);
+        }
         }
       }
       if (errors.length) problems.push(`${name}: ${errors.join("; ")}`);

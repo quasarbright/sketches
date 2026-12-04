@@ -25,7 +25,9 @@ const EDGE = 16;              // px: the least room between any text on the canv
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
 export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed",
   // the crossing: a town street, so its own speed limit and traffic
-  control: "light", perMinCross: 14, mphCross: 30 };
+  control: "light", perMinCross: 14, mphCross: 30,
+  // the grid of crossings: the same streets, nine crossings
+  perMinGrid: 40 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -34,7 +36,10 @@ const deerViews = new Map();  // deer -> {side, born (sim s), x}
 const leaving = [];           // deer stepping off: {x, side, left (sim s)}
 
 const perMeter = () => settings.perMile / MILE;
-const isCross = () => state.kind === "crossing";
+const isCross = () => state.kind === "crossing" || state.kind === "grid";   // both run on cross.js
+const isGrid = () => state.kind === "grid";
+/** The grid: 3 by 3 crossings, a short town block apart. */
+const GRID = { rows: 3, cols: 3, block: 70 };
 const mphKey = () => (isCross() ? "mphCross" : "mph");
 function driverParams() {
   return { v0: settings[mphKey()] * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
@@ -45,7 +50,7 @@ const MERGE_LEN = 600;        // m: merge roads are this long on any screen; the
 const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 /** Lanes on the road: the picker's, but a merge needs at least two. */
 // the merges start busy enough to back up, so the two kinds of merging look different
-const arrivalsKey = () => (isCross() ? "perMinCross" : isMerge() ? "perMinMerge" : "perMin");
+const arrivalsKey = () => (isGrid() ? "perMinGrid" : isCross() ? "perMinCross" : isMerge() ? "perMinMerge" : "perMin");
 const arrivals = () => settings[arrivalsKey()];
 /** How far before the lane end early mergers start moving over: inside the view, so the ending
  *  lane is seen emptying out on any screen. Zipper drivers wait at least twice as long (sim.js). */
@@ -56,7 +61,7 @@ const laneCount = () => (isCross() ? 1 : isMerge() ? Math.max(2, settings.lanes)
 const crossArm = () => Math.ceil(Math.hypot(W, H) / 2 / L.ppm + 15);
 export function restart() {
   if (isCross()) {
-    state.road = makeCross({ control: settings.control, arm: crossArm(), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
+    state.road = makeCross({ control: settings.control, arm: crossArm(), ...(isGrid() ? GRID : {}), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
     setBehavior(state.road, settings.behavior);
     for (let t = 0; t < 60; t += DT * 2) stepCross(state.road, DT * 2);
     fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null;
@@ -148,14 +153,16 @@ export function layout() {
   L.roadW = L.laneW * L.lanes;
   if (isCross()) {
     // the crossing sits in the middle, close enough in to see each car turn
-    L.ppm = Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
+    // (the grid: all nine crossings in view, as close in as fits)
+    L.ppm = isGrid() ? Math.max(1.4, Math.min(6, Math.min(w, h) / (2 * GRID.block + 46)))
+      : Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
     L.center = { x: cx, y: cy };
     // the band the streets may be drawn in: clear of the header above and the bar below, so no
     // text ever sits on the asphalt
     L.band = { top: R.top, bottom: R.bottom };
     L.path = straight(cx, cy, cx + 1, cy);   // (unused: nothing runs along one line here)
     // a bigger screen than the crossing was built for needs longer arms
-    if (state.road?.cross && state.road.arm < crossArm() - 10) restart();
+    if (state.road?.cross && (state.road.arm < crossArm() - 10 || state.road.J.length !== (isGrid() ? GRID.rows * GRID.cols : 1))) restart();
     return;
   }
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
@@ -349,58 +356,65 @@ function drawCross() {
   drawCrossWaiting();
 }
 function drawCrossing() {
-  const road = state.road, k = L.ppm, c = L.center, ring = !!road.round;
+  const road = state.road, k = L.ppm, ring = road.control === "roundabout";
   const reach = road.arm * k, half = LANE_W * k;
+  const at = (J, x, y) => XY(J.o[0] + x, J.o[1] + y);   // m from crossing J's center, on screen
   ctx.save();
   ctx.fillStyle = COLORS.road; ctx.strokeStyle = COLORS.road;
   ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
-  // the two roads, with the curbs rounded off where they meet
+  // the streets, end to end, and the curbs rounded off at every corner where two meet, all one
+  // shape so the shadow falls once
   const curb = (ring ? CURB.ring : CURB.cross) * k;
-  // one outline: along each road edge, rounding each corner where two roads meet
+  const xs = [...new Set(road.J.map((J) => J.o[0]))], ys = [...new Set(road.J.map((J) => J.o[1]))];
   ctx.beginPath();
-  for (let i = 0; i < 4; i++) {
-    const [ax, ay] = ARMS[i], [bx, by] = ARMS[(i + 1) % 4];
-    // from the far end of arm i's edge that faces arm i+1, in to the corner, out along arm i+1
-    const sx = ax + bx, sy = ay + by;   // which quadrant the corner is in
-    const x0 = c.x + sx * half, y0 = c.y + sy * half;
-    const p0 = { x: c.x + ax * reach + bx * half, y: c.y + ay * reach + by * half };
-    const p3 = { x: c.x + bx * reach + ax * half, y: c.y + by * reach + ay * half };
-    if (i === 0) ctx.moveTo(p0.x, p0.y); else ctx.lineTo(p0.x, p0.y);
-    ctx.lineTo(x0 + ax * curb, y0 + ay * curb);
-    ctx.quadraticCurveTo(x0, y0, x0 + bx * curb, y0 + by * curb);
-    ctx.lineTo(p3.x, p3.y);
+  for (const y of ys) { const p = XY(0, y); ctx.rect(p.x - reach, p.y - half, 2 * reach, 2 * half); }
+  for (const x of xs) { const p = XY(x, 0); ctx.rect(p.x - half, p.y - reach, 2 * half, 2 * reach); }
+  for (const J of road.J) for (const [sx, sy] of [[1, 1], [-1, 1], [-1, -1], [1, -1]]) {
+    const c = at(J, 0, 0), x0 = c.x + sx * half, y0 = c.y + sy * half;
+    ctx.moveTo(x0 + sx * curb, y0);
+    ctx.quadraticCurveTo(x0, y0, x0, y0 + sy * curb);
+    ctx.lineTo(x0, y0); ctx.closePath();
   }
-  ctx.closePath(); ctx.fill();
+  ctx.fill();
   ctx.shadowColor = "transparent";
   if (ring) {
-    // the circle, its island, and the road under the island hidden
-    ctx.lineWidth = 2 * RING_HALF * k;
-    ctx.beginPath(); ctx.arc(c.x, c.y, RING_R * k, 0, Math.PI * 2); ctx.stroke();
-    // the lanes into and out of it, paved along the way cars take
+    for (const J of road.J) {
+      const c = at(J, 0, 0);
+      ctx.lineWidth = 2 * RING_HALF * k;
+      ctx.beginPath(); ctx.arc(c.x, c.y, RING_R * k, 0, Math.PI * 2); ctx.stroke();
+    }
+    // the lanes into and out of each, paved along the way cars take
     ctx.lineWidth = RAMP_W * k; ctx.lineCap = "butt"; ctx.lineJoin = "round";
     for (const s of ramps(road)) {
       ctx.beginPath();
-      s.pts.forEach(([x, y], i) => (i ? ctx.lineTo(c.x + x * k, c.y + y * k) : ctx.moveTo(c.x + x * k, c.y + y * k)));
+      s.pts.forEach(([x, y], i) => { const p = XY(x, y); i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y); });
       ctx.stroke();
     }
-    ctx.fillStyle = "#cfd8b4";
-    ctx.beginPath(); ctx.arc(c.x, c.y, ISLAND_R * k, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#b9c79a";
-    ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 2.2) * k, 0, Math.PI * 2); ctx.fill();
+    for (const J of road.J) {
+      const c = at(J, 0, 0);
+      ctx.fillStyle = "#cfd8b4";
+      ctx.beginPath(); ctx.arc(c.x, c.y, ISLAND_R * k, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#b9c79a";
+      ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 2.2) * k, 0, Math.PI * 2); ctx.fill();
+    }
   }
   ctx.restore();
 
-  // paint: the line down the middle of each road, and the lines drivers stop or yield at
+  // paint: the line down the middle of each street, and the lines drivers stop or yield at
   const stop = ring ? RING_IN : BOX;
   ctx.save();
-  // (two-way streets in the US get a double yellow line down the middle)
+  // (two-way streets in the US get a double yellow line down the middle), from each crossing out
+  // to the next one's (meeting halfway) or the end of the street
   ctx.strokeStyle = "rgba(242, 194, 48, .85)"; ctx.lineWidth = Math.max(1, k * 0.12);
-  for (const [ux, uy] of ARMS) for (const side of [-0.15, 0.15]) {
-    const a = XY(ux * stop + side * uy, uy * stop - side * ux), b = XY(ux * road.arm + side * uy, uy * road.arm - side * ux);
-    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  for (const J of road.J) for (let a = 0; a < 4; a++) {
+    const [ux, uy] = ARMS[a], end = J.outb[a].to ? road.block / 2 : road.arm;
+    for (const side of [-0.15, 0.15]) {
+      const p = at(J, ux * stop + side * uy, uy * stop - side * ux), q = at(J, ux * end + side * uy, uy * end - side * ux);
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+    }
   }
-  for (let a = 0; a < 4; a++) {
-    const [ux, uy] = ARMS[a], line = road.inb[a];
+  for (const J of road.J) for (let a = 0; a < 4; a++) {
+    const [ux, uy] = ARMS[a], line = J.inb[a];
     const p = segAt(line, line.len);
     // across the incoming lane: solid where drivers may have to stop, teeth where they yield
     const ex = uy, ey = -ux;   // across the road, toward the curb
@@ -430,28 +444,39 @@ function drawCrossing() {
     drawCar(car, 1, 1, null, { x: p.x, y: p.y, a: q.a });
   }
   // signs and lights on the right-hand curb at each line, drawn over the cars that pass them
-  for (let a = 0; a < 4; a++) {
+  for (const J of road.J) for (let a = 0; a < 4; a++) {
     const [ux, uy] = ARMS[a];
     const r = stop + 1.5, side = LANE_W + 1.6;
-    const at = XY(r * ux + side * uy, r * uy - side * ux);
-    if (road.control === "light" && !ring) drawLight(at, lightFor(road, a), [-ux, -uy]);
-    else if (road.control === "stop" && !ring) drawStopSign(at);
-    else if (ring || a % 2 === 1) drawYieldSign(at);
+    const p = at(J, r * ux + side * uy, r * uy - side * ux);
+    if (road.control === "light" && !ring) drawLight(p, lightFor(road, a), [-ux, -uy]);
+    else if (road.control === "stop" && !ring) drawStopSign(p);
+    else if (ring || a % 2 === 1) drawYieldSign(p);
   }
 }
-/** How many cars are queued to come in on each arm, where that arm comes into view. */
+/** How many cars are queued to come in on each side, where the middle street on that side comes
+ *  into view (one street per side at the lone crossing). */
 function drawCrossWaiting() {
   const road = state.road;
   for (let a = 0; a < 4; a++) {
-    const n = road.waiting[a];
+    const ends = road.entries.map((e, i) => ({ ...e, n: road.waiting[i] })).filter((e) => e.k === a);
+    const n = ends.reduce((t, e) => t + e.n, 0);
     if (!n) continue;
+    const J = ends[(ends.length - 1) >> 1].J, c = XY(J.o[0], J.o[1]);
     const [ux, uy] = ARMS[a];
-    // where the arm comes on screen, beside its incoming lane
-    const room = ux > 0 ? W - L.center.x : ux < 0 ? L.center.x : uy < 0 ? L.center.y - L.band.top : L.band.bottom - L.center.y;
-    const lim = Math.min(room / L.ppm, road.arm) - 8;
+    // where the street comes on screen, beside its incoming lane
+    const room = ux > 0 ? W - c.x : ux < 0 ? c.x : uy < 0 ? c.y - L.band.top : L.band.bottom - c.y;
+    const lim = Math.min(room / L.ppm, road.arm - Math.abs(ux ? J.o[0] : J.o[1])) - 8;
     // just off the curb beside the incoming lane, reading away from the street
-    const e = XY(lim * ux + LANE_W * uy, lim * uy - LANE_W * ux), gap = 6;
-    if (ux) overlayText(`${n} waiting`, e.x, e.y + (ux > 0 ? -1 : 1) * (gap + 8), { align: ux > 0 ? "right" : "left", id: `waiting${a}` });
+    const e = XY(J.o[0] + lim * ux + LANE_W * uy, J.o[1] + lim * uy - LANE_W * ux), gap = 6;
+    if (ux) {
+      // (between the last cross street and the screen edge; on a narrow screen with no room there,
+      // in the block just inside it)
+      ctx.save(); ctx.font = `600 13px ${COLORS.ui}`; const tw = ctx.measureText(`${n} waiting`).width; ctx.restore();
+      const hw = LANE_W * L.ppm, x = ux > 0 ? Math.min(e.x, L.safe.right) : Math.max(e.x, L.safe.left);
+      const tight = ux > 0 ? x - tw < c.x + hw + gap : x + tw > c.x - hw - gap;
+      const ax = tight ? c.x - ux * (hw + gap) : x;
+      overlayText(`${n} waiting`, ax, e.y + (ux > 0 ? -1 : 1) * (gap + 8), { align: ux > 0 ? "right" : "left", id: `waiting${a}` });
+    }
     else overlayText(`${n} waiting`, e.x + (uy > 0 ? gap : -gap), e.y + (uy > 0 ? -8 : 8), { align: uy > 0 ? "left" : "right", id: `waiting${a}` });
   }
 }
@@ -932,7 +957,14 @@ const CROSS_CAPTIONS = {
   yield: "Yield signs: the side road waits for a gap in main-road traffic.",
   roundabout: "Roundabout: cars coming in yield to cars already going around.",
 };
+const GRID_CAPTIONS = {
+  light: "Nine crossings, each with a traffic light.",
+  stop: "Nine crossings, each an all-way stop.",
+  yield: "Nine crossings, the side streets yielding at each.",
+  roundabout: "Nine roundabouts.",
+};
 function hintFor(kind, centerUp, control = settings.control) {
+  if (kind === "grid") return `${GRID_CAPTIONS[control]} Cars turn at random at every crossing.`;
   if (kind === "crossing") return CROSS_CAPTIONS[control];
   const cap = CAPTIONS[kind];
   return cap ? `${cap} ${verb()} the road for a deer.`
@@ -949,8 +981,8 @@ function syncHint() {
   for (const kind of ["ring", "open", "merge", "zipper"]) for (const up of [true, false]) {
     el.textContent = hintFor(kind, up); tallest = Math.max(tallest, el.getBoundingClientRect().height);
   }
-  for (const control of Object.keys(CROSS_CAPTIONS)) {
-    el.textContent = hintFor("crossing", false, control); tallest = Math.max(tallest, el.getBoundingClientRect().height);
+  for (const kind of ["crossing", "grid"]) for (const control of Object.keys(CROSS_CAPTIONS)) {
+    el.textContent = hintFor(kind, false, control); tallest = Math.max(tallest, el.getBoundingClientRect().height);
   }
   el.style.minHeight = tallest + "px";
   el.textContent = hintFor(state.kind, centerHintUp());

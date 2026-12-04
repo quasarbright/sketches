@@ -36,12 +36,13 @@
         <button class="btn" data-road="open" title="Cars come in at one end and leave at the other.">open road</button>
         <button class="btn" data-road="merge" title="The left lane ends partway along. Drivers in it move over as soon as they see it's ending, and join the back of any queue instead of driving past it.">early merge</button>
         <button class="btn" data-road="zipper" title="The left lane ends partway along. When traffic backs up, drivers use both lanes right up to the end, then take turns: the car behind lets one in.">zipper merge</button>
-        <button class="btn tj-wide" data-road="crossing" title="Two town streets cross. Cars go straight or turn, and you choose what runs the crossing: a traffic light, stop signs, yield signs or a roundabout.">crossing</button>
+        <button class="btn" data-road="crossing" title="Two town streets cross. Cars go straight or turn, and you choose what runs the crossing: a traffic light, stop signs, yield signs or a roundabout.">crossing</button>
+        <button class="btn" data-road="grid" title="Nine crossings on a grid of town streets, each run the same way. Cars turn at random at every crossing.">grid</button>
       </div>
     </div>
 
     <div class="control" id="c-control" hidden>
-      <div class="control-head"><span class="name" title="What decides who goes at the crossing.">right of way</span></div>
+      <div class="control-head"><span class="name" title="What decides who goes at each crossing.">right of way</span></div>
       <div class="tj-seg" id="control">
         <button class="btn" data-control="light" title="Each road gets green in turn. Left turns wait for a gap in oncoming traffic.">traffic light</button>
         <button class="btn" data-control="stop" title="Every car stops at the line, then they go in the order they got there.">all-way stop</button>
