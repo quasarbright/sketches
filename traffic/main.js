@@ -67,7 +67,7 @@ export function restart() {
     state.road = makeCross({ control: settings.control, arm: crossArm(), ...(isGrid() ? grid() : {}), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
     setBehavior(state.road, settings.behavior);
     for (let t = 0; t < 60; t += DT * 2) stepCross(state.road, DT * 2);
-    fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null;
+    fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null; stats.flow0 = null;
     return;
   }
   const len = roadLength();
@@ -973,6 +973,15 @@ function measure(dt) {
     const k = stats.speed == null ? 1 : Math.min(1, dt / 5);
     stats.speed = n ? (stats.speed ?? mean) + k * (mean - (stats.speed ?? mean)) : null;
     stats.flow = span > 0 ? (last / span) * 3600 : 0;
+    if (road.J.length > 1) {
+      // the grid: cars per hour past a point on its blocks, on average (cars per meter of block
+      // times their speed), since a trip across it takes minutes
+      const blocks = (road.blocks ??= road.segs.filter((s) => s.street && typeof s.to === "object" && s.id.startsWith("out")));
+      const len = blocks.reduce((a, s) => a + s.len, 0), v = blocks.reduce((a, s) => a + s.cars.reduce((b, c) => b + c.v, 0), 0);
+      const now = len ? (v / len) * 3600 : 0;
+      stats.flow = stats.flow0 == null ? now : stats.flow0 + k * (now - stats.flow0);
+      stats.flow0 = stats.flow;
+    }
     stats.stopped = cars.filter((c) => c.v < 2 * MPH).length;
     return;
   }
