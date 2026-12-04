@@ -93,7 +93,7 @@ const ZIP_ZONE = 70;      // zipper merge: they stay in it until this close to t
 const KD = 0.01, KV = 0.3;   // "stay in the middle": pull toward the midpoint, and match speeds
 const PK_GAP = 0.12, PK_V = 0.9; // "perfect": settle back to the right gap and speed
 
-function pickStyle(road) {
+export function pickStyle(road) {
   if (road.behavior !== "mixed") return road.behavior in STYLES ? road.behavior : "normal";
   let r = road.rng();
   for (const [k, w] of Object.entries(MIX)) { if ((r -= w) < 0) return k; }
@@ -105,7 +105,7 @@ export function setBehavior(road, behavior) {
   for (const c of road.cars) c.style = pickStyle(road);
 }
 /** The driver settings for one car: the road's, adjusted by the car's style. */
-function driverOf(road, c) {
+export function driverOf(road, c) {
   const st = STYLES[c.style] || STYLES.normal;
   if (!st.T && !st.a) return road;
   return { v0: road.v0 * (st.v0 ?? 1), T: road.T * (st.T ?? 1), s0: MIN_GAP * (st.s0 ?? 1), a: road.a * (st.a ?? 1), b: road.b * (st.b ?? 1) };
@@ -133,10 +133,14 @@ function sortCars(road) { road.cars.sort((a, b) => a.x - b.x); }
 
 /** Each driver's own nature, 0 to 1, fixed for that car (a hash of its id, so it doesn't use up
  *  the road's random numbers). */
-function natureOf(id) { const x = Math.sin(id * 12.9898) * 43758.5453; return x - Math.floor(x); }
+export function natureOf(id) { const x = Math.sin(id * 12.9898) * 43758.5453; return x - Math.floor(x); }
+/** A new driver and car, with everything the driving model keeps per car. */
+export function newCar(road, fields) {
+  return { id: nextId++, style: pickStyle(road), v: 0, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null,
+    signal: 0, signalT: 0, think: (nextId % 7) / 14, shift: 1, nature: natureOf(nextId), lean: 0, leanT: 0, ...fields };
+}
 export function addCar(road, x, v = 0, lane = 0) {
-  const car = { id: nextId++, style: pickStyle(road), lane, x, v, acc: 0, stopping: false, held: false, gone: false, noise: 0, moved: 0, dawdle: 0, asleep: null, seen: null,
-    signal: 0, signalT: 0, think: (nextId % 7) / 14, fromLane: lane, shift: 1, nature: natureOf(nextId), lean: 0, leanT: 0 };
+  const car = newCar(road, { lane, x, v, fromLane: lane });
   road.cars.push(car);
   sortCars(road);
   return car;
@@ -324,59 +328,63 @@ export function idm(v, s, vl, p) {
   return launch(v, p) * (free - (sStar / Math.max(s, 0.01)) ** 2);
 }
 
+/** One driver's acceleration this step (sets c.acc), given what's ahead of them: the gap to it
+ *  (m), its speed and acceleration, and the gap to and speed of the car behind. Every road uses
+ *  this, so drivers drive the same everywhere. */
+export function drive(road, c, { gap, v: vl, la = 0, back = Infinity, vb = 0 }, dt) {
+  const p = driverOf(road, c);
+  let now = idm(c.v, gap, vl, p);
+  // "perfect": does exactly what the car ahead does, the instant it does it, plus a gentle
+  // pull back to the usual gap and speed. No reaction time, wobble, dawdling or dozing.
+  if (STYLES[c.style]?.perfect) {
+    const free = launch(c.v, p) * (1 - (c.v / p.v0) ** 4);
+    let acc = isFinite(gap)
+      ? Math.min(free, la + PK_V * (vl - c.v) + PK_GAP * (gap - MIN_GAP - c.v * p.T))
+      : free;
+    if (now < -p.b * EMERGENCY) acc = Math.min(acc, now);   // never closer than IDM allows in a pinch
+    if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
+    if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
+    c.dawdle = 0; c.asleep = null;
+    c.acc = Math.max(-MAX_BRAKE, Math.min(p.a * 2, acc));
+    return;
+  }
+  // "stay in the middle": also drift toward the midpoint between the cars ahead and behind,
+  // and toward the average of their speeds. Any real braking for the car ahead comes first.
+  if (STYLES[c.style]?.middle && isFinite(gap) && isFinite(back) && now > -p.b) {
+    now = Math.min(launch(c.v, p), now + KD * (gap - back) + KV * ((vl - c.v) - (c.v - vb)));
+  }
+  // reaction time: a driver acts on what they saw a moment ago. Anything scarier than a
+  // comfortable stop they notice at once, so nobody drives into a car that's already stopped.
+  let acc = now;
+  if (road.reaction > 0) {
+    (c.seen ||= []).push({ t: road.time, acc: now });
+    while (c.seen.length > 1 && c.seen[1].t <= road.time - road.reaction + 1e-9) c.seen.shift();
+    acc = c.seen[0].acc;
+    if (now < -road.b * EMERGENCY) acc = Math.min(acc, now);
+  }
+  // each driver's wobble drifts smoothly instead of jumping every step
+  c.noise += (road.rng() * 2 - 1) * road.noise * Math.sqrt(dt) * 3 - c.noise * dt;
+  acc += c.noise;
+  // dawdling: now and then a driver's mind wanders and they ease off the gas for a moment
+  if (c.dawdle > 0) { c.dawdle -= dt; acc = Math.min(acc, -DAWDLE_EASE); }
+  else if (c.v > 3 && road.rng() < road.dawdle * dt) c.dawdle = 1 + road.rng() * 1.5;
+  // slow start: stopped, and the way ahead has cleared, but some drivers don't notice yet
+  // (they'd already have reacted to it by now, so this comes on top of their reaction time)
+  if (c.v < 0.3 && acc > 0.15) {
+    if (c.asleep == null) c.asleep = road.rng() < road.slowStart ? 0.4 + road.rng() * 0.6 : 0;
+    if (c.asleep > 0) { c.asleep -= dt; acc = Math.min(acc, 0); }
+  } else if (c.v > 1 || acc < -0.3) c.asleep = null;
+  // someone slammed this car's brakes: it brakes hard until it stops (or while held)
+  if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
+  if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
+  c.acc = Math.max(-MAX_BRAKE, acc);
+}
+
 export function step(road, dt = 0.05) {
   const L = road.length;
   road.cars = road.cars.filter((c) => !c.gone);
   const lead = leaders(road);
-  for (const c of road.cars) {
-    const { gap, v: vl, la, back, vb } = lead.get(c);
-    const p = driverOf(road, c);
-    let now = idm(c.v, gap, vl, p);
-    // "perfect": does exactly what the car ahead does, the instant it does it, plus a gentle
-    // pull back to the usual gap and speed. No reaction time, wobble, dawdling or dozing.
-    if (STYLES[c.style]?.perfect) {
-      const free = launch(c.v, p) * (1 - (c.v / p.v0) ** 4);
-      let acc = isFinite(gap)
-        ? Math.min(free, la + PK_V * (vl - c.v) + PK_GAP * (gap - MIN_GAP - c.v * p.T))
-        : free;
-      if (now < -p.b * EMERGENCY) acc = Math.min(acc, now);   // never closer than IDM allows in a pinch
-      if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
-      if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
-      c.dawdle = 0; c.asleep = null;
-      c.acc = Math.max(-MAX_BRAKE, Math.min(p.a * 2, acc));
-      continue;
-    }
-    // "stay in the middle": also drift toward the midpoint between the cars ahead and behind,
-    // and toward the average of their speeds. Any real braking for the car ahead comes first.
-    if (STYLES[c.style]?.middle && isFinite(gap) && isFinite(back) && now > -p.b) {
-      now = Math.min(launch(c.v, p), now + KD * (gap - back) + KV * ((vl - c.v) - (c.v - vb)));
-    }
-    // reaction time: a driver acts on what they saw a moment ago. Anything scarier than a
-    // comfortable stop they notice at once, so nobody drives into a car that's already stopped.
-    let acc = now;
-    if (road.reaction > 0) {
-      (c.seen ||= []).push({ t: road.time, acc: now });
-      while (c.seen.length > 1 && c.seen[1].t <= road.time - road.reaction + 1e-9) c.seen.shift();
-      acc = c.seen[0].acc;
-      if (now < -road.b * EMERGENCY) acc = Math.min(acc, now);
-    }
-    // each driver's wobble drifts smoothly instead of jumping every step
-    c.noise += (road.rng() * 2 - 1) * road.noise * Math.sqrt(dt) * 3 - c.noise * dt;
-    acc += c.noise;
-    // dawdling: now and then a driver's mind wanders and they ease off the gas for a moment
-    if (c.dawdle > 0) { c.dawdle -= dt; acc = Math.min(acc, -DAWDLE_EASE); }
-    else if (c.v > 3 && road.rng() < road.dawdle * dt) c.dawdle = 1 + road.rng() * 1.5;
-    // slow start: stopped, and the way ahead has cleared, but some drivers don't notice yet
-    // (they'd already have reacted to it by now, so this comes on top of their reaction time)
-    if (c.v < 0.3 && acc > 0.15) {
-      if (c.asleep == null) c.asleep = road.rng() < road.slowStart ? 0.4 + road.rng() * 0.6 : 0;
-      if (c.asleep > 0) { c.asleep -= dt; acc = Math.min(acc, 0); }
-    } else if (c.v > 1 || acc < -0.3) c.asleep = null;
-    // someone slammed this car's brakes: it brakes hard until it stops (or while held)
-    if (c.stopping && c.v <= 0 && !c.held) c.stopping = false;
-    if (c.held || c.stopping) acc = Math.min(acc, -HARD_BRAKE);
-    c.acc = Math.max(-MAX_BRAKE, acc);
-  }
+  for (const c of road.cars) drive(road, c, lead.get(c), dt);
   laneChanges(road, lead, dt);
   for (const c of road.cars) {
     let nv = c.v + c.acc * dt, dx;

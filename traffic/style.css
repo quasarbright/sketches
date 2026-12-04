@@ -32,6 +32,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 #view { position: absolute; left: 0; top: 0; display: block; touch-action: none; }
 
 .tj-head { position: fixed; left: 16px; top: 12px; z-index: 3; pointer-events: none; }
+/* a halo of the land color, so the header reads where a road runs under it (the crossing) */
+.tj-head > * { text-shadow: 0 0 3px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg); }
 .tj-title {
   margin: 0; font: 800 1.35rem/1.15 var(--font-display); letter-spacing: -.01em; color: var(--text);
 }
@@ -64,6 +66,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .tj-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tj-seg .btn { padding: 7px 4px; font: 600 .85rem var(--font-ui); text-align: center; white-space: nowrap; }
 .tj-seg-3 { grid-template-columns: repeat(3, 1fr); }
+.tj-seg .tj-wide { grid-column: 1 / -1; }
 .tj-seg .btn:disabled { opacity: .4; cursor: not-allowed; }
 .tj-seg .btn.is-active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .control[hidden] { display: none; }

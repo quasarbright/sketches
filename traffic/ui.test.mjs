@@ -65,6 +65,44 @@ test("every icon button draws its icon", { timeout: 120000 }, async () => {
   } finally { await browser.close(); server.close(); }
 });
 
+test("the crossing, under every control and at every size, keeps its waiting counts on screen and apart", { timeout: 200000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  const problems = [];
+  try {
+    for (const [name, w, h, touch] of [["chrome folded", 386, 534, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]]) {
+      const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
+      const errors = [];
+      page.on("pageerror", (e) => errors.push(String(e)));
+      await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+      await page.waitForFunction(() => window.traffic?.state?.road);
+      for (const control of ["light", "stop", "yield", "roundabout"]) {
+        const got = await page.evaluate(async (control) => {
+          const t = window.traffic, panel = document.querySelector("control-panel");
+          panel.removeAttribute("collapsed");
+          document.querySelector('#roads .btn[data-road="crossing"]').click();
+          document.querySelector(`#control .btn[data-control="${control}"]`).click();
+          panel.setAttribute("collapsed", "");
+          t.layout();
+          t.state.road.waiting = [37, 37, 37, 37]; t.state.road.inflow = 0;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return { boxes: t.overlays(), safe: t.L.safe, active: document.querySelector("#control .is-active")?.dataset.control };
+        }, control);
+        if (got.active !== control) problems.push(`${name}: the ${control} button isn't shown as picked`);
+        const waits = got.boxes.filter((b) => b.id.startsWith("waiting"));
+        if (waits.length !== 4) problems.push(`${name} ${control}: ${waits.length} of 4 waiting counts drawn`);
+        for (const b of got.boxes) {
+          if (b.left < got.safe.left - 0.5 || b.right > got.safe.right + 0.5 || b.top < got.safe.top - 0.5 || b.bottom > got.safe.bottom + 0.5) problems.push(`${name} ${control}: ${b.id} outside the margins`);
+          for (const o of got.boxes) if (o !== b && b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom) problems.push(`${name} ${control}: ${b.id} overlaps ${o.id}`);
+        }
+      }
+      if (errors.length) problems.push(`${name}: ${errors.join("; ")}`);
+      await page.close();
+    }
+  } finally { await browser.close(); server.close(); }
+  assert.deepEqual([...new Set(problems)], []);
+});
+
 const SIZES = [["chrome folded", 386, 534, true], ["phone", 375, 812, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]];
 const ROADS = ["ring", "open", "merge", "zipper"];
 

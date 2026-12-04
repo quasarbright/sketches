@@ -3,6 +3,7 @@
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss, screenDpr } from "./colors.js";
+import { makeCross, stepCross, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN } from "./cross.js";
 import "./about.js";
 
 const background = isBackground();
@@ -22,7 +23,9 @@ const EDGE = 16;              // px: the least room between any text on the canv
 // Driver settings are shared by both roads; each road has its own amount of traffic.
 // Shown in US units; the sim itself works in meters and seconds.
 const MILE = 1609.344, MPH = 0.44704;   // meters in a mile, m/s in a mph
-export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed" };
+export const settings = { lanes: 2, perMile: 64, perMin: 16, perMinMerge: 26, mph: 70, T: 1, aMph: 1.3, reaction: 1.5, slowStart: 0.1, behavior: "mixed",
+  // the crossing: a town street, so its own speed limit and traffic
+  control: "light", perMinCross: 20, mphCross: 30 };
 export const state = { kind: "ring", road: null, speed: 1, paused: false };
 const fades = [];             // cars fading out after removal
 const spawns = new Map();     // car -> wall time it was added (scale-in)
@@ -31,8 +34,10 @@ const deerViews = new Map();  // deer -> {side, born (sim s), x}
 const leaving = [];           // deer stepping off: {x, side, left (sim s)}
 
 const perMeter = () => settings.perMile / MILE;
+const isCross = () => state.kind === "crossing";
+const mphKey = () => (isCross() ? "mphCross" : "mph");
 function driverParams() {
-  return { v0: settings.mph * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
+  return { v0: settings[mphKey()] * MPH, T: settings.T, a: settings.aMph * MPH, reaction: settings.reaction, slowStart: settings.slowStart };
 }
 
 const MERGE_AT = 0.62;        // the merge presets: where along the road the left lane ends
@@ -40,14 +45,23 @@ const MERGE_LEN = 600;        // m: merge roads are this long on any screen; the
 const isMerge = () => state.kind === "merge" || state.kind === "zipper";
 /** Lanes on the road: the picker's, but a merge needs at least two. */
 // the merges start busy enough to back up, so the two kinds of merging look different
-const arrivalsKey = () => (isMerge() ? "perMinMerge" : "perMin");
+const arrivalsKey = () => (isCross() ? "perMinCross" : isMerge() ? "perMinMerge" : "perMin");
 const arrivals = () => settings[arrivalsKey()];
 /** How far before the lane end early mergers start moving over: inside the view, so the ending
  *  lane is seen emptying out on any screen. Zipper drivers wait at least twice as long (sim.js). */
 const earlyZone = () => Math.min(450, (L.path.len / L.ppm) * 0.45);
-const laneCount = () => (isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
+const laneCount = () => (isCross() ? 1 : isMerge() ? Math.max(2, settings.lanes) : settings.lanes);
 
+/** How long each arm of the crossing is: far enough to run off every edge of the screen. */
+const crossArm = () => Math.ceil(Math.hypot(W, H) / 2 / L.ppm + 15);
 export function restart() {
+  if (isCross()) {
+    state.road = makeCross({ control: settings.control, arm: crossArm(), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams() });
+    setBehavior(state.road, settings.behavior);
+    for (let t = 0; t < 60; t += DT * 2) stepCross(state.road, DT * 2);
+    fades.length = 0; spawns.clear(); dozing.clear(); stats.speed = null;
+    return;
+  }
   const len = roadLength();
   state.road = makeRoad({ length: len, ring: state.kind === "ring", lanes: laneCount(), inflow: arrivals() / 60, seed: (Math.random() * 1e9) | 0, ...driverParams(),
     drop: isMerge() ? { at: len * MERGE_AT, zipper: state.kind === "zipper", early: earlyZone() } : null });
@@ -132,6 +146,15 @@ export function layout() {
   L.laneW = ROAD_W * L.ppm;
   L.lanes = laneCount();
   L.roadW = L.laneW * L.lanes;
+  if (isCross()) {
+    // the crossing sits in the middle, close enough in to see each car turn
+    L.ppm = Math.max(2.4, Math.min(9, Math.min(w, h) / 75));
+    L.center = { x: cx, y: cy };
+    L.path = straight(cx, cy, cx + 1, cy);   // (unused: nothing runs along one line here)
+    // a bigger screen than the crossing was built for needs longer arms
+    if (state.road?.cross && state.road.arm < crossArm() - 10) restart();
+    return;
+  }
   const pad = L.roadW / 2 + 12;   // room for a deer stepping onto the road from outside
   // where the open road starts; the merges run past it, but their labels line up with it
   L.entry = { x: R.left + pad, y: R.top + pad };
@@ -157,7 +180,7 @@ function viewOff() {
 /** On resize the road changes length: stretch everyone along it and keep the traffic per km. */
 function rescaleRoad() {
   const road = state.road;
-  if (!road) return;
+  if (!road || road.cross) return;
   if (road.drop) road.drop.early = earlyZone();
   const next = roadLength(), k = next / road.length;
   if (Math.abs(k - 1) < 1e-6) return;
@@ -305,6 +328,140 @@ function drawRoad() {
   }
 }
 
+// ---------------------------------------------------------------- the crossing
+/** Screen point for a point in the crossing's meters (center at 0,0). */
+const XY = (x, y) => ({ x: L.center.x + x * L.ppm, y: L.center.y + y * L.ppm });
+function drawCross() {
+  const road = state.road, k = L.ppm, c = L.center, ring = !!road.round;
+  const reach = road.arm * k, half = LANE_W * k;
+  ctx.save();
+  ctx.fillStyle = COLORS.road; ctx.strokeStyle = COLORS.road;
+  ctx.shadowColor = "rgba(70, 58, 36, .22)"; ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+  // the two roads, with the curbs rounded off where they meet
+  const curb = (ring ? 6 : BOX - LANE_W) * k;
+  // one outline: along each road edge, rounding each corner where two roads meet
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const [ax, ay] = ARMS[i], [bx, by] = ARMS[(i + 1) % 4];
+    // from the far end of arm i's edge that faces arm i+1, in to the corner, out along arm i+1
+    const sx = ax + bx, sy = ay + by;   // which quadrant the corner is in
+    const x0 = c.x + sx * half, y0 = c.y + sy * half;
+    const p0 = { x: c.x + ax * reach + bx * half, y: c.y + ay * reach + by * half };
+    const p3 = { x: c.x + bx * reach + ax * half, y: c.y + by * reach + ay * half };
+    if (i === 0) ctx.moveTo(p0.x, p0.y); else ctx.lineTo(p0.x, p0.y);
+    ctx.lineTo(x0 + ax * curb, y0 + ay * curb);
+    ctx.quadraticCurveTo(x0, y0, x0 + bx * curb, y0 + by * curb);
+    ctx.lineTo(p3.x, p3.y);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.shadowColor = "transparent";
+  if (ring) {
+    // the circle, its island, and the road under the island hidden
+    ctx.lineWidth = (LANE_W + 1.4) * k;
+    ctx.beginPath(); ctx.arc(c.x, c.y, RING_R * k, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = "#cfd8b4";
+    ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 0.7) * k, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#b9c79a";
+    ctx.beginPath(); ctx.arc(c.x, c.y, (RING_R - LANE_W / 2 - 2.2) * k, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // paint: the line down the middle of each road, and the lines drivers stop or yield at
+  const stop = ring ? RING_IN : BOX;
+  ctx.save();
+  ctx.strokeStyle = "rgba(255,255,255,.55)"; ctx.lineWidth = Math.max(1, k * 0.15);
+  ctx.setLineDash([3 * k, 9 * k]);
+  for (const [ux, uy] of ARMS) {
+    const a = XY(ux * (stop + 3), uy * (stop + 3)), b = XY(ux * road.arm, uy * road.arm);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (let a = 0; a < 4; a++) {
+    const [ux, uy] = ARMS[a], line = road.inb[a];
+    const p = segAt(line, line.len);
+    // across the incoming lane: solid where drivers may have to stop, teeth where they yield
+    const ex = uy, ey = -ux;   // across the road, toward the curb
+    const yieldHere = ring || (road.control === "yield" && a % 2 === 1);
+    if (road.control === "yield" && a % 2 === 0) continue;   // the main road just goes
+    ctx.fillStyle = "rgba(255,255,255,.75)";
+    if (yieldHere) {
+      for (let i = 0; i < 4; i++) {
+        const off = -LANE_W / 2 + (i + 0.5) * LANE_W / 4, m = XY(p.x + ex * off, p.y + ey * off), t = 0.35 * k;
+        ctx.beginPath();
+        // shark's teeth: each one points at the drivers coming up to it
+        ctx.moveTo(m.x + ex * t * 1.2 - ux * t * 0.2, m.y + ey * t * 1.2 - uy * t * 0.2);
+        ctx.lineTo(m.x - ex * t * 1.2 - ux * t * 0.2, m.y - ey * t * 1.2 - uy * t * 0.2);
+        ctx.lineTo(m.x + ux * t * 2.2, m.y + uy * t * 2.2);
+        ctx.closePath(); ctx.fill();
+      }
+    } else {
+      const s0 = XY(p.x - ex * LANE_W / 2, p.y - ey * LANE_W / 2), s1 = XY(p.x + ex * LANE_W / 2, p.y + ey * LANE_W / 2);
+      ctx.strokeStyle = "rgba(255,255,255,.8)"; ctx.lineWidth = Math.max(2, 0.45 * k);
+      ctx.beginPath(); ctx.moveTo(s0.x, s0.y); ctx.lineTo(s1.x, s1.y); ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  for (const car of road.cars) {
+    const q = crossPoint(car), p = XY(q.x, q.y);
+    drawCar(car, 1, 1, null, { x: p.x, y: p.y, a: q.a });
+  }
+  // signs and lights on the right-hand curb at each line, drawn over the cars that pass them
+  for (let a = 0; a < 4; a++) {
+    const [ux, uy] = ARMS[a];
+    const r = stop + 1.5, side = LANE_W + 1.6;
+    const at = XY(r * ux + side * uy, r * uy - side * ux);
+    if (road.control === "light" && !ring) drawLight(at, lightFor(road, a));
+    else if (road.control === "stop" && !ring) drawStopSign(at);
+    else if (ring || a % 2 === 1) drawYieldSign(at);
+  }
+  for (let a = 0; a < 4; a++) {
+    const n = road.waiting[a];
+    if (!n) continue;
+    const [ux, uy] = ARMS[a];
+    // where the arm comes on screen, beside its incoming lane
+    const lim = Math.min(Math.abs(ux) ? (W / 2) / L.ppm : (H / 2) / L.ppm, road.arm) - 8;
+    const p = XY(lim * ux + (LANE_W + 2) * uy, lim * uy - (LANE_W + 2) * ux);
+    overlayText(`${n} waiting`, p.x, p.y, { align: ux > 0 ? "right" : ux < 0 ? "left" : "center", id: `waiting${a}` });
+  }
+}
+const signSize = () => Math.max(7, Math.min(12, L.ppm * 1.3));
+function drawStopSign(p) {
+  const r = signSize();
+  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  ctx.fillStyle = "#c8463c"; ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1, r * 0.14);
+  ctx.beginPath();
+  for (let i = 0; i < 8; i++) { const t = Math.PI / 8 + (i * Math.PI) / 4; ctx.lineTo(Math.cos(t) * r, Math.sin(t) * r); }
+  ctx.closePath(); ctx.fill(); ctx.shadowColor = "transparent"; ctx.stroke();
+  ctx.restore();
+}
+function drawYieldSign(p) {
+  const r = signSize();
+  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.shadowColor = "rgba(70, 58, 36, .25)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  const tri = (s) => { ctx.beginPath(); ctx.moveTo(-s, -s * 0.6); ctx.lineTo(s, -s * 0.6); ctx.lineTo(0, s * 1.1); ctx.closePath(); };
+  ctx.fillStyle = "#c8463c"; tri(r); ctx.fill();
+  ctx.shadowColor = "transparent"; ctx.fillStyle = "#fff"; tri(r * 0.55); ctx.translate(0, -r * 0.08); ctx.fill();
+  ctx.restore();
+}
+function drawLight(p, on) {
+  const r = Math.max(2.6, Math.min(4.5, L.ppm * 0.5)), w = r * 2.9, h = r * 7.6;
+  ctx.save(); ctx.translate(p.x, p.y);
+  ctx.shadowColor = "rgba(70, 58, 36, .3)"; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1;
+  ctx.fillStyle = "#2f3237"; roundRect(ctx, -w / 2, -h / 2, w, h, r); ctx.fill();
+  ctx.shadowColor = "transparent";
+  const lamps = [["red", "#ff5a4a"], ["yellow", "#ffc83a"], ["green", "#47d17a"]];
+  lamps.forEach(([name, col], i) => {
+    const y = -h / 2 + r * 1.3 + i * r * 2.5;
+    ctx.fillStyle = name === on ? col : "rgba(255,255,255,.12)";
+    if (name === on) { ctx.shadowColor = col; ctx.shadowBlur = r * 2.5; }
+    ctx.beginPath(); ctx.arc(0, y, r * 0.95, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = "transparent";
+  });
+  ctx.restore();
+}
+
 /** A yellow "lane ends" diamond beside the ending lane, a way ahead of the merge. */
 function drawLaneEndsSign(drop) {
   const vis = L.path.len / L.ppm, off = viewOff();
@@ -347,9 +504,9 @@ function carLat(car) {
   return { lat, tilt: Math.atan(slope) };
 }
 
-function drawCar(car, alpha = 1, scale = 1, fill = null) {
-  const { lat, tilt } = carLat(car);
-  const p = carPose(car.x, lat);
+function drawCar(car, alpha = 1, scale = 1, fill = null, pose = null) {
+  const { lat, tilt } = pose ? { lat: 0, tilt: 0 } : carLat(car);
+  const p = pose || carPose(car.x, lat);
   // at least 6 px wide, so the roof marks stay readable on a phone (length stays to scale)
   const cl = CAR_LEN * L.ppm * scale, cw = Math.max(6, CAR_W * L.ppm) * scale;
   ctx.save();
@@ -464,6 +621,7 @@ function draw(now) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = COLORS.land; ctx.fillRect(0, 0, W, H);
   overlayBoxes.length = 0;
+  if (isCross()) { drawCross(); drawHover(); return; }
   drawRoad();
   const road = state.road;
   const far = L.roadW / 2 + 10;
@@ -623,6 +781,7 @@ function drawHover() {
 
 // ---------------------------------------------------------------- picking and tools
 function pick(px, py) {
+  if (isCross()) return { car: null, x: null };   // no deer in town
   const reach = Math.max(20, L.roadW * 1.6);
   let car = null, best = reach;
   for (const c of state.road.cars) {
@@ -671,6 +830,17 @@ function frameTime(dt) {
 // flicker. Flow is cars per hour past any one point: the cars per meter times their average speed.
 const stats = { speed: null, flow: 0, stopped: 0 };
 function measure(dt) {
+  if (state.road.cross) {
+    // the crossing: everyone on screen, and cars through it in the last minute
+    const road = state.road, cars = road.cars.filter((c) => !c.gone), n = cars.length;
+    const mean = n ? cars.reduce((a, c) => a + c.v, 0) / n : 0;
+    const last = road.out.filter((t) => t > road.time - 60).length, span = Math.min(60, road.time);
+    const k = stats.speed == null ? 1 : Math.min(1, dt / 5);
+    stats.speed = n ? (stats.speed ?? mean) + k * (mean - (stats.speed ?? mean)) : null;
+    stats.flow = span > 0 ? (last / span) * 3600 : 0;
+    stats.stopped = cars.filter((c) => c.v < 2 * MPH).length;
+    return;
+  }
   // the stretch of road on screen (all of it, except on the merges, which run past the edges)
   const road = state.road, lo = road.ring ? 0 : viewOff(), len = road.ring ? road.length : Math.min(road.length - lo, L.path.len / L.ppm);
   let cars = road.cars.filter((c) => !c.gone && c.x >= lo && c.x <= lo + len + CAR_LEN);
@@ -705,7 +875,7 @@ function tick(now) {
   if (!state.paused) {
     // the sim always steps by DT; each frame runs as many as real time times the speed calls for
     simAcc = Math.min(simAcc + dt * state.speed * TIME_SCALE, 4);
-    while (simAcc >= DT) { simAcc -= DT; step(state.road, DT); measure(DT); }
+    while (simAcc >= DT) { simAcc -= DT; (state.road.cross ? stepCross : step)(state.road, DT); measure(DT); }
   }
   draw(now);
   showStats(now);
@@ -722,7 +892,15 @@ const CAPTIONS = {
   merge: "Early merge: drivers leave the ending lane as soon as they see it's ending.",
   zipper: "Zipper merge: in a backup, both lanes run to the end, then cars take turns.",
 };
-function hintFor(kind, centerUp) {
+/** What each kind of crossing does, said in the header line. */
+const CROSS_CAPTIONS = {
+  light: "Traffic light: each road gets green in turn. Left turns wait for a gap in oncoming traffic.",
+  stop: "All-way stop: everyone stops, then goes in the order they got there.",
+  yield: "Yield signs: the side road waits for a gap in main-road traffic.",
+  roundabout: "Roundabout: cars coming in yield to cars already going around.",
+};
+function hintFor(kind, centerUp, control = settings.control) {
+  if (kind === "crossing") return CROSS_CAPTIONS[control];
   const cap = CAPTIONS[kind];
   return cap ? `${cap} ${verb()} the road for a deer.`
     : centerUp ? "Cars brake for deer, and the slowdown spreads back."
@@ -737,6 +915,9 @@ function syncHint() {
   let tallest = 0;
   for (const kind of ["ring", "open", "merge", "zipper"]) for (const up of [true, false]) {
     el.textContent = hintFor(kind, up); tallest = Math.max(tallest, el.getBoundingClientRect().height);
+  }
+  for (const control of Object.keys(CROSS_CAPTIONS)) {
+    el.textContent = hintFor("crossing", false, control); tallest = Math.max(tallest, el.getBoundingClientRect().height);
   }
   el.style.minHeight = tallest + "px";
   el.textContent = hintFor(state.kind, centerHintUp());
@@ -758,6 +939,9 @@ function syncPanel() {
   if (!$("traffic")) return;
   for (const b of document.querySelectorAll("#roads .btn")) b.classList.toggle("is-active", b.dataset.road === state.kind);
   $("c-traffic").hidden = state.kind !== "ring";
+  $("c-lanes").hidden = isCross();
+  $("c-control").hidden = !isCross();
+  for (const b of document.querySelectorAll("#control .btn")) b.classList.toggle("is-active", b.dataset.control === settings.control);
   $("c-arrivals").hidden = state.kind === "ring";
   for (const b of document.querySelectorAll("#lanes .btn")) {
     b.classList.toggle("is-active", +b.dataset.lanes === laneCount());
@@ -771,7 +955,7 @@ function syncPanel() {
   // what the chosen behavior means, right under the menu (phones can't hover for the tooltip)
   $("behavior-desc").textContent = $("behavior").selectedOptions[0]?.title || "";
   $("arrivals").value = arrivals(); $("v-arrivals").textContent = `${arrivals()}`;
-  $("mph").value = settings.mph; $("v-mph").textContent = `${settings.mph} mph`;
+  $("mph").value = settings[mphKey()]; $("v-mph").textContent = `${settings[mphKey()]} mph`;
   $("follow").value = settings.T; $("v-follow").textContent = `${settings.T.toFixed(1)} s`;
   $("reaction").value = settings.reaction; $("v-reaction").textContent = `${settings.reaction.toFixed(1)} s`;
   $("snooze").value = settings.slowStart; $("v-snooze").textContent = `${Math.round(settings.slowStart * 100)}%`;
@@ -784,6 +968,10 @@ if (!background) {
     if (b.dataset.road === state.kind) return;
     state.kind = b.dataset.road; state.road = null; layout(); restart(); syncPanel(); syncHint();
   });
+  for (const b of document.querySelectorAll("#control .btn")) b.addEventListener("click", () => {
+    if (b.dataset.control === settings.control) return;
+    settings.control = b.dataset.control; restart(); syncPanel(); syncHint();
+  });
   for (const b of document.querySelectorAll("#lanes .btn")) b.addEventListener("click", () => {
     if (b.disabled || +b.dataset.lanes === laneCount()) return;
     // keep the same traffic in each lane
@@ -794,7 +982,7 @@ if (!background) {
   $("behavior").addEventListener("change", (e) => { settings.behavior = e.target.value; setBehavior(state.road, settings.behavior); syncPanel(); });
   $("arrivals").addEventListener("input", (e) => { settings[arrivalsKey()] = +e.target.value; state.road.inflow = arrivals() / 60; state.road.waiting = 0;   // a new rate is new demand: the old backlog took another route
     syncPanel(); });
-  $("mph").addEventListener("input", (e) => { settings.mph = +e.target.value; applyDrivers(); syncPanel(); });
+  $("mph").addEventListener("input", (e) => { settings[mphKey()] = +e.target.value; applyDrivers(); syncPanel(); });
   $("follow").addEventListener("input", (e) => { settings.T = +e.target.value; applyDrivers(); syncPanel(); });
   $("pickup").addEventListener("input", (e) => { settings.aMph = +e.target.value; applyDrivers(); syncPanel(); });
   $("reaction").addEventListener("input", (e) => { settings.reaction = +e.target.value; applyDrivers(); syncPanel(); });
