@@ -230,12 +230,36 @@ export function lightFor(road, k) {
 
 /** A turn at random from the usual mix, among the ones crossing J allows coming in on arm k. */
 function pickTurn(road, J = road.J[0], k = 0) {
-  const ok = Object.entries(TURN_MIX).filter(([t]) => J.ways[k + t]);
+  // (never onto a closed street, unless every way on is closed)
+  let ok = Object.entries(TURN_MIX).filter(([t]) => openWay(J, k, t));
+  if (!ok.length) ok = Object.entries(TURN_MIX).filter(([t]) => J.ways[k + t]);
   let r = road.rng() * ok.reduce((a, [, w]) => a + w, 0);
   for (const [t, w] of ok) if ((r -= w) < 0) return t;
   return ok.at(-1)[0];
 }
 
+/** Can a car coming in on arm k of crossing J turn `t` there, onto a street that's open? */
+const openWay = (J, k, t) => J.ways[k + t] && !J.outb[(k + TURNS[t]) % 4]?.closed;
+/** The streets between crossings, which can be closed (the grid's blocks). */
+export const blocks = (road) => (road.blockSegs ??= road.segs.filter((s) => s.street && typeof s.to === "object" && s.id.startsWith("out")));
+/** Close a street (or open it again). Drivers who planned to use it find another way, except one
+ *  already pulling out onto it. */
+export function setClosed(road, seg, closed) {
+  seg.closed = closed;
+  if (!closed) return;
+  for (const c of road.cars) {
+    if (c.gone) continue;
+    const i = c.legs.findIndex((L, n) => n >= c.leg && L.outSi < c.path.length && c.path[L.outSi] === seg);
+    if (i < 0) continue;
+    const L = c.legs[i];
+    if (i === c.leg && (c.go || c.si > L.si)) continue;
+    const way = routeOn(road, c.path.slice(0, L.si + 1), c.legs.slice(0, i), L.J, L.from);
+    if (way.path[way.legs[i].outSi] === seg) continue;   // (no other way on)
+    const stoppedAt = c.stoppedAt;
+    c.path = way.path; c.legs = way.legs;
+    if (i === c.leg) { toLeg(c, i); c.stoppedAt = stoppedAt; }
+  }
+}
 /** A car's way through the streets, coming in at entry e: at each crossing it turns at random
  *  (the same mix as at the lone crossing) until a street takes it out of sight. `legs` are the
  *  crossings on the way: where it comes up to each line, which arm it comes in on and its turn. */
@@ -247,7 +271,7 @@ function route(road, e) {
 function routeOn(road, path, legs, J, k, first) {
   for (let n = 0; ; n++) {
     // (on a long way round, it heads straight on out sooner or later)
-    const turn = n === 0 && first ? first : n < 12 ? pickTurn(road, J, k) : "straight", j = (k + TURNS[turn]) % 4;
+    const turn = n === 0 && first ? first : n < 12 || !openWay(J, k, "straight") ? pickTurn(road, J, k) : "straight", j = (k + TURNS[turn]) % 4;
     legs.push({ J, from: k, turn, si: path.length - 1 });
     path.push(...J.ways[k + turn]);
     const out = J.outb[j];
@@ -267,7 +291,7 @@ const REROUTE_BLOCKED = 1;   // s: a beat to see it
 function reroute(road, c) {
   const J = c.J, k = c.from;
   for (const t of Object.keys(TURN_MIX)) {
-    if (t === c.turn || !J.ways[k + t] || !roomOn(J.outb[(k + TURNS[t]) % 4])) continue;
+    if (t === c.turn || !openWay(J, k, t) || !roomOn(J.outb[(k + TURNS[t]) % 4])) continue;
     const { path, legs } = routeOn(road, c.path.slice(0, c.si + 1), c.legs.slice(0, c.leg), J, k, t);
     if (path[c.si + 1].conflicts && !boxClear(road, path[c.si + 1], c)) continue;   // (that way is blocked in the box too)
     const stoppedAt = c.stoppedAt;
@@ -287,7 +311,7 @@ function goRoundAgain(road, c) {
   const ring = [];
   for (let m = 0; m < 4; m++) {
     const e = (j + m) % 4;
-    if (m > 0 && J.outb[e] && !full(J.outb[e])) {
+    if (m > 0 && J.outb[e] && !J.outb[e].closed && !full(J.outb[e])) {
       const path = [...c.path.slice(0, c.si + 1), ...ring, R.exit[e], J.outb[e]];
       const legs = c.legs.slice(0, c.leg + 1).map((l) => ({ ...l }));
       legs.at(-1).outSi = path.length - 1;

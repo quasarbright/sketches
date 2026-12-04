@@ -408,3 +408,31 @@ test("the graph records each stat, marks a setting change, and switches stat on 
     assert.ok(await page.evaluate(() => document.querySelector('[data-metric="stopped"]').classList.contains("is-graphed")));
   } finally { await browser.close(); server.close(); }
 });
+
+// Closing streets: a tap on a block closes it, another opens it, and a crossing's last way out
+// can't be closed.
+test("a tap on the grid closes a street and another opens it", { timeout: 60000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+    await page.waitForFunction(() => window.traffic?.state?.road);
+    await page.evaluate(() => document.querySelector('#roads .btn[data-road="grid"]').click());
+    await page.waitForTimeout(300);
+    const pick = async () => (await page.evaluate(() => window.traffic.blocks())).find((b) => b.mid.x > 200 && b.mid.x < 1000 && b.mid.y > 250 && b.mid.y < 700);
+    const b = await pick();
+    await page.mouse.click(b.mid.x, b.mid.y);
+    let now = (await page.evaluate(() => window.traffic.blocks())).find((x) => x.id === b.id);
+    assert.ok(now.closed, "a tap closed it");
+    assert.equal((await page.evaluate(() => window.traffic.graph())).marks, 1, "closing marks the graph");
+    await page.mouse.click(b.mid.x, b.mid.y);
+    now = (await page.evaluate(() => window.traffic.blocks())).find((x) => x.id === b.id);
+    assert.ok(!now.closed, "another tap opened it");
+    // close every street: at least one way out of each crossing stays open
+    const all = await page.evaluate(() => window.traffic.blocks());
+    for (const x of all) if (x.mid.y > 120 && x.mid.y < 760) await page.mouse.click(x.mid.x, x.mid.y);
+    const left = await page.evaluate(() => window.traffic.state.road.J.filter((J) => J.outb.every((o) => !o || o.closed)).length);
+    assert.equal(left, 0, "a crossing was left with no way out");
+  } finally { await browser.close(); server.close(); }
+});

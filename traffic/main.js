@@ -3,7 +3,7 @@
 import { isBackground } from "../shared/cohesion.js";
 import { makeRoad, spreadCars, step, addCar, removeCar, addDeer, maxCars, setBehavior, laneOpen, CAR_LEN, MIN_GAP } from "./sim.js";
 import { COLORS, speedCss, screenDpr } from "./colors.js";
-import { makeCross, stepCross, seedCars, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN, CURB, RING_HALF, ISLAND_R, RAMP_W, ramps } from "./cross.js";
+import { makeCross, stepCross, seedCars, blocks, setClosed, carPoint as crossPoint, lightFor, segAt, LANE_W, ARMS, RING_R, BOX, RING_IN, CURB, RING_HALF, ISLAND_R, RAMP_W, ramps } from "./cross.js";
 import "./about.js";
 
 const background = isBackground();
@@ -508,6 +508,7 @@ function drawStreets() {
 function drawCrossTraffic() {
   const road = state.road, k = L.ppm, ring = road.control === "roundabout", stop = ring ? RING_IN : BOX;
   const at = (J, x, y) => XY(J.o[0] + x, J.o[1] + y);
+  if (isGrid()) for (const seg of blocks(road)) if (seg.closed) drawClosed(seg, 1);
   for (const car of road.cars) {
     const q = crossPoint(car), p = XY(q.x, q.y);
     drawCar(car, 1, 1, null, { x: p.x, y: p.y, a: q.a });
@@ -970,7 +971,60 @@ function drawCenterHint(now) {
   overlayText(`${verb()} the road to send a deer across`, cx, cy, { align: "center", size: Math.max(15, Math.min(22, r / 9)), alpha: a, maxW: r * 1.7, id: "center-hint" });
 }
 
+// ---------------------------------------------------------------- closing streets (the grid)
+/** The block of street nearest (x, y) on screen (world px), if it's close enough to mean it. */
+function pickBlock(x, y) {
+  if (!isGrid()) return null;
+  const road = state.road, reach = Math.max(14 / view.z, road.hw * L.ppm * 1.8);
+  let best = null, bd = reach;
+  for (const seg of blocks(road)) {
+    const [[x0, y0], [x1, y1]] = seg.pts, a = XY(x0, y0), b = XY(x1, y1);
+    const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy, t = ((x - a.x) * dx + (y - a.y) * dy) / l2;
+    if (t < 0.05 || t > 0.95) continue;   // (not the crossings themselves)
+    const d = Math.hypot(a.x + t * dx - x, a.y + t * dy - y);
+    if (d < bd) { bd = d; best = seg; }
+  }
+  return best;
+}
+/** A street may close unless it's the last way out of the crossing it leaves. */
+function canClose(seg) {
+  const J = state.road.J.find((J) => J.outb.includes(seg));
+  return !J || J.outb.some((o) => o && o !== seg && !o.closed);
+}
+/** A closed block: faded, with a striped barrier across each end. */
+function drawClosed(seg, alpha) {
+  const road = state.road, k = L.ppm;
+  const [[x0, y0], [x1, y1]] = seg.pts, len = Math.hypot(x1 - x0, y1 - y0), dx = (x1 - x0) / len, dy = (y1 - y0) / len;
+  const half = road.hw * k, a = XY(x0, y0), b = XY(x1, y1);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "rgba(236,230,216,.55)";
+  ctx.translate(a.x, a.y); ctx.rotate(Math.atan2(dy, dx));
+  const L2 = len * k;
+  ctx.fillRect(0, -half, L2, half * 2);
+  const bar = Math.max(1.5, 1.4 * k), n = 6;
+  for (const at of [1.5 * k, L2 - 1.5 * k - bar]) {
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 ? "#fbf8f1" : "#e07a2f";
+      ctx.fillRect(at, -half + (2 * half * i) / n, bar, (2 * half) / n);
+    }
+  }
+  ctx.restore();
+}
+function toggleBlock(seg) {
+  if (!seg.closed && !canClose(seg)) return false;
+  setClosed(state.road, seg, !seg.closed);
+  markChange();
+  return true;
+}
+
 function drawHover() {
+  if (hover && isGrid() && !gesture.drag && !background) {
+    const w = toWorld(hover.x, hover.y), seg = pickBlock(w.x, w.y);
+    if (seg && !seg.closed && canClose(seg)) drawClosed(seg, 0.45);
+    canvas.style.cursor = seg && (seg.closed || canClose(seg)) ? "pointer" : "default";
+    return;
+  }
   if (!hover || background || gesture.drag) { canvas.style.cursor = gesture.drag ? "grabbing" : "default"; return; }
   const w = toWorld(hover.x, hover.y), target = pick(w.x, w.y);
   if (target.x != null) drawDeerAt(deerSpot(target.x), 0, 1, 0.45);
@@ -1048,6 +1102,7 @@ function onUp(e) {
 function onTap(e) {
   if (background) return;
   const w = toWorld(e.clientX, e.clientY);
+  if (isGrid()) { const seg = pickBlock(w.x, w.y); if (seg) toggleBlock(seg); return; }
   const { x } = pick(w.x, w.y);
   if (x == null) return;
   addDeer(state.road, deerSpot(x), DEER_SECS);
@@ -1230,7 +1285,7 @@ const GRID_CAPTIONS = {
   roundabout: "A grid of roundabouts.",
 };
 function hintFor(kind, centerUp, control = settings.control) {
-  if (kind === "grid") return `${GRID_CAPTIONS[control]} Cars turn at random at every crossing. Add cars to see if it locks up.`;
+  if (kind === "grid") return `${GRID_CAPTIONS[control]} Cars turn at random at every crossing. ${verb()} a street to close it.`;
   if (kind === "crossing") return CROSS_CAPTIONS[control];
   const cap = CAPTIONS[kind];
   return cap ? `${cap} ${verb()} the road for a deer.`
@@ -1398,6 +1453,6 @@ syncPanel(); syncPause(); syncSpeed(); syncHint();
 document.fonts?.ready.then(() => layout());
 requestAnimationFrame(tick);
 
-window.traffic = { graph: () => ({ pts: graph.pts.length, marks: graph.marks.length, metric: graph.metric }), state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), zoom: () => ({ ...view }), toScreen, screen: () => ({ W, H, EDGE }),
+window.traffic = { blocks: () => blocks(state.road).map((s) => ({ id: s.id, closed: !!s.closed, mid: toScreen(XY((s.pts[0][0] + s.pts[1][0]) / 2, (s.pts[0][1] + s.pts[1][1]) / 2).x, XY((s.pts[0][0] + s.pts[1][0]) / 2, (s.pts[0][1] + s.pts[1][1]) / 2).y) })), graph: () => ({ pts: graph.pts.length, marks: graph.marks.length, metric: graph.metric }), state, settings, restart, layout, L, roadAt, carPose, overlays: () => overlayBoxes.slice(), signs: () => signBoxes.slice(), zoom: () => ({ ...view }), toScreen, screen: () => ({ W, H, EDGE }),
   // the stretch of road on screen (m), for checking the stats against what's drawn
   view: () => (state.road.ring ? { lo: 0, hi: state.road.length } : { lo: viewOff(), hi: Math.min(state.road.length, viewOff() + L.path.len / L.ppm) }) };

@@ -1,7 +1,7 @@
 // Tests for the crossing. Run: node --test
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boxBlockers, carPoint as boxCarPoint, segAt as boxSegAt, makeCross, stepCross, carPoint, carAhead, lightFor, onAsphalt, CONTROLS } from "./cross.js";
+import { blocks, setClosed, boxBlockers, carPoint as boxCarPoint, segAt as boxSegAt, makeCross, stepCross, carPoint, carAhead, lightFor, onAsphalt, CONTROLS } from "./cross.js";
 
 const MPH = 0.44704;
 const crossing = (control, perMin, seed) => makeCross({ control, inflow: perMin / 60, seed, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
@@ -219,4 +219,21 @@ test("grid: a car stopped at the far side of a crossing doesn't block a turn who
     }
   }
   assert.ok(checked > 0, "no waits to check");
+});
+
+test("grid: nobody drives onto a closed street, except a car already pulling out onto it", () => {
+  const r = makeCross({ control: "light", rows: 4, cols: 4, block: 70, arm: 150, oneWay: true, inflow: 3, seed: 1, v0: 30 * MPH, a: 1.3 * MPH, behavior: "mixed" });
+  for (let t = 0; t < 60; t += 0.05) stepCross(r, 0.05);
+  // close every other block in the middle of the grid (never a crossing's only way out)
+  const shut = blocks(r).filter((s, i) => i % 3 === 1);
+  for (const s of shut) setClosed(r, s, true);
+  const on = new Set(shut.flatMap((s) => s.cars));
+  const pulling = new Set(r.cars.filter((c) => shut.includes(c.path[c.legs[c.leg].outSi]) && (c.go || c.si > c.legs[c.leg].si)));
+  for (let t = 0; t < 120; t += 0.05) {
+    stepCross(r, 0.05);
+    for (const s of shut) for (const c of s.cars) assert.ok(on.has(c) || pulling.has(c), `car ${c.id} drove onto closed ${s.id} at t ${r.time.toFixed(1)}`);
+  }
+  for (const s of shut) setClosed(r, s, false);
+  for (let t = 0; t < 120; t += 0.05) stepCross(r, 0.05);
+  assert.ok(shut.some((s) => s.cars.length), "reopened streets get traffic again");
 });
