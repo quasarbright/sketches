@@ -28,6 +28,43 @@ function serve() {
   return new Promise((ok) => server.listen(0, () => ok(server)));
 }
 
+// Every button that shows an icon has to draw it: a broken stylesheet once left the four buttons
+// around the speed readout as blank boxes.
+test("every icon button draws its icon", { timeout: 120000 }, async () => {
+  const server = await serve();
+  const browser = await chromium.launch();
+  try {
+    for (const [name, w, h, touch] of [["phone", 375, 812, true], ["desktop", 1440, 900, false]]) {
+      const page = await browser.newPage({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch });
+      await page.goto(`http://localhost:${server.address().port}/traffic/index.html`);
+      await page.waitForFunction(() => window.traffic?.state?.road);
+      await page.waitForTimeout(300);
+      const buttons = await page.$$("button.tj-icon");
+      assert.ok(buttons.length >= 4, `${name}: only ${buttons.length} icon buttons found`);
+      for (const b of buttons) {
+        const label = await b.evaluate((e) => e.getAttribute("aria-label") || e.id);
+        const png = (await b.screenshot()).toString("base64");
+        // count the pixels that clearly differ from the button's own background
+        const ink = await page.evaluate(async (src) => {
+          const img = new Image(); img.src = "data:image/png;base64," + src; await img.decode();
+          const c = document.createElement("canvas"); c.width = img.width; c.height = img.height;
+          const g = c.getContext("2d"); g.drawImage(img, 0, 0);
+          const d = g.getImageData(0, 0, c.width, c.height).data;
+          const at = (x, y) => (y * c.width + x) * 4, m = at(3, c.height >> 1), bg = [d[m], d[m + 1], d[m + 2]];
+          let n = 0;
+          for (let y = 4; y < c.height - 4; y++) for (let x = 4; x < c.width - 4; x++) {
+            const i = at(x, y);
+            if (Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 120) n++;
+          }
+          return n;
+        }, png);
+        assert.ok(ink > 15, `${name}: the "${label}" button draws no icon (${ink} dark pixels)`);
+      }
+      await page.close();
+    }
+  } finally { await browser.close(); server.close(); }
+});
+
 const SIZES = [["chrome folded", 386, 534, true], ["phone", 375, 812, true], ["duo landscape", 871, 553, true], ["desktop", 1440, 900, false]];
 const ROADS = ["ring", "open", "merge", "zipper"];
 
