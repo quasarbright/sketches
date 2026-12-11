@@ -272,7 +272,8 @@ function joinAsGuest(code, as) {
   mode = "guest";
   roomCode = code;
   setRoomInUrl(code);
-  if (!everJoined) { screen = "connecting"; lostSince ||= now(); }
+  // after "Room not found" the tries go on quietly, like card-table's, in case the host turns up
+  if (!everJoined) { if (screen !== "notfound") screen = "connecting"; lostSince ||= now(); }
   // give this try time to find the host before the heartbeat counts the host as gone
   lastHostMsg = now();
   render();
@@ -315,10 +316,11 @@ function joinAsGuest(code, as) {
 function hostLost(reason) {
   if (mode !== "guest") return;
   if (!everJoined) {
-    // finding the host can take a few seconds (the relays introduce the browsers), so a room
-    // counts as missing once the tries since the first have run past 10 seconds
+    // finding the host can take a while (the relays introduce the browsers, then the browsers
+    // try every way through to each other), so a room counts as missing once the tries since
+    // the first have run past 25 seconds
     lostSince ||= now();
-    if (now() - lostSince > 10000) { screen = "notfound"; render(); return; }
+    if (now() - lostSince > 25000 && screen !== "notfound") { screen = "notfound"; render(); }
     setTimeout(() => mode === "guest" && !guestNet && joinAsGuest(roomCode), 1200);
     return;
   }
@@ -1480,7 +1482,7 @@ function onClick(e) {
   if (d.kick) { ui.confirmKick = null; send({ t: "hostKick", target: d.kick }); return; }
   switch (d.act) {
     case "home": leaveRoom(); return;
-    case "retry": lostSince = null; joinAsGuest(roomCode); return;
+    case "retry": lostSince = null; screen = "connecting"; if (guestNet) render(); else joinAsGuest(roomCode); return;
     case "join-code": {
       const code = (document.getElementById("code-input").value || "").toUpperCase().replace(/[^A-Z]/g, "");
       if (code.length !== 4) { toast("Enter a 4-letter room code"); return; }

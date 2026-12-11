@@ -29,8 +29,10 @@ const RELAYS = [
 ];
 // How long a new host listens for someone already hosting the room before taking it.
 const CLAIM_MS = 1500;
-// How long a guest waits to find the host before giving up on this try.
-const FIND_MS = 12000;
+// How long a guest waits to find the host before giving up on this try. Some networks (an office
+// wifi, 2026-12) take well over 12 seconds to connect the browsers; card-table, which waits 25
+// seconds and then keeps listening, got through there when this game, giving up at 12, didn't.
+const FIND_MS = 30000;
 // How long a tab stays in a room after its last host or guest there ends, so a retry or a guest
 // taking over as host reuses the connections it already has.
 const LINGER_MS = 20000;

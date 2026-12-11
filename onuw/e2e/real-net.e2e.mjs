@@ -76,12 +76,12 @@ test("players in separate browsers find each other through the relays, and a los
   for (const g of guests) assert.deepEqual(g.errors, []);
 });
 
-test("a room nobody hosts says so", { skip: !ON, timeout: 60000 }, async () => {
+test("a room nobody hosts says so", { skip: !ON, timeout: 90000 }, async () => {
   const g = await player();
   await g.goto(`${base}?room=QQZZ&fast`);
   await g.fill("#name-input", "Ana");
   const t0 = Date.now();
   await g.click("button[data-as=player]");
-  await g.getByText("Room not found").waitFor({ timeout: 40000 });
+  await g.getByText("Room not found").waitFor({ timeout: 70000 });
   console.log(`# not found after ${Date.now() - t0} ms`);
 });
