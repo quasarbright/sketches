@@ -198,7 +198,7 @@ function showFailure(s, attempted) {
       <p>This timeline never settles. It flips between two versions forever: in one, <b>${lifeName(k)}</b>
       ${keysText(s.cycle[0][k])}, and in the other it ${keysText(s.cycle[1 % s.cycle.length][k])}.</p>
       <p>The board flickers between the two at turn ${turn}, where they first differ.</p>`,
-      [{ label: "undo", primary: true, run: undo }]);
+      [{ label: "undo", primary: true, run: undo }, { label: "look", run: hideCard }]);
   } else {
     S.mode = "fail";
     const msg = {
@@ -492,8 +492,8 @@ function render() {
   if (S.mode === "paradox") {
     const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
     ctx.fillStyle = "rgba(224,85,107,.12)"; ctx.fillRect(0, 0, L.w * s, L.h * s);
-    ctx.fillStyle = C.danger; ctx.font = `700 ${Math.round(Math.max(11, s * .22))}px "JetBrains Mono"`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-    ctx.fillText(`version ${which}, turn ${turn}`, s * .2, s * .15); ctx.textBaseline = "alphabetic";
+    const h = $("hint"), txt = `<b style="color:${C.danger}">Paradox.</b> Showing version ${which} at turn ${turn}. Press <kbd>Z</kbd> to undo.`;
+    if (h.innerHTML !== txt) h.innerHTML = txt;
   }
   drawTimeline(...tlArgs);
 }
