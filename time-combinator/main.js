@@ -1,5 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797090299";
-import { LEVELS } from "./levels.js?v=1797090299";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797090609";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797090609";
+import { LEVELS } from "./levels.js?v=1797090609";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -287,6 +288,7 @@ function showStep(before, after, sim) {
   // crates slide too; a jump back puts them straight back where they start
   const crates = (after.crates || []).map((to, i) => ({ from: wrap ? to : before.crates?.[i] ?? to, to }));
   S.anim = { moves, crates, t0: now, dur: STEP_MS };
+  if (sim) stepSounds(before, after, wrap);
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
   const at = now + STEP_MS;
   after.copies.forEach((c, i) => {
@@ -298,6 +300,25 @@ function showStep(before, after, sim) {
     // a door closing on someone: a red flash and a squash
     if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
   });
+}
+
+// what you hear for a step: the same for live play and the replay, like everything else in showStep
+function stepSounds(before, after, wrap) {
+  if (wrap) return sfx.back();
+  const L = S.L, land = (f) => setTimeout(f, STEP_MS * .8);
+  const live = after.copies[S.game.live];
+  if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
+  if (live?.failed && S.replay == null) sfx.bump();
+  if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
+  if (after.copies.some((c, i) => before.copies[i] && c.keys > before.copies[i].keys) || after.copies.some((c, i) => before.copies[i] && c.batts > before.copies[i].batts)) land(sfx.key);
+  if (after.keys.some((k, i) => L.tiles[i] === "lock" && k !== before.keys[i])) land(sfx.lock);
+  if (after.power.some((p, i) => p > (before.power[i] || 0) + 1)) land(sfx.battery);
+  if (after.open.some((o, c) => o && !before.open[c])) land(sfx.open);
+  else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
+  if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
+  if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
+  if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
+  if (after.copies.some((c, i) => c.dead && !before.copies[i]?.dead)) land(sfx.crush);
 }
 
 // ---------- cards ----------
@@ -325,6 +346,7 @@ function showShift(s) {
     <p>You're playing in the settled version.</p>`, [{ label: "ok", primary: true, run: hideCard }]);
 }
 function showFailure(s, attempted) {
+  setTimeout(sfx.paradox, STEP_MS);
   S.settle = s;
   if (s.reason === "cycle") {
     S.mode = "paradox";
@@ -358,6 +380,7 @@ function showFailure(s, attempted) {
   }
 }
 function showSolved(s) {
+  setTimeout(sfx.solved, STEP_MS);
   const i = LEVELS.findIndex((l) => l.id === S.levelId);
   const next = i >= 0 ? LEVELS[i + 1] : null;
   const watch = { label: "watch it", run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } };
@@ -1173,6 +1196,10 @@ if (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && 
 document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
 $("edit").onclick = () => setEditing(!S.editing);
 $("to-levels").onclick = () => showScreen("levels");
+const muteLabel = () => { $("mute").innerHTML = isMuted() ? "&#128263;&#xFE0E;" : "&#128266;&#xFE0E;"; $("mute").dataset.tooltip = isMuted() ? "Sound off (M)" : "Sound on (M)"; };
+$("mute").onclick = () => { setMuted(!isMuted()); muteLabel(); };
+muteLabel();
+document.addEventListener("keydown", (e) => { if (e.key === "m" && !e.metaKey && !e.ctrlKey && !e.target.closest("input, textarea")) $("mute").click(); });
 $("l-back").onclick = () => showScreen("title");
 $("t-play").onclick = () => playLevel(firstUnsolved());
 $("t-levels").onclick = () => showScreen("levels");
