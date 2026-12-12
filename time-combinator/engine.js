@@ -10,22 +10,20 @@
 //   n-th exit O.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
-//   (walking into a wall, dropping with empty hands) fails quietly.
-// - Keys: you hold at most one. Stepping onto a tile with empty hands (or being pushed onto it, or
-//   coming out of an exit) picks up one key there, including out of a key slot. Drop puts one key on the tile you're standing on; it stays there until someone else
-//   steps onto that tile. Handing a key to a past self means dropping it in its path.
+//   (walking into a wall) fails quietly.
+// - Keys: you hold at most one, and everything happens by walking (see pickUp below).
 // - A timeline is consistent when what every copy carries into the portal equals what the next
 //   copy came out with. settle() finds that by re-running the loop: start from what you played,
 //   feed each round's departures back in as arrivals, and stop when two rounds match. A repeat
 //   of an older round is a paradox: it would flip between timelines forever.
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-export const ACTIONS = ["up", "down", "left", "right", "wait", "drop"];
+export const ACTIONS = ["up", "down", "left", "right", "wait"];
 
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
 //   P  portal (in)   O  portal exit (the n-th P leads to the n-th O)  k  key           p  plate (doors open while every plate is stood on)
-//   D  door          1-9  key slot: drop keys into it; once it holds that many, doors open for good
+//   D  door          1  lock: holds one key. Once every lock holds a key, doors open for good
 //   b  battery       s  socket: stepping on it with a battery uses the battery up and opens doors
 //                       for POWER turns
 export function parseLevel(text) {
@@ -48,7 +46,7 @@ export function parseLevel(text) {
     else if (c === "s") t = "socket";
     else if (c === "p") t = "plate";
     else if (c === "D") t = "door";
-    else if (c >= "1" && c <= "9") { t = "lock"; lockN[i] = +c; }
+    else if (c >= "1" && c <= "9") { t = "lock"; lockN[i] = 1; }
     tiles[i] = t;
   }
   // pairOf[i] = which portal/exit pair tile i belongs to
@@ -65,7 +63,7 @@ export function levelToText(L) {
       const i = y * L.w + x, t = L.tiles[i];
       r += i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P"
         : t === "exit" ? "O" : t === "plate" ? "p" : t === "door" ? "D"
-        : t === "lock" ? String(L.lockN[i]) : t === "socket" ? "s" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
+        : t === "lock" ? "1" : t === "socket" ? "s" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
     }
     out.push(r);
   }
@@ -109,11 +107,15 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const power = L.tiles.map(() => 0);
   let latched = L.lockN.map(() => false);
   const sealed = L.pins.map(() => false);
+  const locks = L.tiles.map((t, i) => (t === "lock" ? i : -1)).filter((i) => i >= 0);
   const queue = copies.slice(1);
   copies[0].pos = L.start; copies[0].emerged = 0;
   const pickUp = (c) => {
-    // you can only hold one key: walking onto keys with empty hands takes one (out of a slot too)
-    if (keys[c.pos] > 0 && c.keys === 0) { c.keys = 1; keys[c.pos]--; }
+    // everything happens by walking. You hold one key at most: stepping onto a key with empty hands
+    // picks it up; stepping onto an empty lock with a key puts it in; onto a full lock with empty
+    // hands takes it back out
+    if (L.tiles[c.pos] === "lock" && c.keys > 0 && keys[c.pos] === 0) { c.keys--; keys[c.pos] = 1; }
+    else if (keys[c.pos] > 0 && c.keys === 0) { c.keys = 1; keys[c.pos]--; }
     if (batts[c.pos] > 0) { c.batts += batts[c.pos]; batts[c.pos] = 0; }
     // a socket takes one battery and burns through it
     if (L.tiles[c.pos] === "socket" && power[c.pos] === 0 && c.batts > 0) { c.batts--; power[c.pos] = POWER; }
@@ -183,15 +185,10 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
         }
         c.pos = to;
         enter(c, t);
-      } else if (a === "drop") {
-        // a key if you have one, else a battery
-        if (c.keys > 0) { c.keys--; keys[c.pos]++; }
-        else if (c.batts > 0) { c.batts--; batts[c.pos]++; }
-        else c.failed = true;
       }
     }
-    // a key slot latches for good once it holds enough keys; plates only count while stood on
-    for (let i = 0; i < keys.length; i++) if (L.tiles[i] === "lock" && keys[i] >= L.lockN[i]) latched[i] = true;
+    // once every lock holds a key at the same time, the doors open for good; plates only count while stood on
+    if (locks.length && locks.every((i) => keys[i] > 0)) for (const i of locks) latched[i] = true;
     // a door can't close on someone standing in it
     open = doorsOpen() || copies.some((c) => c.emerged >= 0 && c.gone < 0 && L.tiles[c.pos] === "door");
     for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;

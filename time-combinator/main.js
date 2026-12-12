@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797050560";
-import { LEVELS } from "./levels.js?v=1797050560";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797052161";
+import { LEVELS } from "./levels.js?v=1797052161";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -30,7 +30,7 @@ const S = {
   mode: "play", // play | paradox | fail | solved
   settle: null, flick: null,
   viewTurn: null, replay: null,
-  editing: false, tool: "wall", lockN: 2,
+  editing: false, tool: "wall", lockN: 1,
   anim: null, flashes: [], lastShown: null,
   solved: new Set(JSON.parse(localStorage.getItem("tc:solved") || "[]")),
 };
@@ -92,7 +92,7 @@ function renderLevelButtons() {
 const PLAY_KEYS = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
   w: "up", s: "down", a: "left", d: "right", " ": "wait", ".": "wait",
-  e: "drop", q: "drop", z: "undo", Backspace: "undo", r: "restart",
+  z: "undo", Backspace: "undo", r: "restart",
 };
 
 function act(a) {
@@ -830,7 +830,7 @@ tl.addEventListener("pointermove", (e) => {
 const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
   ["battery", "Battery: walk onto it to pick it up"], ["socket", `Socket: step on it holding a battery to open doors for ${POWER} turns. Uses the battery up`],
-  ["door", "Door"], ["lock", "Key slot: drop keys in; once it holds enough, doors open for good"],
+  ["door", "Door"], ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock has a key, doors open for good"],
   ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more trips back"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
 ];
 function buildTools() {
@@ -931,7 +931,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("
 $("restart").onclick = () => restart(true);
 $("edit").onclick = () => setEditing(!S.editing);
 document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
-$("lock-n").oninput = (e) => { S.lockN = +e.target.value; $("v-lock").textContent = S.lockN; };
+
 $("share").onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); $("share").textContent = "copied"; } catch { $("share").textContent = "copy failed"; }
   setTimeout(() => ($("share").textContent = "copy link"), 1500);

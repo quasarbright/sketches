@@ -9,7 +9,7 @@ const JINN = `
 ##########
 #S.......#
 #........#
-#...2...k#
+#..1.1..k#
 #P......O#
 ######D###
 ######G###`;
@@ -39,7 +39,7 @@ test("alone, young picks up the key and goes into the portal holding it", () => 
   assert.deepEqual(s.departures, [1]);
 });
 
-test("jinn: a 2-key slot filled in a level that has one key, settled on the first round", () => {
+test("jinn: two locks filled in a level that has one key, settled on the first round", () => {
   const L = parseLevel(JINN);
   const { g, events } = play(L, [youngTape, olderTape]);
   assert.equal(events.length, 2);
@@ -49,13 +49,15 @@ test("jinn: a 2-key slot filled in a level that has one key, settled on the firs
   assert.ok(events[1].settle.ok, events[1].settle.reason);
   assert.equal(events[1].settle.rounds.length, 1);
   assert.ok(g.solved);
-  const sim = events[1].settle.sim, slot = L.tiles.indexOf("lock");
-  // two keys sat in the slot at once, so the door latched
-  assert.ok(sim.frames.some((fr) => fr.keys[slot] === 2));
-  assert.ok(sim.frames.at(-1).latched[slot]);
-  // young found the key's tile empty and took its key out of the slot instead
-  assert.deepEqual(sim.departures.slice(0, 1), [1]);
+  const sim = events[1].settle.sim;
+  const locks = L.tiles.map((t, i) => (t === "lock" ? i : -1)).filter((i) => i >= 0);
+  assert.equal(locks.length, 2);
+  // both locks held a key at once, so the door latched, and it stayed open after one was taken out
+  assert.ok(sim.frames.some((fr) => locks.every((i) => fr.keys[i] === 1)));
+  assert.ok(sim.frames.at(-1).latched[locks[0]]);
   assert.equal(sim.frames.at(-1).keys.reduce((a, b) => a + b, 0), 1);
+  // young went in holding the key it took back out of a lock
+  assert.deepEqual(sim.departures.slice(0, 1), [1]);
 });
 
 test("you can only hold one key at a time", () => {
@@ -69,10 +71,25 @@ test("you can only hold one key at a time", () => {
   assert.equal(sim.frames[2].keys[L.w + 3], 1);
 });
 
-test("if older doesn't drop its key in the slot, the door never opens", () => {
+test("walking onto an empty lock puts your key in; onto a full one with empty hands takes it out", () => {
+  const L = parseLevel(`
+########
+#Sk1...#
+#P....O#
+########`);
+  const sim = simulate(L, [["right", "right", "left", "right"]], []);
+  const lock = L.w + 3;
+  assert.equal(sim.frames[2].keys[lock], 1);   // key in
+  assert.equal(sim.frames[2].copies[0].keys, 0);
+  assert.equal(sim.frames[4].keys[lock], 0);   // walked off and back on with empty hands: key out
+  assert.equal(sim.frames[4].copies[0].keys, 1);
+});
+
+test("if older fills only one lock, the door never opens", () => {
   const L = parseLevel(JINN);
-  const noDrop = olderTape.map((a) => (a === "drop" ? "wait" : a));
-  const { g } = play(L, [youngTape, noDrop]);
+  // older puts its key in the right lock, then heads straight for the door
+  const lazy = ["left", "left", "left", "up", "down", "right", "down", "down"];
+  const { g } = play(L, [youngTape, lazy]);
   assert.ok(!g.solved);
 });
 
@@ -188,19 +205,6 @@ test("a level needs an exit for every portal", () => {
   assert.deepEqual(checkLevel(parseLevel("#SPPOG#")), ["an exit for every portal"]);
 });
 
-test("a dropped key stays put until someone else steps on that tile", () => {
-  const L = parseLevel(`
-#######
-#Sk...#
-#P...O#
-#######`);
-  const sim = simulate(L, [["right", "drop", "wait", "right", "left"]], []);
-  // picked up on stepping in, dropped, not picked back up while standing there, then picked up again on return
-  assert.equal(sim.frames[2].copies[0].keys, 0);
-  assert.equal(sim.frames[2].keys[L.w + 2], 1);
-  assert.equal(sim.frames[3].copies[0].keys, 0);
-  assert.equal(sim.frames[5].copies[0].keys, 1);
-});
 
 test("battery: your past self powers the socket while you wait at the door", () => {
   const lv = LEVELS.find((l) => l.id === "battery");

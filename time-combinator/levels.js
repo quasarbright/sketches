@@ -23,22 +23,23 @@ export const LEVELS = [
   {
     id: "jinn",
     name: "Jinn",
-    hint: "The slot needs two keys to open the door for good, and there's only one key. You can hold one key at a time; walk onto a key to pick it up, drop to put it down.",
+    hint: "The door opens for good once both locks hold a key, and there's only one key. You hold one key at most: walk onto a key to take it, onto an empty lock to put it in, onto a full lock to take it back out.",
     map: `
 ##########
 #S.......#
 #........#
-#...2...k#
+#..1.1..k#
 #P......O#
 ######D###
 ######G###`,
-    // before the portal: wait, fetch the key, walk over the slot, go in with the key.
-    // after: you come out with that key. Drop it in the slot, fetch the level's key before your past
-    // self gets there, drop it in too: the door opens for good. Your past self finds the key gone,
-    // walks over the slot, takes one key back out and carries it into the portal, so you had one.
+    // before the portal: wait, cross the left lock empty-handed, fetch the key, go round the locks
+    // into the portal. After: you come out with that key. Put it in the right lock, fetch the level's
+    // key before your past self gets there, put it in the left lock: the door opens for good. Your
+    // past self finds the key gone, takes the key back out of the left lock and carries it into the
+    // portal, so you had it. The key in your hands never came from anywhere.
     solution: [
-      [...rep("wait", 4), ...rep("right", 7), "down", "down", ...rep("left", 4), "down", ...rep("left", 3)],
-      [...rep("left", 4), "up", "drop", ...rep("right", 4), ...rep("left", 4), "drop", "down", "right", "right", "down", "down"],
+      [...rep("wait", 10), "right", "right", "down", "down", ...rep("right", 5), "down", ...rep("left", 7)],
+      ["left", "left", "left", "up", "right", "right", "right", ...rep("left", 5), "down", "right", "right", "right", "down", "down"],
     ],
   },
   {
