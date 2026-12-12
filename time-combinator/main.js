@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054883";
-import { LEVELS } from "./levels.js?v=1797054883";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056308";
+import { LEVELS } from "./levels.js?v=1797056308";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -119,8 +119,9 @@ function act(a) {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
-      // the jump is instant: you're at turn 0 on the portal, your past self back at the start
-      S.anim = null;
+      // the jump is instant (your past self is back at the start), but your own step onto the
+      // portal tile slides like any other move: you arrive there at turn 0
+      loopTween(before, shownFrame(), { [S.game.live - 1]: S.game.live }, 110);
       S.flashes = [{ at: performance.now(), pos: S.L.pouts[s.arrivals.at(-1)?.via ?? 0] }];
       if (s.rounds.length > 1) showShift(s);
     } else showFailure(s, r.game);
@@ -183,6 +184,17 @@ function crushFlashes(before, after) {
   after.copies.forEach((c, i) => {
     if (c.dead && !before.copies[i]?.dead) S.flashes.push({ at: performance.now(), pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
   });
+}
+// a jump back to t=0: everyone cuts to where they are at t=0, except whoever just stepped into a
+// portal, who slides from where they were onto it (copy `from` became copy `map[from]`)
+function loopTween(before, after, map, dur) {
+  if (!before || !after) { S.anim = null; return; }
+  const copies = after.copies.map((c) => ({ ...c }));
+  for (const [from, to] of Object.entries(map)) {
+    const b = before.copies[from];
+    if (b && b.here && copies[to]) copies[to] = { ...copies[to], pos: b.pos, here: true };
+  }
+  S.anim = { from: { ...after, copies }, t0: performance.now(), dur };
 }
 function tweenFrom(frame, dur = 110) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
 
@@ -610,7 +622,13 @@ function render() {
       const before = shownFrame(), now = performance.now();
       const wrapped = S.viewTurn != null && t < S.viewTurn;
       S.viewTurn = t;
-      if (wrapped) { S.anim = null; for (const c of sim.frames[0].copies) if (c.exit >= 0) S.flashes.push({ at: now, pos: c.exit }); }
+      if (wrapped) {
+        // whoever steps into a portal on the last turn slides onto it, then the loop starts again
+        const map = {};
+        sim.copies.forEach((c) => { if (c.gone === before.t + 1 && sim.copies[c.k + 1]) map[c.k] = c.k + 1; });
+        loopTween(before, sim.frames[0], map, 240);
+        for (const c of sim.frames[0].copies) if (c.exit >= 0) S.flashes.push({ at: now, pos: c.exit });
+      }
       else tweenFrom(before, 240);
       // a flash wherever someone comes out of a portal this turn
       const f = sim.frames[t], p = sim.frames[t - 1];
