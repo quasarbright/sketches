@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056601";
-import { LEVELS } from "./levels.js?v=1797056601";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056915";
+import { LEVELS } from "./levels.js?v=1797056915";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -106,23 +106,18 @@ function act(a) {
   const r = press(S.L, S.game, a);
   if (!r.event) {
     S.hist.push(S.game); S.game = r.game;
-    tweenFrom(before);
-    crushFlashes(before, shownFrame());
+    showStep(before, shownFrame(), shownSim());
   } else if (r.event.type === "dead") {
     // a door closed on you: the run is over, undo to try again
     S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
-    S.anim = null;
-    crushFlashes(before, r.event.sim.frames.at(-1));
+    showStep(before, shownFrame(), r.event.sim);
     card("bad", `<h2>Crushed</h2><p>The door closed while you were standing in it.</p>`,
       [{ label: "undo", primary: true, run: undo }, { label: "look", run: hideCard }]);
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
-      // the jump is instant (your past self is back at the start), but your own step onto the
-      // portal tile slides like any other move: you arrive there at turn 0
-      loopTween(before, shownFrame(), { [S.game.live - 1]: S.game.live }, 110);
-      S.flashes = [{ at: performance.now(), pos: S.L.pouts[s.arrivals.at(-1)?.via ?? 0] }];
+      showStep(before, shownFrame(), s.sim);
       if (s.rounds.length > 1) showShift(s);
     } else showFailure(s, r.game);
   } else if (r.event.type === "goal") {
@@ -131,9 +126,7 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
       S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved]));
       renderLevelButtons();
-      tweenFrom(before);
-      // your timeline ends on the goal: you vanish there with a flash
-      S.flashes.push({ at: performance.now(), pos: S.L.goal, color: C.goal });
+      showStep(before, shownFrame(), s.sim);
       showSolved(s);
     } else showFailure(s, r.game);
   }
@@ -178,25 +171,38 @@ function shownFrame() {
   const sim = shownSim();
   return sim.frames[shownTurn(sim)] || null;
 }
-// anyone a door just closed on: a red flash and a squash where they stood
-function crushFlashes(before, after) {
-  if (!before || !after) return;
+// ONE way to go from the frame on screen to the next, used by live play and the replay alike
+// (Mike: "we should just be using the same code"). It sets up the slide from `before` to `after`
+// and the effects that the change between them calls for. `sim` is the timeline `after` belongs
+// to. When `after` is an earlier turn (a jump back to t=0), whoever stepped into a portal on that
+// last step slides onto it as the copy that comes back out of it, and everyone else cuts.
+const STEP_MS = 150;
+function showStep(before, after, sim) {
+  if (!before || !after) { S.anim = null; return; }
+  const now = performance.now();
+  let from = before;
+  if (after.t < before.t) {
+    const copies = after.copies.map((c) => ({ ...c }));
+    sim.copies.forEach((c) => {
+      const b = before.copies[c.k];
+      if (c.gone === before.t + 1 && b?.here && copies[c.k + 1]) copies[c.k + 1] = { ...copies[c.k + 1], pos: b.pos, here: true };
+    });
+    from = { ...after, copies };
+  }
+  S.anim = { from, t0: now, dur: STEP_MS };
+  // effects land when the slide does: the pulse as you come out, not while you're still stepping in
+  const at = now + STEP_MS;
   after.copies.forEach((c, i) => {
-    if (c.dead && !before.copies[i]?.dead) S.flashes.push({ at: performance.now(), pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
+    const b = before.copies[i];
+    // coming out of a portal: a pulse on it
+    if (c.here && c.exit >= 0 && !(b && b.here && after.t >= before.t)) S.flashes.push({ at, pos: c.exit });
+    // reaching the goal: a green flash as your timeline ends
+    if (c.done && !b?.done) S.flashes.push({ at, pos: c.pos, color: C.goal });
+    // a door closing on someone: a red flash and a squash
+    if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
   });
 }
-// a jump back to t=0: everyone cuts to where they are at t=0, except whoever just stepped into a
-// portal, who slides from where they were onto it (copy `from` became copy `map[from]`)
-function loopTween(before, after, map, dur) {
-  if (!before || !after) { S.anim = null; return; }
-  const copies = after.copies.map((c) => ({ ...c }));
-  for (const [from, to] of Object.entries(map)) {
-    const b = before.copies[from];
-    if (b && b.here && copies[to]) copies[to] = { ...copies[to], pos: b.pos, here: true };
-  }
-  S.anim = { from: { ...after, copies }, t0: performance.now(), dur };
-}
-function tweenFrom(frame, dur = 110) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
+function tweenFrom(frame, dur = STEP_MS) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
 
 // ---------- cards ----------
 function hideCard() { $("card").hidden = true; }
@@ -619,25 +625,9 @@ function render() {
     }
     if (S.replay && S.replay.holding !== wasHolding) updateHint();
     if (S.replay && S.viewTurn !== t) {
-      const before = shownFrame(), now = performance.now();
-      const wrapped = S.viewTurn != null && t < S.viewTurn;
+      const before = shownFrame();
       S.viewTurn = t;
-      if (wrapped) {
-        // whoever steps into a portal on the last turn slides onto it, then the loop starts again
-        const map = {};
-        sim.copies.forEach((c) => { if (c.gone === before.t + 1 && sim.copies[c.k + 1]) map[c.k] = c.k + 1; });
-        loopTween(before, sim.frames[0], map, 240);
-        for (const c of sim.frames[0].copies) if (c.exit >= 0) S.flashes.push({ at: now, pos: c.exit });
-      }
-      else tweenFrom(before, 240);
-      // a flash wherever someone comes out of a portal this turn
-      const f = sim.frames[t], p = sim.frames[t - 1];
-      if (f && p) f.copies.forEach((c, i) => {
-        const was = p.copies[i];
-        if (c.here && was.waiting) S.flashes.push({ at: now, pos: c.exit });
-        if (c.done && !was.done) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
-        if (c.dead && !was.dead) S.flashes.push({ at: now, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
-      });
+      showStep(before, sim.frames[t], sim);
       updateHint();
     }
   }
@@ -730,34 +720,25 @@ function render() {
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
-  // stepping into a portal: sucked in while you play. The replay skips it (Mike), so the loop is
-  // seamless and the only effect is the pulse when they come back out at t=0
-  if (S.anim && !S.replay) for (const c of f.copies) {
-    const prev = S.anim.from?.copies[c.k];
-    if (c.here || !c.gone || !prev || !prev.here) continue;
-    const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), pin = L.pins[c.via] ?? L.pin, qx = pin % L.w, qy = Math.floor(pin / L.w);
-    const x = px + (qx - px) * ease, y = py + (qy - py) * ease, sc = 1 - .8 * ease;
-    ctx.save(); ctx.translate((x + .5) * s, (y + .5) * s); ctx.scale(sc, sc); ctx.rotate(ease * 2);
-    drawCopy(ctx, c, -s / 2, -s / 2, s, { alpha: (c.k === S.game.live || S.replay ? 1 : .62) * (1 - ease * .5), live: false });
-    ctx.restore();
-  }
-  // stepping onto the goal: your timeline ends there, but the step itself slides like any other move
+  S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
+  // anyone leaving the board this turn, into a portal or onto the goal, slides onto that tile like
+  // any other move, then is gone
   if (S.anim) for (const c of f.copies) {
     const prev = S.anim.from?.copies[c.k];
-    if (!c.done || !prev || !prev.here || prev.done) continue;
+    if (c.here || !(c.gone || c.done || c.dead) || !prev || !prev.here) continue;
     const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), gx = c.pos % L.w, gy = Math.floor(c.pos / L.w);
+    S.drawn.push({ k: c.k, x: px + (gx - px) * ease, y: py + (gy - py) * ease, age: lifeOffset(c.k) + c.local });
     drawCopy(ctx, c, (px + (gx - px) * ease) * s, (py + (gy - py) * ease) * s, s, { alpha: 1, live: false });
   }
   for (const c of f.copies) {
     if (!c.here) continue;
-    // in the replay, whoever made it to the goal is done: they vanish there
-    if (S.replay && sim.copies[c.k]?.goal >= 0 && turn >= sim.copies[c.k].goal) continue;
-    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live || S.replay ? 1 : .62;
+    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = 1;
     const prev = S.anim?.from?.copies[c.k];
     if (prev && prev.here && prev.pos !== c.pos) {
       const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w);
       x = px + (x - px) * ease; y = py + (y - py) * ease;
     } else if (S.anim && (!prev || !prev.here)) alpha *= ease;
+    S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local });
     drawCopy(ctx, c, x * s, y * s, s, { alpha, live: c.k === S.game.live && S.mode !== "paradox" });
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
     if (c.failed) {
@@ -778,6 +759,7 @@ function render() {
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
   for (const fl of S.flashes) {
     const t = (performance.now() - fl.at) / 900;
+    if (t < 0) continue; // not yet: it lands when its step's slide does
     {
       const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s;
       if (fl.squash) {
