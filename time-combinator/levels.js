@@ -332,21 +332,4 @@ export const LEVELS = [
       ["right", "wait", "down", "wait", "down", "down"],
     ],
   },
-  {
-    id: "fallow",
-    chapter: "Tangles",
-    name: "Fallow",
-    map: `
-#########
-#S....p.#
-#####.cP#
-#####pD##
-######G##
-#########`,
-    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
-    solution: [
-      ["right", "right", "right", "right", "down", "up", "right", "wait", "wait", "right", "down"],
-      ["left", ...rep("wait", 7), "down", "down"],
-    ],
-  },
 ];
