@@ -10,14 +10,17 @@
 //   n-th exit O.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
-//   (walking into a wall, grabbing with no key there) fails quietly.
+//   (walking into a wall, dropping with empty hands) fails quietly.
+// - Keys: stepping onto a tile (or being pushed onto it, or coming out of an exit) picks up every
+//   key there. Drop puts one key on the tile you're standing on; it stays there until someone else
+//   steps onto that tile. Handing a key to a past self means dropping it in its path.
 // - A timeline is consistent when what every copy carries into the portal equals what the next
 //   copy came out with. settle() finds that by re-running the loop: start from what you played,
 //   feed each round's departures back in as arrivals, and stop when two rounds match. A repeat
 //   of an older round is a paradox: it would flip between timelines forever.
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
-export const ACTIONS = ["up", "down", "left", "right", "wait", "grab", "drop", "give"];
+export const ACTIONS = ["up", "down", "left", "right", "wait", "drop"];
 
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
@@ -102,6 +105,8 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const sealed = L.pins.map(() => false);
   const queue = copies.slice(1);
   copies[0].pos = L.start; copies[0].emerged = 0;
+  const pickUp = (c) => { if (keys[c.pos] > 0) { c.keys += keys[c.pos]; keys[c.pos] = 0; } };
+  pickUp(copies[0]);
   const frames = [];
   const occupant = (i) => copies.find((c) => c.pos === i && c.gone < 0 && c.emerged >= 0);
   const doorsOpen = () => {
@@ -125,7 +130,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   for (let t = 0; t <= MAX_TURNS; t++) {
     // arrivals come out of the exit one at a time, when it's clear
     // the next in line comes out once its exit is clear; anyone behind waits for them
-    if (queue.length && queue[0].exit >= 0 && !occupant(queue[0].exit)) { const c = queue.shift(); c.pos = c.exit; c.emerged = t; }
+    if (queue.length && queue[0].exit >= 0 && !occupant(queue[0].exit)) { const c = queue.shift(); c.pos = c.exit; c.emerged = t; pickUp(c); }
     snap(t);
     // is the run over?
     if (live >= 0) {
@@ -166,18 +171,8 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
         }
         c.pos = to;
         enter(c, t);
-      } else if (a === "grab") {
-        if (keys[c.pos] > 0) { keys[c.pos]--; c.keys++; } else c.failed = true;
       } else if (a === "drop") {
         if (c.keys > 0) { c.keys--; keys[c.pos]++; } else c.failed = true;
-      } else if (a === "give") {
-        // to the copy you're facing, or else to whoever is next to you
-        const near = [c.face, "up", "right", "down", "left"].map((d) => {
-          const [dx, dy] = DIRS[d];
-          const x = c.pos % L.w + dx, y = Math.floor(c.pos / L.w) + dy;
-          return inBounds(x, y) ? occupant(y * L.w + x) : null;
-        }).find(Boolean);
-        if (near && c.keys > 0) { c.keys--; near.keys++; } else c.failed = true;
       }
     }
     // locks latch for good; plates only count while someone stands on them
@@ -189,6 +184,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     open = doorsOpen() || copies.some((c) => c.emerged >= 0 && c.gone < 0 && L.tiles[c.pos] === "door");
   }
   function enter(c, t) {
+    pickUp(c);
     const p = L.tiles[c.pos] === "portal" ? L.pairOf[c.pos] : -1;
     if (p >= 0 && !sealed[p]) { c.gone = t + 1; c.goneKeys = c.keys; c.via = p; sealed[p] = true; }
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
@@ -259,7 +255,9 @@ export function press(L, g, action) {
   const sim = liveSim(L, game);
   const me = sim.copies[g.live];
   if (me && me.gone >= 0) {
-    const start = sim.leaves.slice(0, g.live + 1);
+    // round 0 is what you played; past selves that haven't reached their portal yet are assumed
+    // to do what they did last time
+    const start = sim.leaves.slice(0, g.live + 1).map((l, k) => l ?? (k < g.live ? g.arrivals[k] : null));
     const s = settle(L, tapes, start, { upTo: g.live + 1 });
     if (!s.ok) return { game, event: { type: "loop", settle: s } };
     return {
@@ -268,7 +266,7 @@ export function press(L, g, action) {
     };
   }
   if (me && me.goal >= 0) {
-    const start = sim.leaves.slice(0, g.live);
+    const start = sim.leaves.slice(0, g.live).map((l, k) => l ?? g.arrivals[k]);
     const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live });
     return { game: { ...game, solved: s.ok ? s : null }, event: { type: "goal", settle: s } };
   }

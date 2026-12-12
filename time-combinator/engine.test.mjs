@@ -14,10 +14,10 @@ const JINN = `
 ######D###
 ######G###`;
 
-// young: walk to the key, grab it, walk to the portal
-const youngTape = [...rep("right", 7), "down", "down", "grab", "down", ...rep("left", 7)];
-// older: beat young to the key, stand on the 2-key lock, hand young a key as it passes, leave
-const olderTape = ["up", "grab", ...rep("left", 4), ...rep("wait", 8), "give", "right", "right", "down", "down", "down"];
+// young: walk over the key (picking it up), walk to the portal
+const youngTape = [...rep("right", 7), "down", "down", "down", ...rep("left", 7)];
+// older: beat young to the key, stand on the 2-key lock, drop a key in young's path, leave
+const olderTape = ["up", ...rep("left", 4), "down", "drop", "right", "right", "down", "down"];
 
 function play(L, tapes) {
   let g = newGame(L), events = [];
@@ -34,7 +34,7 @@ test("level text round-trips", () => {
   assert.equal(levelToText(L), JINN.trim());
 });
 
-test("alone, young grabs the key and goes into the portal holding it", () => {
+test("alone, young picks up the key and goes into the portal holding it", () => {
   const L = parseLevel(JINN);
   const s = simulate(L, [youngTape], []);
   assert.deepEqual(s.departures, [1]);
@@ -50,28 +50,28 @@ test("jinn: a 2-key lock opened with a level that has one key, settled on the fi
   assert.ok(events[1].settle.ok, events[1].settle.reason);
   assert.equal(events[1].settle.rounds.length, 1);
   assert.ok(g.solved);
-  // young's own grab failed (older got there first) but it still went in with a key: the one older gave it
+  // young found the key tile empty (older got there first) but still went in with a key: the one
+  // older dropped in its path
   const sim = events[1].settle.sim;
-  const grabTurn = 9;
-  const f = sim.frames[grabTurn + 1].copies[0];
-  assert.equal(f.act, "grab");
-  assert.equal(f.failed, true);
+  assert.equal(sim.frames[9].copies[0].pos, parseLevel(JINN).w * 3 + 8);
+  assert.equal(sim.frames[9].copies[0].keys, 0);
   assert.deepEqual(sim.departures.slice(0, 1), [1]);
   // the door only opened because two keys existed at once on the lock
   assert.ok(sim.frames.some((fr) => fr.latched.some(Boolean)));
 });
 
-test("if older forgets to hand the key over, young goes in empty-handed and older could never have had it", () => {
+test("if older forgets to drop the key, young goes in empty-handed and older could never have had it", () => {
   const L = parseLevel(JINN);
-  const noGive = olderTape.map((a) => (a === "give" ? "wait" : a));
-  const { events } = play(L, [youngTape, noGive]);
+  const noDrop = olderTape.map((a) => (a === "drop" ? "wait" : a));
+  const { events } = play(L, [youngTape, noDrop]);
   const goal = events.find((e) => e.type === "goal");
-  // older came out with 1 key, but young now goes in with 0: next round older has 0 keys, the lock
-  // never opens, older can't reach the goal
+  // older came out with 1 key, but young now goes in with 0. Next round older has only the level's
+  // key, the lock stays shut and older ends up stuck in young's way, so young never reaches the
+  // portal, so older never existed: a paradox
   assert.ok(goal);
   assert.equal(goal.settle.ok, false);
-  assert.equal(goal.settle.reason, "nogoal");
-  assert.deepEqual(goal.settle.arrivals, [{ keys: 0, via: 0 }]);
+  assert.equal(goal.settle.reason, "cycle");
+  assert.deepEqual(goal.settle.rounds[1], [{ keys: 0, via: 0 }]);
 });
 
 const GRANDFATHER = `
@@ -184,4 +184,18 @@ test("each portal leads to its own exit (n-th P to n-th O)", () => {
 
 test("a level needs an exit for every portal", () => {
   assert.deepEqual(checkLevel(parseLevel("#SPPOG#")), ["an exit for every portal"]);
+});
+
+test("a dropped key stays put until someone else steps on that tile", () => {
+  const L = parseLevel(`
+#######
+#Sk...#
+#P...O#
+#######`);
+  const sim = simulate(L, [["right", "drop", "wait", "right", "left"]], []);
+  // picked up on stepping in, dropped, not picked back up while standing there, then picked up again on return
+  assert.equal(sim.frames[2].copies[0].keys, 0);
+  assert.equal(sim.frames[2].keys[L.w + 2], 1);
+  assert.equal(sim.frames[3].copies[0].keys, 0);
+  assert.equal(sim.frames[5].copies[0].keys, 1);
 });

@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797042962" />
+  <link rel="stylesheet" href="style.css?v=1797043108" />
 </head>
 <body>
   <div id="stage">
@@ -33,9 +33,7 @@
     <div class="tc-bar" id="bar">
       <div class="tc-acts">
         <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo</button>
-        <button class="btn" data-act="grab" data-tooltip="Grab (E): pick up a key from your tile">grab</button>
-        <button class="btn" data-act="drop" data-tooltip="Drop (Q): put a key down on your tile">drop</button>
-        <button class="btn" data-act="give" data-tooltip="Give (F): hand a key to the copy you're facing, or anyone next to you">give</button>
+        <button class="btn" data-act="drop" data-tooltip="Drop (Q): put a key down where you stand. You pick keys up by walking onto them">drop key</button>
       </div>
       <div class="tc-pad">
         <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
@@ -80,8 +78,10 @@
         self starts over too, pressing exactly the buttons you pressed. You both play out the same
         turns side by side.</p>
         <p>Your past self is a recording of button presses, not a video. It runs live, so you can
-        get in its way, push it, take the key it was going for or hand it one. A press that no
-        longer does anything (walking into a wall, grabbing an empty tile) just fails.</p>
+        get in its way, push it, take the key it was going for, or drop one in its path. A press
+        that no longer does anything (walking into a wall, dropping with empty hands) just fails.</p>
+        <p>You pick up keys by walking onto them. Drop puts one key down where you stand, and it
+        stays there until someone else steps on that tile.</p>
         <h3>When is a timeline allowed?</h3>
         <p>Every copy comes out of the portal carrying what the copy before it carried in. If you
         change what your past self does, what it carries in can change too, and then what you came
@@ -106,13 +106,12 @@
         <p>Doors open while every plate has someone standing on it, or for good once someone stands
         on a lock holding as many keys as it shows.</p>
         <h3>Controls</h3>
-        <p>Arrows or WASD move (and push), Space waits, E grabs a key, Q drops one, F gives one to
-        the copy next to you. Z undoes, R restarts. Drag the timeline to look back at any turn.</p>
+        <p>Arrows or WASD move (and push), Space waits, Q or E drops a key. Z undoes, R restarts. Drag the timeline to look back at any turn.</p>
       </about-modal>
     </div>
   </control-panel>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797042962"></script>
+  <script type="module" src="main.js?v=1797043108"></script>
 </body>
 </html>

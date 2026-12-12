@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797042962";
-import { LEVELS } from "./levels.js?v=1797042962";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043108";
+import { LEVELS } from "./levels.js?v=1797043108";
 
 // ---------- look ----------
 const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
@@ -86,7 +86,7 @@ function renderLevelButtons() {
 const PLAY_KEYS = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
   w: "up", s: "down", a: "left", d: "right", " ": "wait", ".": "wait",
-  e: "grab", q: "drop", f: "give", z: "undo", Backspace: "undo", r: "restart",
+  e: "drop", q: "drop", z: "undo", Backspace: "undo", r: "restart",
 };
 
 function act(a) {

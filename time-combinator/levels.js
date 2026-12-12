@@ -23,7 +23,7 @@ export const LEVELS = [
   {
     id: "jinn",
     name: "Jinn",
-    hint: "Stand on the lock holding two keys to open the door for good. There's only one key.",
+    hint: "Stand on the lock holding two keys to open the door for good. There's only one key. Walk onto keys to pick them up; drop puts one down.",
     map: `
 ##########
 #S.......#
@@ -33,8 +33,8 @@ export const LEVELS = [
 ######D###
 ######G###`,
     solution: [
-      [...rep("right", 7), "down", "down", "grab", "down", ...rep("left", 7)],
-      ["up", "grab", ...rep("left", 4), ...rep("wait", 8), "give", "right", "right", "down", "down", "down"],
+      [...rep("right", 7), "down", "down", "down", ...rep("left", 7)],
+      ["up", ...rep("left", 4), "down", "drop", "right", "right", "down", "down"],
     ],
   },
   {
