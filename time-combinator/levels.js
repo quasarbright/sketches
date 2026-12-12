@@ -58,19 +58,18 @@ export const LEVELS = [
   {
     id: "battery",
     name: "Battery",
-    hint: "A battery in the socket opens the doors for a few turns, then it's used up. The battery and the socket are in different rooms.",
-    // carry the battery back through the portal and burn it in the socket. Your past self still
-    // picks up the original, which is the one you're holding.
+    hint: "A battery in the socket opens the doors for 4 turns, then it's used up. The socket is too far from the door to make it in time.",
+    // one battery, and the door is 6 steps from the socket: whoever powers the socket can't reach the
+    // door in time. So your past self powers it while you wait at the door.
     map: `
-###########
-#S....#...#
-#.....#.s.#
-#b...P#O..#
-#######D###
-#######G###`,
+############
+#S.b......s#
+#P....O....#
+######D#####
+######G#####`,
     solution: [
-      ["down", "down", "right", "right", "right", "right"],
-      ["up", "right", "left", "down", "down", "down"],
+      [...rep("right", 9), "down", ...rep("left", 9)],
+      [...rep("wait", 9), "down", "down"],
     ],
   },
   {

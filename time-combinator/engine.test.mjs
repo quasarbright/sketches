@@ -1,7 +1,7 @@
 // node --test time-combinator/engine.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim } from "./engine.js";
+import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -200,37 +200,33 @@ test("a dropped key stays put until someone else steps on that tile", () => {
   assert.equal(sim.frames[5].copies[0].keys, 1);
 });
 
-test("battery: carried back through the portal, burned in the socket, and still picked up by your past self", () => {
+test("battery: your past self powers the socket while you wait at the door", () => {
   const lv = LEVELS.find((l) => l.id === "battery");
   const L = parseLevel(lv.map);
   const { g, events } = play(L, lv.solution);
-  const last = events.at(-1);
-  assert.equal(last.type, "goal");
-  assert.ok(last.settle.ok, last.settle.reason);
-  assert.deepEqual(last.settle.arrivals, [{ keys: 0, batts: 1, via: 0 }]);
-  const sim = last.settle.sim;
-  // at turn 0 the battery is both on the floor and in your hands
-  assert.equal(sim.frames[0].batts.reduce((a, b) => a + b, 0), 1);
-  assert.equal(sim.frames[0].copies[1].batts, 1);
-  // once it's in the socket it's gone for good, and the socket runs down
-  assert.equal(sim.frames.at(-1).batts.reduce((a, b) => a + b, 0) + sim.frames.at(-1).copies.reduce((a, c) => a + (c.here ? c.batts : 0), 0), 0);
+  assert.equal(events.at(-1).type, "goal");
+  assert.ok(events.at(-1).settle.ok, events.at(-1).settle.reason);
   assert.ok(g.solved);
 });
 
-test("battery level can't be done without the portal: the battery and the socket are in different rooms", () => {
+test("battery: one charge can't get whoever powered the socket through the door", () => {
   const lv = LEVELS.find((l) => l.id === "battery");
   const L = parseLevel(lv.map);
-  // flood fill from the start without crossing walls, doors or portals
-  const seen = new Set([L.start]), todo = [L.start];
+  // fewest steps from the socket to standing in a door, walking around walls
+  const sock = L.tiles.indexOf("socket"), dist = new Map([[sock, 0]]), todo = [sock];
   while (todo.length) {
-    const i = todo.pop();
+    const i = todo.shift();
     for (const d of [1, -1, L.w, -L.w]) {
       const j = i + d;
-      if (seen.has(j) || ["wall", "door", "portal"].includes(L.tiles[j])) continue;
-      seen.add(j); todo.push(j);
+      if (dist.has(j) || L.tiles[j] === "wall") continue;
+      dist.set(j, dist.get(i) + 1);
+      if (L.tiles[j] !== "door") todo.push(j);
     }
   }
-  assert.ok(!seen.has(L.tiles.indexOf("socket")));
+  const door = L.tiles.indexOf("door");
+  assert.ok(dist.get(door) > POWER, `door is ${dist.get(door)} steps from the socket`);
+  // and there's only one battery to go round
+  assert.equal(L.batts.reduce((a, b) => a + b, 0), 1);
 });
 
 test("shove: pushing your past self onto the plate opens the door, and walls put it back on its route", () => {
