@@ -808,6 +808,8 @@ document.addEventListener("keydown", (e) => {
   if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
   act(a);
 });
+// touch screens get the see-through d-pad over the board (style.css, body.touch)
+if (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && innerWidth <= 900) || new URLSearchParams(location.search).has("touch")) document.body.classList.add("touch");
 document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
 $("restart").onclick = () => restart(true);
 $("edit").onclick = () => setEditing(!S.editing);

@@ -93,3 +93,20 @@ body.editing #board { cursor: crosshair; }
   .tc-bar { gap: 12px; }
   .tc-acts .btn { padding: 0 10px; height: 44px; }
 }
+
+/* touch screens: the d-pad and actions float see-through over the board, so the board gets the room */
+body.touch .tc-bar {
+  grid-row: 2; grid-column: 1; align-self: end; z-index: 2;
+  justify-content: space-between; align-items: flex-end; padding: 0 2px 4px; margin-right: 0;
+  pointer-events: none;
+}
+body.touch .tc-bar .btn {
+  pointer-events: auto;
+  background: rgba(29, 32, 54, .3); border-color: rgba(167, 139, 250, .28);
+  color: rgba(255, 255, 255, .88); text-shadow: 0 1px 3px rgba(0, 0, 0, .6);
+}
+body.touch .tc-bar .btn:active { background: rgba(167, 139, 250, .45); }
+body.touch .tc-acts .btn { height: 44px; }
+body.touch #board-wrap { grid-row: 2; grid-column: 1; }
+body.touch #timeline-wrap { grid-row: 3; }
+body.touch #board-wrap { place-items: start center; }
