@@ -32,6 +32,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //          for POWER turns
 //   g  gate: open until it shuts at turn N for good (N comes from meta.gates, in reading order),
 //      crushing anyone standing in it
+//   C  a crate already sitting on an A plate
 //   c  crate: pushed one tile when you walk into it, if there's room. Holds plates down. Can only
 //      sit on floor and plates
 export function parseLevel(text, meta = {}) {
@@ -55,6 +56,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "k") keys[i] = 1;
     else if (c === "b") batts[i] = 1;
     else if (c === "c") crates.push(i);
+    else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; }
     else if (c >= "3" && c <= "9") { t = "lock"; lockN[i] = 1; color[i] = 0; }
@@ -75,7 +77,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g"
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g"
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
         : L.crates?.includes(i) ? "c" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
     }

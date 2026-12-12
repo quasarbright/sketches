@@ -94,7 +94,7 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth) {
 export function strippable(L) {
   const out = [];
   L.tiles.forEach((t, i) => {
-    if (["plate", "lock", "socket", "gate", "door"].includes(t)) out.push({ i, what: t });
+    // obstacles (doors, locks, gates) only make a level harder, so only helpers get stripped
     if (t === "portal") out.push({ i, what: "portal" });
     if (L.keys[i]) out.push({ i, what: "key" });
     if (L.batts[i]) out.push({ i, what: "battery" });
