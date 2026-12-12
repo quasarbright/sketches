@@ -10,7 +10,7 @@ const JINN = `
 #S.......#
 #........#
 #..1.1..k#
-#P......O#
+#P.......#
 ######D###
 ######G###`;
 
@@ -64,7 +64,7 @@ test("you can only hold one key at a time", () => {
   const L = parseLevel(`
 #######
 #Skk..#
-#P...O#
+#P....#
 #######`);
   const sim = simulate(L, [["right", "right"]], []);
   assert.equal(sim.frames[2].copies[0].keys, 1);
@@ -75,7 +75,7 @@ test("walking onto an empty lock puts your key in; onto a full one with empty ha
   const L = parseLevel(`
 ########
 #Sk1...#
-#P....O#
+#P.....#
 ########`);
   const sim = simulate(L, [["right", "right", "left", "right"]], []);
   const lock = L.w + 3;
@@ -87,27 +87,23 @@ test("walking onto an empty lock puts your key in; onto a full one with empty ha
 
 test("if older fills only one lock, the door never opens", () => {
   const L = parseLevel(JINN);
-  // older puts its key in the right lock, then heads straight for the door
-  const lazy = ["left", "left", "left", "up", "down", "right", "down", "down"];
+  // older puts its key in the left lock, then heads straight for the door
+  const lazy = ["right", "right", "up", "down", "right", "right", "right", "down", "down"];
   const { g } = play(L, [youngTape, lazy]);
   assert.ok(!g.solved);
 });
 
-const GRANDFATHER = `
+test("grandfather: stepping back into your own portal before your past self uses it seals it, a paradox", () => {
+  const L = parseLevel(`
 #######
-####P##
-#S..x##
-####O##
-#######`.replace("x", ".");
-
-test("grandfather: blocking young from the portal flips between two timelines forever", () => {
-  const L = parseLevel(GRANDFATHER);
-  const young = ["right", "right", "right", "up"];
-  const older = ["up"]; // step into the corner young needs, with a wall behind
-  const s = settle(L, [young, older], [null], { upTo: 1 });
+#S.P..#
+#######`);
+  const young = ["wait", "wait", "right", "right"];
+  const older = ["right", "left"]; // you come out on the portal, step off and straight back in
+  const s = settle(L, [young, older], [0], { upTo: 1 });
   assert.equal(s.ok, false);
   assert.equal(s.reason, "cycle");
-  assert.deepEqual(s.cycle, [[null], [{ keys: 0, batts: 0, via: 0 }]]);
+  assert.deepEqual(s.cycle, [[{ keys: 0, batts: 0, via: 0 }], [null]]);
 });
 
 test("a nudge that young recovers from settles", () => {
@@ -116,13 +112,12 @@ test("a nudge that young recovers from settles", () => {
 #S.....#
 #......#
 #....P.#
-#O.....#
+#......#
 ########`);
-  // young walks right then down into the portal; older pushes it down a row early on
   const young = ["right", "right", "right", "right", "down", "down"];
   const s0 = simulate(L, [young], []);
   assert.deepEqual(s0.departures, [0]);
-  const older = ["up", "up"]; // from O (1,4): up to (1,3), up to (1,2)... young is long gone; harmless
+  const older = ["down", "left"]; // off the portal and out of young's way
   const s = settle(L, [young, older], [0], { upTo: 1 });
   assert.ok(s.ok);
 });
@@ -132,29 +127,25 @@ test("pushing a ghost onto the portal sends it back early", () => {
 #######
 #S.P..#
 #.....#
-#O....#
 #######`);
-  // young steps next to the portal and waits there; older comes up behind it and shoves it in
-  const young = ["right", "wait", "wait", "wait", "wait"];
-  const older = ["up", "up", "right"];
+  // young steps next to the portal and waits there; older comes round behind it and shoves it in
+  const young = ["right", ...rep("wait", 6)];
+  const older = ["down", "left", "left", "up", "right"];
   assert.deepEqual(simulate(L, [young], []).departures, [null]);
   const s = simulate(L, [young, older], [0]);
-  assert.equal(s.copies[0].gone, 3);
-  assert.equal(s.frames[3].copies[0].nudged, true);
+  assert.equal(s.copies[0].gone, 5);
+  assert.equal(s.frames[5].copies[0].gone, true);
 });
 
-test("the exit holds arrivals until it's clear, so copies never share a tile", () => {
+test("you come back out of the same portal, at its target turn t=0", () => {
   const L = parseLevel(`
 ######
 #SP..#
-#O...#
 ######`);
-  // young steps straight in; copy 1 comes out, also steps in; copy 2 comes out
-  const s = simulate(L, [["right"], ["up", "right"], []], [0, 0]);
-  for (const f of s.frames) {
-    const here = f.copies.filter((c) => c.here).map((c) => c.pos);
-    assert.equal(new Set(here).size, here.length);
-  }
+  assert.deepEqual(L.portalT, [0]);
+  const s = simulate(L, [["right"], ["right"]], [0]);
+  assert.equal(s.frames[0].copies[1].pos, L.pins[0]);
+  assert.equal(s.copies[1].emerged, 0);
 });
 
 test("every starter level parses and has what it needs", () => {
@@ -175,36 +166,67 @@ test("every starter level with a solution solves", () => {
 });
 
 
-test("portals are single use: after someone goes in, the next copy bumps into it", () => {
+test("portals are single use: after your past self goes in, you bump into it", () => {
   const L = parseLevel(`
 #######
-#S.P.O#
+#S.P..#
 #######`);
-  // life 1 goes in at turn 2; life 2 comes out of O and tries to walk back into the sealed portal
-  const sim = simulate(L, [["right", "right"], ["left", "left", "left"]], [0]);
+  // you come out on the portal and step off; young goes in at turn 2; you try to step back on after
+  const sim = simulate(L, [["right", "right"], ["right", "wait", "wait", "left"]], [0]);
   assert.equal(sim.copies[0].gone, 2);
   assert.equal(sim.copies[1].gone, -1);
+  assert.ok(sim.frames.at(-1).copies[1].failed);
   assert.ok(sim.frames.at(-1).sealed[0]);
 });
 
-test("each portal leads to its own exit (n-th P to n-th O)", () => {
+test("each portal sends you back to t=0 on its own tile", () => {
   const L = parseLevel(`
 #########
 #PS....P#
-#O.....O#
+#.......#
 #########`);
   assert.deepEqual(L.pins.length, 2);
-  // life 1 goes into the right portal (pair 1), so life 2 comes out of the right exit
-  const s = settle(L, [["right", "right", "right", "right", "right"], []], [{ keys: 0, via: 1 }], { upTo: 1 });
+  const s = settle(L, [["right", "right", "right", "right", "right"], ["down"]], [{ keys: 0, via: 1 }], { upTo: 1 });
   assert.ok(s.ok);
   assert.deepEqual(s.arrivals, [{ keys: 0, batts: 0, via: 1 }]);
-  assert.equal(s.sim.frames[0].copies[1].pos, L.pouts[1]);
+  assert.equal(s.sim.frames[0].copies[1].pos, L.pins[1]);
 });
 
-test("a level needs an exit for every portal", () => {
-  assert.deepEqual(checkLevel(parseLevel("#SPPOG#")), ["an exit for every portal"]);
+test("a level needs a start, a portal and a goal; there are no exit tiles", () => {
+  assert.deepEqual(checkLevel(parseLevel("#SG#")), ["a portal"]);
+  assert.deepEqual(checkLevel(parseLevel("#SPG#")), []);
 });
 
+// Breadth-first search over everything you could do alone, never stepping into a portal.
+function soloReachesGoal(L, maxDepth = 60) {
+  const keyOf = (f) => { const c = f.copies[0]; return [c.pos, c.keys, c.batts, f.keys.join(""), f.batts.join(""), f.power.join(""), f.latched.join(""), f.open].join("|"); };
+  let layer = [[]];
+  const seen = new Set();
+  for (let d = 0; d < maxDepth && layer.length; d++) {
+    const next = [];
+    for (const tape of layer) for (const a of ["up", "down", "left", "right", "wait"]) {
+      const t = tape.concat([a]);
+      const s = simulate(L, [t], [], { live: 0 });
+      if (s.copies[0].gone >= 0) continue;
+      if (s.copies[0].goal >= 0) return true;
+      const k = keyOf(s.frames.at(-1));
+      if (seen.has(k)) continue;
+      seen.add(k); next.push(t);
+    }
+    layer = next;
+  }
+  return false;
+}
+
+test("every starter level with a solution needs the portal: alone you can't reach the goal", () => {
+  for (const lv of LEVELS.filter((l) => l.solution)) assert.equal(soloReachesGoal(parseLevel(lv.map)), false, lv.name);
+  // and the search does find a goal when one is reachable alone
+  assert.equal(soloReachesGoal(parseLevel(`
+#####
+#S.G#
+#P..#
+#####`)), true);
+});
 
 test("battery: your past self powers the socket while you wait at the door", () => {
   const lv = LEVELS.find((l) => l.id === "battery");
@@ -250,4 +272,15 @@ test("shove: pushing your past self onto the plate opens the door, and walls put
   const noPad = [...rep("down", 4), ...rep("down", 1), ...rep("left", 3)];
   const r = play(L, [noPad, older]);
   assert.ok(!r.g.solved);
+});
+
+test("your timeline ends at the goal: you're off the board from then on", () => {
+  const L = parseLevel(`
+######
+#SG.P#
+######`);
+  const s = simulate(L, [["right", "right"]], [], { live: 0 });
+  assert.equal(s.copies[0].goal, 1);
+  assert.equal(s.frames.at(-1).copies[0].here, false);
+  assert.equal(s.frames.at(-1).copies[0].done, true);
 });

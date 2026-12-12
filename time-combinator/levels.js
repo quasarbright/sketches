@@ -1,4 +1,4 @@
-// Starter levels. Map key: # wall  . floor  S start  G goal  P portal  O portal exit
+// Starter levels. Map key: # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile)
 // k key  p plate (doors open while every plate has someone on it)  D door  2-9 lock (opens doors for good
 // once someone stands on it holding that many keys).
 const rep = (a, n) => Array(n).fill(a);
@@ -12,12 +12,14 @@ export const LEVELS = [
 ########
 #S....p#
 #......#
-#P....O#
+#P.....#
 ###D####
 ###G####`,
+    // before the portal: hold the plate, then walk into the portal. After: you're back at t=0 on the
+    // portal; walk to the door while your past self holds the plate
     solution: [
       [...rep("right", 5), ...rep("wait", 4), "down", "down", ...rep("left", 5)],
-      ["left", "left", "left", "wait", "wait", "down", "down"],
+      [...rep("wait", 4), "right", "right", "down", "down"],
     ],
   },
   {
@@ -29,35 +31,35 @@ export const LEVELS = [
 #S.......#
 #........#
 #..1.1..k#
-#P......O#
+#P.......#
 ######D###
 ######G###`,
-    // before the portal: wait, cross the left lock empty-handed, fetch the key, go round the locks
-    // into the portal. After: you come out with that key. Put it in the right lock, fetch the level's
-    // key before your past self gets there, put it in the left lock: the door opens for good. Your
-    // past self finds the key gone, takes the key back out of the left lock and carries it into the
-    // portal, so you had it. The key in your hands never came from anywhere.
+    // before the portal: wait, cross the left lock empty-handed, fetch the key and carry it into the
+    // portal. After: you come out with that key. Put it in the left lock, fetch the level's key before
+    // your past self gets there, put it in the right lock: the door opens for good. Your past self
+    // finds the left lock full, takes that key out and carries it into the portal, so you had it.
+    // The key in your hands never came from anywhere.
     solution: [
       [...rep("wait", 10), "right", "right", "down", "down", ...rep("right", 5), "down", ...rep("left", 7)],
-      ["left", "left", "left", "up", "right", "right", "right", ...rep("left", 5), "down", "right", "right", "right", "down", "down"],
+      ["right", "right", "up", ...rep("right", 5), "left", "left", "left", "down", "right", "down", "down"],
     ],
   },
   {
     id: "two-plates",
     name: "Two plates",
-    hint: "The door opens only while both plates have someone on them. Each portal works once, and its number shows which exit it leads to.",
+    hint: "The door opens only while both plates have someone on them.",
     // three stretches of you: one per plate, one to walk through. Portals are single use, so it takes two
     map: `
 ##########
-#S.p..p.P#
+#S.p..p..#
 #........#
-#P.O..O..#
+#P...P...#
 ####D#####
 ####G#####`,
     solution: [
-      ["right", "right", ...rep("wait", 10), ...rep("right", 5)],
-      ["up", "right", "right", "right", "up", ...rep("wait", 6), "down", "down", ...rep("left", 5)],
-      ["left", "left", "wait", "wait", "wait", "down", "down"],
+      ["right", "right", ...rep("wait", 10), "down", "down", "left", "left"],
+      ["up", ...rep("right", 5), "up", ...rep("wait", 4), "down", "down", "left"],
+      [...rep("wait", 8), "left", "down", "down"],
     ],
   },
   {
@@ -69,33 +71,33 @@ export const LEVELS = [
     map: `
 ############
 #S.b......s#
-#P....O....#
+#P.........#
 ######D#####
 ######G#####`,
     solution: [
       [...rep("right", 9), "down", ...rep("left", 9)],
-      [...rep("wait", 9), "down", "down"],
+      [...rep("right", 5), ...rep("wait", 4), "down", "down"],
     ],
   },
   {
     id: "shove",
     name: "Shove",
     hint: "Your past self walks right past the plate. Give it a shove. Bumping a wall wastes a press, which can put it back on its way.",
-    // push your past self onto the plate from the side. Its next presses bump the pocket's wall, so it
-    // holds the plate while you reach the door, then its "left" (a bump the first time round) puts it
-    // back in the corridor, and the extra "down"s it pressed into the floor make up the difference
+    // push your past self onto the plate from the side. Its next presses bump the pocket's walls, so
+    // it holds the plate while you reach the door, then its "left" (a bump the first time round) puts
+    // it back in the corridor, and the extra "down"s it pressed into the floor make up the difference
     map: `
 ########
 ####S###
 ####.###
-##O..p##
-####.###
-####.DG#
+#....p##
+#.##.###
+#.##.DG#
 #P...###
 ########`,
     solution: [
-      [...rep("down", 4), "left", ...rep("down", 3), ...rep("left", 3)],
-      ["right", "right", "down", "down", "right", "right"],
+      [...rep("wait", 4), ...rep("down", 4), "left", ...rep("down", 3), ...rep("left", 3)],
+      ["up", "up", "up", "right", "right", "right", "down", "down", "right", "right"],
     ],
   },
   {
@@ -108,7 +110,7 @@ export const LEVELS = [
 #.k..#..p..#
 #....D.....#
 #..2.#...k.#
-#P...#....O#
+#P...#.....#
 #####D######
 #####G######`,
   },
@@ -122,7 +124,7 @@ export const LEVELS = [
 #........#
 #........#
 #........#
-#P......O#
+#P.......#
 #####G####`,
   },
 ];

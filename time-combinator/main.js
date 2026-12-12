@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797052737";
-import { LEVELS } from "./levels.js?v=1797052737";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797053392";
+import { LEVELS } from "./levels.js?v=1797053392";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -111,7 +111,7 @@ function act(a) {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
-      // the jump is instant: you're at turn 0 on the exit, your past self back at the start
+      // the jump is instant: you're at turn 0 on the portal, your past self back at the start
       S.anim = null;
       S.flashes = [{ at: performance.now(), pos: S.L.pouts[s.arrivals.at(-1)?.via ?? 0] }];
       if (s.rounds.length > 1) showShift(s);
@@ -123,6 +123,8 @@ function act(a) {
       S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved]));
       renderLevelButtons();
       tweenFrom(before);
+      // your timeline ends on the goal: you vanish there with a flash
+      S.flashes.push({ at: performance.now(), pos: S.L.goal, color: C.goal });
       showSolved(s);
     } else showFailure(s, r.game);
   }
@@ -216,7 +218,7 @@ function showFailure(s, attempted) {
     const msg = {
       vanish: `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then you could never have come back.`,
       nogoal: `You reached the goal in what you played, but once the timeline settles you don't. Drag the timeline to see the settled version.`,
-      stuck: `Someone ends up standing on the exit for good, so a later you can never come out of the portal.`,
+      stuck: `Someone ends up standing on the portal for good, so a later you can never come back out of it.`,
       diverge: `The loop kept changing every round and never settled.`,
     }[s.reason];
     card("bad", `<h2>${s.reason === "nogoal" ? "Not in the real timeline" : "Paradox"}</h2><p>${msg}</p>${s.rounds.length > 1 ? `<p>The board shows the settled version. How the replays went:</p>${roundsList(s.rounds)}` : ""}`,
@@ -251,7 +253,7 @@ function updateHint() {
   }
   if (S.replay) {
     h.innerHTML = g.live > 0
-      ? `<b>Watching the loop</b>, turn ${S.viewTurn ?? 0}${S.replay.laps ? ` (time ${S.replay.laps + 1})` : ""}. At the end it goes back to turn 0, the way the portal does. Any key stops.`
+      ? `<b>Watching the loop</b>, turn ${S.viewTurn ?? 0}${S.replay.laps ? ` (time ${S.replay.laps + 1})` : ""}. At the end it starts over from turn 0. Any key stops.`
       : `<b>Watching</b>, turn ${S.viewTurn ?? 0}. Any key stops.`;
     return;
   }
@@ -263,9 +265,9 @@ function updateHint() {
     return;
   }
   const turn = derived().live.frames.length - 1;
-  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to turn 0, out of ${S.L.pins.length > 1 ? "the dashed ring with its number" : "the dashed ring"}, and works only once.`; return; }
+  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to t=0, on the same tile, and works only once.`; return; }
   if (g.live > 0 && g.tapes[g.live].length === 0) {
-    h.innerHTML = `<b>Back to turn 0</b>, out of the dashed ring. Your past self replays every button you pressed, so getting in its way changes what it does.`;
+    h.innerHTML = `<b>Back to t=0</b>, on the same portal. Your past self replays every button you pressed, so getting in its way changes what it does.`;
     return;
   }
   const warn = courseWarning();
@@ -340,11 +342,11 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.strokeStyle = C.portal; ctx.globalAlpha = .35; ctx.lineWidth = Math.max(1.5, s * .05); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(-s * .16, -s * .16); ctx.lineTo(s * .16, s * .16); ctx.moveTo(s * .16, -s * .16); ctx.lineTo(-s * .16, s * .16); ctx.stroke();
     ctx.restore();
-    if (o.pair) pairLabel(ctx, x, y, s, o.pair, .5);
+    if (o.tlabel) timeLabel(ctx, x, y, s, o.tlabel, .5);
     return;
   }
   if (type === "portal" || type === "exit") {
-    if (o.pair) pairLabel(ctx, x, y, s, o.pair, type === "portal" ? 1 : .8);
+    if (o.tlabel) timeLabel(ctx, x, y, s, o.tlabel, 1);
     ctx.save(); ctx.translate(cx, cy);
     for (let i = 0; i < 3; i++) {
       const r = s * (.18 + i * .1);
@@ -444,11 +446,11 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
 }
-// which portal leads to which exit, when a level has more than one
-function pairLabel(ctx, x, y, s, n, alpha) {
+// the turn a portal sends you back to ("t=0"), in its top-left corner
+function timeLabel(ctx, x, y, s, text, alpha) {
   ctx.save(); ctx.globalAlpha = alpha;
-  ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .26)}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.fillText(String(n), x + s * .05, y + s * .02); ctx.restore();
+  ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+  ctx.fillText(text, x + s * .05, y + s * .03); ctx.restore();
 }
 // one keyhole per key a lock needs, centered on (cx, cy); the first `filled` are gold
 function lockSlots(ctx, cx, cy, s, n, filled) {
@@ -544,10 +546,9 @@ function render() {
   requestAnimationFrame(render);
   if (!S.L) return;
   // a replay of the solved timeline plays the turns one by one
-  // when someone went back in time the timeline is a loop, so the replay goes round forever:
-  // after the last turn it jumps back to turn 0, like the portal does
+  // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
-    const sim = S.settle.sim, end = sim.frames.length - 1, looped = S.game.live > 0;
+    const sim = S.settle.sim, end = sim.frames.length - 1, looped = true;
     const TURN = 300, PAUSE = 0; // Mike: loop straight back, no hold
     const wasHolding = S.replay.holding;
     S.replay.holding = false;
@@ -569,7 +570,7 @@ function render() {
       if (f && p) f.copies.forEach((c, i) => {
         const was = p.copies[i];
         if (c.here && was.waiting) S.flashes.push({ at: now, pos: c.exit });
-        if (c.here && sim.copies[c.k]?.goal === t) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
+        if (c.done && !was.done) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
       });
       updateHint();
     }
@@ -591,7 +592,7 @@ function render() {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], open: f?.open,
-      pair: L.pins.length > 1 ? L.pairOf[i] + 1 : 0, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
@@ -697,7 +698,7 @@ function render() {
     ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
   }
-  // a flash on the exit when you come out of the portal
+  // a flash on the portal when you come back out of it
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
   for (const fl of S.flashes) {
     const t = (performance.now() - fl.at) / 900;
@@ -706,28 +707,6 @@ function render() {
       ctx.strokeStyle = fl.color || C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
       ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
-  }
-  if (S.replay && S.replay.holding) for (const via of new Set(f.copies.filter((c) => c.gone && c.via >= 0).map((c) => c.via))) {
-    const ax = (L.pins[via] % L.w + .5) * s, ay = (Math.floor(L.pins[via] / L.w) + .5) * s;
-    const bx = (L.pouts[via] % L.w + .5) * s, by = (Math.floor(L.pouts[via] / L.w) + .5) * s;
-    const mx = (ax + bx) / 2, my = (ay + by) / 2, dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
-    const lift = Math.min(len * .45, s * 2.5), cx = mx + (dy / len) * lift, cy = my - (dx / len) * lift;
-    const ph = Math.min(1, (performance.now() - S.replay.t0 - (sim.frames.length) * 300) / 600);
-    ctx.save(); ctx.strokeStyle = C.portal; ctx.lineWidth = Math.max(2, s * .07); ctx.setLineDash([s * .18, s * .12]);
-    ctx.lineDashOffset = -performance.now() / 30; ctx.globalAlpha = .9;
-    ctx.beginPath(); ctx.moveTo(ax, ay);
-    const N = 30, end = Math.max(1, Math.round(N * ph));
-    let ex = ax, ey = ay, px2 = ax, py2 = ay;
-    for (let i = 1; i <= end; i++) { const u = i / N; px2 = ex; py2 = ey; ex = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * bx; ey = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * cy + u * u * by; ctx.lineTo(ex, ey); }
-    ctx.stroke(); ctx.setLineDash([]);
-    const ang = Math.atan2(ey - py2, ex - px2);
-    ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang - .5) * s * .3, ey - Math.sin(ang - .5) * s * .3); ctx.lineTo(ex - Math.cos(ang + .5) * s * .3, ey - Math.sin(ang + .5) * s * .3); ctx.fill();
-    const label = "back to turn 0";
-    ctx.font = `700 ${Math.round(Math.max(12, s * .28))}px "JetBrains Mono"`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    const tw = ctx.measureText(label).width, lx = (ax + 2 * cx + bx) / 4, ly = (ay + 2 * cy + by) / 4;
-    ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, lx - tw / 2 - 8, ly - s * .22, tw + 16, s * .44, s * .12); ctx.fill();
-    ctx.fillStyle = C.portal; ctx.fillText(label, lx, ly); ctx.textBaseline = "alphabetic";
-    ctx.restore();
   }
   if (S.mode === "paradox") {
     const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
@@ -776,7 +755,9 @@ function drawTimeline(sim, turn, nowT) {
     ctx.fillText(isLive ? "you" : sim.copies.length > 2 ? `past #${c.k + 1}` : "past", 0, y);
     // waiting inside the portal
     if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    const from = Math.max(0, c.emerged), to = c.gone >= 0 ? Math.min(c.gone, end) : end;
+    // a row ends where that stretch went into a portal, or reached the goal (your timeline ends there)
+    const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : -1;
+    const from = Math.max(0, c.emerged), to = stop >= 0 ? Math.min(stop, end) : end;
     if (c.emerged >= 0) {
       const grad = ctx.createLinearGradient(X(from), 0, X(Math.max(from + .2, to)), 0);
       const span = Math.max(1, to - from);
@@ -788,7 +769,7 @@ function drawTimeline(sim, turn, nowT) {
       ctx.beginPath(); ctx.moveTo(X(from), y); ctx.lineTo(X(Math.max(from + .2, to)), y); ctx.stroke(); ctx.globalAlpha = 1;
     }
     // what happened, turn by turn
-    for (let t = 1; t <= end; t++) {
+    for (let t = 1; t <= (stop >= 0 ? Math.min(stop, end) : end); t++) {
       const fc = sim.frames[t].copies[c.k];
       if (!fc) continue;
       const prev = sim.frames[t - 1].copies[c.k];
@@ -830,7 +811,7 @@ const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
   ["battery", "Battery: walk onto it to pick it up"], ["socket", `Socket: step on it holding a battery to open doors for ${POWER} turns. Uses the battery up`],
   ["door", "Door"], ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock has a key, doors open for good"],
-  ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more trips back"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
+  ["start", "Start"], ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"], ["goal", "Goal"],
 ];
 function buildTools() {
   const box = $("tools");
@@ -902,7 +883,7 @@ board.addEventListener("pointerdown", (e) => {
 board.addEventListener("pointermove", (e) => {
   if (!S.editing || !board.hasPointerCapture(e.pointerId)) return;
   const i = cellAt(e);
-  if (i >= 0 && i !== painting && !["start", "portal", "exit", "goal"].includes(S.tool)) { paint(i); painting = i; }
+  if (i >= 0 && i !== painting && !["start", "portal", "goal"].includes(S.tool)) { paint(i); painting = i; }
 });
 function resize(which) {
   const rows = levelToText(S.L).split("\n");

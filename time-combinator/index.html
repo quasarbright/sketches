@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797052737" />
+  <link rel="stylesheet" href="style.css?v=1797053392" />
 </head>
 <body>
   <div id="stage">
@@ -71,8 +71,8 @@
     <div class="control">
       <about-modal label="about">
         <h2>Time Combinator</h2>
-        <p>Step into the purple portal and you're back at turn 0, standing on the exit. Your earlier
-        self starts over too, pressing exactly the buttons you pressed. You both play out the same
+        <p>Step into the purple portal and you're back at turn 0 (the "t=0" on it), standing on the
+        same portal: it moves you through time, not space. Your earlier self starts over too, pressing exactly the buttons you pressed. You both play out the same
         turns side by side.</p>
         <p>Your past self is a recording of button presses, not a video. It runs live, so you can
         get in its way, push it, or take the key it was going for. A press that no longer does
@@ -97,10 +97,11 @@
         you never came back, so nobody stopped it, so it did reach the portal, and so on. You can
         cause one in any level with a portal: step into your past self's path and see.</p>
         <p>Since the game only checks that the loop is consistent, not where things came from, a
-        key can go round the loop with no origin. In <b>Jinn</b> the lock needs two keys and the
+        key can go round the loop with no origin. In <b>Jinn</b> the two locks need two keys and the
         level only has one.</p>
         <p>Each portal works once: after someone goes in, it's sealed. So a level allows one trip
-        back per portal, and when it has several, the number on a portal matches the exit it leads to.</p>
+        back per portal. If you step back into your own portal before your past self has used it, you
+        seal it early and your past self can't go in: a paradox. Your timeline ends when you reach the goal.</p>
         <p>Batteries are picked up the same way, and stepping onto a socket with one uses it up: the doors open for a few turns, and the socket's bars show how many are left.</p>
         <p>Once every lock holds a key at the same time, the doors open for good, even if a key is
         taken back out later. Doors also open while every plate has someone on it.</p>
@@ -111,6 +112,6 @@
   </control-panel>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797052737"></script>
+  <script type="module" src="main.js?v=1797053392"></script>
 </body>
 </html>

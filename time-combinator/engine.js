@@ -1,13 +1,14 @@
-// Time Combinator engine: a turn-based grid where you can step into a portal and come out at
-// turn 0, next to every earlier version of yourself. Pure functions, no DOM.
+// Time Combinator engine: a turn-based grid where you can step into a portal and come back out of
+// the same portal at turn 0, next to every earlier version of yourself. Pure functions, no DOM.
 //
 // Model
 // - Copy 0 starts on S at turn 0. Copy k (k >= 1) is copy k-1 after it stepped into a portal:
-//   it comes out of that portal's exit at turn 0 carrying whatever copy k-1 carried in. If the exit
-//   is occupied it waits inside until the tile is clear, so copies never stack.
+//   comes back out of the same portal at turn 0 (portals move you through time, not space),
+//   carrying whatever copy k-1 carried in. If the tile is occupied it waits inside until it's
+//   clear, so copies never stack.
 // - Portals are single use: once someone goes into one, it's sealed from then on (a wall). So a
-//   level gives you one extra life per portal. The n-th portal P (reading order) leads to the
-//   n-th exit O.
+//   level gives you one trip back per portal. Stepping back into your own portal before your past
+//   self has used it seals it early, so your past self can't go in: a paradox.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
 //   (walking into a wall) fails quietly.
@@ -22,7 +23,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
-//   P  portal (in)   O  portal exit (the n-th P leads to the n-th O)  k  key           p  plate (doors open while every plate is stood on)
+//   P  portal: back to turn 0, on the same tile   k  key           p  plate (doors open while every plate is stood on)
 //   D  door          1  lock: holds one key. Once every lock holds a key, doors open for good
 //   b  battery       s  socket: stepping on it with a battery uses the battery up and opens doors
 //                       for POWER turns
@@ -40,7 +41,6 @@ export function parseLevel(text) {
     else if (c === "S") start = i;
     else if (c === "G") { t = "goal"; goal = i; }
     else if (c === "P") { t = "portal"; pins.push(i); }
-    else if (c === "O") { t = "exit"; pouts.push(i); }
     else if (c === "k") keys[i] = 1;
     else if (c === "b") batts[i] = 1;
     else if (c === "s") t = "socket";
@@ -49,10 +49,12 @@ export function parseLevel(text) {
     else if (c >= "1" && c <= "9") { t = "lock"; lockN[i] = 1; }
     tiles[i] = t;
   }
-  // pairOf[i] = which portal/exit pair tile i belongs to
+  // pairOf[i] = which portal tile i is. A portal sends you back to its target turn (portalT) on its
+  // own tile; every portal goes to t=0 for now
   const pairOf = tiles.map(() => -1);
-  pins.forEach((i, n) => (pairOf[i] = n)); pouts.forEach((i, n) => (pairOf[i] = n));
-  return { w, h, tiles, keys, lockN, batts, start, goal, pins, pouts, pairOf, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  pins.forEach((i, n) => { pairOf[i] = n; pouts.push(i); });
+  const portalT = pins.map(() => 0);
+  return { w, h, tiles, keys, lockN, batts, start, goal, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 export function levelToText(L) {
@@ -62,7 +64,7 @@ export function levelToText(L) {
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
       r += i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P"
-        : t === "exit" ? "O" : t === "plate" ? "p" : t === "door" ? "D"
+        : t === "plate" ? "p" : t === "door" ? "D"
         : t === "lock" ? "1" : t === "socket" ? "s" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
     }
     out.push(r);
@@ -74,8 +76,6 @@ export function checkLevel(L) {
   const missing = [];
   if (L.start < 0) missing.push("a start");
   if (!L.pins.length) missing.push("a portal");
-  if (L.pouts.length < L.pins.length) missing.push(L.pins.length > 1 ? "an exit for every portal" : "a portal exit");
-  if (L.pouts.length > L.pins.length) missing.push("a portal for every exit");
   if (L.goal < 0) missing.push("a goal");
   return missing;
 }
@@ -86,7 +86,7 @@ const arrival = (a) => (a == null ? null : typeof a === "number" ? { keys: a, ba
 
 // Run the whole timeline.
 //   tapes:    one array of actions per copy (copy 0 first)
-//   arrivals: arrivals[k] = { keys, via }: copy k+1 comes out of exit `via` with `keys`, or null
+//   arrivals: arrivals[k] = { keys, via }: copy k+1 comes back out of portal `via` with `keys`, or null
 //             if copy k never went in (then copy k+1 and everyone after it never exist).
 //             A bare number means { keys: n, via: 0 }.
 //   live:     index of the copy you're playing, or -1 when re-running a finished timeline.
@@ -101,7 +101,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const copies = [];
   for (let k = 0; k < exists; k++) copies.push({
     k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, batts: k === 0 ? 0 : arrivals[k - 1].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
-    exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, via: -1, goneKeys: null, goal: -1, local: 0, nudged: false, failed: false, last: null,
+    exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, local: 0, nudged: false, failed: false, last: null,
   });
   const keys = L.keys.slice(), batts = (L.batts || L.keys.map(() => 0)).slice();
   const power = L.tiles.map(() => 0);
@@ -122,11 +122,14 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   };
   pickUp(copies[0]);
   const frames = [];
-  const occupant = (i) => copies.find((c) => c.pos === i && c.gone < 0 && c.emerged >= 0);
+  // on the board: came out, hasn't gone into a portal, and hasn't reached the goal (your timeline
+  // ends there)
+  const present = (c) => c.emerged >= 0 && c.gone < 0 && c.goal < 0;
+  const occupant = (i) => copies.find((c) => c.pos === i && present(c));
   const doorsOpen = () => {
     // every plate needs someone on it at once
     const plates = L.tiles.map((t, i) => (t === "plate" ? i : -1)).filter((i) => i >= 0);
-    const pressed = plates.length > 0 && plates.every((i) => copies.some((c) => c.emerged >= 0 && c.gone < 0 && c.pos === i));
+    const pressed = plates.length > 0 && plates.every((i) => copies.some((c) => present(c) && c.pos === i));
     return pressed || latched.some(Boolean) || power.some((p) => p > 0);
   };
   let open = false;
@@ -137,14 +140,13 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
   const snap = (t) => frames.push({
     t, open, keys: keys.slice(), batts: batts.slice(), power: power.slice(), latched: latched.slice(), sealed: sealed.slice(),
-    copies: copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: c.emerged >= 0 && c.gone < 0,
+    copies: copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: present(c), done: c.goal >= 0,
       waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, act: c.last })),
   });
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {
-    // arrivals come out of the exit one at a time, when it's clear
-    // the next in line comes out once its exit is clear; anyone behind waits for them
-    if (queue.length && queue[0].exit >= 0 && !occupant(queue[0].exit)) { const c = queue.shift(); c.pos = c.exit; c.emerged = t; pickUp(c); }
+    // arrivals come out of their portal at its target turn, once the tile is clear
+    if (queue.length && queue[0].exit >= 0 && t >= queue[0].at && !occupant(queue[0].exit)) { const c = queue.shift(); c.pos = c.exit; c.emerged = t; pickUp(c); }
     snap(t);
     // is the run over?
     if (live >= 0) {
@@ -153,7 +155,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
       if (me.emerged >= 0 && me.local >= tapes[live].length) break;
       if (t === MAX_TURNS) { stuck = true; break; }
     } else {
-      const acting = copies.filter((c) => c.emerged >= 0 && c.gone < 0 && c.local < tapes[c.k].length);
+      const acting = copies.filter((c) => present(c) && c.local < tapes[c.k].length);
       if (!acting.length) {
         if (!queue.length) break;
         // nobody has presses left, but someone is still waiting inside the portal behind a blocked exit
@@ -164,7 +166,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     for (const c of copies) { c.nudged = false; c.failed = false; c.last = null; }
     // everyone acts, oldest life first
     for (const c of copies) {
-      if (c.emerged < 0 || c.gone >= 0) continue;
+      if (!present(c)) continue;
       const a = tapes[c.k][c.local] ?? "wait";
       c.local++;
       c.last = a;
@@ -190,7 +192,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     // once every lock holds a key at the same time, the doors open for good; plates only count while stood on
     if (locks.length && locks.every((i) => keys[i] > 0)) for (const i of locks) latched[i] = true;
     // a door can't close on someone standing in it
-    open = doorsOpen() || copies.some((c) => c.emerged >= 0 && c.gone < 0 && L.tiles[c.pos] === "door");
+    open = doorsOpen() || copies.some((c) => present(c) && L.tiles[c.pos] === "door");
     for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;
   }
   function enter(c, t) {
