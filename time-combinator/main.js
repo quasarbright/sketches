@@ -682,7 +682,7 @@ tl.addEventListener("pointermove", (e) => {
 
 // ---------- editor ----------
 const TOOLS = [
-  ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: opens doors while someone stands on it"],
+  ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
   ["door", "Door"], ["lock", "Lock: opens doors for good once someone stands on it holding enough keys"],
   ["start", "Start"], ["portal", "Portal: takes you back to turn 0"], ["exit", "Portal exit: where you come out"], ["goal", "Goal"],
 ];

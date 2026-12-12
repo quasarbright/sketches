@@ -18,7 +18,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait", "grab", "drop", "
 
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
-//   P  portal (in)   O  portal exit  k  key           p  plate (opens doors while stood on)
+//   P  portal (in)   O  portal exit  k  key           p  plate (doors open while every plate is stood on)
 //   D  door          1-9  lock: opens doors for good once someone stands on it holding that many keys
 export function parseLevel(text) {
   const rows = text.trim().split("\n").map((r) => r.trim());
@@ -93,7 +93,9 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const frames = [];
   const occupant = (i) => copies.find((c) => c.pos === i && c.gone < 0 && c.emerged >= 0);
   const doorsOpen = () => {
-    const pressed = copies.some((c) => c.emerged >= 0 && c.gone < 0 && L.tiles[c.pos] === "plate");
+    // every plate needs someone on it at once
+    const plates = L.tiles.map((t, i) => (t === "plate" ? i : -1)).filter((i) => i >= 0);
+    const pressed = plates.length > 0 && plates.every((i) => copies.some((c) => c.emerged >= 0 && c.gone < 0 && c.pos === i));
     return pressed || latched.some(Boolean);
   };
   let open = false;

@@ -1,5 +1,5 @@
 // Starter levels. Map key: # wall  . floor  S start  G goal  P portal  O portal exit
-// k key  p plate (opens doors while someone stands on it)  D door  2-9 lock (opens doors for good
+// k key  p plate (doors open while every plate has someone on it)  D door  2-9 lock (opens doors for good
 // once someone stands on it holding that many keys).
 const rep = (a, n) => Array(n).fill(a);
 
@@ -57,6 +57,23 @@ export const LEVELS = [
     paradox: [
       ["right", "right", "right", "right", "grab", "right", "right", "right", "right"],
       ["up", "grab", "down", ...rep("wait", 5), "up", "right", "left", "down", "down", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "two-plates",
+    name: "Two plates",
+    hint: "The door opens only while both plates have someone on them.",
+    map: `
+##########
+#S.p..p..#
+#........#
+#P......O#
+####D#####
+####G#####`,
+    solution: [
+      ["right", "right", ...rep("wait", 5), "down", "down", "left", "left"],
+      ["up", "up", "left", "left", ...rep("wait", 3), "down", "down", ...rep("left", 5)],
+      [...rep("left", 4), "down", "down"],
     ],
   },
   {
