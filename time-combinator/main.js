@@ -1,0 +1,658 @@
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js";
+import { LEVELS } from "./levels.js";
+
+// ---------- look ----------
+const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
+const colorOf = (k) => COPY_COLORS[k % COPY_COLORS.length];
+const C = {
+  bg: "#0c0d18", floor: "#171a31", floorAlt: "#151829", grid: "#1e2240",
+  wall: "#2a2f55", wallTop: "#3b4277", wallEdge: "#20244a",
+  portal: "#a78bfa", key: "#ffd166", goal: "#5fd08a", plate: "#4a5185", door: "#8d93c4",
+  danger: "#e0556b", nudge: "#ffd166", text: "#e6e8ef", muted: "#8a8fa3",
+};
+
+// ---------- state ----------
+const $ = (id) => document.getElementById(id);
+const board = $("board"), bctx = board.getContext("2d");
+const tl = $("timeline"), tctx = tl.getContext("2d");
+const S = {
+  levelId: null, name: "", hintText: "", L: null, playable: false,
+  game: null, hist: [],
+  mode: "play", // play | paradox | fail | solved
+  settle: null, flick: null,
+  viewTurn: null, replay: null,
+  editing: false, tool: "wall", lockN: 2,
+  anim: null, flash: null, lastShown: null,
+  solved: new Set(JSON.parse(localStorage.getItem("tc:solved") || "[]")),
+};
+let cache = { game: null };
+
+function derived() {
+  if (cache.game === S.game && cache.L === S.L) return cache;
+  const L = S.L, g = S.game;
+  const live = liveSim(L, g);
+  // where the ghosts went last time the timeline settled, to show when you've knocked one off course
+  const expected = g.live > 0 ? simulate(L, g.tapes.slice(0, g.live), g.arrivals.slice(0, g.live - 1)) : null;
+  // where the ghosts will go if you stand still from here
+  const tapes = g.tapes.map((t, k) => (k === g.live ? t.concat(Array(80).fill("wait")) : t));
+  const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
+  cache = { game: g, L, live, expected, forecast };
+  return cache;
+}
+
+// ---------- levels ----------
+function loadLevel(id, text, name, hint) {
+  S.levelId = id; S.name = name; S.hintText = hint || "";
+  S.L = parseLevel(text);
+  S.playable = checkLevel(S.L).length === 0;
+  restart();
+  renderLevelButtons();
+}
+function restart() {
+  S.game = newGame(S.L); S.hist = []; S.mode = "play"; S.settle = null; S.flick = null;
+  S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null;
+  hideCard(); updateHint();
+}
+function levelFromHash() {
+  const m = location.hash.match(/map=([^&]+)/);
+  if (!m) return null;
+  return decodeURIComponent(m[1]).replace(/\//g, "\n");
+}
+function renderLevelButtons() {
+  const box = $("levels");
+  box.replaceChildren();
+  const list = LEVELS.slice();
+  if (S.levelId === "custom" || localStorage.getItem("tc:custom")) list.push({ id: "custom", name: "Custom" });
+  for (const lv of list) {
+    const b = document.createElement("button");
+    b.className = "btn" + (lv.id === S.levelId ? " is-active" : "") + (S.solved.has(lv.id) ? " solved" : "");
+    b.textContent = lv.name;
+    b.dataset.tooltip = lv.id === "custom" ? "The level you made in the editor" : lv.hint;
+    b.onclick = () => {
+      if (lv.id === "custom") loadLevel("custom", localStorage.getItem("tc:custom"), "Custom", "Your level.");
+      else { history.replaceState(null, "", location.pathname + location.search); loadLevel(lv.id, lv.map, lv.name, lv.hint); }
+    };
+    box.appendChild(b);
+  }
+}
+
+// ---------- playing ----------
+const PLAY_KEYS = {
+  ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
+  w: "up", s: "down", a: "left", d: "right", " ": "wait", ".": "wait",
+  e: "grab", q: "drop", f: "give", z: "undo", Backspace: "undo", r: "restart",
+};
+
+function act(a) {
+  if (a === "undo") return undo();
+  if (a === "restart") return restart();
+  if (!S.playable || S.editing) return;
+  if (S.mode !== "play") return; // a result card is up: undo first
+  hideCard();
+  S.viewTurn = null; S.replay = null;
+  const before = shownFrame();
+  const r = press(S.L, S.game, a);
+  if (!r.event) {
+    S.hist.push(S.game); S.game = r.game;
+    tweenFrom(before);
+  } else if (r.event.type === "loop") {
+    const s = r.event.settle;
+    if (s.ok) {
+      S.hist.push(S.game); S.game = r.game;
+      // the jump is instant: you're at turn 0 on the exit, your past self back at the start
+      S.anim = null;
+      S.flash = { at: performance.now(), pos: S.L.pout };
+      if (s.rounds.length > 1) showShift(s);
+    } else showFailure(s, r.game);
+  } else if (r.event.type === "goal") {
+    const s = r.event.settle;
+    if (s.ok) {
+      S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
+      S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved]));
+      renderLevelButtons();
+      tweenFrom(before);
+      showSolved(s);
+    } else showFailure(s, r.game);
+  }
+  updateHint();
+}
+
+function undo() {
+  S.replay = null; S.viewTurn = null;
+  if (S.mode === "paradox" || S.mode === "fail") { S.mode = "play"; S.settle = null; S.flick = null; hideCard(); updateHint(); return; }
+  if (!S.hist.length) return;
+  if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
+  const before = shownFrame();
+  const prev = S.hist.pop();
+  const sameLife = prev.live === S.game.live;
+  S.game = prev;
+  if (sameLife) tweenFrom(before); else S.anim = null;
+  hideCard(); updateHint();
+}
+
+// ---------- what's on screen ----------
+function shownSim() {
+  if (S.mode === "paradox" && S.flick) return (Math.floor(performance.now() / 800) % 2 ? S.flick.b : S.flick.a);
+  if ((S.mode === "fail" || S.mode === "solved") && S.settle) return S.settle.sim;
+  return derived().live;
+}
+function shownTurn(sim) {
+  if (S.viewTurn != null) return Math.min(S.viewTurn, sim.frames.length - 1);
+  if (S.mode === "paradox" && S.flick) return Math.min(S.flick.turn, sim.frames.length - 1);
+  if (S.mode === "play") return sim.frames.length - 1;
+  return liveEndTurn(sim);
+}
+// in a settled timeline, the turn you'd reached when it was checked
+function liveEndTurn(sim) {
+  const me = sim.copies[S.game.live];
+  if (me && me.goal >= 0) return Math.min(me.goal, sim.frames.length - 1);
+  return Math.min(derived().live.frames.length - 1, sim.frames.length - 1);
+}
+function shownFrame() {
+  if (!S.L) return null;
+  const sim = shownSim();
+  return sim.frames[shownTurn(sim)] || null;
+}
+function tweenFrom(frame) { S.anim = frame ? { from: frame, t0: performance.now() } : null; }
+
+// ---------- cards ----------
+function hideCard() { $("card").hidden = true; }
+function card(cls, html, buttons) {
+  const el = $("card");
+  el.className = "tc-card " + cls;
+  el.innerHTML = html + `<div class="btn-row">${buttons.map((b, i) => `<button class="btn ${b.primary ? "btn-primary" : ""}" data-i="${i}">${b.label}</button>`).join("")}</div>`;
+  el.querySelectorAll("button").forEach((btn) => (btn.onclick = () => buttons[+btn.dataset.i].run()));
+  el.hidden = false;
+}
+const lifeName = (k) => `life ${k + 1}`;
+const keysText = (n) => (n == null ? "never reaches the portal" : `goes in with ${n} key${n === 1 ? "" : "s"}`);
+function roundsList(rounds) {
+  return `<ol start="0">${rounds.map((D) => `<li>${D.map((d, k) => `${lifeName(k)} ${keysText(d).replace("goes in with ", "→ ").replace("never reaches the portal", "→ never")}`).join(", ")}</li>`).join("")}</ol>`;
+}
+function showShift(s) {
+  card("", `<h2>The timeline shifted</h2>
+    <p>What you played wasn't consistent, so the game re-ran the loop until it was. It settled after
+    <b>${s.rounds.length - 1}</b> more round${s.rounds.length === 2 ? "" : "s"}:</p>${roundsList(s.rounds)}
+    <p>You're playing in the settled version.</p>`, [{ label: "ok", primary: true, run: hideCard }]);
+}
+function showFailure(s, attempted) {
+  S.settle = s;
+  if (s.reason === "cycle") {
+    S.mode = "paradox";
+    const a = simulate(S.L, attempted.tapes, s.cycle[0]);
+    const b = simulate(S.L, attempted.tapes, s.cycle[1 % s.cycle.length]);
+    const diffs = s.cycle[0].map((d, k) => (d !== s.cycle[1 % s.cycle.length][k] ? k : -1)).filter((k) => k >= 0);
+    const k = diffs[0];
+    // show the first turn where the life that flips does something different in the two versions
+    let turn = 0;
+    const n = Math.min(a.frames.length, b.frames.length);
+    const at = (sim, t) => JSON.stringify(sim.frames[t].copies[k] && { p: sim.frames[t].copies[k].pos, h: sim.frames[t].copies[k].here, k: sim.frames[t].copies[k].keys });
+    while (turn < n - 1 && at(a, turn) === at(b, turn)) turn++;
+    S.flick = { a, b, turn };
+    card("bad", `<h2>Paradox</h2>
+      <p>This timeline never settles. It flips between two versions forever: in one, <b>${lifeName(k)}</b>
+      ${keysText(s.cycle[0][k])}, and in the other it ${keysText(s.cycle[1 % s.cycle.length][k])}.</p>
+      <p>The board flickers between the two at turn ${turn}, where they first differ.</p>`,
+      [{ label: "undo", primary: true, run: undo }]);
+  } else {
+    S.mode = "fail";
+    const msg = {
+      vanish: `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then the next life, and you, would never have existed.`,
+      nogoal: `You reached the goal in what you played, but once the timeline settles you don't. Drag the timeline to see the settled version.`,
+      stuck: `Someone ends up standing on the exit for good, so a later you can never come out of the portal.`,
+      diverge: `The loop kept changing every round and never settled.`,
+    }[s.reason];
+    card("bad", `<h2>${s.reason === "nogoal" ? "Not in the real timeline" : "Paradox"}</h2><p>${msg}</p>${s.rounds.length > 1 ? roundsList(s.rounds) : ""}`,
+      [{ label: "undo", primary: true, run: undo }, { label: "look around", run: hideCard }]);
+  }
+}
+function showSolved(s) {
+  const lives = S.game.live + 1;
+  const next = LEVELS[LEVELS.findIndex((l) => l.id === S.levelId) + 1];
+  card("good", `<h2>Consistent timeline</h2>
+    <p>Solved with <b>${lives}</b> li${lives === 1 ? "fe" : "ves"}. ${s.rounds.length === 1 ? "What you played was already consistent." : `It settled after ${s.rounds.length - 1} more round${s.rounds.length === 2 ? "" : "s"}.`}</p>`,
+    [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now() }; } },
+     ...(next ? [{ label: "next level", run: () => loadLevel(next.id, next.map, next.name, next.hint) }] : []),
+     { label: "undo", run: undo }]);
+}
+
+// ---------- hint line ----------
+function updateHint() {
+  const h = $("hint");
+  if (!S.L) return;
+  if (S.editing) {
+    const missing = checkLevel(S.L);
+    h.innerHTML = missing.length ? `Pick a tool on the left and paint. This level still needs ${missing.join(", ")}.` : "Pick a tool on the left and paint. Press <b>done</b> to play it.";
+    return;
+  }
+  if (!S.playable) { h.textContent = `This level needs ${checkLevel(S.L).join(", ")}. Open the editor to add them.`; return; }
+  const g = S.game, life = g.live + 1;
+  if (S.mode === "solved") { h.innerHTML = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`; return; }
+  if (S.mode !== "play") { h.innerHTML = `<b>That can't happen.</b> Press <kbd>Z</kbd> to undo.`; return; }
+  if (S.viewTurn != null) { h.innerHTML = `Looking at turn ${S.viewTurn}. Press any key to come back.`; return; }
+  const turn = derived().live.frames.length - 1;
+  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} Step into the <b style="color:${C.portal}">portal</b> to go back to turn 0.`; return; }
+  if (g.live > 0 && g.tapes[g.live].length === 0) {
+    h.innerHTML = `<b>Life ${life}.</b> You're back at turn 0. Your past self is replaying what you did; push it, take its key, hand it one.`;
+    return;
+  }
+  h.innerHTML = `<b>Life ${life}</b>, turn ${turn}. ${S.hintText}`;
+}
+
+// ---------- drawing ----------
+let geo = { s: 32, ox: 0, oy: 0 };
+function sizeBoard() {
+  const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
+  const L = S.L, dpr = window.devicePixelRatio || 1;
+  const s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h, 72)));
+  const w = s * L.w, h = s * L.h;
+  if (board.width !== Math.round(w * dpr) || board.height !== Math.round(h * dpr)) {
+    board.width = Math.round(w * dpr); board.height = Math.round(h * dpr);
+    board.style.width = w + "px"; board.style.height = h + "px";
+  }
+  geo = { s, dpr };
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
+
+// one tile's art; also used for the editor's tool icons
+function drawTile(ctx, type, x, y, s, o = {}) {
+  const now = performance.now() / 1000;
+  if (type === "wall") {
+    ctx.fillStyle = C.wallEdge; rr(ctx, x + s * .04, y + s * .08, s * .92, s * .9, s * .14); ctx.fill();
+    ctx.fillStyle = C.wall; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .86, s * .14); ctx.fill();
+    ctx.fillStyle = C.wallTop; rr(ctx, x + s * .1, y + s * .08, s * .8, s * .14, s * .07); ctx.fill();
+    return;
+  }
+  if (type === "floor") return;
+  const cx = x + s / 2, cy = y + s / 2;
+  if (type === "portal" || type === "exit") {
+    ctx.save(); ctx.translate(cx, cy);
+    for (let i = 0; i < 3; i++) {
+      const r = s * (.18 + i * .1);
+      ctx.strokeStyle = C.portal; ctx.globalAlpha = type === "portal" ? .9 - i * .25 : .55 - i * .15;
+      ctx.lineWidth = Math.max(1.5, s * .05);
+      ctx.setLineDash(type === "exit" ? [s * .08, s * .07] : []);
+      const a = (type === "portal" ? 1 : -1) * now * (1.2 - i * .3);
+      ctx.beginPath(); ctx.arc(0, 0, r, a, a + Math.PI * 1.6); ctx.stroke();
+    }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (type === "portal") { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.arc(0, 0, s * .1, 0, 7); ctx.fill(); }
+    ctx.restore();
+    return;
+  }
+  if (type === "plate") {
+    ctx.fillStyle = o.on ? C.key : C.plate;
+    ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.fill();
+    ctx.fillStyle = o.on ? "#fff3c4" : "#5d65a0";
+    ctx.beginPath(); ctx.arc(cx, cy - s * .03, s * .22, 0, 7); ctx.fill();
+    return;
+  }
+  if (type === "lock") {
+    ctx.fillStyle = o.on ? C.key : C.plate; rr(ctx, x + s * .16, y + s * .16, s * .68, s * .68, s * .12); ctx.fill();
+    ctx.fillStyle = o.on ? "#3a2d00" : C.text;
+    ctx.font = `700 ${Math.round(s * .36)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(String(o.n ?? 2), cx + s * .07, cy + s * .02);
+    drawKey(ctx, cx - s * .17, cy, s * .4, o.on ? "#3a2d00" : C.key);
+    return;
+  }
+  if (type === "door") {
+    if (o.open) {
+      ctx.strokeStyle = C.door; ctx.globalAlpha = .45; ctx.lineWidth = Math.max(1, s * .04);
+      ctx.setLineDash([s * .08, s * .08]); rr(ctx, x + s * .1, y + s * .1, s * .8, s * .8, s * .1); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    } else {
+      ctx.fillStyle = "#3a3f6a"; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .88, s * .1); ctx.fill();
+      ctx.fillStyle = C.door;
+      for (let i = 0; i < 4; i++) { rr(ctx, x + s * (.16 + i * .19), y + s * .12, s * .1, s * .76, s * .04); ctx.fill(); }
+    }
+    return;
+  }
+  if (type === "goal") {
+    ctx.strokeStyle = C.goal; ctx.lineWidth = Math.max(1.5, s * .05);
+    ctx.globalAlpha = .35 + .2 * Math.sin(now * 3);
+    rr(ctx, x + s * .1, y + s * .1, s * .8, s * .8, s * .14); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.fillStyle = C.goal; ctx.fillRect(cx - s * .14, cy - s * .24, s * .05, s * .48);
+    ctx.beginPath(); ctx.moveTo(cx - s * .09, cy - s * .24); ctx.lineTo(cx + s * .22, cy - s * .13); ctx.lineTo(cx - s * .09, cy - s * .02); ctx.fill();
+    return;
+  }
+  if (type === "start") {
+    ctx.strokeStyle = colorOf(0); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1, s * .04);
+    ctx.setLineDash([s * .06, s * .06]); ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    return;
+  }
+  if (type === "key") { drawKey(ctx, cx, cy, s * .62, C.key); return; }
+}
+function drawKey(ctx, cx, cy, size, color) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4);
+  ctx.fillStyle = color; ctx.strokeStyle = color;
+  const r = size * .2;
+  ctx.lineWidth = size * .1;
+  ctx.beginPath(); ctx.arc(-size * .22, 0, r, 0, 7); ctx.stroke();
+  ctx.fillRect(-size * .22 + r, -size * .05, size * .5, size * .1);
+  ctx.fillRect(size * .14, 0, size * .08, size * .16);
+  ctx.fillRect(size * .02, 0, size * .07, size * .12);
+  ctx.restore();
+}
+
+function drawCopy(ctx, c, px, py, s, o) {
+  const pad = s * .14, w = s - pad * 2;
+  ctx.save();
+  ctx.globalAlpha = o.alpha;
+  ctx.fillStyle = colorOf(c.k);
+  rr(ctx, px + pad, py + pad, w, w, s * .2); ctx.fill();
+  if (o.live) { ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, s * .06); ctx.stroke(); }
+  // eyes look where it last tried to go
+  const [fx, fy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[c.face] || [0, 1];
+  ctx.fillStyle = "#0c0d18";
+  for (const sx of [-1, 1]) {
+    ctx.beginPath();
+    ctx.ellipse(px + s / 2 + sx * s * .13 + fx * s * .07, py + s * .44 + fy * s * .07, s * .06, s * .08, 0, 0, 7);
+    ctx.fill();
+  }
+  // life number
+  ctx.fillStyle = "rgba(12,13,24,.7)";
+  ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.fillText(String(c.k + 1), px + s / 2, py + s - pad - s * .07);
+  ctx.restore();
+  // keys it's carrying
+  for (let i = 0; i < Math.min(c.keys, 4); i++) {
+    ctx.fillStyle = C.key; ctx.strokeStyle = C.bg; ctx.lineWidth = Math.max(1, s * .03);
+    ctx.beginPath(); ctx.arc(px + s - pad - i * s * .14, py + pad, s * .075, 0, 7); ctx.fill(); ctx.stroke();
+  }
+  if (c.keys > 4) {
+    ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono"`; ctx.textAlign = "right";
+    ctx.fillText(`${c.keys}`, px + s - pad - 4 * s * .14, py + pad + s * .06);
+  }
+}
+
+function render() {
+  requestAnimationFrame(render);
+  if (!S.L) return;
+  // a replay of the solved timeline plays the turns one by one
+  if (S.replay && S.settle) {
+    const t = Math.floor((performance.now() - S.replay.t0) / 260);
+    const end = liveEndTurn(S.settle.sim);
+    if (t > end) { S.replay = null; S.viewTurn = null; } else if (S.viewTurn !== t) { const before = shownFrame(); S.viewTurn = t; tweenFrom(before); }
+  }
+  sizeBoard();
+  const L = S.L, s = geo.s, ctx = bctx;
+  const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
+  ctx.clearRect(0, 0, L.w * s, L.h * s);
+  // floor
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const i = y * L.w + x;
+    if (L.tiles[i] === "wall") continue;
+    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
+    ctx.fillRect(x * s, y * s, s, s);
+  }
+  const onTile = new Set(f ? f.copies.filter((c) => c.here).map((c) => c.pos) : []);
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const i = y * L.w + x, t = L.tiles[i];
+    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], open: f?.open });
+    if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
+    const k = f ? f.keys[i] : L.keys[i];
+    if (k > 0) {
+      drawTile(ctx, "key", x * s, y * s, s);
+      if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
+    }
+  }
+  if (!f) return drawTimeline(sim, turn);
+  const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
+  // where the ghosts are headed if you wait
+  if (d) {
+    for (const c of f.copies) {
+      if (c.k === S.game.live || !c.here) continue;
+      ctx.strokeStyle = colorOf(c.k); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1.5, s * .05);
+      ctx.setLineDash([s * .06, s * .1]); ctx.beginPath();
+      let started = false, last = null;
+      for (let t = turn; t < d.forecast.frames.length; t++) {
+        const fc = d.forecast.frames[t].copies[c.k];
+        if (!fc || !fc.here) break;
+        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .5) * s;
+        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
+        last = [X, Y];
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      if (last) { ctx.fillStyle = colorOf(c.k); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
+    // knocked off course: a dashed outline where it was last time
+    if (d.expected) for (const c of f.copies) {
+      if (c.k >= S.game.live) continue;
+      const ef = d.expected.frames[Math.min(turn, d.expected.frames.length - 1)]?.copies[c.k];
+      if (!ef || !ef.here || (c.here && ef.pos === c.pos)) continue;
+      const x = ef.pos % L.w, y = Math.floor(ef.pos / L.w);
+      ctx.strokeStyle = colorOf(c.k); ctx.globalAlpha = .55; ctx.lineWidth = Math.max(1, s * .04);
+      ctx.setLineDash([s * .08, s * .06]); rr(ctx, x * s + s * .14, y * s + s * .14, s * .72, s * .72, s * .2); ctx.stroke();
+      ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
+  }
+  // copies, tweened from the last frame shown
+  const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / 110) : 1;
+  const ease = 1 - (1 - k) * (1 - k);
+  if (k >= 1) S.anim = null;
+  for (const c of f.copies) {
+    if (!c.here) continue;
+    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live ? 1 : .62;
+    const prev = S.anim?.from?.copies[c.k];
+    if (prev && prev.here && prev.pos !== c.pos) {
+      const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w);
+      x = px + (x - px) * ease; y = py + (y - py) * ease;
+    } else if (S.anim && (!prev || !prev.here)) alpha *= ease;
+    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: c.k === S.game.live && S.mode !== "paradox" });
+    if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (c.failed) {
+      ctx.strokeStyle = C.danger; ctx.lineWidth = Math.max(1.5, s * .05);
+      const cx = x * s + s * .5, cy = y * s + s * .04;
+      ctx.beginPath(); ctx.moveTo(cx - s * .07, cy - s * .0); ctx.lineTo(cx + s * .07, cy + s * .14); ctx.moveTo(cx + s * .07, cy); ctx.lineTo(cx - s * .07, cy + s * .14); ctx.stroke();
+    }
+  }
+  // copies still waiting inside the portal for the exit to clear
+  const waiting = f.copies.filter((c) => c.waiting).length;
+  if (waiting) {
+    const x = L.pout % L.w, y = Math.floor(L.pout / L.w);
+    ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
+    ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
+  }
+  // a flash on the exit when you come out of the portal
+  if (S.flash) {
+    const t = (performance.now() - S.flash.at) / 450;
+    if (t > 1) S.flash = null;
+    else {
+      const x = (S.flash.pos % L.w + .5) * s, y = (Math.floor(S.flash.pos / L.w) + .5) * s;
+      ctx.strokeStyle = C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
+      ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  if (S.mode === "paradox") {
+    const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
+    ctx.fillStyle = "rgba(224,85,107,.12)"; ctx.fillRect(0, 0, L.w * s, L.h * s);
+    ctx.fillStyle = C.danger; ctx.font = `700 ${Math.round(Math.max(11, s * .22))}px "JetBrains Mono"`; ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.fillText(`version ${which}, turn ${turn}`, s * .2, s * .15); ctx.textBaseline = "alphabetic";
+  }
+  drawTimeline(sim, turn);
+}
+
+// ---------- timeline: one row per life ----------
+let tgeo = null;
+function drawTimeline(sim, turn) {
+  const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
+  const rows = Math.max(1, sim.copies.length);
+  const rowH = rows > 6 ? 13 : 18;
+  const W = Math.floor(wrap.getBoundingClientRect().width), H = rows * rowH + 22;
+  if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }
+  const ctx = tctx;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  const lab = 58, last = Math.max(sim.frames.length - 1, 10);
+  const X = (t) => lab + (t / last) * (W - lab - 10);
+  tgeo = { X, lab, last, W };
+  ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textBaseline = "middle";
+  // turn axis
+  ctx.fillStyle = C.muted; ctx.textAlign = "center";
+  const step = last > 60 ? 20 : last > 24 ? 10 : 5;
+  for (let t = 0; t <= last; t += step) {
+    ctx.fillStyle = "#23274a"; ctx.fillRect(X(t), 0, 1, rows * rowH);
+    ctx.fillStyle = C.muted; ctx.fillText(t, X(t), rows * rowH + 11);
+  }
+  for (const c of sim.copies) {
+    const y = c.k * rowH + rowH / 2, col = colorOf(c.k), isLive = c.k === S.game.live;
+    ctx.fillStyle = col; ctx.textAlign = "left";
+    ctx.fillText(isLive ? "you" : `life ${c.k + 1}`, 0, y);
+    // waiting inside the portal
+    if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+    const from = Math.max(0, c.emerged), to = c.gone >= 0 ? c.gone : sim.frames.length - 1;
+    if (c.emerged >= 0) {
+      ctx.strokeStyle = col; ctx.globalAlpha = isLive ? 1 : .7; ctx.lineWidth = isLive ? 5 : 4; ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(X(from), y); ctx.lineTo(X(Math.max(from + .2, to)), y); ctx.stroke(); ctx.globalAlpha = 1;
+    }
+    // what happened, turn by turn
+    for (let t = 1; t < sim.frames.length; t++) {
+      const fc = sim.frames[t].copies[c.k];
+      if (!fc) continue;
+      const prev = sim.frames[t - 1].copies[c.k];
+      if (fc.failed) { ctx.fillStyle = C.danger; ctx.fillRect(X(t - .5) - 1, y - 6, 2, 12); }
+      if (fc.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(t), y, 5, 0, 7); ctx.stroke(); }
+      if (prev && fc.keys !== prev.keys) { ctx.fillStyle = C.key; ctx.beginPath(); ctx.arc(X(t - .5), y, fc.keys > prev.keys ? 3.5 : 2.5, 0, 7); ctx.fill(); }
+    }
+    if (c.gone >= 0) { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(X(c.gone) + 2, y - 6); ctx.lineTo(X(c.gone) + 9, y); ctx.lineTo(X(c.gone) + 2, y + 6); ctx.fill(); }
+    if (c.goal >= 0) { ctx.fillStyle = C.goal; ctx.fillRect(X(c.goal) + 2, y - 6, 2, 12); ctx.beginPath(); ctx.moveTo(X(c.goal) + 4, y - 6); ctx.lineTo(X(c.goal) + 11, y - 3); ctx.lineTo(X(c.goal) + 4, y); ctx.fill(); }
+  }
+  // the turn on the board
+  ctx.fillStyle = S.viewTurn != null ? C.text : "rgba(230,232,239,.55)";
+  ctx.fillRect(X(turn) - 1, 0, 2, rows * rowH);
+}
+
+function turnAt(ev) {
+  const r = tl.getBoundingClientRect(), x = ev.clientX - r.left;
+  if (!tgeo) return 0;
+  const sim = shownSim();
+  const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - 10)) * tgeo.last);
+  return Math.max(0, Math.min(sim.frames.length - 1, t));
+}
+tl.addEventListener("pointerdown", (e) => {
+  if (S.editing) return;
+  tl.setPointerCapture(e.pointerId);
+  S.replay = null; S.viewTurn = turnAt(e); S.anim = null; updateHint();
+});
+tl.addEventListener("pointermove", (e) => {
+  if (!tl.hasPointerCapture(e.pointerId)) return;
+  const t = turnAt(e);
+  if (t !== S.viewTurn) { S.viewTurn = t; updateHint(); }
+});
+
+// ---------- editor ----------
+const TOOLS = [
+  ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: opens doors while someone stands on it"],
+  ["door", "Door"], ["lock", "Lock: opens doors for good once someone stands on it holding enough keys"],
+  ["start", "Start"], ["portal", "Portal: takes you back to turn 0"], ["exit", "Portal exit: where you come out"], ["goal", "Goal"],
+];
+function buildTools() {
+  const box = $("tools");
+  for (const [id, label] of TOOLS) {
+    const b = document.createElement("button");
+    b.className = "tool" + (id === S.tool ? " is-active" : "");
+    b.dataset.tooltip = label;
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 48;
+    const c = cv.getContext("2d");
+    if (id !== "wall") { c.fillStyle = C.floor; rr(c, 0, 0, 48, 48, 8); c.fill(); }
+    drawTile(c, id === "floor" ? "floor" : id, 0, 0, 48, { n: 2, open: false });
+    b.appendChild(cv);
+    b.onclick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
+    box.appendChild(b);
+  }
+}
+function setEditing(on) {
+  S.editing = on;
+  document.body.classList.toggle("editing", on);
+  $("rail").hidden = !on;
+  $("edit-controls").hidden = !on;
+  $("edit").textContent = on ? "done" : "edit level";
+  $("edit").classList.toggle("is-active", on);
+  if (!on) S.playable = checkLevel(S.L).length === 0;
+  restart();
+}
+function paint(i) {
+  const L = S.L, tool = S.tool;
+  const prevText = levelToText(L);
+  // clear the tile
+  for (const f of ["start", "pin", "pout", "goal"]) if (L[f] === i) L[f] = -1;
+  L.tiles[i] = "floor"; L.keys[i] = 0; L.lockN[i] = 0;
+  const unique = { start: "start", portal: "pin", exit: "pout", goal: "goal" };
+  if (unique[tool]) {
+    const f = unique[tool];
+    if (L[f] >= 0 && L[f] !== i) { L.tiles[L[f]] = "floor"; }
+    L[f] = i;
+    if (tool !== "start") L.tiles[i] = tool;
+  } else if (tool === "key") L.keys[i] = 1;
+  else if (tool === "lock") { L.tiles[i] = "lock"; L.lockN[i] = S.lockN; }
+  else if (tool !== "floor") L.tiles[i] = tool;
+  const text = levelToText(L);
+  if (text !== prevText) saveCustom(text);
+}
+function saveCustom(text) {
+  localStorage.setItem("tc:custom", text);
+  history.replaceState(null, "", "#map=" + encodeURIComponent(text.replace(/\n/g, "/")));
+  if (S.levelId !== "custom") { S.levelId = "custom"; S.name = "Custom"; S.hintText = "Your level."; renderLevelButtons(); }
+  S.L = parseLevel(text);
+  S.playable = checkLevel(S.L).length === 0;
+  restart();
+  $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
+}
+function cellAt(e) {
+  const r = board.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / geo.s), y = Math.floor((e.clientY - r.top) / geo.s);
+  if (x < 0 || y < 0 || x >= S.L.w || y >= S.L.h) return -1;
+  return y * S.L.w + x;
+}
+let painting = -2;
+board.addEventListener("pointerdown", (e) => {
+  if (!S.editing) return;
+  board.setPointerCapture(e.pointerId);
+  const i = cellAt(e); if (i >= 0) { paint(i); painting = i; }
+});
+board.addEventListener("pointermove", (e) => {
+  if (!S.editing || !board.hasPointerCapture(e.pointerId)) return;
+  const i = cellAt(e);
+  if (i >= 0 && i !== painting && !["start", "portal", "exit", "goal"].includes(S.tool)) { paint(i); painting = i; }
+});
+function resize(which) {
+  const rows = levelToText(S.L).split("\n");
+  let out = rows;
+  if (which === "w+" && rows[0].length < 24) out = rows.map((r) => r.slice(0, -1) + (/^#+$/.test(r) ? "#" : ".") + r.at(-1));
+  if (which === "w-" && rows[0].length > 4) out = rows.map((r) => r.slice(0, -2) + r.at(-1));
+  if (which === "h+" && rows.length < 18) out = [...rows.slice(0, -1), "#" + ".".repeat(rows[0].length - 2) + "#", rows.at(-1)];
+  if (which === "h-" && rows.length > 4) out = [...rows.slice(0, -2), rows.at(-1)];
+  saveCustom(out.join("\n"));
+}
+
+// ---------- wiring ----------
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey) { if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); act("undo"); } return; }
+  if (e.target.closest("input, textarea, select")) return;
+  const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
+  if (!a) return;
+  e.preventDefault();
+  if (S.viewTurn != null && a !== "undo" && a !== "restart") { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); return; }
+  act(a);
+});
+document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
+$("restart").onclick = () => restart();
+$("edit").onclick = () => setEditing(!S.editing);
+document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
+$("lock-n").oninput = (e) => { S.lockN = +e.target.value; $("v-lock").textContent = S.lockN; };
+$("share").onclick = async () => {
+  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "copied"; } catch { $("share").textContent = "copy failed"; }
+  setTimeout(() => ($("share").textContent = "copy link"), 1500);
+};
+addEventListener("resize", () => { cache.game = null; });
+
+buildTools();
+const fromHash = levelFromHash();
+if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Custom", "Someone's level."); }
+else loadLevel(LEVELS[0].id, LEVELS[0].map, LEVELS[0].name, LEVELS[0].hint);
+$("v-size").textContent = `${S.L.w} × ${S.L.h}`;
+render();
+window.__tc = { S, act, LEVELS, loadLevel };

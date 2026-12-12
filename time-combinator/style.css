@@ -1,0 +1,92 @@
+:root {
+  --bg: #0c0d18;
+  --panel: #151729;
+  --panel-2: #1d2036;
+  --border: #2b2f4a;
+  --accent: #a78bfa;
+  --accent-hi: #c4b2ff;
+  --on-accent: #0c0d18;
+  --key: #ffd166;
+  --font-ui: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+
+#stage {
+  position: fixed; left: 0; top: 0; right: 0; height: var(--app-h, 100dvh);
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: 12px 16px 34px; gap: 8px;
+}
+body.editing #stage { padding-left: 72px; }
+/* leave room for the levels panel on the right so it never sits on the board */
+@media (min-width: 701px) { #board-wrap { margin-right: 280px; } #timeline-wrap, .tc-bar { margin-right: 280px; } }
+
+.tc-head { padding-right: 230px; min-height: 48px; }
+.tc-title { margin: 0; font: 700 1.35rem/1.15 var(--font-display); letter-spacing: -.01em; }
+.tc-hint { margin: 2px 0 0; font-size: .92rem; color: var(--muted); line-height: 1.35; }
+.tc-hint b { color: var(--text); font-weight: 600; }
+.tc-hint kbd, .tc-card kbd {
+  font: 600 .78rem var(--font-mono); padding: 0 5px; border: 1px solid var(--border);
+  border-radius: 4px; background: var(--panel-2); color: var(--text);
+}
+
+#board-wrap { position: relative; min-height: 0; display: grid; place-items: center; }
+#board { display: block; touch-action: none; }
+body.editing #board { cursor: crosshair; }
+
+/* result card over the board: a settled loop, a paradox, a solved level */
+.tc-card {
+  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  width: min(420px, calc(100% - 24px)); max-height: calc(100% - 16px); overflow: auto;
+  background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(6px);
+  border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);
+  padding: 16px 18px; font-size: .92rem; line-height: 1.45;
+}
+.tc-card h2 { margin: 0 0 6px; font: 700 1.15rem var(--font-display); }
+.tc-card.bad h2 { color: var(--danger); }
+.tc-card.good h2 { color: var(--success); }
+.tc-card p { margin: 6px 0; color: var(--muted); }
+.tc-card p b { color: var(--text); }
+.tc-card ol { margin: 6px 0; padding-left: 20px; color: var(--muted); font-family: var(--font-mono); font-size: .8rem; }
+.tc-card .btn-row { margin-top: 12px; }
+
+#timeline-wrap { min-height: 0; cursor: ew-resize; }
+#timeline { display: block; width: 100%; touch-action: none; }
+
+.tc-bar {
+  display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+}
+.tc-bar .btn { font-family: var(--font-mono); }
+.tc-pad {
+  display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(2, 34px); gap: 4px;
+}
+.tc-pad .btn { padding: 0; height: 34px; font-size: .8rem; }
+.tc-pad [data-act="up"] { grid-column: 2; grid-row: 1; }
+.tc-pad [data-act="left"] { grid-column: 1; grid-row: 2; }
+.tc-pad [data-act="wait"] { grid-column: 2; grid-row: 2; display: none; }
+.tc-pad [data-act="down"] { grid-column: 2; grid-row: 2; }
+.tc-pad [data-act="right"] { grid-column: 3; grid-row: 2; }
+.tc-acts { display: flex; gap: 6px; }
+.tc-acts .btn, .tc-undo { height: 34px; padding: 0 12px; }
+.tc-wait { height: 34px; padding: 0 12px; }
+
+.tc-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.tc-levels .btn { width: 100%; }
+.tc-levels .btn.solved::after { content: " ✓"; color: var(--success); }
+.tc-levels .btn.is-active.solved::after { color: var(--on-accent); }
+
+.tc-rail canvas { width: 24px; height: 24px; display: block; }
+.tc-rail .tool { position: relative; }
+
+@media (max-width: 700px) {
+  #stage { padding: 10px 10px 30px; gap: 6px; }
+  .tc-head { padding-right: 110px; min-height: 0; }
+  .tc-title { font-size: 1.1rem; }
+  .tc-hint { font-size: .82rem; }
+  body.editing #stage { padding-left: 54px; }
+  .tc-bar { gap: 8px; }
+  .tc-acts .btn, .tc-undo { padding: 0 9px; }
+}

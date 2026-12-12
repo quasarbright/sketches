@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Time Combinator</title>
+  <meta name="theme-color" content="#0c0d18" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="favicon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
+  <link rel="stylesheet" href="../shared/cohesion.css" />
+  <script type="module" src="../shared/cohesion.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="stage">
+    <header class="tc-head">
+      <h1 class="tc-title">Time Combinator</h1>
+      <p class="tc-hint" id="hint">&nbsp;</p>
+    </header>
+
+    <div id="board-wrap">
+      <canvas id="board"></canvas>
+      <div class="tc-card" id="card" hidden></div>
+    </div>
+
+    <div id="timeline-wrap" data-tooltip="Timeline: one row per life. Drag to look at any turn; press any key to come back.">
+      <canvas id="timeline"></canvas>
+    </div>
+
+    <div class="tc-bar" id="bar">
+      <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo</button>
+      <div class="tc-pad">
+        <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
+        <button class="btn" data-act="left" data-tooltip="Move left (← or A)">&#9664;</button>
+        <button class="btn" data-act="right" data-tooltip="Move right (→ or D)">&#9654;</button>
+        <button class="btn" data-act="down" data-tooltip="Move down (↓ or S)">&#9660;</button>
+      </div>
+      <div class="tc-acts">
+        <button class="btn" data-act="wait" data-tooltip="Wait (Space): let a turn pass">wait</button>
+        <button class="btn" data-act="grab" data-tooltip="Grab (E): pick up a key from your tile">grab</button>
+        <button class="btn" data-act="drop" data-tooltip="Drop (Q): put a key down on your tile">drop</button>
+        <button class="btn" data-act="give" data-tooltip="Give (F): hand a key to the copy you're facing, or anyone next to you">give</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="tool-rail tc-rail" id="rail" hidden>
+    <div class="tool-group" id="tools"></div>
+  </div>
+
+  <control-panel floating title="Levels">
+    <div class="control">
+      <div class="tc-levels" id="levels"></div>
+    </div>
+    <div class="control">
+      <div class="btn-row">
+        <button class="btn" id="edit" data-tooltip="Edit: paint walls, keys, plates, doors and locks. Editing starts the level over.">edit level</button>
+        <button class="btn" id="restart" data-tooltip="Restart (R): back to the first life">restart</button>
+      </div>
+    </div>
+    <div class="control" id="edit-controls" hidden>
+      <div class="control-head"><span class="name">size</span><span class="value" id="v-size"></span></div>
+      <div class="btn-row">
+        <button class="btn" data-size="w-" data-tooltip="Narrower">− w</button>
+        <button class="btn" data-size="w+" data-tooltip="Wider">+ w</button>
+        <button class="btn" data-size="h-" data-tooltip="Shorter">− h</button>
+        <button class="btn" data-size="h+" data-tooltip="Taller">+ h</button>
+      </div>
+      <div class="control-head"><span class="name">keys a lock needs</span><span class="value" id="v-lock">2</span></div>
+      <input type="range" id="lock-n" min="1" max="9" step="1" value="2" />
+      <button class="btn" id="share" data-tooltip="Copy a link to this level">copy link</button>
+    </div>
+    <div class="control">
+      <about-modal label="about">
+        <h2>Time Combinator</h2>
+        <p>Step into the purple portal and you're back at turn 0, standing on the exit. Your earlier
+        self starts over too, pressing exactly the buttons you pressed. You both play out the same
+        turns side by side.</p>
+        <p>Your past self is a recording of button presses, not a video. It runs live, so you can
+        get in its way, push it, take the key it was going for or hand it one. A press that no
+        longer does anything (walking into a wall, grabbing an empty tile) just fails.</p>
+        <h3>When is a timeline allowed?</h3>
+        <p>Every copy comes out of the portal carrying what the copy before it carried in. If you
+        change what your past self does, what it carries in can change too, and then what you came
+        out with was wrong. So whenever you close a loop or reach the goal, the game settles the
+        timeline:</p>
+        <ol>
+          <li>Start from what you just played.</li>
+          <li>Note what each copy carried into the portal (or that it never got there).</li>
+          <li>Hand that to the next copy as what it comes out with, and replay every copy's presses.</li>
+          <li>Repeat until two rounds in a row agree.</li>
+        </ol>
+        <p>If they agree, that's the real timeline, even if it isn't quite the one you watched. If
+        the rounds start repeating an older round instead, the timeline would flip between versions
+        forever. That's a paradox, like stopping your past self from ever reaching the portal: then
+        you never came back, so nobody stopped it, so it did reach the portal, and so on.</p>
+        <p>Since the game only checks that the loop is consistent, not where things came from, a
+        key can go round the loop with no origin. In <b>Jinn</b> the lock needs two keys and the
+        level only has one.</p>
+        <h3>Controls</h3>
+        <p>Arrows or WASD move (and push), Space waits, E grabs a key, Q drops one, F gives one to
+        the copy next to you. Z undoes, R restarts. Drag the timeline to look back at any turn.</p>
+      </about-modal>
+    </div>
+  </control-panel>
+
+  <mike-footer overlay></mike-footer>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
