@@ -252,7 +252,8 @@ test("battery: one charge can't get whoever powered the socket through the door"
     }
   }
   const door = L.tiles.indexOf("door");
-  assert.ok(dist.get(door) > POWER, `door is ${dist.get(door)} steps from the socket`);
+  // the door shuts at the end of the POWER-th turn: you need to be through it by then, not just in it
+  assert.ok(dist.get(door) >= POWER, `door is ${dist.get(door)} steps from the socket`);
   // and there's only one battery to go round
   assert.equal(L.batts.reduce((a, b) => a + b, 0), 1);
 });

@@ -65,18 +65,19 @@ export const LEVELS = [
   {
     id: "battery",
     name: "Battery",
-    hint: "A battery in the socket opens the doors for 4 turns, then it's used up. The socket is too far from the door to make it in time.",
-    // one battery, and the door is 6 steps from the socket: whoever powers the socket can't reach the
-    // door in time. So your past self powers it while you wait at the door.
+    hint: "A battery in the socket opens the doors for 4 turns, then it's used up. The socket is too far from the door to make it through in time.",
+    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
+    // as the door shuts and is crushed. So your past self powers it and you, already back near the
+    // door, walk through
     map: `
-############
-#S.b......s#
-#P.........#
-######D#####
-######G#####`,
+########
+#Sbs...#
+#......#
+#####DP#
+#####G##`,
     solution: [
-      [...rep("right", 9), "down", ...rep("left", 9)],
-      [...rep("right", 5), ...rep("wait", 4), "down", "down"],
+      [...rep("right", 5), "down", "down"],
+      ["up", "left", "down", "down"],
     ],
   },
   {
