@@ -47,9 +47,12 @@ function loadLevel(id, text, name, hint) {
   S.playable = checkLevel(S.L).length === 0;
   restart();
   renderLevelButtons();
+  $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
 }
-function restart() {
-  S.game = newGame(S.L); S.hist = []; S.mode = "play"; S.settle = null; S.flick = null;
+function restart(keepHistory = false) {
+  if (keepHistory && S.game && (S.game.live > 0 || S.game.tapes[0].length)) S.hist.push(S.game);
+  else if (!keepHistory) S.hist = [];
+  S.game = newGame(S.L); S.mode = "play"; S.settle = null; S.flick = null;
   S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null;
   hideCard(); updateHint();
 }
@@ -85,7 +88,7 @@ const PLAY_KEYS = {
 
 function act(a) {
   if (a === "undo") return undo();
-  if (a === "restart") return restart();
+  if (a === "restart") return restart(true);
   if (!S.playable || S.editing) return;
   if (S.mode !== "play") return; // a result card is up: undo first
   hideCard();
@@ -124,7 +127,7 @@ function undo() {
   if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
   const before = shownFrame();
   const prev = S.hist.pop();
-  const sameLife = prev.live === S.game.live;
+  const sameLife = prev.live === S.game.live && prev.tapes[prev.live].length === S.game.tapes[S.game.live].length - 1;
   S.game = prev;
   if (sameLife) tweenFrom(before); else S.anim = null;
   hideCard(); updateHint();
@@ -134,6 +137,7 @@ function undo() {
 function shownSim() {
   if (S.mode === "paradox" && S.flick) return (Math.floor(performance.now() / 800) % 2 ? S.flick.b : S.flick.a);
   if ((S.mode === "fail" || S.mode === "solved") && S.settle) return S.settle.sim;
+  if (S.viewTurn != null && S.mode === "play") return derived().forecast;
   return derived().live;
 }
 function shownTurn(sim) {
@@ -171,8 +175,9 @@ function roundsList(rounds) {
 }
 function showShift(s) {
   card("", `<h2>The timeline shifted</h2>
-    <p>What you played wasn't consistent, so the game re-ran the loop until it was. It settled after
-    <b>${s.rounds.length - 1}</b> more round${s.rounds.length === 2 ? "" : "s"}:</p>${roundsList(s.rounds)}
+    <p>What you played wasn't consistent: a past self went into the portal with something other than
+    what you came out with. So the game replayed the loop, each time handing every life what the last
+    replay said its past self carried in, until two replays agreed:</p>${roundsList(s.rounds)}
     <p>You're playing in the settled version.</p>`, [{ label: "ok", primary: true, run: hideCard }]);
 }
 function showFailure(s, attempted) {
@@ -202,7 +207,7 @@ function showFailure(s, attempted) {
       stuck: `Someone ends up standing on the exit for good, so a later you can never come out of the portal.`,
       diverge: `The loop kept changing every round and never settled.`,
     }[s.reason];
-    card("bad", `<h2>${s.reason === "nogoal" ? "Not in the real timeline" : "Paradox"}</h2><p>${msg}</p>${s.rounds.length > 1 ? roundsList(s.rounds) : ""}`,
+    card("bad", `<h2>${s.reason === "nogoal" ? "Not in the real timeline" : "Paradox"}</h2><p>${msg}</p>${s.rounds.length > 1 ? `<p>The board shows the settled version. How the replays went:</p>${roundsList(s.rounds)}` : ""}`,
       [{ label: "undo", primary: true, run: undo }, { label: "look around", run: hideCard }]);
   }
 }
@@ -210,7 +215,7 @@ function showSolved(s) {
   const lives = S.game.live + 1;
   const next = LEVELS[LEVELS.findIndex((l) => l.id === S.levelId) + 1];
   card("good", `<h2>Consistent timeline</h2>
-    <p>Solved with <b>${lives}</b> li${lives === 1 ? "fe" : "ves"}. ${s.rounds.length === 1 ? "What you played was already consistent." : `It settled after ${s.rounds.length - 1} more round${s.rounds.length === 2 ? "" : "s"}.`}</p>`,
+    <p>Solved with <b>${lives}</b> li${lives === 1 ? "fe" : "ves"}. ${s.rounds.length === 1 ? "What you played was already consistent." : `What you played wasn't quite, but replaying the loop ${s.rounds.length - 1} more time${s.rounds.length === 2 ? "" : "s"} found a version that is.`}</p>`,
     [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now() }; } },
      ...(next ? [{ label: "next level", run: () => loadLevel(next.id, next.map, next.name, next.hint) }] : []),
      { label: "undo", run: undo }]);
@@ -229,14 +234,31 @@ function updateHint() {
   const g = S.game, life = g.live + 1;
   if (S.mode === "solved") { h.innerHTML = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`; return; }
   if (S.mode !== "play") { h.innerHTML = `<b>That can't happen.</b> Press <kbd>Z</kbd> to undo.`; return; }
-  if (S.viewTurn != null) { h.innerHTML = `Looking at turn ${S.viewTurn}. Press any key to come back.`; return; }
-  const turn = derived().live.frames.length - 1;
-  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} Step into the <b style="color:${C.portal}">portal</b> to go back to turn 0.`; return; }
-  if (g.live > 0 && g.tapes[g.live].length === 0) {
-    h.innerHTML = `<b>Life ${life}.</b> You're back at turn 0. Your past self is replaying what you did; push it, take its key, hand it one.`;
+  if (S.viewTurn != null) {
+    const now = derived().live.frames.length - 1;
+    h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Any key brings you back.`;
     return;
   }
-  h.innerHTML = `<b>Life ${life}</b>, turn ${turn}. ${S.hintText}`;
+  const turn = derived().live.frames.length - 1;
+  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} The <b style="color:${C.portal}">portal</b> takes you back to turn 0, out of the dashed ring.`; return; }
+  if (g.live > 0 && g.tapes[g.live].length === 0) {
+    h.innerHTML = `<b>Life ${life}.</b> Back to turn 0, out of the dashed ring. Your past self replays every button you pressed, so getting in its way changes what it does.`;
+    return;
+  }
+  const warn = courseWarning();
+  h.innerHTML = `<b>Life ${life}</b>, turn ${turn}. ${warn || S.hintText}`;
+}
+
+// said the moment a past self is knocked off course, so a paradox isn't a surprise at the end
+function courseWarning() {
+  const d = derived();
+  if (!d.expected) return "";
+  for (let k = 0; k < S.game.live; k++) {
+    const was = d.expected.departures[k], now = d.forecast.departures[k];
+    if (was != null && now == null) return `<b style="color:${C.danger}">Life ${k + 1} won't reach the portal now.</b> If that holds, you could never have come back.`;
+    if (was != null && now !== was) return `<b style="color:${C.key}">Life ${k + 1} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
+  }
+  return "";
 }
 
 // ---------- drawing ----------
@@ -397,7 +419,9 @@ function render() {
       if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
     }
   }
-  if (!f) return drawTimeline(sim, turn);
+  const ahead = S.mode === "play" && !S.editing;
+  const tlArgs = ahead ? [derived().forecast, turn, derived().live.frames.length - 1] : [sim, turn, null];
+  if (!f) return drawTimeline(...tlArgs);
   const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
   // where the ghosts are headed if you wait
   if (d) {
@@ -457,7 +481,7 @@ function render() {
   }
   // a flash on the exit when you come out of the portal
   if (S.flash) {
-    const t = (performance.now() - S.flash.at) / 450;
+    const t = (performance.now() - S.flash.at) / 900;
     if (t > 1) S.flash = null;
     else {
       const x = (S.flash.pos % L.w + .5) * s, y = (Math.floor(S.flash.pos / L.w) + .5) * s;
@@ -471,12 +495,13 @@ function render() {
     ctx.fillStyle = C.danger; ctx.font = `700 ${Math.round(Math.max(11, s * .22))}px "JetBrains Mono"`; ctx.textAlign = "left"; ctx.textBaseline = "top";
     ctx.fillText(`version ${which}, turn ${turn}`, s * .2, s * .15); ctx.textBaseline = "alphabetic";
   }
-  drawTimeline(sim, turn);
+  drawTimeline(...tlArgs);
 }
 
 // ---------- timeline: one row per life ----------
 let tgeo = null;
-function drawTimeline(sim, turn) {
+// nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
+function drawTimeline(sim, turn, nowT) {
   const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
   const rows = Math.max(1, sim.copies.length);
   const rowH = rows > 6 ? 13 : 18;
@@ -485,9 +510,15 @@ function drawTimeline(sim, turn) {
   const ctx = tctx;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
-  const lab = 58, last = Math.max(sim.frames.length - 1, 10);
+  let end = sim.frames.length - 1;
+  if (nowT != null) {
+    let busy = nowT;
+    for (const c of sim.copies) if (c.k !== S.game.live) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[c.k]?.length || 0));
+    end = Math.min(end, busy + 1);
+  }
+  const lab = 58, last = Math.max(end, 10);
   const X = (t) => lab + (t / last) * (W - lab - 10);
-  tgeo = { X, lab, last, W };
+  tgeo = { X, lab, last, W, end };
   ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textBaseline = "middle";
   // turn axis
   ctx.fillStyle = C.muted; ctx.textAlign = "center";
@@ -502,13 +533,13 @@ function drawTimeline(sim, turn) {
     ctx.fillText(isLive ? "you" : `life ${c.k + 1}`, 0, y);
     // waiting inside the portal
     if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    const from = Math.max(0, c.emerged), to = c.gone >= 0 ? c.gone : sim.frames.length - 1;
+    const from = Math.max(0, c.emerged), to = c.gone >= 0 ? Math.min(c.gone, end) : end;
     if (c.emerged >= 0) {
       ctx.strokeStyle = col; ctx.globalAlpha = isLive ? 1 : .7; ctx.lineWidth = isLive ? 5 : 4; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(X(from), y); ctx.lineTo(X(Math.max(from + .2, to)), y); ctx.stroke(); ctx.globalAlpha = 1;
     }
     // what happened, turn by turn
-    for (let t = 1; t < sim.frames.length; t++) {
+    for (let t = 1; t <= end; t++) {
       const fc = sim.frames[t].copies[c.k];
       if (!fc) continue;
       const prev = sim.frames[t - 1].copies[c.k];
@@ -516,8 +547,12 @@ function drawTimeline(sim, turn) {
       if (fc.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(t), y, 5, 0, 7); ctx.stroke(); }
       if (prev && fc.keys !== prev.keys) { ctx.fillStyle = C.key; ctx.beginPath(); ctx.arc(X(t - .5), y, fc.keys > prev.keys ? 3.5 : 2.5, 0, 7); ctx.fill(); }
     }
-    if (c.gone >= 0) { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(X(c.gone) + 2, y - 6); ctx.lineTo(X(c.gone) + 9, y); ctx.lineTo(X(c.gone) + 2, y + 6); ctx.fill(); }
-    if (c.goal >= 0) { ctx.fillStyle = C.goal; ctx.fillRect(X(c.goal) + 2, y - 6, 2, 12); ctx.beginPath(); ctx.moveTo(X(c.goal) + 4, y - 6); ctx.lineTo(X(c.goal) + 11, y - 3); ctx.lineTo(X(c.goal) + 4, y); ctx.fill(); }
+    if (c.gone >= 0 && c.gone <= end) { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(X(c.gone) + 2, y - 6); ctx.lineTo(X(c.gone) + 9, y); ctx.lineTo(X(c.gone) + 2, y + 6); ctx.fill(); }
+    if (c.goal >= 0 && c.goal <= end) { ctx.fillStyle = C.goal; ctx.fillRect(X(c.goal) + 2, y - 6, 2, 12); ctx.beginPath(); ctx.moveTo(X(c.goal) + 4, y - 6); ctx.lineTo(X(c.goal) + 11, y - 3); ctx.lineTo(X(c.goal) + 4, y); ctx.fill(); }
+  }
+  if (nowT != null && end > nowT) {
+    ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1, 0, X(end) - X(nowT) + 12, rows * rowH);
+    ctx.fillStyle = "rgba(230,232,239,.55)"; ctx.fillRect(X(nowT) - 1, 0, 2, rows * rowH);
   }
   // the turn on the board
   ctx.fillStyle = S.viewTurn != null ? C.text : "rgba(230,232,239,.55)";
@@ -527,9 +562,8 @@ function drawTimeline(sim, turn) {
 function turnAt(ev) {
   const r = tl.getBoundingClientRect(), x = ev.clientX - r.left;
   if (!tgeo) return 0;
-  const sim = shownSim();
   const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - 10)) * tgeo.last);
-  return Math.max(0, Math.min(sim.frames.length - 1, t));
+  return Math.max(0, Math.min(tgeo.end, t));
 }
 tl.addEventListener("pointerdown", (e) => {
   if (S.editing) return;
@@ -557,7 +591,8 @@ function buildTools() {
     const cv = document.createElement("canvas");
     cv.width = cv.height = 48;
     const c = cv.getContext("2d");
-    if (id !== "wall") { c.fillStyle = C.floor; rr(c, 0, 0, 48, 48, 8); c.fill(); }
+    if (id !== "wall") { c.fillStyle = C.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
+    if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
     drawTile(c, id === "floor" ? "floor" : id, 0, 0, 48, { n: 2, open: false });
     b.appendChild(cv);
     b.onclick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
@@ -621,7 +656,7 @@ board.addEventListener("pointermove", (e) => {
 function resize(which) {
   const rows = levelToText(S.L).split("\n");
   let out = rows;
-  if (which === "w+" && rows[0].length < 24) out = rows.map((r) => r.slice(0, -1) + (/^#+$/.test(r) ? "#" : ".") + r.at(-1));
+  if (which === "w+" && rows[0].length < 24) out = rows.map((r, y) => r.slice(0, -1) + (y === 0 || y === rows.length - 1 ? "#" : ".") + r.at(-1));
   if (which === "w-" && rows[0].length > 4) out = rows.map((r) => r.slice(0, -2) + r.at(-1));
   if (which === "h+" && rows.length < 18) out = [...rows.slice(0, -1), "#" + ".".repeat(rows[0].length - 2) + "#", rows.at(-1)];
   if (which === "h-" && rows.length > 4) out = [...rows.slice(0, -2), rows.at(-1)];
@@ -635,11 +670,11 @@ document.addEventListener("keydown", (e) => {
   const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a) return;
   e.preventDefault();
-  if (S.viewTurn != null && a !== "undo" && a !== "restart") { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); return; }
+  if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; }
   act(a);
 });
 document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
-$("restart").onclick = () => restart();
+$("restart").onclick = () => restart(true);
 $("edit").onclick = () => setEditing(!S.editing);
 document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
 $("lock-n").oninput = (e) => { S.lockN = +e.target.value; $("v-lock").textContent = S.lockN; };

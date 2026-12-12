@@ -39,7 +39,7 @@ body.editing #board { cursor: crosshair; }
 
 /* result card over the board: a settled loop, a paradox, a solved level */
 .tc-card {
-  position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%);
+  position: absolute; left: 50%; top: 8px; transform: translateX(-50%);
   width: min(420px, calc(100% - 24px)); max-height: calc(100% - 16px); overflow: auto;
   background: color-mix(in srgb, var(--panel) 94%, transparent); backdrop-filter: blur(6px);
   border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);

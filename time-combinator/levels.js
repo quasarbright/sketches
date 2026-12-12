@@ -23,7 +23,7 @@ export const LEVELS = [
   {
     id: "jinn",
     name: "Jinn",
-    hint: "The lock needs two keys at once. There's only one.",
+    hint: "Stand on the lock holding two keys to open the door for good. There's only one key.",
     map: `
 ##########
 #S.......#

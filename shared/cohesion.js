@@ -281,6 +281,8 @@ class MikeFooter extends HTMLElement {
 // Renders a trigger button; opens a dimmed dialog. KaTeX is loaded lazily for $…$ math.
 class AboutModal extends HTMLElement {
   connectedCallback() {
+    // moving it (a <control-panel> moves its children into its body) connects it again
+    if (this._init) return; this._init = true;
     const label = this.getAttribute("label") || "about";
     const content = this.innerHTML;
     this.innerHTML = "";
