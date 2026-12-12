@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797052161";
-import { LEVELS } from "./levels.js?v=1797052161";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797052737";
+import { LEVELS } from "./levels.js?v=1797052737";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -564,11 +564,10 @@ function render() {
       S.viewTurn = t;
       if (wrapped) { S.anim = null; for (const c of sim.frames[0].copies) if (c.exit >= 0) S.flashes.push({ at: now, pos: c.exit }); }
       else tweenFrom(before, 240);
-      // a flash wherever someone goes into the portal or comes out of it this turn
+      // a flash wherever someone comes out of a portal this turn
       const f = sim.frames[t], p = sim.frames[t - 1];
       if (f && p) f.copies.forEach((c, i) => {
         const was = p.copies[i];
-        if (c.gone && !was.gone) S.flashes.push({ at: now, pos: S.L.pins[c.via] ?? S.L.pin });
         if (c.here && was.waiting) S.flashes.push({ at: now, pos: c.exit });
         if (c.here && sim.copies[c.k]?.goal === t) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
       });
@@ -669,14 +668,14 @@ function render() {
     const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), pin = L.pins[c.via] ?? L.pin, qx = pin % L.w, qy = Math.floor(pin / L.w);
     const x = px + (qx - px) * ease, y = py + (qy - py) * ease, sc = 1 - .8 * ease;
     ctx.save(); ctx.translate((x + .5) * s, (y + .5) * s); ctx.scale(sc, sc); ctx.rotate(ease * 2);
-    drawCopy(ctx, c, -s / 2, -s / 2, s, { alpha: (c.k === S.game.live ? 1 : .62) * (1 - ease * .5), live: false });
+    drawCopy(ctx, c, -s / 2, -s / 2, s, { alpha: (c.k === S.game.live || S.replay ? 1 : .62) * (1 - ease * .5), live: false });
     ctx.restore();
   }
   for (const c of f.copies) {
     if (!c.here) continue;
     // in the replay, whoever made it to the goal is done: they vanish there
     if (S.replay && sim.copies[c.k]?.goal >= 0 && turn >= sim.copies[c.k].goal) continue;
-    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live ? 1 : .62;
+    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live || S.replay ? 1 : .62;
     const prev = S.anim?.from?.copies[c.k];
     if (prev && prev.here && prev.pos !== c.pos) {
       const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w);
