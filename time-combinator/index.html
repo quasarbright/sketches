@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797044722" />
+  <link rel="stylesheet" href="style.css?v=1797050560" />
 </head>
 <body>
   <div id="stage">
@@ -67,7 +67,7 @@
         <button class="btn" data-size="h-" data-tooltip="Shorter">− h</button>
         <button class="btn" data-size="h+" data-tooltip="Taller">+ h</button>
       </div>
-      <div class="control-head"><span class="name">keys a lock needs</span><span class="value" id="v-lock">2</span></div>
+      <div class="control-head"><span class="name">keys a slot needs</span><span class="value" id="v-lock">2</span></div>
       <input type="range" id="lock-n" min="1" max="9" step="1" value="2" />
       <button class="btn" id="share" data-tooltip="Copy a link to this level">copy link</button>
     </div>
@@ -105,8 +105,9 @@
         back per portal, and when it has several, the number on a portal matches the exit it leads to.</p>
         <p>A battery works like a key you walk over to pick up, but stepping onto a socket with one
         uses it up: the doors open for a few turns, and the socket's bars show how many are left.</p>
-        <p>Doors open while every plate has someone standing on it, or for good once someone stands
-        on a lock holding as many keys as it shows.</p>
+        <p>You can hold one key at a time. A key slot works like a socket: drop keys into it and they
+        stay there. Once it holds as many as it shows, the doors open for good, and walking onto it
+        with empty hands takes a key back out. Doors also open while every plate has someone on it.</p>
         <h3>Controls</h3>
         <p>Arrows or WASD move (and push), Space waits, Q or E drops a key. Z undoes, R restarts. Drag the timeline to look back at any turn.</p>
       </about-modal>
@@ -114,6 +115,6 @@
   </control-panel>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797044722"></script>
+  <script type="module" src="main.js?v=1797050560"></script>
 </body>
 </html>

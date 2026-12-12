@@ -14,10 +14,9 @@ const JINN = `
 ######D###
 ######G###`;
 
-// young: walk over the key (picking it up), walk to the portal
-const youngTape = [...rep("right", 7), "down", "down", "down", ...rep("left", 7)];
-// older: beat young to the key, stand on the 2-key lock, drop a key in young's path, leave
-const olderTape = ["up", ...rep("left", 4), "down", "drop", "right", "right", "down", "down"];
+// the Jinn level's own solution: young fetches the key, walks over the slot and goes in with it;
+// older drops that key in the slot, fetches the level's key first, drops it too, and leaves
+const [youngTape, olderTape] = LEVELS.find((l) => l.id === "jinn").solution;
 
 function play(L, tapes) {
   let g = newGame(L), events = [];
@@ -40,7 +39,7 @@ test("alone, young picks up the key and goes into the portal holding it", () => 
   assert.deepEqual(s.departures, [1]);
 });
 
-test("jinn: a 2-key lock opened with a level that has one key, settled on the first round", () => {
+test("jinn: a 2-key slot filled in a level that has one key, settled on the first round", () => {
   const L = parseLevel(JINN);
   const { g, events } = play(L, [youngTape, olderTape]);
   assert.equal(events.length, 2);
@@ -50,28 +49,31 @@ test("jinn: a 2-key lock opened with a level that has one key, settled on the fi
   assert.ok(events[1].settle.ok, events[1].settle.reason);
   assert.equal(events[1].settle.rounds.length, 1);
   assert.ok(g.solved);
-  // young found the key tile empty (older got there first) but still went in with a key: the one
-  // older dropped in its path
-  const sim = events[1].settle.sim;
-  assert.equal(sim.frames[9].copies[0].pos, parseLevel(JINN).w * 3 + 8);
-  assert.equal(sim.frames[9].copies[0].keys, 0);
+  const sim = events[1].settle.sim, slot = L.tiles.indexOf("lock");
+  // two keys sat in the slot at once, so the door latched
+  assert.ok(sim.frames.some((fr) => fr.keys[slot] === 2));
+  assert.ok(sim.frames.at(-1).latched[slot]);
+  // young found the key's tile empty and took its key out of the slot instead
   assert.deepEqual(sim.departures.slice(0, 1), [1]);
-  // the door only opened because two keys existed at once on the lock
-  assert.ok(sim.frames.some((fr) => fr.latched.some(Boolean)));
+  assert.equal(sim.frames.at(-1).keys.reduce((a, b) => a + b, 0), 1);
 });
 
-test("if older forgets to drop the key, young goes in empty-handed and older could never have had it", () => {
+test("you can only hold one key at a time", () => {
+  const L = parseLevel(`
+#######
+#Skk..#
+#P...O#
+#######`);
+  const sim = simulate(L, [["right", "right"]], []);
+  assert.equal(sim.frames[2].copies[0].keys, 1);
+  assert.equal(sim.frames[2].keys[L.w + 3], 1);
+});
+
+test("if older doesn't drop its key in the slot, the door never opens", () => {
   const L = parseLevel(JINN);
   const noDrop = olderTape.map((a) => (a === "drop" ? "wait" : a));
-  const { events } = play(L, [youngTape, noDrop]);
-  const goal = events.find((e) => e.type === "goal");
-  // older came out with 1 key, but young now goes in with 0. Next round older has only the level's
-  // key, the lock stays shut and older ends up stuck in young's way, so young never reaches the
-  // portal, so older never existed: a paradox
-  assert.ok(goal);
-  assert.equal(goal.settle.ok, false);
-  assert.equal(goal.settle.reason, "cycle");
-  assert.deepEqual(goal.settle.rounds[1], [{ keys: 0, batts: 0, via: 0 }]);
+  const { g } = play(L, [youngTape, noDrop]);
+  assert.ok(!g.solved);
 });
 
 const GRANDFATHER = `

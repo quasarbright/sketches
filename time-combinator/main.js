@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797044722";
-import { LEVELS } from "./levels.js?v=1797044722";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797050560";
+import { LEVELS } from "./levels.js?v=1797050560";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -383,7 +383,8 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.stroke(); ctx.lineCap = "butt";
     ctx.fillStyle = pale; rr(ctx, cx - s * .23, by - s * .09, s * .46, s * .3, s * .07); ctx.fill();
     ctx.fillStyle = C.tealDark; ctx.beginPath(); ctx.arc(cx, by + s * .03, s * .045, 0, 7); ctx.fill(); ctx.fillRect(cx - s * .02, by + s * .03, s * .04, s * .09);
-    lockSlots(ctx, cx, y + s * .76, s, n, on ? n : 0);
+    // the keys dropped in it fill its keyholes (it stays open for good once full, even if one's taken back)
+    lockSlots(ctx, cx, y + s * .76, s, n, Math.min(n, o.inside ?? 0));
     return;
   }
   if (type === "door") {
@@ -591,11 +592,11 @@ function render() {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], open: f?.open,
-      pair: L.pins.length > 1 ? L.pairOf[i] + 1 : 0, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0 });
+      pair: L.pins.length > 1 ? L.pairOf[i] + 1 : 0, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
-    const k = f ? f.keys[i] : L.keys[i];
+    const k = t === "lock" ? 0 : f ? f.keys[i] : L.keys[i];
     if (k > 0) {
       drawTile(ctx, "key", x * s, y * s, s);
       if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
@@ -655,7 +656,7 @@ function render() {
     if (t === "lock") {
       const n = L.lockN[c.pos] ?? 2;
       ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .3, s * .72, s * .36, s * .1); ctx.fill();
-      lockSlots(ctx, x * s + s * .5, y * s - s * .14, s * 1.15, n, f.latched[c.pos] ? n : Math.min(c.keys, n));
+      lockSlots(ctx, x * s + s * .5, y * s - s * .14, s * 1.15, n, Math.min(f.keys[c.pos], n));
     }
   }
   // copies, tweened from the last frame shown
@@ -829,7 +830,7 @@ tl.addEventListener("pointermove", (e) => {
 const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
   ["battery", "Battery: walk onto it to pick it up"], ["socket", `Socket: step on it holding a battery to open doors for ${POWER} turns. Uses the battery up`],
-  ["door", "Door"], ["lock", "Lock: opens doors for good once someone stands on it holding enough keys"],
+  ["door", "Door"], ["lock", "Key slot: drop keys in; once it holds enough, doors open for good"],
   ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more trips back"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
 ];
 function buildTools() {
