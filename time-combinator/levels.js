@@ -18,7 +18,7 @@ export const LEVELS = [
 ##G.g...#
 #######P#
 #########
-@ 5`,
+@ 6`,
     // the gate shuts at t=5, long before you can walk there. The portal sends you back to t=0
     // right beside it
     solution: [
@@ -75,9 +75,9 @@ export const LEVELS = [
 ####D#####
 ####G#####`,
     solution: [
-      ["right", "right", ...rep("wait", 10), "down", "down", "left", "left"],
-      ["up", ...rep("right", 5), "up", ...rep("wait", 4), "down", "down", "left"],
-      [...rep("wait", 8), "left", "down", "down"],
+      ["right", "right", "wait", "wait", "down", "down", "right", "right"],
+      ["up", "up", "right", "wait", ...rep("left", 5), "down", "down"],
+      ["right", "right", "right", "down", "down"],
     ],
   },
   {
@@ -149,7 +149,7 @@ export const LEVELS = [
     // the second holds the orange plate inside it, then takes the inner portal; the third comes out
     // of that portal inside the airlock at t=0 and leaves through the orange door
     solution: [
-      ["right", "right", ...rep("wait", 4), "left", "left", "down", "down"],
+      ["right", "right", ...rep("wait", 5), "left", "left", "down", "down"],
       ["up", ...rep("right", 4), "down", "down", "right", "right", ...rep("wait", 4), "left", "left", "left", "down"],
       ["up", ...rep("wait", 8), "right", "right", "down", "down"],
     ],
@@ -165,7 +165,7 @@ export const LEVELS = [
 #.....g1.DG
 #P#########
 ###########
-@ 7`,
+@ 8`,
     // the key is far away and the gate shuts early. Carry the key into the portal: you come out at
     // t=0 still holding it, in time to reach the lock
     solution: [
@@ -220,7 +220,7 @@ export const LEVELS = [
     map: `
 ###########
 #S......b.#
-#.#########
+#..########
 #P..g.s...#
 ########PD#
 #########G#
@@ -246,14 +246,12 @@ export const LEVELS = [
 #P.......#
 ######D###
 ######G###`,
-    // before the portal: wait, cross the left lock empty-handed, fetch the key and carry it into the
-    // portal. After: you come out with that key. Put it in the left lock, fetch the level's key before
-    // your past self gets there, put it in the right lock: the door opens for good. Your past self
-    // finds the left lock full, takes that key out and carries it into the portal, so you had it.
-    // The key in your hands never came from anywhere.
+    // two locks, one key. Come back out holding the key and put it in one lock while your past self
+    // is still fetching that same key for the other: for a moment the one key is in both. Once the
+    // door has latched, your past self takes a key back out and carries it into the portal
     solution: [
-      [...rep("wait", 10), "right", "right", "down", "down", ...rep("right", 5), "down", ...rep("left", 7)],
-      ["right", "right", "up", ...rep("right", 5), "left", "left", "left", "down", "right", "down", "down"],
+      [...rep("right", 7), "down", "down", ...rep("left", 4), "right", "down", ...rep("left", 4)],
+      ["right", "right", "up", "down", "right", "right", "right", ...rep("wait", 5), "down", "down"],
     ],
   },
 ];
