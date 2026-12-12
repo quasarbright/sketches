@@ -22,7 +22,7 @@ const S = {
   settle: null, flick: null,
   viewTurn: null, replay: null,
   editing: false, tool: "wall", lockN: 2,
-  anim: null, flash: null, lastShown: null,
+  anim: null, flashes: [], lastShown: null,
   solved: new Set(JSON.parse(localStorage.getItem("tc:solved") || "[]")),
 };
 let cache = { game: null };
@@ -104,7 +104,7 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game;
       // the jump is instant: you're at turn 0 on the exit, your past self back at the start
       S.anim = null;
-      S.flash = { at: performance.now(), pos: S.L.pout };
+      S.flashes = [{ at: performance.now(), pos: S.L.pout }];
       if (s.rounds.length > 1) showShift(s);
     } else showFailure(s, r.game);
   } else if (r.event.type === "goal") {
@@ -216,7 +216,7 @@ function showSolved(s) {
   const next = LEVELS[LEVELS.findIndex((l) => l.id === S.levelId) + 1];
   card("good", `<h2>Consistent timeline</h2>
     <p>Solved with <b>${lives}</b> li${lives === 1 ? "fe" : "ves"}. ${s.rounds.length === 1 ? "What you played was already consistent." : `What you played wasn't quite, but replaying the loop ${s.rounds.length - 1} more time${s.rounds.length === 2 ? "" : "s"} found a version that is.`}</p>`,
-    [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now() }; } },
+    [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } },
      ...(next ? [{ label: "next level", run: () => loadLevel(next.id, next.map, next.name, next.hint) }] : []),
      { label: "undo", run: undo }]);
 }
@@ -232,6 +232,12 @@ function updateHint() {
   }
   if (!S.playable) { h.textContent = `This level needs ${checkLevel(S.L).join(", ")}. Open the editor to add them.`; return; }
   const g = S.game, life = g.live + 1;
+  if (S.replay) {
+    h.innerHTML = g.live > 0
+      ? `<b>Watching the loop</b>, turn ${S.viewTurn ?? 0}${S.replay.laps ? ` (time ${S.replay.laps + 1})` : ""}. At the end it goes back to turn 0, the way the portal does. Any key stops.`
+      : `<b>Watching</b>, turn ${S.viewTurn ?? 0}. Any key stops.`;
+    return;
+  }
   if (S.mode === "solved") { h.innerHTML = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`; return; }
   if (S.mode !== "play") { h.innerHTML = `<b>That can't happen.</b> Press <kbd>Z</kbd> to undo.`; return; }
   if (S.viewTurn != null) {
@@ -392,10 +398,32 @@ function render() {
   requestAnimationFrame(render);
   if (!S.L) return;
   // a replay of the solved timeline plays the turns one by one
+  // when someone went back in time the timeline is a loop, so the replay goes round forever:
+  // after the last turn it jumps back to turn 0, like the portal does
   if (S.replay && S.settle) {
-    const t = Math.floor((performance.now() - S.replay.t0) / 260);
-    const end = liveEndTurn(S.settle.sim);
-    if (t > end) { S.replay = null; S.viewTurn = null; } else if (S.viewTurn !== t) { const before = shownFrame(); S.viewTurn = t; tweenFrom(before); }
+    const sim = S.settle.sim, end = sim.frames.length - 1, looped = S.game.live > 0;
+    const TURN = 260, PAUSE = 700;
+    let t = Math.floor((performance.now() - S.replay.t0) / TURN);
+    if (t > end) {
+      if (!looped) { S.replay = null; S.viewTurn = null; updateHint(); }
+      else if (performance.now() - S.replay.t0 > (end + 1) * TURN + PAUSE) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
+      else t = end;
+    }
+    if (S.replay && S.viewTurn !== t) {
+      const before = shownFrame(), now = performance.now();
+      const wrapped = S.viewTurn != null && t < S.viewTurn;
+      S.viewTurn = t;
+      if (wrapped) { S.anim = null; S.flashes.push({ at: now, pos: S.L.pin }, { at: now, pos: S.L.pout }); }
+      else tweenFrom(before);
+      // a flash wherever someone goes into the portal or comes out of it this turn
+      const f = sim.frames[t], p = sim.frames[t - 1];
+      if (f && p) f.copies.forEach((c, i) => {
+        const was = p.copies[i];
+        if (c.gone && !was.gone) S.flashes.push({ at: now, pos: S.L.pin });
+        if (c.here && was.waiting) S.flashes.push({ at: now, pos: S.L.pout });
+      });
+      updateHint();
+    }
   }
   sizeBoard();
   const L = S.L, s = geo.s, ctx = bctx;
@@ -480,11 +508,11 @@ function render() {
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
   }
   // a flash on the exit when you come out of the portal
-  if (S.flash) {
-    const t = (performance.now() - S.flash.at) / 900;
-    if (t > 1) S.flash = null;
-    else {
-      const x = (S.flash.pos % L.w + .5) * s, y = (Math.floor(S.flash.pos / L.w) + .5) * s;
+  S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
+  for (const fl of S.flashes) {
+    const t = (performance.now() - fl.at) / 900;
+    {
+      const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s;
       ctx.strokeStyle = C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
       ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -670,7 +698,7 @@ document.addEventListener("keydown", (e) => {
   const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a) return;
   e.preventDefault();
-  if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; }
+  if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
   act(a);
 });
 document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
