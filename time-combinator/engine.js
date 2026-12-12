@@ -164,6 +164,9 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
       if (t === MAX_TURNS) { stuck = true; break; }
     }
     for (const c of copies) { c.nudged = false; c.failed = false; c.last = null; }
+    // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
+    // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
+    for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;
     // everyone acts, oldest life first
     for (const c of copies) {
       if (!present(c)) continue;
@@ -194,7 +197,6 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     // a door that closes on someone standing in it crushes them
     open = doorsOpen();
     if (!open) for (const c of copies) if (present(c) && L.tiles[c.pos] === "door") c.dead = t + 1;
-    for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;
   }
   function enter(c, t) {
     pickUp(c);

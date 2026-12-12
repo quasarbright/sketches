@@ -308,3 +308,13 @@ test("standing in a doorway is safe while the door stays open", () => {
   assert.equal(s.copies[1].dead, -1);
   assert.ok(s.copies[1].goal >= 0);
 });
+
+test("a battery in a socket shows full power on its first turn and holds the doors open for exactly POWER turns", () => {
+  const L = parseLevel("#Sbs.P#");
+  const sim = simulate(L, [["right", "right", ...rep("wait", POWER + 2)]], []);
+  const sock = L.tiles.indexOf("socket");
+  assert.equal(sim.frames[2].power[sock], POWER);
+  const openTurns = sim.frames.filter((f) => f.open).length;
+  assert.equal(openTurns, POWER);
+  assert.ok(sim.frames[2].open && sim.frames[2 + POWER - 1].open && !sim.frames[2 + POWER].open);
+});
