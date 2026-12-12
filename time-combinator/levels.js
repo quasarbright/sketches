@@ -179,16 +179,16 @@ export const LEVELS = [
     name: "Loan",
     map: `
 ##########
-#S.k.1...#
+#S...L...#
 ########D#
 #G.E2g.P.#
 ######...#
 ##########
 @ 4`,
-    // the teal lock latches its door open for good, so you can take the key back out and carry it
-    // into the portal; you come out at t=0 with it, in time to beat the gate to the orange lock
+    // the only key starts in the teal lock, which latches its door open for good: take it back out
+    // and carry it into the portal; you come out at t=0 with it, in time to beat the gate
     solution: [
-      ["right", "right", "right", "right", "right", "left", "right", "right", "right", "down", "down", "left"],
+      ["right", "right", "right", "right", "right", "right", "right", "down", "down", "left"],
       ["left", "left", "left", "left", "left", "left"],
     ],
   },
@@ -294,6 +294,59 @@ export const LEVELS = [
       [...rep("right", 8), "down", "down", "down", "up", "down", ...rep("left", 8)],
       ["up", "right", "right", "up", ...rep("wait", 6), "down", "up", ...rep("right", 8), "down", "down"],
       [...rep("left", 5), "up", ...rep("wait", 4), "down", "down", "down"],
+    ],
+  },
+  {
+    id: "low-tide",
+    chapter: "Tangles",
+    name: "Low Tide",
+    map: `
+########
+#PE.D.G#
+###E####
+###.Cq##
+###..S##
+########`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
+      ["wait", ...rep("right", 5)],
+    ],
+  },
+  {
+    id: "overcast",
+    chapter: "Tangles",
+    name: "Overcast",
+    map: `
+#######
+#....##
+#.#Sq##
+#Pc.###
+##Dp###
+##E####
+##G####
+#######`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["wait", "down", "up", "right", "wait", "up", ...rep("left", 3), "down", "down"],
+      ["right", "wait", "down", "wait", "down", "down"],
+    ],
+  },
+  {
+    id: "fallow",
+    chapter: "Tangles",
+    name: "Fallow",
+    map: `
+#########
+#S....p.#
+#####.cP#
+#####pD##
+######G##
+#########`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["right", "right", "right", "right", "down", "up", "right", "wait", "wait", "right", "down"],
+      ["left", ...rep("wait", 7), "down", "down"],
     ],
   },
 ];

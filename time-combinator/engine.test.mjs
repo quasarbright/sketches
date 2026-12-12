@@ -388,3 +388,16 @@ test("crates reset each time round the loop, and a past self can push the one yo
   assert.equal(s.frames[3].crates[0], L.tiles.indexOf("plate"));
   assert.ok(s.frames[3].open[0]);
 });
+
+test("a lock can start with a key: its door is open from t=0, and the key comes back out", () => {
+  const txt = `######
+#SL.D#
+####G#`;
+  const L = parseLevel(txt);
+  assert.equal(levelToText(L), txt);
+  const s = simulate(L, [["right", "right", "right", "down"]], []);
+  assert.deepEqual(s.frames[0].open, [true, false]);
+  assert.equal(s.frames[1].copies[0].keys, 1); // took it out
+  assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
+  assert.ok(s.copies[0].goal >= 0); // the door stays latched open
+});

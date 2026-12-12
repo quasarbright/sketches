@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797092719";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797092719";
-import { LEVELS } from "./levels.js?v=1797092719";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797097114";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797097114";
+import { LEVELS } from "./levels.js?v=1797097114";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -301,6 +301,8 @@ function showStep(before, after, sim) {
     // a door closing on someone: a red flash and a squash
     if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
   });
+  // a portal used up: a ring closing in on it as it seals, so you see it works once
+  if (!wrap) (after.sealed || []).forEach((on, p) => { if (on && !before.sealed?.[p]) S.flashes.push({ at, pos: S.L.pins[p], seal: true }); });
 }
 
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
@@ -318,6 +320,7 @@ function stepSounds(before, after, wrap) {
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
   if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
   if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
+  if ((after.sealed || []).some((on, p) => on && !before.sealed?.[p])) land(sfx.seal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
   if (after.copies.some((c, i) => c.dead && !before.copies[i]?.dead)) land(sfx.crush);
 }
@@ -475,6 +478,9 @@ function courseWarning() {
 }
 
 // ---------- drawing ----------
+// a narrow touch screen in portrait (a folded Duo): the d-pad sits beside the timeline under the
+// board instead of over it, so the board gets the full width (style.css has the same query)
+const STACKED = matchMedia("(max-width: 560px) and (orientation: portrait)");
 let geo = { s: 32, ox: 0, oy: 0 };
 let fitCache = { key: "", s: 0 };
 function fitUnderButtons(wrap, r, L, s0) {
@@ -499,7 +505,7 @@ function sizeBoard() {
   const L = S.L, dpr = window.devicePixelRatio || 1;
   let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h, 112)));
   // with the see-through buttons over the board, shrink it until no open tile sits under a button
-  if (document.body.classList.contains("touch")) s = fitUnderButtons(wrap, r, L, s);
+  if (document.body.classList.contains("touch") && !STACKED.matches) s = fitUnderButtons(wrap, r, L, s);
   const w = s * L.w, h = s * L.h;
   if (board.width !== Math.round(w * dpr) || board.height !== Math.round(h * dpr)) {
     board.width = Math.round(w * dpr); board.height = Math.round(h * dpr);
@@ -960,7 +966,8 @@ function render() {
         rr(ctx, x - w / 2, y + s * .35 - h, w, h, Math.min(h / 2, s * .12)); ctx.fill(); ctx.globalAlpha = 1;
       }
       ctx.strokeStyle = fl.color || C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
-      ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+      // a seal closes inward onto the portal; every other flash rings outward
+      ctx.beginPath(); ctx.arc(x, y, s * (fl.seal ? 1.1 - t * .75 : .3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
   if (S.mode === "paradox") {
@@ -1188,6 +1195,7 @@ document.addEventListener("keydown", (e) => {
   if (!a) return;
   e.preventDefault();
   if (S.screen) return;
+  if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
   if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
   act(a);
 });
@@ -1198,7 +1206,9 @@ document.addEventListener("keydown", (e) => {
 });
 // touch screens get the see-through d-pad over the board (style.css, body.touch)
 if (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && innerWidth <= 900) || new URLSearchParams(location.search).has("touch")) document.body.classList.add("touch");
-document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
+document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => { act(b.dataset.act); b.blur(); }));
+// no hover on touch screens, so no tooltips on the play buttons there
+if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip], #clock[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("edit").onclick = () => setEditing(!S.editing);
 $("to-levels").onclick = () => showScreen("levels");
 const SPEAKER = `<path d="M3 7h3l4-4v14l-4-4H3z" fill="currentColor"/>`;

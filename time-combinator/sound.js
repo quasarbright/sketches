@@ -40,6 +40,8 @@ export const sfx = {
   open: () => tone(260, 520, 0.16, { type: "triangle", vol: 0.1 }),
   close: () => tone(300, 140, 0.14, { type: "triangle", vol: 0.12 }),
   gate: () => { noise(0.25, { freq: 1800, q: 6, vol: 0.12 }); tone(180, 120, 0.25, { type: "square", vol: 0.06 }); },
+  // a portal sealing behind whoever went in: a low clunk that closes the whoosh
+  seal: () => { tone(220, 70, 0.22, { type: "triangle", vol: 0.16, at: 0.2 }); noise(0.08, { freq: 300, vol: 0.12, at: 0.2 }); },
   portal: () => { tone(300, 900, 0.3, { type: "sine", vol: 0.12 }); tone(450, 1350, 0.3, { type: "sine", vol: 0.06, at: 0.02 }); },
   back: () => { tone(900, 300, 0.35, { type: "sine", vol: 0.12 }); },
   goal: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.25, { type: "triangle", vol: 0.1, at: i * 0.07 })),
