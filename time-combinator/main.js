@@ -1,9 +1,14 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797044110";
-import { LEVELS } from "./levels.js?v=1797044110";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797044558";
+import { LEVELS } from "./levels.js?v=1797044558";
 
 // ---------- look ----------
-const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
-const colorOf = (k) => COPY_COLORS[k % COPY_COLORS.length];
+// it's one life, so your color drifts a little with every step you take: a past self is just an
+// earlier hue of you. step = presses before this stretch of your life + presses into it
+const HUE0 = 195, HUE_STEP = 6;
+const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
+const hueColor = (step, a = 1) => `hsla(${(HUE0 + step * HUE_STEP) % 360}, 85%, 66%, ${a})`;
+const colorAt = (k, local = 0) => hueColor(lifeOffset(k) + local);
+const colorOf = (k) => colorAt(k, 0);
 const C = {
   bg: "#0c0d18", floor: "#171a31", floorAlt: "#151829", grid: "#1e2240",
   wall: "#2a2f55", wallTop: "#3b4277", wallEdge: "#20244a",
@@ -496,7 +501,7 @@ function drawCopy(ctx, c, px, py, s, o) {
   const pad = s * .14, w = s - pad * 2;
   ctx.save();
   ctx.globalAlpha = o.alpha;
-  ctx.fillStyle = colorOf(c.k);
+  ctx.fillStyle = colorAt(c.k, c.local ?? 0);
   rr(ctx, px + pad, py + pad, w, w, s * .2); ctx.fill();
   if (o.live) { ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, s * .06); ctx.stroke(); }
   // eyes look where it last tried to go
@@ -542,13 +547,13 @@ function render() {
   // after the last turn it jumps back to turn 0, like the portal does
   if (S.replay && S.settle) {
     const sim = S.settle.sim, end = sim.frames.length - 1, looped = S.game.live > 0;
-    const TURN = 300, PAUSE = 1300;
+    const TURN = 300, PAUSE = 0; // Mike: loop straight back, no hold
     const wasHolding = S.replay.holding;
     S.replay.holding = false;
     let t = Math.floor((performance.now() - S.replay.t0) / TURN);
     if (t > end) {
       if (!looped) { S.replay = null; S.viewTurn = null; updateHint(); }
-      else if (performance.now() - S.replay.t0 > (end + 1) * TURN + PAUSE) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
+      else if (performance.now() - S.replay.t0 >= (end + 1) * TURN + PAUSE) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
       else { t = end; S.replay.holding = true; }
     }
     if (S.replay && S.replay.holding !== wasHolding) updateHint();
@@ -564,6 +569,7 @@ function render() {
         const was = p.copies[i];
         if (c.gone && !was.gone) S.flashes.push({ at: now, pos: S.L.pins[c.via] ?? S.L.pin });
         if (c.here && was.waiting) S.flashes.push({ at: now, pos: c.exit });
+        if (c.here && sim.copies[c.k]?.goal === t) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
       });
       updateHint();
     }
@@ -603,7 +609,7 @@ function render() {
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      ctx.strokeStyle = colorOf(c.k); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1.5, s * .05);
+      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1.5, s * .05);
       ctx.setLineDash([s * .06, s * .1]); ctx.beginPath();
       let started = false, last = null;
       for (let t = turn; t < d.forecast.frames.length; t++) {
@@ -614,7 +620,7 @@ function render() {
         last = [X, Y];
       }
       ctx.stroke(); ctx.setLineDash([]);
-      if (last) { ctx.fillStyle = colorOf(c.k); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
+      if (last) { ctx.fillStyle = colorAt(c.k, c.local); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time
@@ -623,7 +629,7 @@ function render() {
       const ef = d.expected.frames[Math.min(turn, d.expected.frames.length - 1)]?.copies[c.k];
       if (!ef || !ef.here || (c.here && ef.pos === c.pos)) continue;
       const x = ef.pos % L.w, y = Math.floor(ef.pos / L.w);
-      ctx.strokeStyle = colorOf(c.k); ctx.globalAlpha = .55; ctx.lineWidth = Math.max(1, s * .04);
+      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .55; ctx.lineWidth = Math.max(1, s * .04);
       ctx.setLineDash([s * .08, s * .06]); rr(ctx, x * s + s * .14, y * s + s * .14, s * .72, s * .72, s * .2); ctx.stroke();
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
@@ -667,6 +673,8 @@ function render() {
   }
   for (const c of f.copies) {
     if (!c.here) continue;
+    // in the replay, whoever made it to the goal is done: they vanish there
+    if (S.replay && sim.copies[c.k]?.goal >= 0 && turn >= sim.copies[c.k].goal) continue;
     let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live ? 1 : .62;
     const prev = S.anim?.from?.copies[c.k];
     if (prev && prev.here && prev.pos !== c.pos) {
@@ -695,7 +703,7 @@ function render() {
     const t = (performance.now() - fl.at) / 900;
     {
       const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s;
-      ctx.strokeStyle = C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
+      ctx.strokeStyle = fl.color || C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
       ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
@@ -760,14 +768,23 @@ function drawTimeline(sim, turn, nowT) {
     ctx.fillStyle = C.muted; ctx.fillText(t, X(t), rows * rowH + 11);
   }
   for (const c of sim.copies) {
-    const y = c.k * rowH + rowH / 2, col = colorOf(c.k), isLive = c.k === S.game.live;
+    const y = c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
+    // the row's color runs along the life: each turn a step later, a little further round the hue wheel
+    const fNow = sim.frames[Math.min(end, sim.frames.length - 1)]?.copies[c.k];
+    const col = colorAt(c.k, fNow?.local ?? 0);
     ctx.fillStyle = col; ctx.textAlign = "left";
     ctx.fillText(isLive ? "you" : sim.copies.length > 2 ? `past #${c.k + 1}` : "past", 0, y);
     // waiting inside the portal
     if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
     const from = Math.max(0, c.emerged), to = c.gone >= 0 ? Math.min(c.gone, end) : end;
     if (c.emerged >= 0) {
-      ctx.strokeStyle = col; ctx.globalAlpha = isLive ? 1 : .7; ctx.lineWidth = isLive ? 5 : 4; ctx.lineCap = "round";
+      const grad = ctx.createLinearGradient(X(from), 0, X(Math.max(from + .2, to)), 0);
+      const span = Math.max(1, to - from);
+      for (let i = 0; i <= 8; i++) {
+        const t = Math.round(from + (span * i) / 8), fc = sim.frames[Math.min(t, sim.frames.length - 1)]?.copies[c.k];
+        grad.addColorStop(i / 8, colorAt(c.k, fc?.local ?? 0));
+      }
+      ctx.strokeStyle = grad; ctx.globalAlpha = isLive ? 1 : .7; ctx.lineWidth = isLive ? 5 : 4; ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(X(from), y); ctx.lineTo(X(Math.max(from + .2, to)), y); ctx.stroke(); ctx.globalAlpha = 1;
     }
     // what happened, turn by turn

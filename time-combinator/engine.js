@@ -134,7 +134,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
   const snap = (t) => frames.push({
     t, open, keys: keys.slice(), batts: batts.slice(), power: power.slice(), latched: latched.slice(), sealed: sealed.slice(),
-    copies: copies.map((c) => ({ k: c.k, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: c.emerged >= 0 && c.gone < 0,
+    copies: copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: c.emerged >= 0 && c.gone < 0,
       waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, act: c.last })),
   });
   let stuck = false;
