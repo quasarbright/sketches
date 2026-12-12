@@ -26,15 +26,17 @@ export const ACTIONS = ["up", "down", "left", "right", "wait", "drop"];
 //   #  wall          .  floor        S  start         G  goal
 //   P  portal (in)   O  portal exit (the n-th P leads to the n-th O)  k  key           p  plate (doors open while every plate is stood on)
 //   D  door          1-9  lock: opens doors for good once someone stands on it holding that many keys
+//   b  battery       s  socket: stepping on it with a battery uses the battery up and opens doors
+//                       for POWER turns
 export function parseLevel(text) {
   const rows = text.trim().split("\n").map((r) => r.trim());
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
-  const tiles = [], keys = [], lockN = [];
+  const tiles = [], keys = [], lockN = [], batts = [];
   let start = -1, goal = -1;
   const pins = [], pouts = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x] ?? "#", i = y * w + x;
-    keys[i] = 0; lockN[i] = 0;
+    keys[i] = 0; lockN[i] = 0; batts[i] = 0;
     let t = "floor";
     if (c === "#") t = "wall";
     else if (c === "S") start = i;
@@ -42,6 +44,8 @@ export function parseLevel(text) {
     else if (c === "P") { t = "portal"; pins.push(i); }
     else if (c === "O") { t = "exit"; pouts.push(i); }
     else if (c === "k") keys[i] = 1;
+    else if (c === "b") batts[i] = 1;
+    else if (c === "s") t = "socket";
     else if (c === "p") t = "plate";
     else if (c === "D") t = "door";
     else if (c >= "1" && c <= "9") { t = "lock"; lockN[i] = +c; }
@@ -50,7 +54,7 @@ export function parseLevel(text) {
   // pairOf[i] = which portal/exit pair tile i belongs to
   const pairOf = tiles.map(() => -1);
   pins.forEach((i, n) => (pairOf[i] = n)); pouts.forEach((i, n) => (pairOf[i] = n));
-  return { w, h, tiles, keys, lockN, start, goal, pins, pouts, pairOf, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  return { w, h, tiles, keys, lockN, batts, start, goal, pins, pouts, pairOf, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 export function levelToText(L) {
@@ -61,7 +65,7 @@ export function levelToText(L) {
       const i = y * L.w + x, t = L.tiles[i];
       r += i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P"
         : t === "exit" ? "O" : t === "plate" ? "p" : t === "door" ? "D"
-        : t === "lock" ? String(L.lockN[i]) : L.keys[i] ? "k" : ".";
+        : t === "lock" ? String(L.lockN[i]) : t === "socket" ? "s" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
     }
     out.push(r);
   }
@@ -79,7 +83,8 @@ export function checkLevel(L) {
 }
 
 const MAX_TURNS = 600;
-const arrival = (a) => (a == null ? null : typeof a === "number" ? { keys: a, via: 0 } : a);
+export const POWER = 4;
+const arrival = (a) => (a == null ? null : typeof a === "number" ? { keys: a, batts: 0, via: 0 } : { keys: a.keys, batts: a.batts ?? 0, via: a.via });
 
 // Run the whole timeline.
 //   tapes:    one array of actions per copy (copy 0 first)
@@ -97,15 +102,21 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   for (let k = 0; k < n - 1; k++) { if (arrivals[k] == null) break; exists++; }
   const copies = [];
   for (let k = 0; k < exists; k++) copies.push({
-    k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, face: "down", emerged: -1, gone: -1,
+    k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, batts: k === 0 ? 0 : arrivals[k - 1].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
     exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, via: -1, goneKeys: null, goal: -1, local: 0, nudged: false, failed: false, last: null,
   });
-  const keys = L.keys.slice();
+  const keys = L.keys.slice(), batts = (L.batts || L.keys.map(() => 0)).slice();
+  const power = L.tiles.map(() => 0);
   let latched = L.lockN.map(() => false);
   const sealed = L.pins.map(() => false);
   const queue = copies.slice(1);
   copies[0].pos = L.start; copies[0].emerged = 0;
-  const pickUp = (c) => { if (keys[c.pos] > 0) { c.keys += keys[c.pos]; keys[c.pos] = 0; } };
+  const pickUp = (c) => {
+    if (keys[c.pos] > 0) { c.keys += keys[c.pos]; keys[c.pos] = 0; }
+    if (batts[c.pos] > 0) { c.batts += batts[c.pos]; batts[c.pos] = 0; }
+    // a socket takes one battery and burns through it
+    if (L.tiles[c.pos] === "socket" && power[c.pos] === 0 && c.batts > 0) { c.batts--; power[c.pos] = POWER; }
+  };
   pickUp(copies[0]);
   const frames = [];
   const occupant = (i) => copies.find((c) => c.pos === i && c.gone < 0 && c.emerged >= 0);
@@ -113,7 +124,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     // every plate needs someone on it at once
     const plates = L.tiles.map((t, i) => (t === "plate" ? i : -1)).filter((i) => i >= 0);
     const pressed = plates.length > 0 && plates.every((i) => copies.some((c) => c.emerged >= 0 && c.gone < 0 && c.pos === i));
-    return pressed || latched.some(Boolean);
+    return pressed || latched.some(Boolean) || power.some((p) => p > 0);
   };
   let open = false;
   const blocked = (i, open) => {
@@ -122,8 +133,8 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   };
   const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
   const snap = (t) => frames.push({
-    t, open, keys: keys.slice(), latched: latched.slice(), sealed: sealed.slice(),
-    copies: copies.map((c) => ({ k: c.k, pos: c.pos, keys: c.keys, face: c.face, here: c.emerged >= 0 && c.gone < 0,
+    t, open, keys: keys.slice(), batts: batts.slice(), power: power.slice(), latched: latched.slice(), sealed: sealed.slice(),
+    copies: copies.map((c) => ({ k: c.k, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: c.emerged >= 0 && c.gone < 0,
       waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, act: c.last })),
   });
   let stuck = false;
@@ -172,7 +183,10 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
         c.pos = to;
         enter(c, t);
       } else if (a === "drop") {
-        if (c.keys > 0) { c.keys--; keys[c.pos]++; } else c.failed = true;
+        // a key if you have one, else a battery
+        if (c.keys > 0) { c.keys--; keys[c.pos]++; }
+        else if (c.batts > 0) { c.batts--; batts[c.pos]++; }
+        else c.failed = true;
       }
     }
     // locks latch for good; plates only count while someone stands on them
@@ -182,11 +196,12 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     }
     // a door can't close on someone standing in it
     open = doorsOpen() || copies.some((c) => c.emerged >= 0 && c.gone < 0 && L.tiles[c.pos] === "door");
+    for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;
   }
   function enter(c, t) {
     pickUp(c);
     const p = L.tiles[c.pos] === "portal" ? L.pairOf[c.pos] : -1;
-    if (p >= 0 && !sealed[p]) { c.gone = t + 1; c.goneKeys = c.keys; c.via = p; sealed[p] = true; }
+    if (p >= 0 && !sealed[p]) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; sealed[p] = true; }
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
   }
   return {
@@ -196,7 +211,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     // departures[k] = keys copy k carried in, or null if it never went in
     departures: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? copies[k].goneKeys : null)),
     // leaves[k] = { keys, via }: what copy k carried in and which portal, or null. The next copy's arrival.
-    leaves: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? { keys: copies[k].goneKeys, via: copies[k].via } : null)),
+    leaves: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? { keys: copies[k].goneKeys, batts: copies[k].goneBatts, via: copies[k].via } : null)),
   };
 }
 

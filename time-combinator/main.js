@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043779";
-import { LEVELS } from "./levels.js?v=1797043779";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797044070";
+import { LEVELS } from "./levels.js?v=1797044070";
 
 // ---------- look ----------
 const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
@@ -10,6 +10,7 @@ const C = {
   portal: "#a78bfa", key: "#ffd166", goal: "#5fd08a", plate: "#4a5185", door: "#8d93c4",
   danger: "#e0556b", nudge: "#ffd166", text: "#e6e8ef", muted: "#8a8fa3",
   // everything that opens doors, and the doors, share one teal so you can see what opens what
+  batt: "#8be36b", battDark: "#2e6b2a",
   teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
   gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
 };
@@ -410,6 +411,27 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.setLineDash([s * .06, s * .06]); ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     return;
   }
+  if (type === "battery") {
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .78, s * .26, s * .066, 0, 0, 7); ctx.fill();
+    battGlyph(ctx, cx, y + s * .5, s * .8);
+    return;
+  }
+  if (type === "socket") {
+    // a teal block with a battery-shaped slot; powered, the slot holds a lit battery and the bars count down
+    const p = o.power || 0;
+    ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
+    ctx.fillStyle = p ? C.teal : C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    if (p) battGlyph(ctx, cx, y + s * .4, s * .72);
+    else {
+      ctx.fillStyle = "#0a1a1e"; rr(ctx, cx - s * .27, y + s * .27, s * .5, s * .27, s * .06); ctx.fill();
+      ctx.fillRect(cx + s * .23, y + s * .35, s * .06, s * .11);
+    }
+    for (let i = 0; i < POWER; i++) {
+      const bw = s * .13, gap = s * .05, bx = cx - (POWER * bw + (POWER - 1) * gap) / 2 + i * (bw + gap);
+      ctx.fillStyle = i < p ? C.batt : "#0a1a1e"; rr(ctx, bx, y + s * .68, bw, s * .1, s * .03); ctx.fill();
+    }
+    return;
+  }
   if (type === "key") {
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .86, s * .22, s * .066, 0, 0, 7); ctx.fill();
     keyGlyph(ctx, cx, y + s * .46, s * .86, .55);
@@ -438,6 +460,18 @@ function lockSlots(ctx, cx, cy, s, n, filled) {
     ctx.fillStyle = i < filled ? C.gold : "#0a1a1e"; ctx.fill();
     ctx.strokeStyle = i < filled ? C.goldDark : C.tealPale; ctx.lineWidth = Math.max(1, s * .025); ctx.lineJoin = "round"; ctx.stroke();
   }
+}
+// a fat battery lying on its side: green cell, nub on the right, a bolt
+function battGlyph(ctx, cx, cy, u) {
+  const w = u * .62, h = u * .36;
+  ctx.save(); ctx.translate(cx, cy);
+  ctx.fillStyle = C.battDark; rr(ctx, -w / 2 - u * .03, -h / 2 - u * .03, w + u * .06, h + u * .06, u * .09); ctx.fill();
+  ctx.fillRect(w / 2, -h * .25, u * .09, h * .5);
+  ctx.fillStyle = C.batt; rr(ctx, -w / 2, -h / 2, w, h, u * .07); ctx.fill();
+  ctx.fillStyle = C.battDark; ctx.beginPath();
+  ctx.moveTo(u * .04, -h * .38); ctx.lineTo(-u * .1, h * .06); ctx.lineTo(-u * .01, h * .06);
+  ctx.lineTo(-u * .05, h * .4); ctx.lineTo(u * .1, -h * .08); ctx.lineTo(u * .01, -h * .08); ctx.closePath(); ctx.fill();
+  ctx.restore();
 }
 // a chunky upright key: ring bow on top, shaft down, two teeth to the right
 function keyGlyph(ctx, cx, cy, u, angle = 0) {
@@ -478,6 +512,13 @@ function drawCopy(ctx, c, px, py, s, o) {
   ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
   ctx.fillText(String(c.k + 1), px + s / 2, py + s - pad - s * .07);
   ctx.restore();
+  // batteries it's carrying: on its other side, with a count from 2 up
+  if (c.batts > 0) {
+    ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
+    battGlyph(ctx, px + s * .22, py + s * .8, s * .5);
+    if (c.batts > 1) { ctx.fillStyle = C.batt; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.fillText(String(c.batts), px + s * .04, py + s * .66); }
+    ctx.restore();
+  }
   // keys it's carrying: one key at its side, with a count badge from 2 up
   if (c.keys > 0) {
     ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
@@ -544,8 +585,10 @@ function render() {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], open: f?.open,
-      pair: L.pins.length > 1 ? L.pairOf[i] + 1 : 0, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] });
+      pair: L.pins.length > 1 ? L.pairOf[i] + 1 : 0, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
+    const bt = f ? f.batts?.[i] : L.batts?.[i];
+    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
     const k = f ? f.keys[i] : L.keys[i];
     if (k > 0) {
       drawTile(ctx, "key", x * s, y * s, s);
@@ -590,11 +633,19 @@ function render() {
   for (const c of f.copies) {
     if (!c.here) continue;
     const t = L.tiles[c.pos];
-    if (t !== "plate" && t !== "lock") continue;
-    const x = c.pos % L.w, y = Math.floor(c.pos / L.w), on = t === "plate" || f.latched[c.pos];
+    if (t !== "plate" && t !== "lock" && t !== "socket") continue;
+    const x = c.pos % L.w, y = Math.floor(c.pos / L.w), on = t === "plate" || (t === "lock" ? f.latched[c.pos] : f.power[c.pos] > 0);
     ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
     if (!on) ctx.setLineDash([s * .07, s * .06]);
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    if (t === "socket") {
+      // the charge bars, above the tile while someone stands on it
+      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .22, s * .72, s * .24, s * .08); ctx.fill();
+      for (let b = 0; b < POWER; b++) {
+        const bw = s * .13, gap = s * .04, bx = x * s + s * .5 - (POWER * bw + (POWER - 1) * gap) / 2 + b * (bw + gap);
+        ctx.fillStyle = b < f.power[c.pos] ? C.batt : "#0a1a1e"; rr(ctx, bx, y * s - s * .15, bw, s * .1, s * .03); ctx.fill();
+      }
+    }
     if (t === "lock") {
       const n = L.lockN[c.pos] ?? 2;
       ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .3, s * .72, s * .36, s * .1); ctx.fill();
@@ -760,6 +811,7 @@ tl.addEventListener("pointermove", (e) => {
 // ---------- editor ----------
 const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
+  ["battery", "Battery: walk onto it to pick it up"], ["socket", `Socket: step on it holding a battery to open doors for ${POWER} turns. Uses the battery up`],
   ["door", "Door"], ["lock", "Lock: opens doors for good once someone stands on it holding enough keys"],
   ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more trips back"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
 ];
@@ -795,7 +847,7 @@ function paint(i) {
   const prevText = levelToText(L);
   // clear the tile
   for (const f of ["start", "pin", "pout", "goal"]) if (L[f] === i) L[f] = -1;
-  L.tiles[i] = "floor"; L.keys[i] = 0; L.lockN[i] = 0;
+  L.tiles[i] = "floor"; L.keys[i] = 0; L.lockN[i] = 0; L.batts[i] = 0;
   const unique = { start: "start", goal: "goal" };
   if (unique[tool]) {
     const f = unique[tool];
@@ -803,6 +855,7 @@ function paint(i) {
     L[f] = i;
     if (tool !== "start") L.tiles[i] = tool;
   } else if (tool === "key") L.keys[i] = 1;
+  else if (tool === "battery") L.batts[i] = 1;
   else if (tool === "lock") { L.tiles[i] = "lock"; L.lockN[i] = S.lockN; }
   else if (tool !== "floor") L.tiles[i] = tool;
   const text = levelToText(L);

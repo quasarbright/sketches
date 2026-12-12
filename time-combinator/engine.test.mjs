@@ -71,7 +71,7 @@ test("if older forgets to drop the key, young goes in empty-handed and older cou
   assert.ok(goal);
   assert.equal(goal.settle.ok, false);
   assert.equal(goal.settle.reason, "cycle");
-  assert.deepEqual(goal.settle.rounds[1], [{ keys: 0, via: 0 }]);
+  assert.deepEqual(goal.settle.rounds[1], [{ keys: 0, batts: 0, via: 0 }]);
 });
 
 const GRANDFATHER = `
@@ -88,7 +88,7 @@ test("grandfather: blocking young from the portal flips between two timelines fo
   const s = settle(L, [young, older], [null], { upTo: 1 });
   assert.equal(s.ok, false);
   assert.equal(s.reason, "cycle");
-  assert.deepEqual(s.cycle, [[null], [{ keys: 0, via: 0 }]]);
+  assert.deepEqual(s.cycle, [[null], [{ keys: 0, batts: 0, via: 0 }]]);
 });
 
 test("a nudge that young recovers from settles", () => {
@@ -178,7 +178,7 @@ test("each portal leads to its own exit (n-th P to n-th O)", () => {
   // life 1 goes into the right portal (pair 1), so life 2 comes out of the right exit
   const s = settle(L, [["right", "right", "right", "right", "right"], []], [{ keys: 0, via: 1 }], { upTo: 1 });
   assert.ok(s.ok);
-  assert.deepEqual(s.arrivals, [{ keys: 0, via: 1 }]);
+  assert.deepEqual(s.arrivals, [{ keys: 0, batts: 0, via: 1 }]);
   assert.equal(s.sim.frames[0].copies[1].pos, L.pouts[1]);
 });
 
@@ -198,4 +198,37 @@ test("a dropped key stays put until someone else steps on that tile", () => {
   assert.equal(sim.frames[2].keys[L.w + 2], 1);
   assert.equal(sim.frames[3].copies[0].keys, 0);
   assert.equal(sim.frames[5].copies[0].keys, 1);
+});
+
+test("battery: carried back through the portal, burned in the socket, and still picked up by your past self", () => {
+  const lv = LEVELS.find((l) => l.id === "battery");
+  const L = parseLevel(lv.map);
+  const { g, events } = play(L, lv.solution);
+  const last = events.at(-1);
+  assert.equal(last.type, "goal");
+  assert.ok(last.settle.ok, last.settle.reason);
+  assert.deepEqual(last.settle.arrivals, [{ keys: 0, batts: 1, via: 0 }]);
+  const sim = last.settle.sim;
+  // at turn 0 the battery is both on the floor and in your hands
+  assert.equal(sim.frames[0].batts.reduce((a, b) => a + b, 0), 1);
+  assert.equal(sim.frames[0].copies[1].batts, 1);
+  // once it's in the socket it's gone for good, and the socket runs down
+  assert.equal(sim.frames.at(-1).batts.reduce((a, b) => a + b, 0) + sim.frames.at(-1).copies.reduce((a, c) => a + (c.here ? c.batts : 0), 0), 0);
+  assert.ok(g.solved);
+});
+
+test("battery level can't be done without the portal: the battery and the socket are in different rooms", () => {
+  const lv = LEVELS.find((l) => l.id === "battery");
+  const L = parseLevel(lv.map);
+  // flood fill from the start without crossing walls, doors or portals
+  const seen = new Set([L.start]), todo = [L.start];
+  while (todo.length) {
+    const i = todo.pop();
+    for (const d of [1, -1, L.w, -L.w]) {
+      const j = i + d;
+      if (seen.has(j) || ["wall", "door", "portal"].includes(L.tiles[j])) continue;
+      seen.add(j); todo.push(j);
+    }
+  }
+  assert.ok(!seen.has(L.tiles.indexOf("socket")));
 });

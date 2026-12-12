@@ -56,6 +56,24 @@ export const LEVELS = [
     ],
   },
   {
+    id: "battery",
+    name: "Battery",
+    hint: "A battery in the socket opens the doors for a few turns, then it's used up. The battery and the socket are in different rooms.",
+    // carry the battery back through the portal and burn it in the socket. Your past self still
+    // picks up the original, which is the one you're holding.
+    map: `
+###########
+#S....#...#
+#.....#.s.#
+#b...P#O..#
+#######D###
+#######G###`,
+    solution: [
+      ["down", "down", "right", "right", "right", "right"],
+      ["up", "right", "left", "down", "down", "down"],
+    ],
+  },
+  {
     id: "playground",
     name: "Playground",
     hint: "Everything at once. Push your past selves around and see what still settles.",
