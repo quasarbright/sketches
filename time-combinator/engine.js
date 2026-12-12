@@ -146,7 +146,11 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {
     // arrivals come out of their portal at its target turn, once the tile is clear
-    if (queue.length && queue[0].exit >= 0 && t >= queue[0].at && !occupant(queue[0].exit)) { const c = queue.shift(); c.pos = c.exit; c.emerged = t; pickUp(c); }
+    // everyone due comes out at once, each from their own portal, as soon as that tile is clear
+    for (const c of queue.slice()) {
+      if (c.exit < 0 || t < c.at || occupant(c.exit)) continue;
+      queue.splice(queue.indexOf(c), 1); c.pos = c.exit; c.emerged = t; pickUp(c);
+    }
     snap(t);
     // is the run over?
     if (live >= 0) {
@@ -159,7 +163,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
       if (!acting.length) {
         if (!queue.length) break;
         // nobody has presses left, but someone is still waiting inside the portal behind a blocked exit
-        if (queue[0].exit < 0 || occupant(queue[0].exit)) { stuck = true; break; }
+        if (queue.every((c) => c.exit < 0 || occupant(c.exit))) { stuck = true; break; }
       }
       if (t === MAX_TURNS) { stuck = true; break; }
     }

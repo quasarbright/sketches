@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797082682";
-import { LEVELS } from "./levels.js?v=1797082682";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797083194";
+import { LEVELS } from "./levels.js?v=1797083194";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -142,7 +142,7 @@ function undo() {
   const prev = S.hist.pop();
   const sameLife = prev.live === S.game.live && prev.tapes[prev.live].length === S.game.tapes[S.game.live].length - 1;
   S.game = prev;
-  if (sameLife) tweenFrom(before); else S.anim = null;
+  if (sameLife) showStep(before, shownFrame(), null); else S.anim = null;
   hideCard(); updateHint();
 }
 
@@ -179,30 +179,46 @@ function shownFrame() {
 const STEP_MS = 150;
 function showStep(before, after, sim) {
   if (!before || !after) { S.anim = null; return; }
-  const now = performance.now();
-  let from = before;
-  if (after.t < before.t) {
-    const copies = after.copies.map((c) => ({ ...c }));
-    sim.copies.forEach((c) => {
-      const b = before.copies[c.k];
-      if (c.gone === before.t + 1 && b?.here && copies[c.k + 1]) copies[c.k + 1] = { ...copies[c.k + 1], pos: b.pos, here: true };
-    });
-    from = { ...after, copies };
-  }
-  S.anim = { from, t0: now, dur: STEP_MS };
+  const now = performance.now(), L = S.L;
+  // a jump back to t=0 (the replay wrapping, or you stepping into a portal); undo passes no sim
+  const wrap = !!sim && after.t < before.t;
+  const moves = [];
+  const handedOff = new Set();
+  if (wrap) sim.copies.forEach((c) => {
+    // whoever stepped into a portal on that last step: if the copy that comes back out of it is on
+    // the board at t=0, the slide carries straight into it; otherwise they slide in and vanish
+    const b = before.copies[c.k];
+    if (c.gone !== before.t + 1 || !b?.here) return;
+    const next = after.copies[c.k + 1];
+    if (next?.here) handedOff.add(c.k + 1), moves.push({ c: next, from: b.pos, to: next.pos });
+    else moves.push({ c: b, from: b.pos, to: L.pins[c.via] ?? b.pos, leaving: true });
+  });
+  after.copies.forEach((c) => {
+    if (handedOff.has(c.k)) return;
+    const b = before.copies[c.k];
+    if (c.here) {
+      // same timeline: slide from where it was; a jump back cuts; someone new fades in
+      if (wrap) moves.push({ c, from: c.pos, to: c.pos });
+      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos });
+      else moves.push({ c, from: c.pos, to: c.pos, fadeIn: true });
+    } else if (!wrap && b?.here && (c.gone || c.done || c.dead)) {
+      // leaving the board, into a portal, onto the goal or under a door: slide there, then gone
+      moves.push({ c, from: b.pos, to: c.pos, leaving: true });
+    }
+  });
+  S.anim = { moves, t0: now, dur: STEP_MS };
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
   const at = now + STEP_MS;
   after.copies.forEach((c, i) => {
     const b = before.copies[i];
     // coming out of a portal: a pulse on it
-    if (c.here && c.exit >= 0 && !(b && b.here && after.t >= before.t)) S.flashes.push({ at, pos: c.exit });
+    if (c.here && c.exit >= 0 && !(b && b.here && !wrap)) S.flashes.push({ at, pos: c.exit });
     // reaching the goal: a green flash as your timeline ends
     if (c.done && !b?.done) S.flashes.push({ at, pos: c.pos, color: C.goal });
     // a door closing on someone: a red flash and a squash
     if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
   });
 }
-function tweenFrom(frame, dur = STEP_MS) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
 
 // ---------- cards ----------
 function hideCard() { $("card").hidden = true; }
@@ -747,25 +763,14 @@ function render() {
   const ease = 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
-  // anyone leaving the board this turn, into a portal or onto the goal, slides onto that tile like
-  // any other move, then is gone
-  if (S.anim) for (const c of f.copies) {
-    const prev = S.anim.from?.copies[c.k];
-    if (c.here || !(c.gone || c.done || c.dead) || !prev || !prev.here) continue;
-    const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), gx = c.pos % L.w, gy = Math.floor(c.pos / L.w);
-    S.drawn.push({ k: c.k, x: px + (gx - px) * ease, y: py + (gy - py) * ease, age: lifeOffset(c.k) + c.local });
-    drawCopy(ctx, c, (px + (gx - px) * ease) * s, (py + (gy - py) * ease) * s, s, { alpha: 1, live: false });
-  }
-  for (const c of f.copies) {
-    if (!c.here) continue;
-    let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = 1;
-    const prev = S.anim?.from?.copies[c.k];
-    if (prev && prev.here && prev.pos !== c.pos) {
-      const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w);
-      x = px + (x - px) * ease; y = py + (y - py) * ease;
-    } else if (S.anim && (!prev || !prev.here)) alpha *= ease;
-    S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local });
-    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: c.k === S.game.live && S.mode !== "paradox" });
+  // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
+  const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
+  for (const m of shown) {
+    const c = m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
+    const x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease, alpha = m.fadeIn ? ease : 1;
+    S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
+    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" });
+    if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
     if (c.failed) {
       ctx.strokeStyle = C.danger; ctx.lineWidth = Math.max(1.5, s * .05);
