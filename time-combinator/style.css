@@ -80,7 +80,7 @@ body.editing #board { cursor: crosshair; }
 .tc-acts .btn { height: 40px; padding: 0 14px; }
 
 .tc-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.tc-levels .btn { width: 100%; }
+.tc-levels .btn { width: 100%; white-space: nowrap; padding-left: 6px; padding-right: 6px; }
 .tc-levels .btn.solved::after { content: " ✓"; color: var(--success); }
 .tc-levels .btn.is-active.solved::after { color: var(--on-accent); }
 
