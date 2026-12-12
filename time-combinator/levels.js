@@ -80,27 +80,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "shove",
-    name: "Shove",
-    hint: "Your past self walks right past the plate. Give it a shove. Bumping a wall wastes a press, which can put it back on its way.",
-    // push your past self onto the plate from the side. Its next presses bump the pocket's walls, so
-    // it holds the plate while you reach the door, then its "left" (a bump the first time round) puts
-    // it back in the corridor, and the extra "down"s it pressed into the floor make up the difference
-    map: `
-########
-####S###
-####.###
-#....p##
-#.##.###
-#.##.DG#
-#P...###
-########`,
-    solution: [
-      [...rep("wait", 4), ...rep("down", 4), "right", "left", ...rep("down", 3), ...rep("left", 3)],
-      ["up", "up", "up", "right", "right", "right", "down", "down", "right", "right"],
-    ],
-  },
-  {
     id: "playground",
     name: "Playground",
     hint: "Everything at once. Push your past selves around and see what still settles.",

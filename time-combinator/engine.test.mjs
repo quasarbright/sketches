@@ -257,23 +257,6 @@ test("battery: one charge can't get whoever powered the socket through the door"
   assert.equal(L.batts.reduce((a, b) => a + b, 0), 1);
 });
 
-test("shove: pushing your past self onto the plate opens the door, and walls put it back on its route", () => {
-  const lv = LEVELS.find((l) => l.id === "shove");
-  const L = parseLevel(lv.map);
-  const [young, older] = lv.solution;
-  const ok = play(L, [young, older]);
-  assert.ok(ok.g.solved);
-  const sim = ok.events.at(-1).settle.sim;
-  assert.ok(sim.frames.some((f) => f.copies[0].nudged), "the solution pushes the past self");
-  // the same moves without the shove (wait instead of stepping into it) never open the door
-  const noShove = play(L, [young, ["up", "up", "up", "right", "right", "wait", "right", "down", "down", "right", "right"]]);
-  assert.ok(!noShove.g.solved);
-  // and without its spare presses the shoved past self comes up short of the portal: a paradox
-  const noPad = [...rep("wait", 4), ...rep("down", 5), ...rep("left", 3)];
-  const r = play(L, [noPad, older]);
-  assert.ok(!r.g.solved);
-});
-
 test("your timeline ends at the goal: you're off the board from then on", () => {
   const L = parseLevel(`
 ######
