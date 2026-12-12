@@ -96,7 +96,7 @@ export const LEVELS = [
 #P...###
 ########`,
     solution: [
-      [...rep("wait", 4), ...rep("down", 4), "left", ...rep("down", 3), ...rep("left", 3)],
+      [...rep("wait", 4), ...rep("down", 4), "right", "left", ...rep("down", 3), ...rep("left", 3)],
       ["up", "up", "up", "right", "right", "right", "down", "down", "right", "right"],
     ],
   },

@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797053392";
-import { LEVELS } from "./levels.js?v=1797053392";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054007";
+import { LEVELS } from "./levels.js?v=1797054007";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -107,6 +107,14 @@ function act(a) {
   if (!r.event) {
     S.hist.push(S.game); S.game = r.game;
     tweenFrom(before);
+    crushFlashes(before, shownFrame());
+  } else if (r.event.type === "dead") {
+    // a door closed on you: the run is over, undo to try again
+    S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
+    S.anim = null;
+    crushFlashes(before, r.event.sim.frames.at(-1));
+    card("bad", `<h2>Crushed</h2><p>The door closed while you were standing in it.</p>`,
+      [{ label: "undo", primary: true, run: undo }, { label: "look", run: hideCard }]);
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
@@ -161,12 +169,20 @@ function shownTurn(sim) {
 function liveEndTurn(sim) {
   const me = sim.copies[S.game.live];
   if (me && me.goal >= 0) return Math.min(me.goal, sim.frames.length - 1);
+  if (me && me.dead >= 0) return Math.min(me.dead, sim.frames.length - 1);
   return Math.min(derived().live.frames.length - 1, sim.frames.length - 1);
 }
 function shownFrame() {
   if (!S.L) return null;
   const sim = shownSim();
   return sim.frames[shownTurn(sim)] || null;
+}
+// anyone a door just closed on: a red flash and a squash where they stood
+function crushFlashes(before, after) {
+  if (!before || !after) return;
+  after.copies.forEach((c, i) => {
+    if (c.dead && !before.copies[i]?.dead) S.flashes.push({ at: performance.now(), pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
+  });
 }
 function tweenFrom(frame, dur = 110) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
 
@@ -216,7 +232,9 @@ function showFailure(s, attempted) {
   } else {
     S.mode = "fail";
     const msg = {
-      vanish: `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then you could never have come back.`,
+      vanish: s.sim?.copies[s.copy ?? 0]?.dead >= 0
+        ? `Once the timeline settles, a door closes on <b>${lifeName(s.copy ?? 0)}</b>, so it never reaches the portal. Then you could never have come back.`
+        : `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then you could never have come back.`,
       nogoal: `You reached the goal in what you played, but once the timeline settles you don't. Drag the timeline to see the settled version.`,
       stuck: `Someone ends up standing on the portal for good, so a later you can never come back out of it.`,
       diverge: `The loop kept changing every round and never settled.`,
@@ -258,7 +276,7 @@ function updateHint() {
     return;
   }
   if (S.mode === "solved") { h.innerHTML = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`; return; }
-  if (S.mode !== "play") { h.innerHTML = `<b>That can't happen.</b> Press <kbd>Z</kbd> to undo.`; return; }
+  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b> Press <kbd>Z</kbd> to undo.`; return; }
   if (S.viewTurn != null) {
     const now = derived().live.frames.length - 1;
     h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Any key brings you back.`;
@@ -571,6 +589,7 @@ function render() {
         const was = p.copies[i];
         if (c.here && was.waiting) S.flashes.push({ at: now, pos: c.exit });
         if (c.done && !was.done) S.flashes.push({ at: now, pos: c.pos, color: C.goal });
+        if (c.dead && !was.dead) S.flashes.push({ at: now, pos: c.pos, color: C.danger, squash: colorAt(c.k, c.local) });
       });
       updateHint();
     }
@@ -704,6 +723,12 @@ function render() {
     const t = (performance.now() - fl.at) / 900;
     {
       const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s;
+      if (fl.squash) {
+        // flattened against the floor by the door, fading out
+        const h = s * .7 * Math.max(.12, 1 - t * 2.5), w = s * .7 * (1 + Math.min(1, t * 2.5) * .35);
+        ctx.fillStyle = fl.squash; ctx.globalAlpha = 1 - t;
+        rr(ctx, x - w / 2, y + s * .35 - h, w, h, Math.min(h / 2, s * .12)); ctx.fill(); ctx.globalAlpha = 1;
+      }
       ctx.strokeStyle = fl.color || C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
       ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
@@ -755,8 +780,9 @@ function drawTimeline(sim, turn, nowT) {
     ctx.fillText(isLive ? "you" : sim.copies.length > 2 ? `past #${c.k + 1}` : "past", 0, y);
     // waiting inside the portal
     if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    // a row ends where that stretch went into a portal, or reached the goal (your timeline ends there)
-    const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : -1;
+    // a row ends where that stretch went into a portal, reached the goal (your timeline ends there)
+    // or was crushed by a door
+    const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = stop >= 0 ? Math.min(stop, end) : end;
     if (c.emerged >= 0) {
       const grad = ctx.createLinearGradient(X(from), 0, X(Math.max(from + .2, to)), 0);
@@ -778,6 +804,7 @@ function drawTimeline(sim, turn, nowT) {
       if (prev && fc.keys !== prev.keys) { ctx.fillStyle = C.key; ctx.beginPath(); ctx.arc(X(t - .5), y, fc.keys > prev.keys ? 3.5 : 2.5, 0, 7); ctx.fill(); }
     }
     if (c.gone >= 0 && c.gone <= end) { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(X(c.gone) + 2, y - 6); ctx.lineTo(X(c.gone) + 9, y); ctx.lineTo(X(c.gone) + 2, y + 6); ctx.fill(); }
+    if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead) + 6; ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
     if (c.goal >= 0 && c.goal <= end) { ctx.fillStyle = C.goal; ctx.fillRect(X(c.goal) + 2, y - 6, 2, 12); ctx.beginPath(); ctx.moveTo(X(c.goal) + 4, y - 6); ctx.lineTo(X(c.goal) + 11, y - 3); ctx.lineTo(X(c.goal) + 4, y); ctx.fill(); }
   }
   if (nowT != null && end > nowT) {

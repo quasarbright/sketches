@@ -101,7 +101,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const copies = [];
   for (let k = 0; k < exists; k++) copies.push({
     k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, batts: k === 0 ? 0 : arrivals[k - 1].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
-    exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, local: 0, nudged: false, failed: false, last: null,
+    exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, local: 0, nudged: false, failed: false, last: null,
   });
   const keys = L.keys.slice(), batts = (L.batts || L.keys.map(() => 0)).slice();
   const power = L.tiles.map(() => 0);
@@ -122,9 +122,9 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   };
   pickUp(copies[0]);
   const frames = [];
-  // on the board: came out, hasn't gone into a portal, and hasn't reached the goal (your timeline
-  // ends there)
-  const present = (c) => c.emerged >= 0 && c.gone < 0 && c.goal < 0;
+  // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline
+  // ends there) and hasn't been crushed by a door
+  const present = (c) => c.emerged >= 0 && c.gone < 0 && c.goal < 0 && c.dead < 0;
   const occupant = (i) => copies.find((c) => c.pos === i && present(c));
   const doorsOpen = () => {
     // every plate needs someone on it at once
@@ -140,7 +140,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
   const snap = (t) => frames.push({
     t, open, keys: keys.slice(), batts: batts.slice(), power: power.slice(), latched: latched.slice(), sealed: sealed.slice(),
-    copies: copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: present(c), done: c.goal >= 0,
+    copies: copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: present(c), done: c.goal >= 0, dead: c.dead >= 0,
       waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, act: c.last })),
   });
   let stuck = false;
@@ -151,7 +151,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     // is the run over?
     if (live >= 0) {
       const me = copies[live];
-      if (!me || me.gone >= 0 || me.goal >= 0) break;
+      if (!me || me.gone >= 0 || me.goal >= 0 || me.dead >= 0) break;
       if (me.emerged >= 0 && me.local >= tapes[live].length) break;
       if (t === MAX_TURNS) { stuck = true; break; }
     } else {
@@ -191,8 +191,9 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     }
     // once every lock holds a key at the same time, the doors open for good; plates only count while stood on
     if (locks.length && locks.every((i) => keys[i] > 0)) for (const i of locks) latched[i] = true;
-    // a door can't close on someone standing in it
-    open = doorsOpen() || copies.some((c) => present(c) && L.tiles[c.pos] === "door");
+    // a door that closes on someone standing in it crushes them
+    open = doorsOpen();
+    if (!open) for (const c of copies) if (present(c) && L.tiles[c.pos] === "door") c.dead = t + 1;
     for (let i = 0; i < power.length; i++) if (power[i] > 0) power[i]--;
   }
   function enter(c, t) {
@@ -203,7 +204,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
   }
   return {
     frames, stuck,
-    copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, keys: c.keys })),
+    copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
     exists,
     // departures[k] = keys copy k carried in, or null if it never went in
     departures: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? copies[k].goneKeys : null)),
@@ -259,6 +260,7 @@ export function liveSim(L, g) {
 // Press a button as the live copy. Returns { game, event } where event is null, or
 //   { type: "loop", settle } when you went into the portal (settle.ok says whether it held)
 //   { type: "goal", settle } when you reached the goal
+//   { type: "dead", sim } when a door closed on you
 // Turns where the live copy is still inside the portal (the exit is blocked) pass by themselves.
 export function press(L, g, action) {
   const tapes = g.tapes.map((t) => t.slice());
@@ -266,6 +268,7 @@ export function press(L, g, action) {
   const game = { ...g, tapes };
   const sim = liveSim(L, game);
   const me = sim.copies[g.live];
+  if (me && me.dead >= 0) return { game, event: { type: "dead", sim } };
   if (me && me.gone >= 0) {
     // round 0 is what you played; past selves that haven't reached their portal yet are assumed
     // to do what they did last time

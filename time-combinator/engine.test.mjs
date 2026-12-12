@@ -266,10 +266,10 @@ test("shove: pushing your past self onto the plate opens the door, and walls put
   const sim = ok.events.at(-1).settle.sim;
   assert.ok(sim.frames.some((f) => f.copies[0].nudged), "the solution pushes the past self");
   // the same moves without the shove (wait instead of stepping into it) never open the door
-  const noShove = play(L, [young, ["right", "wait", "right", "down", "down", "right", "right"]]);
+  const noShove = play(L, [young, ["up", "up", "up", "right", "right", "wait", "right", "down", "down", "right", "right"]]);
   assert.ok(!noShove.g.solved);
   // and without its spare presses the shoved past self comes up short of the portal: a paradox
-  const noPad = [...rep("down", 4), ...rep("down", 1), ...rep("left", 3)];
+  const noPad = [...rep("wait", 4), ...rep("down", 5), ...rep("left", 3)];
   const r = play(L, [noPad, older]);
   assert.ok(!r.g.solved);
 });
@@ -283,4 +283,28 @@ test("your timeline ends at the goal: you're off the board from then on", () => 
   assert.equal(s.copies[0].goal, 1);
   assert.equal(s.frames.at(-1).copies[0].here, false);
   assert.equal(s.frames.at(-1).copies[0].done, true);
+});
+
+test("a door that closes on you crushes you, and the run fails", () => {
+  const L = parseLevel("#SpDGP#");
+  let g = newGame(L);
+  g = press(L, g, "right").game;                // onto the plate: the door opens
+  const r = press(L, g, "right");               // into the doorway; the plate is empty, so it shuts
+  assert.equal(r.event.type, "dead");
+  assert.equal(r.event.sim.copies[0].dead, 2);
+  assert.equal(r.event.sim.frames.at(-1).copies[0].dead, true);
+  assert.equal(r.event.sim.frames.at(-1).copies[0].here, false);
+});
+
+test("standing in a doorway is safe while the door stays open", () => {
+  const L = parseLevel(`
+########
+#S...P.#
+#p.....#
+####D###
+####G###`);
+  // your past self holds the plate while you stand in the doorway, then you walk on to the goal
+  const s = simulate(L, [["down", ...rep("wait", 8)], ["left", "down", "down", "wait", "down"]], [0]);
+  assert.equal(s.copies[1].dead, -1);
+  assert.ok(s.copies[1].goal >= 0);
 });
