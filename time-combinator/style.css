@@ -56,22 +56,25 @@ body.editing #board { cursor: crosshair; }
 #timeline-wrap { min-height: 0; cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
 
+/* movement is pressed every turn, so the d-pad is the biggest thing after the board;
+   the rarer actions sit apart in a smaller block beside it */
 .tc-bar {
-  display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;
+  --padk: clamp(56px, 8.5vh, 68px);
+  display: flex; align-items: center; justify-content: center; gap: 20px;
 }
 .tc-bar .btn { font-family: var(--font-mono); }
 .tc-pad {
-  display: grid; grid-template-columns: repeat(3, 40px); grid-template-rows: repeat(2, 34px); gap: 4px;
+  display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }
-.tc-pad .btn { padding: 0; height: 34px; font-size: .8rem; }
+.tc-pad .btn { padding: 0; width: 100%; height: 100%; font-size: calc(var(--padk) * .32); border-radius: 14px; }
+.tc-pad .tc-wait { font-size: calc(var(--padk) * .24); }
 .tc-pad [data-act="up"] { grid-column: 2; grid-row: 1; }
 .tc-pad [data-act="left"] { grid-column: 1; grid-row: 2; }
-.tc-pad [data-act="wait"] { grid-column: 2; grid-row: 2; display: none; }
-.tc-pad [data-act="down"] { grid-column: 2; grid-row: 2; }
+.tc-pad [data-act="wait"] { grid-column: 2; grid-row: 2; }
 .tc-pad [data-act="right"] { grid-column: 3; grid-row: 2; }
-.tc-acts { display: flex; gap: 6px; }
-.tc-acts .btn, .tc-undo { height: 34px; padding: 0 12px; }
-.tc-wait { height: 34px; padding: 0 12px; }
+.tc-pad [data-act="down"] { grid-column: 2; grid-row: 3; }
+.tc-acts { display: grid; grid-template-columns: repeat(2, auto); gap: 6px; }
+.tc-acts .btn { height: 40px; padding: 0 14px; }
 
 .tc-levels { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .tc-levels .btn { width: 100%; }
@@ -87,6 +90,6 @@ body.editing #board { cursor: crosshair; }
   .tc-title { font-size: 1.1rem; }
   .tc-hint { font-size: .82rem; }
   body.editing #stage { padding-left: 54px; }
-  .tc-bar { gap: 8px; }
-  .tc-acts .btn, .tc-undo { padding: 0 9px; }
+  .tc-bar { gap: 12px; }
+  .tc-acts .btn { padding: 0 10px; height: 44px; }
 }

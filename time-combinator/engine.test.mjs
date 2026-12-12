@@ -155,11 +155,3 @@ test("every starter level with a solution solves", () => {
   }
 });
 
-test("grandfather level: stealing the key from your past self is a paradox, waiting for it isn't", () => {
-  const lv = LEVELS.find((l) => l.id === "grandfather");
-  const L = parseLevel(lv.map);
-  const steal = play(L, lv.paradox).events.at(-1);
-  assert.equal(steal.type, "goal");
-  assert.equal(steal.settle.reason, "cycle");
-  assert.ok(play(L, lv.solution).events.at(-1).settle.ok);
-});

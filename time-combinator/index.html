@@ -31,18 +31,18 @@
     </div>
 
     <div class="tc-bar" id="bar">
-      <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo</button>
-      <div class="tc-pad">
-        <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
-        <button class="btn" data-act="left" data-tooltip="Move left (← or A)">&#9664;</button>
-        <button class="btn" data-act="right" data-tooltip="Move right (→ or D)">&#9654;</button>
-        <button class="btn" data-act="down" data-tooltip="Move down (↓ or S)">&#9660;</button>
-      </div>
       <div class="tc-acts">
-        <button class="btn" data-act="wait" data-tooltip="Wait (Space): let a turn pass">wait</button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo</button>
         <button class="btn" data-act="grab" data-tooltip="Grab (E): pick up a key from your tile">grab</button>
         <button class="btn" data-act="drop" data-tooltip="Drop (Q): put a key down on your tile">drop</button>
         <button class="btn" data-act="give" data-tooltip="Give (F): hand a key to the copy you're facing, or anyone next to you">give</button>
+      </div>
+      <div class="tc-pad">
+        <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
+        <button class="btn" data-act="left" data-tooltip="Move left (← or A)">&#9664;</button>
+        <button class="btn tc-wait" data-act="wait" data-tooltip="Wait (Space): let a turn pass">wait</button>
+        <button class="btn" data-act="right" data-tooltip="Move right (→ or D)">&#9654;</button>
+        <button class="btn" data-act="down" data-tooltip="Move down (↓ or S)">&#9660;</button>
       </div>
     </div>
   </div>
@@ -96,7 +96,8 @@
         <p>If they agree, that's the real timeline, even if it isn't quite the one you watched. If
         the rounds start repeating an older round instead, the timeline would flip between versions
         forever. That's a paradox, like stopping your past self from ever reaching the portal: then
-        you never came back, so nobody stopped it, so it did reach the portal, and so on.</p>
+        you never came back, so nobody stopped it, so it did reach the portal, and so on. You can
+        cause one in any level with a portal: step into your past self's path and see.</p>
         <p>Since the game only checks that the loop is consistent, not where things came from, a
         key can go round the loop with no origin. In <b>Jinn</b> the lock needs two keys and the
         level only has one.</p>
