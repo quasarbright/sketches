@@ -157,7 +157,7 @@ function shownFrame() {
   const sim = shownSim();
   return sim.frames[shownTurn(sim)] || null;
 }
-function tweenFrom(frame) { S.anim = frame ? { from: frame, t0: performance.now() } : null; }
+function tweenFrom(frame, dur = 110) { S.anim = frame ? { from: frame, t0: performance.now(), dur } : null; }
 
 // ---------- cards ----------
 function hideCard() { $("card").hidden = true; }
@@ -232,6 +232,11 @@ function updateHint() {
   }
   if (!S.playable) { h.textContent = `This level needs ${checkLevel(S.L).join(", ")}. Open the editor to add them.`; return; }
   const g = S.game, life = g.live + 1;
+  if (S.replay && S.replay.holding && S.settle) {
+    const last = S.settle.sim.copies.filter((c) => c.gone >= 0).sort((a, b) => b.gone - a.gone)[0];
+    h.innerHTML = `<b>Life ${last ? last.k + 1 : 1} stepped into the portal</b>, so it all starts again from turn 0.`;
+    return;
+  }
   if (S.replay) {
     h.innerHTML = g.live > 0
       ? `<b>Watching the loop</b>, turn ${S.viewTurn ?? 0}${S.replay.laps ? ` (time ${S.replay.laps + 1})` : ""}. At the end it goes back to turn 0, the way the portal does. Any key stops.`
@@ -402,19 +407,22 @@ function render() {
   // after the last turn it jumps back to turn 0, like the portal does
   if (S.replay && S.settle) {
     const sim = S.settle.sim, end = sim.frames.length - 1, looped = S.game.live > 0;
-    const TURN = 260, PAUSE = 700;
+    const TURN = 300, PAUSE = 1300;
+    const wasHolding = S.replay.holding;
+    S.replay.holding = false;
     let t = Math.floor((performance.now() - S.replay.t0) / TURN);
     if (t > end) {
       if (!looped) { S.replay = null; S.viewTurn = null; updateHint(); }
       else if (performance.now() - S.replay.t0 > (end + 1) * TURN + PAUSE) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
-      else t = end;
+      else { t = end; S.replay.holding = true; }
     }
+    if (S.replay && S.replay.holding !== wasHolding) updateHint();
     if (S.replay && S.viewTurn !== t) {
       const before = shownFrame(), now = performance.now();
       const wrapped = S.viewTurn != null && t < S.viewTurn;
       S.viewTurn = t;
-      if (wrapped) { S.anim = null; S.flashes.push({ at: now, pos: S.L.pin }, { at: now, pos: S.L.pout }); }
-      else tweenFrom(before);
+      if (wrapped) { S.anim = null; S.flashes.push({ at: now, pos: S.L.pout }); }
+      else tweenFrom(before, 240);
       // a flash wherever someone goes into the portal or comes out of it this turn
       const f = sim.frames[t], p = sim.frames[t - 1];
       if (f && p) f.copies.forEach((c, i) => {
@@ -481,9 +489,18 @@ function render() {
     }
   }
   // copies, tweened from the last frame shown
-  const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / 110) : 1;
+  const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
+  if (S.anim) for (const c of f.copies) {
+    const prev = S.anim.from?.copies[c.k];
+    if (c.here || !c.gone || !prev || !prev.here) continue;
+    const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), qx = L.pin % L.w, qy = Math.floor(L.pin / L.w);
+    const x = px + (qx - px) * ease, y = py + (qy - py) * ease, sc = 1 - .8 * ease;
+    ctx.save(); ctx.translate((x + .5) * s, (y + .5) * s); ctx.scale(sc, sc); ctx.rotate(ease * 2);
+    drawCopy(ctx, c, -s / 2, -s / 2, s, { alpha: (c.k === S.game.live ? 1 : .62) * (1 - ease * .5), live: false });
+    ctx.restore();
+  }
   for (const c of f.copies) {
     if (!c.here) continue;
     let x = c.pos % L.w, y = Math.floor(c.pos / L.w), alpha = c.k === S.game.live ? 1 : .62;
@@ -516,6 +533,28 @@ function render() {
       ctx.strokeStyle = C.portal; ctx.globalAlpha = 1 - t; ctx.lineWidth = s * .08;
       ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
+  }
+  if (S.replay && S.replay.holding) {
+    const ax = (L.pin % L.w + .5) * s, ay = (Math.floor(L.pin / L.w) + .5) * s;
+    const bx = (L.pout % L.w + .5) * s, by = (Math.floor(L.pout / L.w) + .5) * s;
+    const mx = (ax + bx) / 2, my = (ay + by) / 2, dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1;
+    const lift = Math.min(len * .45, s * 2.5), cx = mx + (dy / len) * lift, cy = my - (dx / len) * lift;
+    const ph = Math.min(1, (performance.now() - S.replay.t0 - (sim.frames.length) * 300) / 600);
+    ctx.save(); ctx.strokeStyle = C.portal; ctx.lineWidth = Math.max(2, s * .07); ctx.setLineDash([s * .18, s * .12]);
+    ctx.lineDashOffset = -performance.now() / 30; ctx.globalAlpha = .9;
+    ctx.beginPath(); ctx.moveTo(ax, ay);
+    const N = 30, end = Math.max(1, Math.round(N * ph));
+    let ex = ax, ey = ay, px2 = ax, py2 = ay;
+    for (let i = 1; i <= end; i++) { const u = i / N; px2 = ex; py2 = ey; ex = (1 - u) * (1 - u) * ax + 2 * (1 - u) * u * cx + u * u * bx; ey = (1 - u) * (1 - u) * ay + 2 * (1 - u) * u * cy + u * u * by; ctx.lineTo(ex, ey); }
+    ctx.stroke(); ctx.setLineDash([]);
+    const ang = Math.atan2(ey - py2, ex - px2);
+    ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(ex, ey); ctx.lineTo(ex - Math.cos(ang - .5) * s * .3, ey - Math.sin(ang - .5) * s * .3); ctx.lineTo(ex - Math.cos(ang + .5) * s * .3, ey - Math.sin(ang + .5) * s * .3); ctx.fill();
+    const label = "back to turn 0";
+    ctx.font = `700 ${Math.round(Math.max(12, s * .28))}px "JetBrains Mono"`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const tw = ctx.measureText(label).width, lx = (ax + 2 * cx + bx) / 4, ly = (ay + 2 * cy + by) / 4;
+    ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, lx - tw / 2 - 8, ly - s * .22, tw + 16, s * .44, s * .12); ctx.fill();
+    ctx.fillStyle = C.portal; ctx.fillText(label, lx, ly); ctx.textBaseline = "alphabetic";
+    ctx.restore();
   }
   if (S.mode === "paradox") {
     const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
