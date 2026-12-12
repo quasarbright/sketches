@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043425";
-import { LEVELS } from "./levels.js?v=1797043425";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043779";
+import { LEVELS } from "./levels.js?v=1797043779";
 
 // ---------- look ----------
 const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
@@ -171,16 +171,19 @@ function card(cls, html, buttons) {
   el.querySelectorAll("button").forEach((btn) => (btn.onclick = () => buttons[+btn.dataset.i].run()));
   el.hidden = false;
 }
-const lifeName = (k) => `life ${k + 1}`;
-const keysText = (n) => (n == null ? "never reaches the portal" : `goes in with ${n} key${n === 1 ? "" : "s"}`);
+// it's all one life: earlier stretches of it are "your past self", numbered only when there are several
+const pastCount = () => Math.max(S.game.live, S.settle?.sim?.copies?.length ? S.settle.sim.copies.length - 1 : 0);
+const lifeName = (k) => (k >= S.game.live && S.mode !== "solved" ? "you" : pastCount() <= 1 ? "your past self" : `your past self #${k + 1}`);
+const LifeName = (k) => { const n = lifeName(k); return n[0].toUpperCase() + n.slice(1); };
+const keysText = (d) => { const n = d && typeof d === "object" ? d.keys : d; return n == null ? "never reaches the portal" : `goes in with ${n} key${n === 1 ? "" : "s"}`; };
 function roundsList(rounds) {
   return `<ol start="0">${rounds.map((D) => `<li>${D.map((d, k) => `${lifeName(k)} ${keysText(d).replace("goes in with ", "→ ").replace("never reaches the portal", "→ never")}`).join(", ")}</li>`).join("")}</ol>`;
 }
 function showShift(s) {
   card("", `<h2>The timeline shifted</h2>
     <p>What you played wasn't consistent: a past self went into the portal with something other than
-    what you came out with. So the game replayed the loop, each time handing every life what the last
-    replay said its past self carried in, until two replays agreed:</p>${roundsList(s.rounds)}
+    what you came out with. So the game replayed the loop, each time handing each later you what the
+    last replay said the earlier you carried in, until two replays agreed:</p>${roundsList(s.rounds)}
     <p>You're playing in the settled version.</p>`, [{ label: "ok", primary: true, run: hideCard }]);
 }
 function showFailure(s, attempted) {
@@ -189,9 +192,9 @@ function showFailure(s, attempted) {
     S.mode = "paradox";
     const a = simulate(S.L, attempted.tapes, s.cycle[0]);
     const b = simulate(S.L, attempted.tapes, s.cycle[1 % s.cycle.length]);
-    const diffs = s.cycle[0].map((d, k) => (d !== s.cycle[1 % s.cycle.length][k] ? k : -1)).filter((k) => k >= 0);
+    const diffs = s.cycle[0].map((d, k) => (JSON.stringify(d) !== JSON.stringify(s.cycle[1 % s.cycle.length][k]) ? k : -1)).filter((k) => k >= 0);
     const k = diffs[0];
-    // show the first turn where the life that flips does something different in the two versions
+    // show the first turn where the past self that flips does something different in the two versions
     let turn = 0;
     const n = Math.min(a.frames.length, b.frames.length);
     const at = (sim, t) => JSON.stringify(sim.frames[t].copies[k] && { p: sim.frames[t].copies[k].pos, h: sim.frames[t].copies[k].here, k: sim.frames[t].copies[k].keys });
@@ -205,7 +208,7 @@ function showFailure(s, attempted) {
   } else {
     S.mode = "fail";
     const msg = {
-      vanish: `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then the next life, and you, would never have existed.`,
+      vanish: `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then you could never have come back.`,
       nogoal: `You reached the goal in what you played, but once the timeline settles you don't. Drag the timeline to see the settled version.`,
       stuck: `Someone ends up standing on the exit for good, so a later you can never come out of the portal.`,
       diverge: `The loop kept changing every round and never settled.`,
@@ -215,10 +218,10 @@ function showFailure(s, attempted) {
   }
 }
 function showSolved(s) {
-  const lives = S.game.live + 1;
+  const trips = S.game.live;
   const next = LEVELS[LEVELS.findIndex((l) => l.id === S.levelId) + 1];
   card("good", `<h2>Consistent timeline</h2>
-    <p>Solved with <b>${lives}</b> li${lives === 1 ? "fe" : "ves"}. ${s.rounds.length === 1 ? "What you played was already consistent." : `What you played wasn't quite, but replaying the loop ${s.rounds.length - 1} more time${s.rounds.length === 2 ? "" : "s"} found a version that is.`}</p>`,
+    <p>Solved with <b>${trips}</b> trip${trips === 1 ? "" : "s"} back in time. ${s.rounds.length === 1 ? "What you played was already consistent." : `What you played wasn't quite, but replaying the loop ${s.rounds.length - 1} more time${s.rounds.length === 2 ? "" : "s"} found a version that is.`}</p>`,
     [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } },
      ...(next ? [{ label: "next level", run: () => loadLevel(next.id, next.map, next.name, next.hint) }] : []),
      { label: "undo", run: undo }]);
@@ -234,10 +237,10 @@ function updateHint() {
     return;
   }
   if (!S.playable) { h.textContent = `This level needs ${checkLevel(S.L).join(", ")}. Open the editor to add them.`; return; }
-  const g = S.game, life = g.live + 1;
+  const g = S.game;
   if (S.replay && S.replay.holding && S.settle) {
     const last = S.settle.sim.copies.filter((c) => c.gone >= 0).sort((a, b) => b.gone - a.gone)[0];
-    h.innerHTML = `<b>Life ${last ? last.k + 1 : 1} stepped into the portal</b>, so it all starts again from turn 0.`;
+    h.innerHTML = `<b>${last ? LifeName(last.k) : "Your past self"} stepped into the portal</b>, so it all starts again from turn 0.`;
     return;
   }
   if (S.replay) {
@@ -256,11 +259,11 @@ function updateHint() {
   const turn = derived().live.frames.length - 1;
   if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to turn 0, out of ${S.L.pins.length > 1 ? "the dashed ring with its number" : "the dashed ring"}, and works only once.`; return; }
   if (g.live > 0 && g.tapes[g.live].length === 0) {
-    h.innerHTML = `<b>Life ${life}.</b> Back to turn 0, out of the dashed ring. Your past self replays every button you pressed, so getting in its way changes what it does.`;
+    h.innerHTML = `<b>Back to turn 0</b>, out of the dashed ring. Your past self replays every button you pressed, so getting in its way changes what it does.`;
     return;
   }
   const warn = courseWarning();
-  h.innerHTML = `<b>Life ${life}</b>, turn ${turn}. ${warn || S.hintText}`;
+  h.innerHTML = `<b>Turn ${turn}.</b> ${warn || S.hintText}`;
 }
 
 // said the moment a past self is knocked off course, so a paradox isn't a surprise at the end
@@ -269,10 +272,10 @@ function courseWarning() {
   if (!d.expected) return "";
   for (let k = 0; k < S.game.live; k++) {
     const was = d.expected.departures[k], now = d.forecast.departures[k];
-    if (was != null && now == null) return `<b style="color:${C.danger}">Life ${k + 1} won't reach the portal now.</b> If that holds, you could never have come back.`;
+    if (was != null && now == null) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
     const wl = d.expected.leaves[k], nl = d.forecast.leaves[k];
-    if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">Life ${k + 1} will now go into a different portal.</b>`;
-    if (was != null && now !== was) return `<b style="color:${C.key}">Life ${k + 1} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
+    if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
+    if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
   }
   return "";
 }
@@ -676,7 +679,7 @@ function render() {
   drawTimeline(...tlArgs);
 }
 
-// ---------- timeline: one row per life ----------
+// ---------- timeline: a row for you and one for each past self ----------
 let tgeo = null;
 // nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
 function drawTimeline(sim, turn, nowT) {
@@ -708,7 +711,7 @@ function drawTimeline(sim, turn, nowT) {
   for (const c of sim.copies) {
     const y = c.k * rowH + rowH / 2, col = colorOf(c.k), isLive = c.k === S.game.live;
     ctx.fillStyle = col; ctx.textAlign = "left";
-    ctx.fillText(isLive ? "you" : `life ${c.k + 1}`, 0, y);
+    ctx.fillText(isLive ? "you" : sim.copies.length > 2 ? `past #${c.k + 1}` : "past", 0, y);
     // waiting inside the portal
     if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
     const from = Math.max(0, c.emerged), to = c.gone >= 0 ? Math.min(c.gone, end) : end;
@@ -758,7 +761,7 @@ tl.addEventListener("pointermove", (e) => {
 const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
   ["door", "Door"], ["lock", "Lock: opens doors for good once someone stands on it holding enough keys"],
-  ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more lives"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
+  ["start", "Start"], ["portal", "Portal: takes you back to turn 0, once. Add more for more trips back"], ["exit", "Portal exit: the n-th portal leads to the n-th exit"], ["goal", "Goal"],
 ];
 function buildTools() {
   const box = $("tools");

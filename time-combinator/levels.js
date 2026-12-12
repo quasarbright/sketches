@@ -41,7 +41,7 @@ export const LEVELS = [
     id: "two-plates",
     name: "Two plates",
     hint: "The door opens only while both plates have someone on them. Each portal works once, and its number shows which exit it leads to.",
-    // three lives: one per plate, one to walk through. Portals are single use, so it takes two
+    // three stretches of you: one per plate, one to walk through. Portals are single use, so it takes two
     map: `
 ##########
 #S.p..p.P#

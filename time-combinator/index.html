@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797043425" />
+  <link rel="stylesheet" href="style.css?v=1797043779" />
 </head>
 <body>
   <div id="stage">
@@ -26,7 +26,7 @@
       <div class="tc-card" id="card" hidden></div>
     </div>
 
-    <div id="timeline-wrap" data-tooltip="Timeline: one row per life. Drag to look at any turn; press any key to come back.">
+    <div id="timeline-wrap" data-tooltip="Timeline: a row for you and one for each past self. Drag to look at any turn; press any key to come back.">
       <canvas id="timeline"></canvas>
     </div>
 
@@ -56,7 +56,7 @@
     <div class="control">
       <div class="btn-row">
         <button class="btn" id="edit" data-tooltip="Edit: paint walls, keys, plates, doors and locks. Editing starts the level over.">edit level</button>
-        <button class="btn" id="restart" data-tooltip="Restart (R): back to the first life">restart</button>
+        <button class="btn" id="restart" data-tooltip="Restart (R): back to the start, before any trip through a portal">restart</button>
       </div>
     </div>
     <div class="control" id="edit-controls" hidden>
@@ -101,8 +101,8 @@
         <p>Since the game only checks that the loop is consistent, not where things came from, a
         key can go round the loop with no origin. In <b>Jinn</b> the lock needs two keys and the
         level only has one.</p>
-        <p>Each portal works once: after someone goes in, it's sealed. So a level gives you one extra
-        life per portal, and when it has several, the number on a portal matches the exit it leads to.</p>
+        <p>Each portal works once: after someone goes in, it's sealed. So a level allows one trip
+        back per portal, and when it has several, the number on a portal matches the exit it leads to.</p>
         <p>Doors open while every plate has someone standing on it, or for good once someone stands
         on a lock holding as many keys as it shows.</p>
         <h3>Controls</h3>
@@ -112,6 +112,6 @@
   </control-panel>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797043425"></script>
+  <script type="module" src="main.js?v=1797043779"></script>
 </body>
 </html>
