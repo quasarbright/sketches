@@ -25,7 +25,7 @@ export const LEVELS = [
   {
     id: "jinn",
     name: "Jinn",
-    hint: "The door opens for good once both locks hold a key, and there's only one key. You hold one key at most: walk onto a key to take it, onto an empty lock to put it in, onto a full lock to take it back out.",
+    hint: "Both locks need a key to open the door for good, and there's only one key. Walk onto a key to take it, onto an empty lock to put it in, onto a full one to take it out.",
     map: `
 ##########
 #S.......#

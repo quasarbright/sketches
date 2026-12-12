@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056915";
-import { LEVELS } from "./levels.js?v=1797056915";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797082682";
+import { LEVELS } from "./levels.js?v=1797082682";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -272,7 +272,38 @@ function showSolved(s) {
 }
 
 // ---------- hint line ----------
+// The hint's text changes as you play. So the board doesn't jump when it wraps onto more or fewer
+// lines, the line keeps the height of the tallest text it can show in this level at this width.
+let hintRoom = { key: null, h: 0 };
+function hintHeight(html) {
+  const h = $("hint");
+  let probe = $("hint-probe");
+  if (!probe) {
+    probe = h.cloneNode(false); probe.id = "hint-probe"; probe.setAttribute("aria-hidden", "true");
+    Object.assign(probe.style, { position: "absolute", visibility: "hidden", left: "0", top: "0", minHeight: "0" });
+    h.parentNode.appendChild(probe);
+  }
+  probe.style.width = h.clientWidth + "px";
+  probe.innerHTML = html;
+  return Math.ceil(probe.getBoundingClientRect().height);
+}
 function updateHint() {
+  setHintText();
+  const h = $("hint");
+  if (!S.L) return;
+  const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
+  if (hintRoom.key !== key) {
+    const texts = [startHint(), `<b>Turn 88.</b> ${S.hintText}`, BACK_HINT, SOLVED_HINT, watchHint(88, 8), `<b>Your past self #8</b> stepped into the portal, so it all starts again from turn 0.`];
+    hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
+  }
+  hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
+  h.style.minHeight = hintRoom.h + "px";
+}
+const BACK_HINT = `<b>Back to t=0</b>, on the same portal. Your past self replays every button you pressed, so getting in its way changes what it does.`;
+const SOLVED_HINT = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`;
+const startHint = () => `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to t=0, on the same tile, and works only once.`;
+const watchHint = (t, laps) => `<b>Watching the loop</b>, turn ${t}${laps ? ` (time ${laps + 1})` : ""}. At the end it starts over from turn 0. Any key stops.`;
+function setHintText() {
   const h = $("hint");
   if (!S.L) return;
   if (S.editing) {
@@ -288,12 +319,10 @@ function updateHint() {
     return;
   }
   if (S.replay) {
-    h.innerHTML = g.live > 0
-      ? `<b>Watching the loop</b>, turn ${S.viewTurn ?? 0}${S.replay.laps ? ` (time ${S.replay.laps + 1})` : ""}. At the end it starts over from turn 0. Any key stops.`
-      : `<b>Watching</b>, turn ${S.viewTurn ?? 0}. Any key stops.`;
+    h.innerHTML = g.live > 0 ? watchHint(S.viewTurn ?? 0, S.replay.laps) : `<b>Watching</b>, turn ${S.viewTurn ?? 0}. Any key stops.`;
     return;
   }
-  if (S.mode === "solved") { h.innerHTML = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`; return; }
+  if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
   if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b> Press <kbd>Z</kbd> to undo.`; return; }
   if (S.viewTurn != null) {
     const now = derived().live.frames.length - 1;
@@ -301,11 +330,8 @@ function updateHint() {
     return;
   }
   const turn = derived().live.frames.length - 1;
-  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to t=0, on the same tile, and works only once.`; return; }
-  if (g.live > 0 && g.tapes[g.live].length === 0) {
-    h.innerHTML = `<b>Back to t=0</b>, on the same portal. Your past self replays every button you pressed, so getting in its way changes what it does.`;
-    return;
-  }
+  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = startHint(); return; }
+  if (g.live > 0 && g.tapes[g.live].length === 0) { h.innerHTML = BACK_HINT; return; }
   const warn = courseWarning();
   h.innerHTML = `<b>Turn ${turn}.</b> ${warn || S.hintText}`;
 }
@@ -786,7 +812,9 @@ let tgeo = null;
 // nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
 function drawTimeline(sim, turn, nowT) {
   const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
-  const rows = Math.max(1, sim.copies.length);
+  // room for every stretch of you the level allows (one per portal, plus the first), so the board
+  // doesn't shrink when you go back in time and a row is added
+  const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
   const rowH = rows > 6 ? 13 : 18;
   const W = Math.floor(wrap.getBoundingClientRect().width), H = rows * rowH + 22;
   if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }
@@ -982,7 +1010,7 @@ $("share").onclick = async () => {
   try { await navigator.clipboard.writeText(location.href); $("share").textContent = "copied"; } catch { $("share").textContent = "copy failed"; }
   setTimeout(() => ($("share").textContent = "copy link"), 1500);
 };
-addEventListener("resize", () => { cache.game = null; });
+addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
 const fromHash = levelFromHash();
