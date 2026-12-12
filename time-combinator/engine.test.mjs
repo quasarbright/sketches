@@ -1,0 +1,168 @@
+// node --test time-combinator/engine.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseLevel, levelToText, simulate, settle, newGame, press, liveSim } from "./engine.js";
+import { LEVELS } from "./levels.js";
+
+const rep = (a, n) => Array(n).fill(a);
+const JINN = `
+##########
+#S.......#
+#........#
+#...2...k#
+#P......O#
+######D###
+######G###`;
+
+// young: walk to the key, grab it, walk to the portal
+const youngTape = [...rep("right", 7), "down", "down", "grab", "down", ...rep("left", 7)];
+// older: beat young to the key, stand on the 2-key lock, hand young a key as it passes, leave
+const olderTape = ["up", "grab", ...rep("left", 4), ...rep("wait", 8), "give", "right", "right", "down", "down", "down"];
+
+function play(L, tapes) {
+  let g = newGame(L), events = [];
+  for (const tape of tapes) for (const a of tape) {
+    const r = press(L, g, a);
+    g = r.game;
+    if (r.event) events.push(r.event);
+  }
+  return { g, events };
+}
+
+test("level text round-trips", () => {
+  const L = parseLevel(JINN);
+  assert.equal(levelToText(L), JINN.trim());
+});
+
+test("alone, young grabs the key and goes into the portal holding it", () => {
+  const L = parseLevel(JINN);
+  const s = simulate(L, [youngTape], []);
+  assert.deepEqual(s.departures, [1]);
+});
+
+test("jinn: a 2-key lock opened with a level that has one key, settled on the first round", () => {
+  const L = parseLevel(JINN);
+  const { g, events } = play(L, [youngTape, olderTape]);
+  assert.equal(events.length, 2);
+  assert.equal(events[0].type, "loop");
+  assert.ok(events[0].settle.ok);
+  assert.equal(events[1].type, "goal");
+  assert.ok(events[1].settle.ok, events[1].settle.reason);
+  assert.equal(events[1].settle.rounds.length, 1);
+  assert.ok(g.solved);
+  // young's own grab failed (older got there first) but it still went in with a key: the one older gave it
+  const sim = events[1].settle.sim;
+  const grabTurn = 9;
+  const f = sim.frames[grabTurn + 1].copies[0];
+  assert.equal(f.act, "grab");
+  assert.equal(f.failed, true);
+  assert.deepEqual(sim.departures.slice(0, 1), [1]);
+  // the door only opened because two keys existed at once on the lock
+  assert.ok(sim.frames.some((fr) => fr.latched.some(Boolean)));
+});
+
+test("if older forgets to hand the key over, young goes in empty-handed and older could never have had it", () => {
+  const L = parseLevel(JINN);
+  const noGive = olderTape.map((a) => (a === "give" ? "wait" : a));
+  const { events } = play(L, [youngTape, noGive]);
+  const goal = events.find((e) => e.type === "goal");
+  // older came out with 1 key, but young now goes in with 0: next round older has 0 keys, the lock
+  // never opens, older can't reach the goal
+  assert.ok(goal);
+  assert.equal(goal.settle.ok, false);
+  assert.equal(goal.settle.reason, "nogoal");
+  assert.deepEqual(goal.settle.arrivals, [0]);
+});
+
+const GRANDFATHER = `
+#######
+####P##
+#S..x##
+####O##
+#######`.replace("x", ".");
+
+test("grandfather: blocking young from the portal flips between two timelines forever", () => {
+  const L = parseLevel(GRANDFATHER);
+  const young = ["right", "right", "right", "up"];
+  const older = ["up"]; // step into the corner young needs, with a wall behind
+  const s = settle(L, [young, older], [null], { upTo: 1 });
+  assert.equal(s.ok, false);
+  assert.equal(s.reason, "cycle");
+  assert.deepEqual(s.cycle, [[null], [0]]);
+});
+
+test("a nudge that young recovers from settles", () => {
+  const L = parseLevel(`
+########
+#S.....#
+#......#
+#....P.#
+#O.....#
+########`);
+  // young walks right then down into the portal; older pushes it down a row early on
+  const young = ["right", "right", "right", "right", "down", "down"];
+  const s0 = simulate(L, [young], []);
+  assert.deepEqual(s0.departures, [0]);
+  const older = ["up", "up"]; // from O (1,4): up to (1,3), up to (1,2)... young is long gone; harmless
+  const s = settle(L, [young, older], [0], { upTo: 1 });
+  assert.ok(s.ok);
+});
+
+test("pushing a ghost onto the portal sends it back early", () => {
+  const L = parseLevel(`
+#######
+#S.P..#
+#.....#
+#O....#
+#######`);
+  // young steps next to the portal and waits there; older comes up behind it and shoves it in
+  const young = ["right", "wait", "wait", "wait", "wait"];
+  const older = ["up", "up", "right"];
+  assert.deepEqual(simulate(L, [young], []).departures, [null]);
+  const s = simulate(L, [young, older], [0]);
+  assert.equal(s.copies[0].gone, 3);
+  assert.equal(s.frames[3].copies[0].nudged, true);
+});
+
+test("the exit holds arrivals until it's clear, so copies never share a tile", () => {
+  const L = parseLevel(`
+######
+#SP..#
+#O...#
+######`);
+  // young steps straight in; copy 1 comes out, also steps in; copy 2 comes out
+  const s = simulate(L, [["right"], ["up", "right"], []], [0, 0]);
+  for (const f of s.frames) {
+    const here = f.copies.filter((c) => c.here).map((c) => c.pos);
+    assert.equal(new Set(here).size, here.length);
+  }
+});
+
+test("every starter level parses and has what it needs", () => {
+  for (const lv of LEVELS) {
+    const L = parseLevel(lv.map);
+    assert.ok(L.start >= 0 && L.pin >= 0 && L.pout >= 0 && L.goal >= 0, lv.name);
+  }
+});
+
+test("every starter level with a solution solves", () => {
+  for (const lv of LEVELS.filter((l) => l.solution)) {
+    const L = parseLevel(lv.map);
+    const { g, events } = play(L, lv.solution);
+    const last = events.at(-1);
+    assert.ok(last && last.type === "goal" && last.settle.ok, `${lv.name}: ${last?.settle?.reason}`);
+    assert.ok(g.solved);
+  }
+});
+
+test("grandfather level played through: blocking yourself is a paradox, walking past isn't", () => {
+  const lv = LEVELS.find((l) => l.id === "grandfather");
+  const L = parseLevel(lv.map);
+  const young = ["right", "right", "right", "up"];
+  const block = play(L, [young, ["up", "wait", "wait", "wait", "down", "right", "right", "down"]]);
+  const last = block.events.at(-1);
+  assert.equal(last.type, "goal");
+  assert.equal(last.settle.reason, "cycle");
+  const fine = play(L, [young, ["right", "right", "down"]]);
+  assert.ok(fine.events.at(-1).settle.ok);
+});

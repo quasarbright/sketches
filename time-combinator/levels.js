@@ -1,0 +1,79 @@
+// Starter levels. Map key: # wall  . floor  S start  G goal  P portal  O portal exit
+// k key  p plate (opens doors while someone stands on it)  D door  2-9 lock (opens doors for good
+// once someone stands on it holding that many keys).
+const rep = (a, n) => Array(n).fill(a);
+
+export const LEVELS = [
+  {
+    id: "first",
+    name: "First loop",
+    hint: "The door is open only while someone stands on the plate. Hold it for yourself.",
+    map: `
+########
+#S....p#
+#......#
+#P....O#
+###D####
+###G####`,
+    solution: [
+      [...rep("right", 5), ...rep("wait", 4), "down", "down", ...rep("left", 5)],
+      ["left", "left", "left", "wait", "wait", "down", "down"],
+    ],
+  },
+  {
+    id: "jinn",
+    name: "Jinn",
+    hint: "The lock needs two keys at once. There's only one.",
+    map: `
+##########
+#S.......#
+#........#
+#...2...k#
+#P......O#
+######D###
+######G###`,
+    solution: [
+      [...rep("right", 7), "down", "down", "grab", "down", ...rep("left", 7)],
+      ["up", "grab", ...rep("left", 4), ...rep("wait", 8), "give", "right", "right", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "grandfather",
+    name: "Grandfather",
+    hint: "Go through once, then stand in the corner your past self needs.",
+    map: `
+########
+####P###
+#S...###
+####O..#
+######G#
+########`,
+  },
+  {
+    id: "playground",
+    name: "Playground",
+    hint: "Everything at once. Push your past selves around and see what still settles.",
+    map: `
+############
+#S...#.....#
+#.k..#..p..#
+#....D.....#
+#..2.#...k.#
+#P...#....O#
+#####D######
+#####G######`,
+  },
+  {
+    id: "blank",
+    name: "Blank",
+    hint: "An empty room to build in. Open the editor.",
+    map: `
+##########
+#S.......#
+#........#
+#........#
+#........#
+#P......O#
+#####G####`,
+  },
+];
