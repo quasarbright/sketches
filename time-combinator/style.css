@@ -112,4 +112,4 @@ body.touch #timeline-wrap { grid-row: 3; }
 body.touch #board-wrap { place-items: start center; }
 
 /* solved, or watching the replay: nothing left to press but undo */
-body.ended .tc-pad, body.ended [data-act="drop"] { visibility: hidden; }
+body.ended .tc-bar { visibility: hidden; }
