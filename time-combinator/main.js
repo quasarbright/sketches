@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054734";
-import { LEVELS } from "./levels.js?v=1797054734";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054883";
+import { LEVELS } from "./levels.js?v=1797054883";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -533,10 +533,10 @@ function drawCopy(ctx, c, px, py, s, o) {
     ctx.ellipse(px + s / 2 + sx * s * .13 + fx * s * .07, py + s * .44 + fy * s * .07, s * .06, s * .08, 0, 0, 7);
     ctx.fill();
   }
-  // life number
+  // age: how many steps this stretch of you has lived, counting from the very start
   ctx.fillStyle = "rgba(12,13,24,.7)";
   ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  ctx.fillText(String(c.k + 1), px + s / 2, py + s - pad - s * .07);
+  ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
   ctx.restore();
   // batteries it's carrying: on its other side, with a count from 2 up
   if (c.batts > 0) {
@@ -558,6 +558,30 @@ function drawCopy(ctx, c, px, py, s, o) {
     }
     ctx.restore();
   }
+}
+
+// ---------- clock: "t=N" as a seven-segment display ----------
+// segments: a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
+const SEGS = { 0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg", t: "defg", "=": "dg" };
+function segDigit(ch, x, on, off) {
+  // a 12 x 22 cell; each segment a pointed bar, k = half its thickness
+  const k = 1.5, gap = .7;
+  const H = (x1, x2, y) => `M${x1 + gap},${y} L${x1 + gap + k},${y - k} L${x2 - gap - k},${y - k} L${x2 - gap},${y} L${x2 - gap - k},${y + k} L${x1 + gap + k},${y + k} Z`;
+  const V = (xx, y1, y2) => `M${xx},${y1 + gap} L${xx + k},${y1 + gap + k} L${xx + k},${y2 - gap - k} L${xx},${y2 - gap} L${xx - k},${y2 - gap - k} L${xx - k},${y1 + gap + k} Z`;
+  const l = x + 1.5, r = x + 10.5, t = 1.5, m = 11, b = 20.5;
+  const seg = { a: H(l, r, t), g: H(l, r, m), d: H(l, r, b), f: V(l, t, m), b: V(r, t, m), e: V(l, m, b), c: V(r, m, b) };
+  const lit = SEGS[ch] || "";
+  // unlit segments glow faintly behind digits only, so "t" and "=" don't read as 8s
+  const ghost = /[0-9]/.test(ch);
+  return Object.entries(seg).filter(([n]) => ghost || lit.includes(n)).map(([n, d]) => `<path d="${d}" fill="${lit.includes(n) ? on : off}"/>`).join("");
+}
+let clockShown = null;
+function drawClock(turn) {
+  const text = `t=${turn}`;
+  if (text === clockShown) return;
+  clockShown = text;
+  const W = 16, body = [...text].map((ch, i) => segDigit(ch, 2 + i * W, C.portal, "rgba(167,139,250,.1)")).join("");
+  $("clock").innerHTML = `<svg viewBox="0 0 ${text.length * W + 6} 22" role="img" aria-label="${text}"><g transform="translate(3 0) skewX(-7) translate(1.5 0)">${body}</g></svg>`;
 }
 
 function render() {
@@ -628,6 +652,7 @@ function render() {
   }
   const ahead = S.mode === "play" && !S.editing;
   const tlArgs = ahead ? [derived().forecast, turn, derived().live.frames.length - 1] : [sim, turn, null];
+  drawClock(turn);
   if (!f) return drawTimeline(...tlArgs);
   const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
   // where the ghosts are headed if you wait
