@@ -16,7 +16,7 @@ const JINN = `
 
 // the Jinn level's own solution: young fetches the key, walks over the slot and goes in with it;
 // older drops that key in the slot, fetches the level's key first, drops it too, and leaves
-const [youngTape, olderTape] = LEVELS.find((l) => l.id === "jinn").solution;
+const [youngTape, olderTape] = LEVELS.find((l) => l.id === "twin-locks").solution;
 
 function play(L, tapes) {
   let g = newGame(L), events = [];

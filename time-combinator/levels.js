@@ -235,7 +235,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: "jinn",
+    id: "twin-locks",
     chapter: "Paradoxes",
     name: "Twin Locks",
     map: `
@@ -255,7 +255,7 @@ export const LEVELS = [
     ],
   },
   {
-    id: "bootstrap",
+    id: "jinn",
     chapter: "Paradoxes",
     name: "Jinn",
     map: `
