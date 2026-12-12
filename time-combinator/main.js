@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056308";
-import { LEVELS } from "./levels.js?v=1797056308";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797056466";
+import { LEVELS } from "./levels.js?v=1797056466";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -740,6 +740,13 @@ function render() {
     ctx.save(); ctx.translate((x + .5) * s, (y + .5) * s); ctx.scale(sc, sc); ctx.rotate(ease * 2);
     drawCopy(ctx, c, -s / 2, -s / 2, s, { alpha: (c.k === S.game.live || S.replay ? 1 : .62) * (1 - ease * .5), live: false });
     ctx.restore();
+  }
+  // stepping onto the goal: your timeline ends there, but the step itself slides like any other move
+  if (S.anim) for (const c of f.copies) {
+    const prev = S.anim.from?.copies[c.k];
+    if (!c.done || !prev || !prev.here || prev.done) continue;
+    const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), gx = c.pos % L.w, gy = Math.floor(c.pos / L.w);
+    drawCopy(ctx, c, (px + (gx - px) * ease) * s, (py + (gy - py) * ease) * s, s, { alpha: 1, live: false });
   }
   for (const c of f.copies) {
     if (!c.here) continue;

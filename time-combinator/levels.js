@@ -80,20 +80,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "playground",
-    name: "Playground",
-    hint: "Everything at once. Push your past selves around and see what still settles.",
-    map: `
-############
-#S...#.....#
-#.k..#..p..#
-#....D.....#
-#..2.#...k.#
-#P...#.....#
-#####D######
-#####G######`,
-  },
-  {
     id: "blank",
     name: "Blank",
     hint: "An empty room to build in. Open the editor.",
