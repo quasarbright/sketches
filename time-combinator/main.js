@@ -277,10 +277,30 @@ function courseWarning() {
 
 // ---------- drawing ----------
 let geo = { s: 32, ox: 0, oy: 0 };
+let fitCache = { key: "", s: 0 };
+function fitUnderButtons(wrap, r, L, s0) {
+  const btns = [...document.querySelectorAll("#bar .btn")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
+  if (fitCache.key === key) return fitCache.s;
+  let best = 12;
+  for (let s = s0; s >= 12; s--) {
+    const ox = r.left + (r.width - s * L.w) / 2, oy = r.top; // the board sits top-center in its box
+    const clash = L.tiles.some((t, i) => {
+      if (t === "wall") return false;
+      const x = ox + (i % L.w) * s, y = oy + Math.floor(i / L.w) * s;
+      return btns.some((b) => x < b.right && x + s > b.left && y < b.bottom && y + s > b.top);
+    });
+    if (!clash) { best = s; break; }
+  }
+  fitCache = { key, s: best };
+  return best;
+}
 function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
-  const s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h, 72)));
+  let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h, 72)));
+  // with the see-through buttons over the board, shrink it until no open tile sits under a button
+  if (document.body.classList.contains("touch")) s = fitUnderButtons(wrap, r, L, s);
   const w = s * L.w, h = s * L.h;
   if (board.width !== Math.round(w * dpr) || board.height !== Math.round(h * dpr)) {
     board.width = Math.round(w * dpr); board.height = Math.round(h * dpr);
