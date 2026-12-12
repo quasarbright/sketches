@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054507";
-import { LEVELS } from "./levels.js?v=1797054507";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054608";
+import { LEVELS } from "./levels.js?v=1797054608";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -682,7 +682,9 @@ function render() {
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
-  if (S.anim) for (const c of f.copies) {
+  // stepping into a portal: sucked in while you play. The replay skips it (Mike), so the loop is
+  // seamless and the only effect is the pulse when they come back out at t=0
+  if (S.anim && !S.replay) for (const c of f.copies) {
     const prev = S.anim.from?.copies[c.k];
     if (c.here || !c.gone || !prev || !prev.here) continue;
     const px = prev.pos % L.w, py = Math.floor(prev.pos / L.w), pin = L.pins[c.via] ?? L.pin, qx = pin % L.w, qy = Math.floor(pin / L.w);
