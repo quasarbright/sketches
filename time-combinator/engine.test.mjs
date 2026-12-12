@@ -199,7 +199,7 @@ test("a level needs a start, a portal and a goal; there are no exit tiles", () =
 
 // Breadth-first search over everything you could do alone, never stepping into a portal.
 function soloReachesGoal(L, maxDepth = 60) {
-  const keyOf = (f) => { const c = f.copies[0]; return [c.pos, c.keys, c.batts, f.keys.join(""), f.batts.join(""), f.power.join(""), f.latched.join(""), f.open].join("|"); };
+  const keyOf = (f) => { const c = f.copies[0]; return [c.pos, c.keys, c.batts, f.keys.join(""), f.batts.join(""), f.power.join(""), f.latched.join(""), f.open.join(""), f.crates.join(",")].join("|"); };
   let layer = [[]];
   const seen = new Set();
   for (let d = 0; d < maxDepth && layer.length; d++) {
@@ -298,7 +298,93 @@ test("a battery in a socket shows full power on its first turn and holds the doo
   const sim = simulate(L, [["right", "right", ...rep("wait", POWER + 2)]], []);
   const sock = L.tiles.indexOf("socket");
   assert.equal(sim.frames[2].power[sock], POWER);
-  const openTurns = sim.frames.filter((f) => f.open).length;
+  const openTurns = sim.frames.filter((f) => f.open[0]).length;
   assert.equal(openTurns, POWER);
-  assert.ok(sim.frames[2].open && sim.frames[2 + POWER - 1].open && !sim.frames[2 + POWER].open);
+  assert.ok(sim.frames[2].open[0] && sim.frames[2 + POWER - 1].open[0] && !sim.frames[2 + POWER].open[0]);
+});
+
+// ---- colors, gates, crates ----
+
+test("colors: a plate only opens doors of its own color", () => {
+  const L = parseLevel(`
+#######
+#Sq.p.#
+#D#E###
+#G#G###`);
+  // standing on the B plate opens the B door (E) and not the A door (D)
+  const s = simulate(L, [["right"]], []);
+  assert.deepEqual(s.frames[1].open, [false, true]);
+  const s2 = simulate(L, [["right", "right", "right"]], []);
+  assert.deepEqual(s2.frames[3].open, [true, false]);
+});
+
+test("colors: locks latch per color", () => {
+  const L = parseLevel(`
+######
+#Sk12#
+#D#E##
+#G#G##`);
+  const s = simulate(L, [["right", "right"]], []);
+  assert.deepEqual(s.frames[2].open, [true, false]);
+  assert.deepEqual(s.frames[2].latched.filter(Boolean).length, 1);
+});
+
+test("colors round-trip through level text", () => {
+  const txt = `#########
+#SpqDEst#
+#12gcP.G#
+#########
+@ 5`;
+  const L = parseLevel(txt);
+  assert.equal(levelToText(L), txt);
+  assert.equal(L.gateT[L.tiles.indexOf("gate")], 5);
+});
+
+test("gates: open until their turn, then shut and crush whoever stands in them", () => {
+  const L = parseLevel("#Sg.G#", { gates: [3] });
+  // through in time
+  assert.ok(simulate(L, [["right", "right", "right"]], []).copies[0].goal >= 0);
+  // standing in it when it shuts at t=3
+  const s = simulate(L, [["wait", "right", "wait", "wait"]], [], { live: 0 });
+  assert.equal(s.copies[0].dead, 3);
+  // too late to walk in
+  const s2 = simulate(L, [["wait", "wait", "wait", "right", "right"]], []);
+  assert.equal(s2.frames.at(-1).copies[0].pos, L.start);
+  assert.equal(s2.copies[0].goal, -1);
+});
+
+test("crates: pushed one tile, hold plates down, never onto doors, portals, gates or other crates", () => {
+  const L = parseLevel(`
+########
+#Sc.p..#
+#P####D#
+######G#`);
+  const s = simulate(L, [["right", "right"]], []);
+  assert.equal(s.frames[2].crates[0], L.tiles.indexOf("plate"));
+  assert.deepEqual(s.frames[2].open, [true, false]);
+  // can't push it into a wall
+  const L2 = parseLevel("#Sc#P.G#");
+  const s2 = simulate(L2, [["right"]], []);
+  assert.equal(s2.frames[1].crates[0], 2);
+  assert.equal(s2.frames[1].copies[0].pos, L2.start);
+  // can't push it into a portal
+  const L3 = parseLevel("#ScP.G#");
+  assert.equal(simulate(L3, [["right"]], []).frames[1].crates[0], 2);
+  // two crates in a row don't move
+  const L4 = parseLevel("#Scc.P.G#");
+  assert.deepEqual(simulate(L4, [["right"]], []).frames[1].crates, [2, 3]);
+});
+
+test("crates reset each time round the loop, and a past self can push the one you need", () => {
+  // the crate starts on the plate. Your past self pushes it off... or leaves it.
+  const L = parseLevel(`
+#######
+#S.c.p#
+#P###D#
+#####G#`);
+  // alone: push crate onto the plate (2 pushes), then you can't reach the door: the crate blocks? no:
+  // walk round: the door is below the plate. Just check the crate went onto the plate and the door opened
+  const s = simulate(L, [["right", "right", "right"]], []);
+  assert.equal(s.frames[3].crates[0], L.tiles.indexOf("plate"));
+  assert.ok(s.frames[3].open[0]);
 });

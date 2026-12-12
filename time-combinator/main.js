@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797086450";
-import { LEVELS } from "./levels.js?v=1797086450";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797087647";
+import { LEVELS } from "./levels.js?v=1797087647";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -18,7 +18,14 @@ const C = {
   batt: "#8be36b", battDark: "#2e6b2a",
   teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
   gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
+  crate: "#b9875a", crateDark: "#6f4a2c", crateHi: "#dcae7e",
+  gate: "#c9cbe0", gateDark: "#4a4e78",
 };
+// the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
+const PAL = [
+  { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
+  { main: "#ff9f5a", mid: "#b8612a", dark: "#6e3518", shadow: "#3a1a0c", pale: "#ffe6d2", hi: "#d97f3e", paleHi: "#fff4ea" },
+];
 
 // ---------- state ----------
 const $ = (id) => document.getElementById(id);
@@ -206,7 +213,9 @@ function showStep(before, after, sim) {
       moves.push({ c, from: b.pos, to: c.pos, leaving: true });
     }
   });
-  S.anim = { moves, t0: now, dur: STEP_MS };
+  // crates slide too; a jump back puts them straight back where they start
+  const crates = (after.crates || []).map((to, i) => ({ from: wrap ? to : before.crates?.[i] ?? to, to }));
+  S.anim = { moves, crates, t0: now, dur: STEP_MS };
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
   const at = now + STEP_MS;
   after.copies.forEach((c, i) => {
@@ -439,30 +448,31 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.restore();
     return;
   }
+  const P = PAL[Math.max(0, o.col ?? 0)];
   if (type === "plate") {
     // raised teal pad; stood on, it sinks flat and its rim lights up
-    ctx.fillStyle = C.tealShadow; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = P.shadow; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
     if (o.on) {
-      ctx.fillStyle = C.tealDark; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(2, s * .07); ctx.stroke();
+      ctx.fillStyle = P.dark; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = P.main; ctx.lineWidth = Math.max(2, s * .07); ctx.stroke();
     } else {
-      ctx.fillStyle = C.tealMid; ctx.beginPath(); ctx.ellipse(cx, y + s * .48, s * .36, s * .32, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = "#3f9a9c"; ctx.beginPath(); ctx.ellipse(cx, y + s * .44, s * .22, s * .15, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = P.mid; ctx.beginPath(); ctx.ellipse(cx, y + s * .48, s * .36, s * .32, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = P.hi; ctx.beginPath(); ctx.ellipse(cx, y + s * .44, s * .22, s * .15, 0, 0, 7); ctx.fill();
     }
     return;
   }
   if (type === "lock") {
     // a teal block with a padlock and one slot per key it needs; latched, the padlock opens
     const on = o.on, n = o.n ?? 2;
-    ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
-    ctx.fillStyle = on ? C.teal : C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
-    const by = y + s * .42, pale = on ? "#eafffb" : C.tealPale;
+    ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
+    ctx.fillStyle = on ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    const by = y + s * .42, pale = on ? P.paleHi : P.pale;
     ctx.strokeStyle = pale; ctx.lineWidth = s * .09; ctx.lineCap = "round";
     ctx.beginPath();
     if (on) ctx.arc(cx - s * .16, by - s * .12, s * .14, Math.PI, Math.PI * 1.95); else ctx.arc(cx, by - s * .08, s * .14, Math.PI, Math.PI * 2);
     ctx.stroke(); ctx.lineCap = "butt";
     ctx.fillStyle = pale; rr(ctx, cx - s * .23, by - s * .09, s * .46, s * .3, s * .07); ctx.fill();
-    ctx.fillStyle = C.tealDark; ctx.beginPath(); ctx.arc(cx, by + s * .03, s * .045, 0, 7); ctx.fill(); ctx.fillRect(cx - s * .02, by + s * .03, s * .04, s * .09);
+    ctx.fillStyle = P.dark; ctx.beginPath(); ctx.arc(cx, by + s * .03, s * .045, 0, 7); ctx.fill(); ctx.fillRect(cx - s * .02, by + s * .03, s * .04, s * .09);
     // the keys dropped in it fill its keyholes (it stays open for good once full, even if one's taken back)
     lockSlots(ctx, cx, y + s * .76, s, n, Math.min(n, o.inside ?? 0));
     return;
@@ -470,17 +480,17 @@ function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "door") {
     if (o.open) {
       // swung open against the left side, the doorway clear
-      ctx.strokeStyle = C.teal; ctx.globalAlpha = .6; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .08, s * .07]);
+      ctx.strokeStyle = P.main; ctx.globalAlpha = .6; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .08, s * .07]);
       rr(ctx, x + s * .08, y + s * .08, s * .84, s * .84, s * .18); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-      ctx.fillStyle = C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .14, s * .84, s * .06); ctx.fill();
+      ctx.fillStyle = P.mid; rr(ctx, x + s * .06, y + s * .06, s * .14, s * .84, s * .06); ctx.fill();
     } else {
-      ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .04, y + s * .1, s * .92, s * .88, s * .16); ctx.fill();
-      ctx.fillStyle = C.tealMid; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .88, s * .16); ctx.fill();
+      ctx.fillStyle = P.shadow; rr(ctx, x + s * .04, y + s * .1, s * .92, s * .88, s * .16); ctx.fill();
+      ctx.fillStyle = P.mid; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .88, s * .16); ctx.fill();
       // two recessed panels and a knob, so it reads as a door and not a button
-      ctx.fillStyle = C.tealDark;
+      ctx.fillStyle = P.dark;
       rr(ctx, x + s * .15, y + s * .13, s * .7, s * .3, s * .08); ctx.fill();
       rr(ctx, x + s * .15, y + s * .5, s * .7, s * .3, s * .08); ctx.fill();
-      ctx.fillStyle = C.tealPale; ctx.beginPath(); ctx.arc(x + s * .76, y + s * .465, s * .065, 0, 7); ctx.fill();
+      ctx.fillStyle = P.pale; ctx.beginPath(); ctx.arc(x + s * .76, y + s * .465, s * .065, 0, 7); ctx.fill();
     }
     return;
   }
@@ -503,10 +513,11 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
   if (type === "socket") {
+    const P = PAL[Math.max(0, o.col ?? 0)];
     // a teal block with a battery-shaped slot; powered, the slot holds a lit battery and the bars count down
     const p = o.power || 0;
-    ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
-    ctx.fillStyle = p ? C.teal : C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
+    ctx.fillStyle = p ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
     if (p) battGlyph(ctx, cx, y + s * .4, s * .72);
     else {
       ctx.fillStyle = "#0a1a1e"; rr(ctx, cx - s * .27, y + s * .27, s * .5, s * .27, s * .06); ctx.fill();
@@ -516,6 +527,32 @@ function drawTile(ctx, type, x, y, s, o = {}) {
       const bw = s * .13, gap = s * .05, bx = cx - (POWER * bw + (POWER - 1) * gap) / 2 + i * (bw + gap);
       ctx.fillStyle = i < p ? C.batt : "#0a1a1e"; rr(ctx, bx, y + s * .68, bw, s * .1, s * .03); ctx.fill();
     }
+    return;
+  }
+  if (type === "gate") {
+    // a portcullis: bars hang above the doorway and drop over the last few turns before it shuts
+    const left = o.left ?? 99, shutNow = left <= 0;
+    const drop = shutNow ? 1 : left > 3 ? 0 : (4 - left) / 4;
+    ctx.fillStyle = "rgba(0,0,0,.3)"; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .1, s * .04); ctx.fill();
+    const top = y + s * .08, len = s * .1 + (s * .76) * drop;
+    ctx.fillStyle = shutNow ? C.gate : C.gateDark;
+    for (let i = 0; i < 4; i++) { const bx = x + s * (.17 + i * .2); rr(ctx, bx, top, s * .1, len, s * .03); ctx.fill(); }
+    if (drop > 0) { ctx.fillRect(x + s * .1, top + len - s * .08, s * .8, s * .07); }
+    ctx.fillStyle = C.gate; rr(ctx, x + s * .06, y + s * .04, s * .88, s * .08, s * .04); ctx.fill();
+    // when it shuts, written on the floor under the bars
+    if (!shutNow && o.tlabel) {
+      ctx.save(); ctx.fillStyle = left <= 3 ? C.danger : C.gate; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText(o.tlabel, cx, y + s * .9); ctx.restore();
+    }
+    return;
+  }
+  if (type === "crate") {
+    ctx.fillStyle = "rgba(0,0,0,.35)"; rr(ctx, x + s * .1, y + s * .16, s * .82, s * .8, s * .1); ctx.fill();
+    ctx.fillStyle = C.crateDark; rr(ctx, x + s * .08, y + s * .08, s * .84, s * .84, s * .1); ctx.fill();
+    ctx.fillStyle = C.crate; rr(ctx, x + s * .14, y + s * .14, s * .72, s * .72, s * .06); ctx.fill();
+    ctx.strokeStyle = C.crateDark; ctx.lineWidth = Math.max(1.5, s * .07); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x + s * .22, y + s * .22); ctx.lineTo(x + s * .78, y + s * .78); ctx.stroke(); ctx.lineCap = "butt";
+    ctx.fillStyle = C.crateHi; ctx.fillRect(x + s * .14, y + s * .14, s * .72, s * .05);
     return;
   }
   if (type === "key") {
@@ -687,10 +724,12 @@ function render() {
     ctx.fillRect(x * s, y * s, s, s);
   }
   const onTile = new Set(f ? f.copies.filter((c) => c.here).map((c) => c.pos) : []);
+  const crateOn = new Set(f ? f.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], open: f?.open,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)],
+      left: t === "gate" ? L.gateT[i] - turn : 0,
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
@@ -741,7 +780,7 @@ function render() {
     const t = L.tiles[c.pos];
     if (t !== "plate" && t !== "lock" && t !== "socket") continue;
     const x = c.pos % L.w, y = Math.floor(c.pos / L.w), on = t === "plate" || (t === "lock" ? f.latched[c.pos] : f.power[c.pos] > 0);
-    ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
+    ctx.strokeStyle = PAL[Math.max(0, L.color?.[c.pos] ?? 0)].main; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
     if (!on) ctx.setLineDash([s * .07, s * .06]);
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (t === "socket") {
@@ -762,6 +801,13 @@ function render() {
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
+  // crates, sliding with the same step as the copies
+  const crateK = S.anim?.crates ? ease : 1;
+  (f.crates || []).forEach((pos, ci) => {
+    const from = S.anim?.crates?.[ci]?.from ?? pos, to = S.anim?.crates?.[ci]?.to ?? pos;
+    const x = from % L.w + (to % L.w - from % L.w) * crateK, y = Math.floor(from / L.w) + (Math.floor(to / L.w) - Math.floor(from / L.w)) * crateK;
+    drawTile(ctx, "crate", x * s, y * s, s);
+  });
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
@@ -907,10 +953,14 @@ tl.addEventListener("pointermove", (e) => {
 
 // ---------- editor ----------
 const TOOLS = [
-  ["wall", "Wall"], ["floor", "Floor: erase"], ["key", "Key"], ["plate", "Plate: doors open while every plate has someone on it"],
-  ["battery", "Battery: walk onto it to pick it up"], ["socket", `Socket: step on it holding a battery to open doors for ${POWER} turns. Uses the battery up`],
-  ["door", "Door"], ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock has a key, doors open for good"],
-  ["start", "Start"], ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"], ["goal", "Goal"],
+  ["wall", "Wall"], ["floor", "Floor: erase"], ["start", "Start"], ["goal", "Goal"],
+  ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
+  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up"], ["crate", "Crate: walk into it to push it. Holds plates down"],
+  ["gate", "Gate: shuts for good at its turn. Click a gate again to change when"],
+  ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
+  ["door", "Door"], ["doorB", "Door, orange"],
+  ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, orange"],
+  ["socket", `Socket: step on it holding a battery to open doors of its color for ${POWER} turns. Uses the battery up`], ["socketB", "Socket, orange"],
 ];
 function buildTools() {
   const box = $("tools");
@@ -923,7 +973,8 @@ function buildTools() {
     const c = cv.getContext("2d");
     if (id !== "wall") { c.fillStyle = C.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
-    drawTile(c, id === "floor" ? "floor" : id, 0, 0, 48, { n: 2, open: false });
+    const base = id.replace(/B$/, "");
+    drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, col: id.endsWith("B") ? 1 : 0, tlabel: id === "gate" ? "t=6" : "", left: 6 });
     b.appendChild(cv);
     b.onclick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
     box.appendChild(b);
@@ -939,23 +990,27 @@ function setEditing(on) {
   if (!on) S.playable = checkLevel(S.L).length === 0;
   restart();
 }
+// the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
+const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", gate: "g",
+  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
 function paint(i) {
   const L = S.L, tool = S.tool;
   const prevText = levelToText(L);
-  // clear the tile
-  for (const f of ["start", "pin", "pout", "goal"]) if (L[f] === i) L[f] = -1;
-  L.tiles[i] = "floor"; L.keys[i] = 0; L.lockN[i] = 0; L.batts[i] = 0;
-  const unique = { start: "start", goal: "goal" };
-  if (unique[tool]) {
-    const f = unique[tool];
-    if (L[f] >= 0 && L[f] !== i) { L.tiles[L[f]] = "floor"; }
-    L[f] = i;
-    if (tool !== "start") L.tiles[i] = tool;
-  } else if (tool === "key") L.keys[i] = 1;
-  else if (tool === "battery") L.batts[i] = 1;
-  else if (tool === "lock") { L.tiles[i] = "lock"; L.lockN[i] = S.lockN; }
-  else if (tool !== "floor") L.tiles[i] = tool;
-  const text = levelToText(L);
+  const rows = prevText.split("\n");
+  let gates = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map(Number) : [];
+  const grid = rows.map((r) => [...r]);
+  const x = i % L.w, y = Math.floor(i / L.w), ch = TOOL_CHAR[tool];
+  // which gate (in reading order) a tile is, for its shut turn
+  const gateIndex = () => grid.flat().slice(0, i).filter((c) => c === "g").length;
+  if (grid[y][x] === "g") {
+    if (tool === "gate") { const n = gateIndex(); gates[n] = gates[n] >= 20 ? 1 : gates[n] + 1; } // clicking a gate again changes when it shuts
+    else gates.splice(gateIndex(), 1);
+  }
+  if (grid[y][x] !== "g" && tool === "gate") gates.splice(gateIndex(), 0, 6);
+  // one start and one goal: painting one moves it
+  if (ch === "S" || ch === "G") for (const r of grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
+  grid[y][x] = ch;
+  const text = grid.map((r) => r.join("")).join("\n") + (gates.length ? "\n@ " + gates.join(" ") : "");
   if (text !== prevText) saveCustom(text);
 }
 function saveCustom(text) {
