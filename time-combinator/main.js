@@ -1,12 +1,15 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797089555";
-import { LEVELS } from "./levels.js?v=1797089555";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797090299";
+import { LEVELS } from "./levels.js?v=1797090299";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
 // earlier hue of you. step = presses before this stretch of your life + presses into it
-const HUE0 = 195, HUE_STEP = 6;
+const HUE0 = 195, HUE_STEP = 5;
 const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
-const hueColor = (step, a = 1) => `hsla(${(HUE0 + step * HUE_STEP) % 360}, 85%, 66%, ${a})`;
+// the hue swings between sky blue and violet and back, so you never drift into the reds and
+// oranges that mean danger, keys and the orange color
+const HUE_SPAN = 105;
+const hueColor = (step, a = 1) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN), h = HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); return `hsla(${h}, 85%, 66%, ${a})`; };
 const colorAt = (k, local = 0) => hueColor(lifeOffset(k) + local);
 const colorOf = (k) => colorAt(k, 0);
 const C = {
@@ -18,7 +21,7 @@ const C = {
   batt: "#8be36b", battDark: "#2e6b2a",
   teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
   gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
-  crate: "#b9875a", crateDark: "#6f4a2c", crateHi: "#dcae7e",
+  crate: "#a07a55", crateDark: "#5a3c24", crateHi: "#c39a70",
   gate: "#c9cbe0", gateDark: "#4a4e78",
 };
 // the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
@@ -52,7 +55,10 @@ function derived() {
   // where the ghosts will go if you stand still from here
   const tapes = g.tapes.map((t, k) => (k === g.live ? t.concat(Array(80).fill("wait")) : t));
   const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
-  cache = { game: g, L, live, expected, forecast };
+  // for the warnings: the same, but it keeps running when you stop (reach the goal, or get crushed
+  // waiting in a doorway), so your past selves still get to finish their walks
+  const ahead = simulate(L, tapes.slice(0, g.live + 1), g.arrivals);
+  cache = { game: g, L, live, expected, forecast, ahead };
   return cache;
 }
 
@@ -435,9 +441,9 @@ function courseWarning() {
   const d = derived();
   if (!d.expected) return "";
   for (let k = 0; k < S.game.live; k++) {
-    const was = d.expected.departures[k], now = d.forecast.departures[k];
+    const was = d.expected.departures[k], now = d.ahead.departures[k];
     if (was != null && now == null) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
-    const wl = d.expected.leaves[k], nl = d.forecast.leaves[k];
+    const wl = d.expected.leaves[k], nl = d.ahead.leaves[k];
     if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
     if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
   }
@@ -577,8 +583,8 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
   if (type === "battery") {
-    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .78, s * .26, s * .066, 0, 0, 7); ctx.fill();
-    battGlyph(ctx, cx, y + s * .5, s * .8);
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .8, s * .34, s * .07, 0, 0, 7); ctx.fill();
+    battGlyph(ctx, cx, y + s * .52, s * 1.2);
     return;
   }
   if (type === "socket") {
@@ -599,19 +605,30 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
   if (type === "gate") {
-    // a portcullis: bars hang above the doorway and drop over the last few turns before it shuts
+    // a portcullis between two posts: raised into the lintel while open, bars across the tile once
+    // it shuts. It starts dropping in the last few turns, and the turn it shuts is on a plate on the lintel
     const left = o.left ?? 99, shutNow = left <= 0;
-    const drop = shutNow ? 1 : left > 3 ? 0 : (4 - left) / 4;
-    ctx.fillStyle = "rgba(0,0,0,.3)"; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .1, s * .04); ctx.fill();
-    const top = y + s * .08, len = s * .1 + (s * .76) * drop;
-    ctx.fillStyle = shutNow ? C.gate : C.gateDark;
-    for (let i = 0; i < 4; i++) { const bx = x + s * (.17 + i * .2); rr(ctx, bx, top, s * .1, len, s * .03); ctx.fill(); }
-    if (drop > 0) { ctx.fillRect(x + s * .1, top + len - s * .08, s * .8, s * .07); }
-    ctx.fillStyle = C.gate; rr(ctx, x + s * .06, y + s * .04, s * .88, s * .08, s * .04); ctx.fill();
-    // when it shuts, written on the floor under the bars
-    if (!shutNow && o.tlabel) {
-      ctx.save(); ctx.fillStyle = left <= 3 ? C.danger : C.gate; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono", monospace`;
-      ctx.textAlign = "center"; ctx.textBaseline = "alphabetic"; ctx.fillText(o.tlabel, cx, y + s * .9); ctx.restore();
+    const drop = shutNow ? 1 : left > 3 ? 0 : (4 - left) / 5;
+    const post = s * .12, inner = x + post, iw = s - post * 2;
+    ctx.fillStyle = C.gateDark;
+    rr(ctx, x + s * .02, y + s * .04, post, s * .92, s * .04); ctx.fill();
+    rr(ctx, x + s - post - s * .02, y + s * .04, post, s * .92, s * .04); ctx.fill();
+    const top = y + s * .2, h = (s * .76) * drop;
+    if (h > 0) {
+      ctx.fillStyle = shutNow ? C.gate : "rgba(201,203,224,.75)";
+      for (let i = 0; i < 4; i++) { const bx = inner + iw * (.08 + i * .25); rr(ctx, bx, top, iw * .12, h, s * .02); ctx.fill(); }
+      ctx.fillRect(inner, top + h * .45, iw, s * .05);
+      // spikes on the bottom edge
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) { const bx = inner + iw * (.08 + i * .25) + iw * .06; ctx.moveTo(bx - iw * .06, top + h); ctx.lineTo(bx, top + h + s * .06); ctx.lineTo(bx + iw * .06, top + h); }
+      ctx.fill();
+    }
+    // the lintel, with the shut turn on it
+    ctx.fillStyle = shutNow ? C.gateDark : left <= 3 ? C.danger : "#3a3e66";
+    rr(ctx, x + s * .02, y + s * .02, s * .96, s * .22, s * .05); ctx.fill();
+    if (o.tlabel) {
+      ctx.save(); ctx.fillStyle = shutNow ? "#7e82a8" : "#fff"; ctx.font = `700 ${Math.round(s * .17)}px "JetBrains Mono", monospace`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(o.tlabel, cx, y + s * .135); ctx.restore();
     }
     return;
   }

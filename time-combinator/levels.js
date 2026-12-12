@@ -254,4 +254,24 @@ export const LEVELS = [
       ["right", "right", "up", "down", "right", "right", "right", ...rep("wait", 5), "down", "down"],
     ],
   },
+  {
+    id: "ouroboros",
+    chapter: "Heirlooms",
+    name: "Ouroboros",
+    map: `
+#############
+#S.....k....#
+#...........#
+#..1..1..1..#
+#P.........P#
+######D######
+######G######`,
+    // three locks, one key, two trips back: for a moment the same key is in all three. Each of your
+    // past selves takes a key back out once the door has latched, and carries it into its portal
+    solution: [
+      [...rep("right", 8), "down", "down", "down", "up", "down", ...rep("left", 8)],
+      ["up", "right", "right", "up", ...rep("wait", 6), "down", "up", ...rep("right", 8), "down", "down"],
+      [...rep("left", 5), "up", ...rep("wait", 4), "down", "down", "down"],
+    ],
+  },
 ];

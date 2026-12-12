@@ -173,3 +173,8 @@ body.ended .tc-bar { visibility: hidden; }
 /* the timeline lines up with the header above the board */
 #timeline-wrap { width: 100%; max-width: 760px; justify-self: center; }
 .tc-acts .btn { white-space: nowrap; }
+
+@media (min-width: 701px) { .tc-big { height: 58px; font-size: 1.15rem; } .tc-menu-list { width: 320px; } }
+/* editor on small screens: the hint wraps under the header buttons, and the tool rail scrolls */
+.tc-rail { max-height: calc(var(--app-h, 100dvh) - 90px); overflow-y: auto; }
+@media (max-width: 700px) { body.editing .tc-head { flex-wrap: wrap; } body.editing .tc-head-text { flex-basis: 100%; } }
