@@ -110,3 +110,6 @@ body.touch .tc-acts .btn { height: 44px; }
 body.touch #board-wrap { grid-row: 2; grid-column: 1; }
 body.touch #timeline-wrap { grid-row: 3; }
 body.touch #board-wrap { place-items: start center; }
+
+/* solved, or watching the replay: nothing left to press but undo */
+body.ended .tc-pad, body.ended [data-act="drop"] { visibility: hidden; }

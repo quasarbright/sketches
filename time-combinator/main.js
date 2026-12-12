@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043108";
-import { LEVELS } from "./levels.js?v=1797043108";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press } from "./engine.js?v=1797043392";
+import { LEVELS } from "./levels.js?v=1797043392";
 
 // ---------- look ----------
 const COPY_COLORS = ["#5fd3ff", "#ffb347", "#ff7ab8", "#8de07a", "#b9a4ff", "#ffe066", "#6ff0dc", "#ff8f6b"];
@@ -524,6 +524,8 @@ function render() {
       updateHint();
     }
   }
+  // the level is over: no moving, so the move buttons go away (undo stays)
+  document.body.classList.toggle("ended", S.mode === "solved");
   sizeBoard();
   const L = S.L, s = geo.s, ctx = bctx;
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
