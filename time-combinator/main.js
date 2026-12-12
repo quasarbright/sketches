@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054677";
-import { LEVELS } from "./levels.js?v=1797054677";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797054734";
+import { LEVELS } from "./levels.js?v=1797054734";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -566,7 +566,12 @@ function render() {
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
-    const sim = S.settle.sim, end = sim.frames.length - 1, looped = true;
+    const sim = S.settle.sim, looped = true;
+    // when the last thing that happens is someone stepping into a portal, the frame after that step
+    // (portal sealed, nobody there) is the same moment as t=0 coming round again: skip it so the
+    // loop is seamless
+    let end = sim.frames.length - 1;
+    if (end > 0 && sim.copies.some((c) => c.gone === end)) end--;
     const TURN = 300, PAUSE = 0; // Mike: loop straight back, no hold
     const wasHolding = S.replay.holding;
     S.replay.holding = false;
