@@ -1,5 +1,5 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797087647";
-import { LEVELS } from "./levels.js?v=1797087647";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797089555";
+import { LEVELS } from "./levels.js?v=1797089555";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -57,19 +57,103 @@ function derived() {
 }
 
 // ---------- levels ----------
-function loadLevel(id, text, name, hint) {
-  S.levelId = id; S.name = name; S.hintText = hint || "";
+// where a level sits: its chapter (from 1) and its place in the chapter (from 1), for "2-3"
+const CHAPTERS = [...new Set(LEVELS.map((l) => l.chapter))];
+function levelNumber(id) {
+  const lv = LEVELS.find((l) => l.id === id);
+  if (!lv) return "";
+  const c = CHAPTERS.indexOf(lv.chapter);
+  return `${c + 1}-${LEVELS.filter((l) => l.chapter === lv.chapter).indexOf(lv) + 1}`;
+}
+const UNLOCK_ALL = new URLSearchParams(location.search).has("all");
+// a level opens once the one before it is solved
+const isOpen = (i) => UNLOCK_ALL || i === 0 || S.solved.has(LEVELS[i - 1].id) || S.solved.has(LEVELS[i].id);
+const firstUnsolved = () => LEVELS.find((l) => !S.solved.has(l.id)) || LEVELS[LEVELS.length - 1];
+
+function loadLevel(id, text, name) {
+  S.levelId = id; S.name = name; S.hintText = "";
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
-  renderLevelButtons();
+  $("level-num").textContent = levelNumber(id);
+  $("level-name").textContent = name;
+  document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
 }
+function playLevel(lv) {
+  if (S.editing) setEditing(false, true);
+  history.replaceState(null, "", location.pathname + location.search);
+  loadLevel(lv.id, lv.map, lv.name);
+  showScreen(null);
+}
+
+// ---------- menus ----------
+function showScreen(name) {
+  S.screen = name;
+  $("title-screen").hidden = name !== "title";
+  $("levels-screen").hidden = name !== "levels";
+  if (name === "levels") renderLevelSelect();
+  if (name) startDemo();
+}
+// behind the menus, the board plays a solved level's loop
+function startDemo() {
+  if (S.replay && S.mode === "solved") return;
+  const lv = LEVELS.find((l) => l.id === (S.solved.has(S.levelId) || !S.levelId || S.levelId === "custom" ? S.levelId : "")) || LEVELS.find((l) => l.id === "two-plates");
+  if (!lv.solution) return;
+  loadLevel(lv.id, lv.map, lv.name);
+  let g = S.game, last = null;
+  for (const tape of lv.solution) for (const a of tape) { const r = press(S.L, g, a); g = r.game; if (r.event) last = r.event; }
+  if (!g.solved) return;
+  S.game = g; S.mode = "solved"; S.settle = g.solved; S.replay = { t0: performance.now(), laps: 0 };
+}
+function renderLevelSelect() {
+  const box = $("chapters");
+  box.replaceChildren();
+  const next = firstUnsolved();
+  CHAPTERS.forEach((ch, c) => {
+    const sec = document.createElement("section");
+    sec.className = "tc-chapter";
+    sec.innerHTML = `<h3><b>${c + 1}</b>${ch}</h3><div class="tc-grid"></div>`;
+    const grid = sec.querySelector(".tc-grid");
+    LEVELS.forEach((lv, i) => {
+      if (lv.chapter !== ch) return;
+      const b = document.createElement("button");
+      const open = isOpen(i), solved = S.solved.has(lv.id);
+      b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
+      b.disabled = !open;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>`;
+      b.onclick = () => playLevel(lv);
+      grid.appendChild(b);
+      requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(lv.map)));
+    });
+    box.appendChild(sec);
+  });
+  $("progress").textContent = `${LEVELS.filter((l) => S.solved.has(l.id)).length} / ${LEVELS.length}`;
+}
+// a level's map, small, for its card
+function drawThumb(cv, L) {
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!r.width) return;
+  cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+  const ctx = cv.getContext("2d");
+  const s = Math.min(r.width / L.w, r.height / L.h);
+  ctx.setTransform(dpr, 0, 0, dpr, (r.width - s * L.w) / 2 * dpr, (r.height - s * L.h) / 2 * dpr);
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const i = y * L.w + x, t = L.tiles[i];
+    if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
+    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99 });
+    if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
+    if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s);
+    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
+  }
+  for (const i of L.crates || []) drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s);
+}
+
 function restart(keepHistory = false) {
   if (keepHistory && S.game && (S.game.live > 0 || S.game.tapes[0].length)) S.hist.push(S.game);
   else if (!keepHistory) S.hist = [];
   S.game = newGame(S.L); S.mode = "play"; S.settle = null; S.flick = null;
-  S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null;
+  S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null; S.flashes = [];
   hideCard(); updateHint();
 }
 function levelFromHash() {
@@ -77,24 +161,6 @@ function levelFromHash() {
   if (!m) return null;
   return decodeURIComponent(m[1]).replace(/\//g, "\n");
 }
-function renderLevelButtons() {
-  const box = $("levels");
-  box.replaceChildren();
-  const list = LEVELS.slice();
-  if (S.levelId === "custom" || localStorage.getItem("tc:custom")) list.push({ id: "custom", name: "Custom" });
-  for (const lv of list) {
-    const b = document.createElement("button");
-    b.className = "btn" + (lv.id === S.levelId ? " is-active" : "") + (S.solved.has(lv.id) ? " solved" : "");
-    b.textContent = lv.name;
-    b.dataset.tooltip = lv.id === "custom" ? "The level you made in the editor" : lv.hint;
-    b.onclick = () => {
-      if (lv.id === "custom") loadLevel("custom", localStorage.getItem("tc:custom"), "Custom", "Your level.");
-      else { history.replaceState(null, "", location.pathname + location.search); loadLevel(lv.id, lv.map, lv.name, lv.hint); }
-    };
-    box.appendChild(b);
-  }
-}
-
 // ---------- playing ----------
 const PLAY_KEYS = {
   ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right",
@@ -131,8 +197,7 @@ function act(a) {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
-      S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved]));
-      renderLevelButtons();
+      if (S.levelId !== "custom") { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       showStep(before, shownFrame(), s.sim);
       showSolved(s);
     } else showFailure(s, r.game);
@@ -287,13 +352,16 @@ function showFailure(s, attempted) {
   }
 }
 function showSolved(s) {
-  const trips = S.game.live;
-  const next = LEVELS[LEVELS.findIndex((l) => l.id === S.levelId) + 1];
-  card("good", `<h2>Consistent timeline</h2>
-    <p>Solved with <b>${trips}</b> trip${trips === 1 ? "" : "s"} back in time. ${s.rounds.length === 1 ? "What you played was already consistent." : `What you played wasn't quite, but replaying the loop ${s.rounds.length - 1} more time${s.rounds.length === 2 ? "" : "s"} found a version that is.`}</p>`,
-    [{ label: "watch it", primary: true, run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } },
-     ...(next ? [{ label: "next level", run: () => loadLevel(next.id, next.map, next.name, next.hint) }] : []),
-     { label: "undo", run: undo }]);
+  const i = LEVELS.findIndex((l) => l.id === S.levelId);
+  const next = i >= 0 ? LEVELS[i + 1] : null;
+  const watch = { label: "watch it", run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } };
+  if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
+  if (!next) {
+    card("good", `<h2>That's every level</h2><p>Thanks for playing. The level editor on the title screen has every piece in the game, if you want to make your own.</p>`,
+      [{ ...watch, primary: true }, { label: "levels", run: () => showScreen("levels") }]);
+    return;
+  }
+  card("good", `<h2>Solved</h2>`, [{ label: "next level", primary: true, run: () => playLevel(next) }, watch, { label: "levels", run: () => showScreen("levels") }]);
 }
 
 // ---------- hint line ----------
@@ -318,16 +386,17 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const texts = [startHint(), `<b>Turn 88.</b> ${S.hintText}`, BACK_HINT, SOLVED_HINT, watchHint(88, 8), `<b>Your past self #8</b> stepped into the portal, so it all starts again from turn 0.`];
+    const texts = [startHint(), `<b>Turn 88.</b>`, BACK_HINT, SOLVED_HINT, watchHint(88, 8), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
   h.style.minHeight = hintRoom.h + "px";
 }
-const BACK_HINT = `<b>Back to t=0</b>, on the same portal. Your past self replays every button you pressed, so getting in its way changes what it does.`;
-const SOLVED_HINT = `<b>Solved.</b> Press <kbd>Z</kbd> to undo, or pick another level.`;
-const startHint = () => `${S.hintText} ${S.L.pins.length > 1 ? "Each" : "The"} <b style="color:${C.portal}">portal</b> takes you back to t=0, on the same tile, and works only once.`;
-const watchHint = (t, laps) => `<b>Watching the loop</b>, turn ${t}${laps ? ` (time ${laps + 1})` : ""}. At the end it starts over from turn 0. Any key stops.`;
+// state, not instructions: the levels teach the rules
+const BACK_HINT = `<b>Back to t=0.</b>`;
+const SOLVED_HINT = `<b>Solved.</b>`;
+const startHint = () => `<b>Turn 0.</b>`;
+const watchHint = (t, laps) => `<b>Watching the loop.</b> Any key stops.`;
 function setHintText() {
   const h = $("hint");
   if (!S.L) return;
@@ -340,11 +409,11 @@ function setHintText() {
   const g = S.game;
   if (S.replay && S.replay.holding && S.settle) {
     const last = S.settle.sim.copies.filter((c) => c.gone >= 0).sort((a, b) => b.gone - a.gone)[0];
-    h.innerHTML = `<b>${last ? LifeName(last.k) : "Your past self"} stepped into the portal</b>, so it all starts again from turn 0.`;
+    h.innerHTML = watchHint();
     return;
   }
   if (S.replay) {
-    h.innerHTML = g.live > 0 ? watchHint(S.viewTurn ?? 0, S.replay.laps) : `<b>Watching</b>, turn ${S.viewTurn ?? 0}. Any key stops.`;
+    h.innerHTML = watchHint();
     return;
   }
   if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
@@ -358,7 +427,7 @@ function setHintText() {
   if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = startHint(); return; }
   if (g.live > 0 && g.tapes[g.live].length === 0) { h.innerHTML = BACK_HINT; return; }
   const warn = courseWarning();
-  h.innerHTML = `<b>Turn ${turn}.</b> ${warn || S.hintText}`;
+  h.innerHTML = `<b>Turn ${turn}.</b> ${warn}`;
 }
 
 // said the moment a past self is knocked off course, so a paradox isn't a surprise at the end
@@ -631,9 +700,11 @@ function drawCopy(ctx, c, px, py, s, o) {
     ctx.fill();
   }
   // age: how many steps this stretch of you has lived, counting from the very start
-  ctx.fillStyle = "rgba(12,13,24,.7)";
-  ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
+  if (!o.noAge) {
+    ctx.fillStyle = "rgba(12,13,24,.7)";
+    ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
+  }
   ctx.restore();
   // batteries it's carrying: on its other side, with a count from 2 up
   if (c.batts > 0) {
@@ -980,15 +1051,30 @@ function buildTools() {
     box.appendChild(b);
   }
 }
-function setEditing(on) {
+function setEditing(on, leaving = false) {
   S.editing = on;
   document.body.classList.toggle("editing", on);
   $("rail").hidden = !on;
-  $("edit-controls").hidden = !on;
-  $("edit").textContent = on ? "done" : "edit level";
-  $("edit").classList.toggle("is-active", on);
+  // the editor's panel stays while you play your own level, so you can go back to painting
+  $("editor-panel").hidden = leaving || S.levelId !== "custom";
+  $("edit").textContent = on ? "play it" : "edit";
   if (!on) S.playable = checkLevel(S.L).length === 0;
-  restart();
+  if (!leaving) restart();
+}
+const BLANK = `##########
+#S.......#
+#........#
+#........#
+#........#
+#P.......#
+#####G####`;
+function openEditor(text) {
+  showScreen(null);
+  const t = text || localStorage.getItem("tc:custom") || BLANK;
+  localStorage.setItem("tc:custom", t);
+  history.replaceState(null, "", "#map=" + encodeURIComponent(t.replace(/\n/g, "/")));
+  loadLevel("custom", t, "Your level");
+  setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", gate: "g",
@@ -1016,7 +1102,7 @@ function paint(i) {
 function saveCustom(text) {
   localStorage.setItem("tc:custom", text);
   history.replaceState(null, "", "#map=" + encodeURIComponent(text.replace(/\n/g, "/")));
-  if (S.levelId !== "custom") { S.levelId = "custom"; S.name = "Custom"; S.hintText = "Your level."; renderLevelButtons(); }
+  if (S.levelId !== "custom") { S.levelId = "custom"; S.name = "Your level"; $("level-num").textContent = ""; $("level-name").textContent = S.name; }
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
@@ -1056,14 +1142,24 @@ document.addEventListener("keydown", (e) => {
   const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a) return;
   e.preventDefault();
+  if (S.screen) return;
   if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
   act(a);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || document.querySelector("about-modal[open], dialog[open]")) return;
+  if (S.screen === "levels") showScreen("title");
+  else if (!S.screen) showScreen("levels");
 });
 // touch screens get the see-through d-pad over the board (style.css, body.touch)
 if (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && innerWidth <= 900) || new URLSearchParams(location.search).has("touch")) document.body.classList.add("touch");
 document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => act(b.dataset.act)));
-$("restart").onclick = () => restart(true);
 $("edit").onclick = () => setEditing(!S.editing);
+$("to-levels").onclick = () => showScreen("levels");
+$("l-back").onclick = () => showScreen("title");
+$("t-play").onclick = () => playLevel(firstUnsolved());
+$("t-levels").onclick = () => showScreen("levels");
+$("t-editor").onclick = () => openEditor();
 document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
 
 $("share").onclick = async () => {
@@ -1074,8 +1170,9 @@ addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
 const fromHash = levelFromHash();
-if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Custom", "Someone's level."); }
-else loadLevel(LEVELS[0].id, LEVELS[0].map, LEVELS[0].name, LEVELS[0].hint);
-$("v-size").textContent = `${S.L.w} × ${S.L.h}`;
+// a shared link opens that level, ready to play; otherwise the title screen
+if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Their level"); $("editor-panel").hidden = false; }
+else showScreen("title");
+$("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { S, act, LEVELS, loadLevel };
+window.__tc = { S, act, LEVELS, loadLevel, playLevel, showScreen };

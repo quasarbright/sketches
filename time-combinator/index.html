@@ -12,13 +12,18 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797087647" />
+  <link rel="stylesheet" href="style.css?v=1797089555" />
 </head>
 <body>
   <div id="stage">
     <header class="tc-head">
-      <h1 class="tc-title">Time Combinator</h1>
-      <p class="tc-hint" id="hint">&nbsp;</p>
+      <button class="btn tc-menu" id="to-levels" data-tooltip="Levels (Esc)" aria-label="Levels">
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><g fill="currentColor"><rect x="2" y="2" width="7" height="7" rx="2"/><rect x="11" y="2" width="7" height="7" rx="2"/><rect x="2" y="11" width="7" height="7" rx="2"/><rect x="11" y="11" width="7" height="7" rx="2"/></g></svg>
+      </button>
+      <div class="tc-head-text">
+        <h1 class="tc-title"><span class="tc-num" id="level-num"></span><span id="level-name"></span></h1>
+        <p class="tc-hint" id="hint">&nbsp;</p>
+      </div>
     </header>
 
     <div id="board-wrap">
@@ -34,6 +39,7 @@
     <div class="tc-bar" id="bar">
       <div class="tc-acts">
         <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo</button>
+        <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start">&#8634; restart</button>
       </div>
       <div class="tc-pad">
         <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
@@ -49,17 +55,8 @@
     <div class="tool-group" id="tools"></div>
   </div>
 
-  <control-panel floating title="Levels">
+  <control-panel floating title="Editor" id="editor-panel" hidden>
     <div class="control">
-      <div class="tc-levels" id="levels"></div>
-    </div>
-    <div class="control">
-      <div class="btn-row">
-        <button class="btn" id="edit" data-tooltip="Edit: paint walls, keys, plates, doors and locks. Editing starts the level over.">edit level</button>
-        <button class="btn" id="restart" data-tooltip="Restart (R): back to the start, before any trip through a portal">restart</button>
-      </div>
-    </div>
-    <div class="control" id="edit-controls" hidden>
       <div class="control-head"><span class="name">size</span><span class="value" id="v-size"></span></div>
       <div class="btn-row">
         <button class="btn" data-size="w-" data-tooltip="Narrower">− w</button>
@@ -67,54 +64,66 @@
         <button class="btn" data-size="h-" data-tooltip="Shorter">− h</button>
         <button class="btn" data-size="h+" data-tooltip="Taller">+ h</button>
       </div>
-      <button class="btn" id="share" data-tooltip="Copy a link to this level">copy link</button>
     </div>
     <div class="control">
-      <about-modal label="about">
-        <h2>Time Combinator</h2>
-        <p>Step into the purple portal and you're back at turn 0 (the "t=0" on it), standing on the
-        same portal: it moves you through time, not space. Your earlier self starts over too, pressing exactly the buttons you pressed. You both play out the same
-        turns side by side.</p>
-        <p>Your past self is a recording of button presses, not a video. It runs live, so you can
-        get in its way, push it, or take the key it was going for. A press that no longer does
-        anything (walking into a wall) just fails.</p>
-        <p>Everything happens by walking. You hold one key at most: step onto a key with empty hands to
-        pick it up, onto an empty lock holding a key to put it in, or onto a full lock with empty
-        hands to take its key back out.</p>
-        <h3>When is a timeline allowed?</h3>
-        <p>Every copy comes out of the portal carrying what the copy before it carried in. If you
-        change what your past self does, what it carries in can change too, and then what you came
-        out with was wrong. So whenever you close a loop or reach the goal, the game settles the
-        timeline:</p>
-        <ol>
-          <li>Start from what you just played.</li>
-          <li>Note what each copy carried into the portal (or that it never got there).</li>
-          <li>Hand that to the next copy as what it comes out with, and replay every copy's presses.</li>
-          <li>Repeat until two rounds in a row agree.</li>
-        </ol>
-        <p>If they agree, that's the real timeline, even if it isn't quite the one you watched. If
-        the rounds start repeating an older round instead, the timeline would flip between versions
-        forever. That's a paradox, like stopping your past self from ever reaching the portal: then
-        you never came back, so nobody stopped it, so it did reach the portal, and so on. You can
-        cause one in any level with a portal: step into your past self's path and see.</p>
-        <p>Since the game only checks that the loop is consistent, not where things came from, a
-        key can go round the loop with no origin. In <b>Jinn</b> the two locks need two keys and the
-        level only has one.</p>
-        <p>Each portal works once: after someone goes in, it's sealed. So a level allows one trip
-        back per portal. If you step back into your own portal before your past self has used it, you
-        seal it early and your past self can't go in: a paradox. Your timeline ends when you reach the goal.</p>
-        <p>Don't stand in a doorway when it closes: a door that shuts on someone crushes them. If it's
-        your past self, it never reaches its portal, which is a paradox.</p>
-        <p>Batteries are picked up the same way, and stepping onto a socket with one uses it up: the doors open for a few turns, and the socket's bars show how many are left.</p>
-        <p>Once every lock holds a key at the same time, the doors open for good, even if a key is
-        taken back out later. Doors also open while every plate has someone on it.</p>
-        <h3>Controls</h3>
-        <p>Arrows or WASD move (and push), Space waits. Z undoes, R restarts. Drag the timeline to look back at any turn.</p>
-      </about-modal>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="edit" data-tooltip="Switch between painting and playing your level">play it</button>
+        <button class="btn" id="share" data-tooltip="Copy a link to this level">copy link</button>
+      </div>
     </div>
   </control-panel>
 
+  <section class="tc-screen" id="title-screen" hidden>
+    <div class="tc-title-card">
+      <h1 class="tc-logo" aria-label="Time Combinator"><span>Time</span><span>Combinator</span></h1>
+      <div class="tc-menu-list">
+        <button class="btn btn-primary tc-big" id="t-play">play</button>
+        <button class="btn tc-big" id="t-levels">levels</button>
+        <button class="btn tc-big" id="t-editor">level editor</button>
+        <about-modal label="how it works">
+          <h2>How it works</h2>
+          <p>The levels teach everything by themselves. This page is here if you want the rules written down.</p>
+          <h3>Portals</h3>
+          <p>Step into a portal and you're back at turn 0 (the "t=0" on it), on the same portal. Your
+          earlier self starts over too, pressing exactly the buttons you pressed, and you both play the
+          same turns side by side. Each portal works once, then it's sealed, so a level gives you one
+          trip back per portal. It's all one life: the number on you is how many steps you've lived.</p>
+          <p>Your past self is a recording of button presses, not a video. If you get in its way it
+          does something different, and a press that no longer does anything just fails.</p>
+          <h3>Consistent timelines</h3>
+          <p>You come out of a portal carrying whatever your past self carried in. When you close a loop
+          or reach the goal, the game replays the loop, handing each self what the one before it carried
+          in, until two replays agree. That's the real timeline. If the replays keep flipping between
+          versions forever, or your past self can't reach its portal any more, it's a paradox, and you
+          undo.</p>
+          <h3>Things</h3>
+          <p>Doors open while every plate of their color is held down, by someone or by a crate. Walk into
+          a crate to push it. A door or gate that shuts on someone crushes them. A gate shuts for good
+          at the turn written on it.</p>
+          <p>Everything else happens by walking. You hold one key at most: walk onto a key to pick it up,
+          onto an empty lock to put it in, onto a full lock with empty hands to take it back out. Once
+          every lock of a color is full at the same time, its doors open for good. A battery in a socket
+          opens its color's doors for the turns shown on the socket.</p>
+          <h3>Controls</h3>
+          <p>Arrows or WASD move, Space waits, Z undoes, R restarts, Esc opens the levels. Drag the
+          timeline to look at any turn.</p>
+        </about-modal>
+      </div>
+    </div>
+  </section>
+
+  <section class="tc-screen" id="levels-screen" hidden>
+    <div class="tc-levels-card">
+      <div class="tc-levels-head">
+        <button class="btn" id="l-back" data-tooltip="Back to the title (Esc)">&#8592; title</button>
+        <h2>Levels</h2>
+        <span class="tc-progress" id="progress"></span>
+      </div>
+      <div id="chapters"></div>
+    </div>
+  </section>
+
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797087647"></script>
+  <script type="module" src="main.js?v=1797089555"></script>
 </body>
 </html>

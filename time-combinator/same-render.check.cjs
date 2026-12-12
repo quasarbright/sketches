@@ -16,13 +16,13 @@ const rep_=(a,n)=>Array(n).fill(a);
 const EXTRA=[['two-plates',[[...rep_('right',5),...rep_('wait',8),'down','down','left'],[...rep_('wait',4),'up','up','left','left',...rep_('wait',6),'down','down','left','left'],['right','right','right',...rep_('wait',5),'down','down']]]];
 const cases=ids.map(id=>[id,null]).concat(EXTRA);
 for(const [id,given] of cases){
-  await p.evaluate(id=>{const L=__tc.LEVELS.find(l=>l.id===id);__tc.loadLevel(L.id,L.map,L.name,L.hint)},id);
+  await p.evaluate(id=>{const L=__tc.LEVELS.find(l=>l.id===id);__tc.playLevel(L)},id);
   const sol=given||await p.evaluate(id=>__tc.LEVELS.find(l=>l.id===id).solution,id);
   const live={};
   for(const [ti,tape] of sol.entries())for(const a of tape){await p.keyboard.press(K[a]);await p.waitForTimeout(40);const r=await p.evaluate(grab);if(ti===sol.length-1)live[r.turn]=r;await p.waitForTimeout(200);}
   await p.waitForTimeout(300);
   if(!await p.evaluate(()=>!!__tc.S.game.solved)){bad++;console.log(id,given?'(extra)':'','did not solve');continue;}
-  await p.click('#card .btn-primary');
+  await p.click('#card button:has-text("watch it")');
   const rep={};let last=null,laps=0,n=0;const T0=Date.now();
   while(Date.now()-T0<20000&&laps<2){
     let r=await p.evaluate(grab);
@@ -41,6 +41,6 @@ for(const [id,given] of cases){
   }
   let same=0;for(const t of Object.keys(live)){if(!rep[t]||t==='t=0')continue;same++;if(JSON.stringify(live[t].moves)!==JSON.stringify(rep[t].moves)){bad++;console.log(id,t,'live and replay steps differ',JSON.stringify(live[t].moves),JSON.stringify(rep[t].moves));}}
   console.log(`${id}${given?' (middle self last)':''}: ${same} steps compared with live play, ${n} exits checked over ${laps} loops`);
-  await p.keyboard.press('Escape');await p.waitForTimeout(100);
+  if(!same){bad++;console.log(id,'compared nothing: the replay never ran');}
 }
 console.log(bad?`FAIL: ${bad} problems`:'OK: live play and replay take the same steps, and nobody skips',errs.length?errs:'');await b.close();process.exit(bad?1:0);})();
