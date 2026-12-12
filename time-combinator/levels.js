@@ -40,18 +40,19 @@ export const LEVELS = [
   {
     id: "two-plates",
     name: "Two plates",
-    hint: "The door opens only while both plates have someone on them.",
+    hint: "The door opens only while both plates have someone on them. Each portal works once, and its number shows which exit it leads to.",
+    // three lives: one per plate, one to walk through. Portals are single use, so it takes two
     map: `
 ##########
-#S.p..p..#
+#S.p..p.P#
 #........#
-#P......O#
+#P.O..O..#
 ####D#####
 ####G#####`,
     solution: [
-      ["right", "right", ...rep("wait", 5), "down", "down", "left", "left"],
-      ["up", "up", "left", "left", ...rep("wait", 3), "down", "down", ...rep("left", 5)],
-      [...rep("left", 4), "down", "down"],
+      ["right", "right", ...rep("wait", 10), ...rep("right", 5)],
+      ["up", "right", "right", "right", "up", ...rep("wait", 6), "down", "down", ...rep("left", 5)],
+      ["left", "left", "wait", "wait", "wait", "down", "down"],
     ],
   },
   {

@@ -1,7 +1,7 @@
 // node --test time-combinator/engine.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLevel, levelToText, simulate, settle, newGame, press, liveSim } from "./engine.js";
+import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim } from "./engine.js";
 import { LEVELS } from "./levels.js";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -71,7 +71,7 @@ test("if older forgets to hand the key over, young goes in empty-handed and olde
   assert.ok(goal);
   assert.equal(goal.settle.ok, false);
   assert.equal(goal.settle.reason, "nogoal");
-  assert.deepEqual(goal.settle.arrivals, [0]);
+  assert.deepEqual(goal.settle.arrivals, [{ keys: 0, via: 0 }]);
 });
 
 const GRANDFATHER = `
@@ -88,7 +88,7 @@ test("grandfather: blocking young from the portal flips between two timelines fo
   const s = settle(L, [young, older], [null], { upTo: 1 });
   assert.equal(s.ok, false);
   assert.equal(s.reason, "cycle");
-  assert.deepEqual(s.cycle, [[null], [0]]);
+  assert.deepEqual(s.cycle, [[null], [{ keys: 0, via: 0 }]]);
 });
 
 test("a nudge that young recovers from settles", () => {
@@ -155,3 +155,33 @@ test("every starter level with a solution solves", () => {
   }
 });
 
+
+test("portals are single use: after someone goes in, the next copy bumps into it", () => {
+  const L = parseLevel(`
+#######
+#S.P.O#
+#######`);
+  // life 1 goes in at turn 2; life 2 comes out of O and tries to walk back into the sealed portal
+  const sim = simulate(L, [["right", "right"], ["left", "left", "left"]], [0]);
+  assert.equal(sim.copies[0].gone, 2);
+  assert.equal(sim.copies[1].gone, -1);
+  assert.ok(sim.frames.at(-1).sealed[0]);
+});
+
+test("each portal leads to its own exit (n-th P to n-th O)", () => {
+  const L = parseLevel(`
+#########
+#PS....P#
+#O.....O#
+#########`);
+  assert.deepEqual(L.pins.length, 2);
+  // life 1 goes into the right portal (pair 1), so life 2 comes out of the right exit
+  const s = settle(L, [["right", "right", "right", "right", "right"], []], [{ keys: 0, via: 1 }], { upTo: 1 });
+  assert.ok(s.ok);
+  assert.deepEqual(s.arrivals, [{ keys: 0, via: 1 }]);
+  assert.equal(s.sim.frames[0].copies[1].pos, L.pouts[1]);
+});
+
+test("a level needs an exit for every portal", () => {
+  assert.deepEqual(checkLevel(parseLevel("#SPPOG#")), ["an exit for every portal"]);
+});
