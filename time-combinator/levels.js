@@ -236,8 +236,8 @@ export const LEVELS = [
   },
   {
     id: "jinn",
-    chapter: "Heirlooms",
-    name: "Jinn",
+    chapter: "Paradoxes",
+    name: "Twin Locks",
     map: `
 ##########
 #S.......#
@@ -255,8 +255,30 @@ export const LEVELS = [
     ],
   },
   {
+    id: "bootstrap",
+    chapter: "Paradoxes",
+    name: "Jinn",
+    map: `
+#############
+#S..........#
+###########.#
+####1.k.1...#
+######P#D####
+########g####
+########G####
+@ 11`,
+    // the locks have to latch early, before the gate shuts, and you're the only one near them in
+    // time. So you fill both: the key you came back with, then the level's key before your past self
+    // gets to it. Your past self finds the second lock full, takes that key and carries it in, so
+    // the key you came back with was never made by anyone
+    solution: [
+      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
+      ["up", "left", "left", "right", "right", "right", "right", "down", "down", "down"],
+    ],
+  },
+  {
     id: "ouroboros",
-    chapter: "Heirlooms",
+    chapter: "Paradoxes",
     name: "Ouroboros",
     map: `
 #############
