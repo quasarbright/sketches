@@ -40,14 +40,24 @@ export const LEVELS = [
   {
     id: "grandfather",
     name: "Grandfather",
-    hint: "Go through once, then stand in the corner your past self needs.",
+    hint: "Your past self needs this key to open the portal door. Steal it first and see what happens.",
+    // the lock opens both doors (the portal's and the goal's). Take the key before your past self
+    // gets there and it can never reach the portal, so you never came back to take it. The real way
+    // out is to wait for your past self to open the doors.
     map: `
-########
-####P###
-#S...###
-####O..#
-######G#
-########`,
+###########
+#S...k1.DP#
+#####O#####
+#####.D.G##
+###########`,
+    solution: [
+      ["right", "right", "right", "right", "grab", "right", "right", "right", "right"],
+      [...rep("wait", 5), "down", "right", "right", "right"],
+    ],
+    paradox: [
+      ["right", "right", "right", "right", "grab", "right", "right", "right", "right"],
+      ["up", "grab", "down", ...rep("wait", 5), "up", "right", "left", "down", "down", "right", "right", "right"],
+    ],
   },
   {
     id: "playground",

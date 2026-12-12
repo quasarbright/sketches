@@ -9,6 +9,9 @@ const C = {
   wall: "#2a2f55", wallTop: "#3b4277", wallEdge: "#20244a",
   portal: "#a78bfa", key: "#ffd166", goal: "#5fd08a", plate: "#4a5185", door: "#8d93c4",
   danger: "#e0556b", nudge: "#ffd166", text: "#e6e8ef", muted: "#8a8fa3",
+  // everything that opens doors, and the doors, share one teal so you can see what opens what
+  teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
+  gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
 };
 
 // ---------- state ----------
@@ -315,29 +318,54 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
   if (type === "plate") {
-    ctx.fillStyle = o.on ? C.key : C.plate;
-    ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.fill();
-    ctx.fillStyle = o.on ? "#fff3c4" : "#5d65a0";
-    ctx.beginPath(); ctx.arc(cx, cy - s * .03, s * .22, 0, 7); ctx.fill();
+    // raised teal pad; stood on, it sinks flat and its rim lights up
+    ctx.fillStyle = C.tealShadow; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
+    if (o.on) {
+      ctx.fillStyle = C.tealDark; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
+      ctx.strokeStyle = C.teal; ctx.lineWidth = Math.max(2, s * .07); ctx.stroke();
+    } else {
+      ctx.fillStyle = C.tealMid; ctx.beginPath(); ctx.ellipse(cx, y + s * .48, s * .36, s * .32, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = "#3f9a9c"; ctx.beginPath(); ctx.ellipse(cx, y + s * .44, s * .22, s * .15, 0, 0, 7); ctx.fill();
+    }
     return;
   }
   if (type === "lock") {
-    ctx.fillStyle = o.on ? C.key : C.plate; rr(ctx, x + s * .16, y + s * .16, s * .68, s * .68, s * .12); ctx.fill();
-    ctx.fillStyle = o.on ? "#3a2d00" : C.text;
-    ctx.font = `700 ${Math.round(s * .36)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(String(o.n ?? 2), cx + s * .07, cy + s * .02);
-    drawKey(ctx, cx - s * .17, cy, s * .4, o.on ? "#3a2d00" : C.key);
+    // a teal block with a padlock and one slot per key it needs; latched, the padlock opens
+    const on = o.on, n = o.n ?? 2;
+    ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
+    ctx.fillStyle = on ? C.teal : C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    const by = y + s * .42, pale = on ? "#eafffb" : C.tealPale;
+    ctx.strokeStyle = pale; ctx.lineWidth = s * .09; ctx.lineCap = "round";
+    ctx.beginPath();
+    if (on) ctx.arc(cx - s * .16, by - s * .12, s * .14, Math.PI, Math.PI * 1.95); else ctx.arc(cx, by - s * .08, s * .14, Math.PI, Math.PI * 2);
+    ctx.stroke(); ctx.lineCap = "butt";
+    ctx.fillStyle = pale; rr(ctx, cx - s * .23, by - s * .09, s * .46, s * .3, s * .07); ctx.fill();
+    ctx.fillStyle = C.tealDark; ctx.beginPath(); ctx.arc(cx, by + s * .03, s * .045, 0, 7); ctx.fill(); ctx.fillRect(cx - s * .02, by + s * .03, s * .04, s * .09);
+    if (n <= 4) {
+      const w = s * (n > 3 ? .15 : .18), gap = s * (n > 3 ? .18 : .22);
+      for (let i = 0; i < n; i++) {
+        const px = cx + (i - (n - 1) / 2) * gap;
+        rr(ctx, px - w / 2, y + s * .7, w, s * .13, s * .04);
+        ctx.fillStyle = on ? C.gold : C.tealDark; ctx.fill();
+        ctx.strokeStyle = C.gold; ctx.lineWidth = Math.max(1.5, s * .035); ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(`×${n}`, cx, y + s * .77); ctx.textBaseline = "alphabetic";
+    }
     return;
   }
   if (type === "door") {
     if (o.open) {
-      ctx.strokeStyle = C.door; ctx.globalAlpha = .45; ctx.lineWidth = Math.max(1, s * .04);
-      ctx.setLineDash([s * .08, s * .08]); rr(ctx, x + s * .1, y + s * .1, s * .8, s * .8, s * .1); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
+      // swung open against the left side, the doorway clear
+      ctx.strokeStyle = C.teal; ctx.globalAlpha = .35; ctx.lineWidth = Math.max(1.5, s * .04); ctx.setLineDash([s * .08, s * .07]);
+      rr(ctx, x + s * .08, y + s * .08, s * .84, s * .84, s * .18); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.fillStyle = C.tealMid; rr(ctx, x + s * .06, y + s * .06, s * .14, s * .84, s * .06); ctx.fill();
     } else {
-      ctx.fillStyle = "#3a3f6a"; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .88, s * .1); ctx.fill();
-      ctx.fillStyle = C.door;
-      for (let i = 0; i < 4; i++) { rr(ctx, x + s * (.16 + i * .19), y + s * .12, s * .1, s * .76, s * .04); ctx.fill(); }
+      ctx.fillStyle = C.tealShadow; rr(ctx, x + s * .04, y + s * .1, s * .92, s * .88, s * .16); ctx.fill();
+      ctx.fillStyle = C.tealMid; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .88, s * .16); ctx.fill();
+      ctx.fillStyle = C.tealDark; rr(ctx, x + s * .16, y + s * .15, s * .68, s * .66, s * .1); ctx.fill();
+      ctx.fillStyle = C.tealPale; ctx.beginPath(); ctx.arc(x + s * .7, y + s * .5, s * .07, 0, 7); ctx.fill();
     }
     return;
   }
@@ -354,17 +382,28 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.setLineDash([s * .06, s * .06]); ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     return;
   }
-  if (type === "key") { drawKey(ctx, cx, cy, s * .62, C.key); return; }
+  if (type === "key") {
+    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .86, s * .22, s * .066, 0, 0, 7); ctx.fill();
+    keyGlyph(ctx, cx, y + s * .46, s * .86, .55);
+    return;
+  }
 }
-function drawKey(ctx, cx, cy, size, color) {
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(-Math.PI / 4);
-  ctx.fillStyle = color; ctx.strokeStyle = color;
-  const r = size * .2;
-  ctx.lineWidth = size * .1;
-  ctx.beginPath(); ctx.arc(-size * .22, 0, r, 0, 7); ctx.stroke();
-  ctx.fillRect(-size * .22 + r, -size * .05, size * .5, size * .1);
-  ctx.fillRect(size * .14, 0, size * .08, size * .16);
-  ctx.fillRect(size * .02, 0, size * .07, size * .12);
+// a chunky upright key: ring bow on top, shaft down, two teeth to the right
+function keyGlyph(ctx, cx, cy, u, angle = 0) {
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
+  const path = () => {
+    ctx.beginPath();
+    ctx.arc(0, -u * .22, u * .2, 0, Math.PI * 2);
+    ctx.moveTo(-u * .06, -u * .04); ctx.lineTo(u * .06, -u * .04); ctx.lineTo(u * .06, u * .1);
+    ctx.lineTo(u * .17, u * .1); ctx.lineTo(u * .17, u * .18); ctx.lineTo(u * .06, u * .18);
+    ctx.lineTo(u * .06, u * .24); ctx.lineTo(u * .14, u * .24); ctx.lineTo(u * .14, u * .32);
+    ctx.lineTo(u * .06, u * .32); ctx.lineTo(u * .06, u * .4); ctx.lineTo(-u * .06, u * .4); ctx.closePath();
+  };
+  path(); ctx.lineWidth = Math.max(1.5, u * .07); ctx.strokeStyle = C.goldDark; ctx.lineJoin = "round"; ctx.stroke();
+  path(); ctx.fillStyle = C.gold; ctx.fill();
+  ctx.beginPath(); ctx.arc(0, -u * .22, u * .085, 0, Math.PI * 2); ctx.fillStyle = C.goldDark; ctx.fill();
+  ctx.strokeStyle = C.goldHi; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, u * .035);
+  ctx.beginPath(); ctx.arc(0, -u * .22, u * .15, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
   ctx.restore();
 }
 
@@ -388,14 +427,12 @@ function drawCopy(ctx, c, px, py, s, o) {
   ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
   ctx.fillText(String(c.k + 1), px + s / 2, py + s - pad - s * .07);
   ctx.restore();
-  // keys it's carrying
-  for (let i = 0; i < Math.min(c.keys, 4); i++) {
-    ctx.fillStyle = C.key; ctx.strokeStyle = C.bg; ctx.lineWidth = Math.max(1, s * .03);
-    ctx.beginPath(); ctx.arc(px + s - pad - i * s * .14, py + pad, s * .075, 0, 7); ctx.fill(); ctx.stroke();
-  }
-  if (c.keys > 4) {
-    ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono"`; ctx.textAlign = "right";
-    ctx.fillText(`${c.keys}`, px + s - pad - 4 * s * .14, py + pad + s * .06);
+  // keys it's carrying: stacked at its side, inside its own tile
+  const n = Math.min(c.keys, 3);
+  for (let i = n - 1; i >= 0; i--) keyGlyph(ctx, px + s * (.8 - i * .1), py + s * (.66 - i * .05), s * .4, .3);
+  if (c.keys > 3) {
+    ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono"`; ctx.textAlign = "right";
+    ctx.fillText(`${c.keys}`, px + s * .98, py + s * .3);
   }
 }
 

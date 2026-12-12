@@ -155,14 +155,11 @@ test("every starter level with a solution solves", () => {
   }
 });
 
-test("grandfather level played through: blocking yourself is a paradox, walking past isn't", () => {
+test("grandfather level: stealing the key from your past self is a paradox, waiting for it isn't", () => {
   const lv = LEVELS.find((l) => l.id === "grandfather");
   const L = parseLevel(lv.map);
-  const young = ["right", "right", "right", "up"];
-  const block = play(L, [young, ["up", "wait", "wait", "wait", "down", "right", "right", "down"]]);
-  const last = block.events.at(-1);
-  assert.equal(last.type, "goal");
-  assert.equal(last.settle.reason, "cycle");
-  const fine = play(L, [young, ["right", "right", "down"]]);
-  assert.ok(fine.events.at(-1).settle.ok);
+  const steal = play(L, lv.paradox).events.at(-1);
+  assert.equal(steal.type, "goal");
+  assert.equal(steal.settle.reason, "cycle");
+  assert.ok(play(L, lv.solution).events.at(-1).settle.ok);
 });

@@ -24,7 +24,7 @@ body.editing #stage { padding-left: 72px; }
 /* leave room for the levels panel on the right so it never sits on the board */
 @media (min-width: 701px) { #board-wrap { margin-right: 280px; } #timeline-wrap, .tc-bar { margin-right: 280px; } }
 
-.tc-head { padding-right: 230px; min-height: 48px; }
+.tc-head { padding-right: 300px; min-height: 48px; }
 .tc-title { margin: 0; font: 700 1.35rem/1.15 var(--font-display); letter-spacing: -.01em; }
 .tc-hint { margin: 2px 0 0; font-size: .92rem; color: var(--muted); line-height: 1.35; }
 .tc-hint b { color: var(--text); font-weight: 600; }
