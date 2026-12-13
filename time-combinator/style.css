@@ -122,6 +122,11 @@ body.touch #board-wrap { place-items: start center; }
 
 /* solved, or watching the replay: nothing left to press but undo */
 body.ended .tc-pad { visibility: hidden; }
+/* solved: a way on to the next level that stays while the replay loops */
+.tc-acts .tc-next { display: none; }
+body.has-next .tc-acts .tc-next { display: inline-flex; align-items: center; justify-content: center; }
+body.touch .tc-bar .tc-next { background: var(--accent); color: var(--on-accent); text-shadow: none; }
+.tc-card.fading { opacity: 0; transition: opacity .25s ease; pointer-events: none; }
 /* a result card is up (crushed, paradox): moving does nothing until you undo */
 body.halted .tc-pad { opacity: .35; pointer-events: none; }
 
@@ -200,3 +205,5 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch .tc-pad .btn { pointer-events: auto; }
   body.touch.ended .tc-pad { display: none; }
 }
+/* the see-through touch overlay: with next level showing, the three buttons sit in one row so they stay on the board */
+body.touch.has-next .tc-acts { display: flex; gap: 6px; }

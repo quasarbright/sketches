@@ -179,6 +179,7 @@ const PLAY_KEYS = {
 function act(a) {
   if (a === "undo") return undo();
   if (a === "restart") return restart(true);
+  if (a === "next") { const n = nextLevel(); if (n && S.mode === "solved") playLevel(n); return; }
   if (!S.playable || S.editing) return;
   if (S.mode !== "play") return; // a result card is up: undo first
   hideCard();
@@ -326,9 +327,13 @@ function stepSounds(before, after, wrap) {
 }
 
 // ---------- cards ----------
-function hideCard() { $("card").hidden = true; }
+let cardFade = 0;
+function hideCard() { clearTimeout(cardFade); $("card").classList.remove("fading"); $("card").hidden = true; }
+// fade the card out, leaving whatever is behind it (the replay) playing
+function fadeCard() { const el = $("card"); el.classList.add("fading"); clearTimeout(cardFade); cardFade = setTimeout(hideCard, 250); }
 function card(cls, html, buttons) {
   const el = $("card");
+  clearTimeout(cardFade);
   el.className = "tc-card " + cls;
   el.innerHTML = html + `<div class="btn-row">${buttons.map((b, i) => `<button class="btn ${b.primary ? "btn-primary" : ""}" data-i="${i}">${b.label}</button>`).join("")}</div>`;
   el.querySelectorAll("button").forEach((btn) => (btn.onclick = () => buttons[+btn.dataset.i].run()));
@@ -380,12 +385,18 @@ function showFailure(s, attempted) {
       [{ label: "undo", primary: true, run: undo }, { label: "look", run: hideCard }]);
   }
 }
+// the level after this one, if there is one (none for your own levels)
+function nextLevel() { const i = LEVELS.findIndex((l) => l.id === S.levelId); return i >= 0 ? LEVELS[i + 1] : null; }
 function showSolved(s) {
   setTimeout(sfx.solved, STEP_MS);
   const i = LEVELS.findIndex((l) => l.id === S.levelId);
   const next = i >= 0 ? LEVELS[i + 1] : null;
   const allDone = LEVELS.every((l) => S.solved.has(l.id));
-  const watch = { label: "watch it", run: () => { hideCard(); S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } };
+  // the loop starts replaying behind the card right away; "watch it" just gets the card out of the way
+  // (once the last step's slide and the goal flash have landed)
+  const g0 = S.game;
+  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) { S.replay = { t0: performance.now(), laps: 0 }; updateHint(); } }, STEP_MS + 500);
+  const watch = { label: "watch it", run: () => { fadeCard(); if (!S.replay) { S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } } };
   const levels = { label: "levels", run: () => showScreen("levels") };
   if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
   if (!next && allDone) {
@@ -831,6 +842,7 @@ function render() {
   }
   // the level is over: no moving, so the move buttons go away (undo is on the card and Z)
   document.body.classList.toggle("ended", S.mode === "solved");
+  document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing && !!nextLevel());
   document.body.classList.toggle("halted", S.mode === "paradox" || S.mode === "fail");
   sizeBoard();
   const L = S.L, s = geo.s, ctx = bctx;
@@ -1192,6 +1204,7 @@ document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) { if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); act("undo"); } return; }
   if (e.target.closest("input, textarea, select")) return;
   const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
+  if (!a && e.key === "Enter" && !S.screen && S.mode === "solved" && nextLevel() && !e.target.closest("button")) { e.preventDefault(); return act("next"); }
   if (!a) return;
   e.preventDefault();
   if (S.screen) return;
