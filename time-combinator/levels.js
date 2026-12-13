@@ -8,22 +8,18 @@ const rep = (a, n) => Array(n).fill(a);
 
 export const LEVELS = [
   {
-    id: "closing-time",
+    id: "paperweight",
     chapter: "Echoes",
-    name: "Closing Time",
+    name: "Paperweight",
     map: `
-#########
-#S......#
-#######.#
-##G.g...#
-#######P#
-#########
-@ 6`,
-    // the gate shuts at t=5, long before you can walk there. The portal sends you back to t=0
-    // right beside it
+##########
+#Spc...DG#
+#......###
+##########`,
+    // no portal yet: you walk over the plate and see the door open, then shut. Go round below and
+    // push the crate back onto the plate to keep it open
     solution: [
-      [...rep("right", 6), "down", "down", "down"],
-      ["up", ...rep("left", 5)],
+      ["down", "right", "right", "right", "up", "left", ...rep("right", 5)],
     ],
   },
   {
@@ -32,16 +28,32 @@ export const LEVELS = [
     name: "Threshold",
     map: `
 ########
-#S....p#
-#......#
-#P.....#
-###D####
-###G####`,
-    // before the portal: hold the plate, then walk into the portal. After: you're back at t=0 on the
-    // portal; walk to the door while your past self holds the plate
+#S...DG#
+#P#p####
+########`,
+    // before the portal: hold the plate, then walk back into the portal. After: you're back at t=0
+    // on the portal; walk through the door while your past self holds the plate
     solution: [
-      [...rep("right", 5), ...rep("wait", 4), "down", "down", ...rep("left", 5)],
-      [...rep("wait", 4), "right", "right", "down", "down"],
+      ["right", "right", "down", "wait", "wait", "up", "left", "left", "down"],
+      ["up", "right", "right", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "closing-time",
+    chapter: "Echoes",
+    name: "Closing Time",
+    map: `
+##############
+#S.........gG#
+#########.####
+#########P####
+##############
+@ 6`,
+    // the gate shuts at t=6, before you can walk there. The portal down the side branch sends you
+    // back to t=0 close enough to make it
+    solution: [
+      [...rep("right", 8), "down", "down"],
+      ["up", "up", "right", "right", "right"],
     ],
   },
   {

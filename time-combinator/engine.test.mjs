@@ -151,7 +151,7 @@ test("you come back out of the same portal, at its target turn t=0", () => {
 test("every starter level parses and has what it needs", () => {
   for (const lv of LEVELS) {
     const L = parseLevel(lv.map);
-    assert.ok(L.start >= 0 && L.pin >= 0 && L.pout >= 0 && L.goal >= 0, lv.name);
+    assert.ok(L.start >= 0 && L.goal >= 0, lv.name);
   }
 });
 
@@ -192,8 +192,8 @@ test("each portal sends you back to t=0 on its own tile", () => {
   assert.equal(s.sim.frames[0].copies[1].pos, L.pins[1]);
 });
 
-test("a level needs a start, a portal and a goal; there are no exit tiles", () => {
-  assert.deepEqual(checkLevel(parseLevel("#SG#")), ["a portal"]);
+test("a level needs a start and a goal (a portal is optional); there are no exit tiles", () => {
+  assert.deepEqual(checkLevel(parseLevel("#SG#")), []);
   assert.deepEqual(checkLevel(parseLevel("#SPG#")), []);
 });
 
@@ -219,7 +219,7 @@ function soloReachesGoal(L, maxDepth = 60) {
 }
 
 test("every starter level with a solution needs the portal: alone you can't reach the goal", () => {
-  for (const lv of LEVELS.filter((l) => l.solution)) assert.equal(soloReachesGoal(parseLevel(lv.map)), false, lv.name);
+  for (const lv of LEVELS.filter((l) => l.solution && parseLevel(l.map).pins.length)) assert.equal(soloReachesGoal(parseLevel(lv.map)), false, lv.name);
   // and the search does find a goal when one is reachable alone
   assert.equal(soloReachesGoal(parseLevel(`
 #####

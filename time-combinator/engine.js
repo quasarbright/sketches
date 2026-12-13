@@ -97,7 +97,6 @@ export const gatesOf = (L) => L.gateT.filter((n) => n >= 0);
 export function checkLevel(L) {
   const missing = [];
   if (L.start < 0) missing.push("a start");
-  if (!L.pins.length) missing.push("a portal");
   if (L.goal < 0) missing.push("a goal");
   return missing;
 }
