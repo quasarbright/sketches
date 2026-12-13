@@ -111,6 +111,29 @@ export const LEVELS = [
     ],
   },
   {
+    id: "second-shift",
+    chapter: "Helpers",
+    name: "Second Shift",
+    map: `
+##########
+#S.p...q##
+####P#####
+###..cq###
+####...g##
+#######P##
+#G.E.D..##
+##########
+@ 9`,
+    // three rooms joined only by the portals. Your first self relays the plates like Relay; your
+    // middle self pushes the crate onto the second orange plate (the gate shuts before it could stand
+    // there itself and still reach its portal); you walk out
+    solution: [
+      ["right", "right", "wait", "right", "right", "right", "right", "wait", "left", "left", "left", "down"],
+      ["down", "right", "down", "right", "right", "down"],
+      ["down", "left", "left", "left", "wait", "wait", "wait", "left", "left", "left"],
+    ],
+  },
+  {
     id: "stand-in",
     chapter: "Helpers",
     name: "Stand-in",

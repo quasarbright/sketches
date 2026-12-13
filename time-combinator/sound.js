@@ -4,15 +4,30 @@ let ac = null, master = null;
 let muted = localStorage.getItem("tc:muted") === "1";
 export const isMuted = () => muted;
 export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 0.5; }
-function ctx() {
-  if (!ac) {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return null;
-    ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
-  }
-  if (ac.state === "suspended") ac.resume();
+function make() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return null;
+  // iOS: play through the ringer's silent switch, like a game, instead of being muted by it
+  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
+  ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
   return ac;
 }
+function ctx() {
+  if (!ac) make();
+  if (ac && ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {});
+  return ac;
+}
+// Browsers only let audio start inside a tap or key press, and iOS stops it again when the page is
+// backgrounded or a call or another app interrupts it ("interrupted"). So every tap and key press
+// wakes it up, and one that iOS won't resume is thrown away and made again.
+function unlock() {
+  if (ac && (ac.state === "closed" || ac.state === "interrupted")) { try { ac.close(); } catch {} ac = null; }
+  const a = ctx(); if (!a) return;
+  // a silent blip, which is what actually unlocks output on iOS
+  const b = a.createBuffer(1, 1, 22050), src = a.createBufferSource(); src.buffer = b; src.connect(a.destination); src.start(0);
+}
+for (const ev of ["pointerdown", "touchend", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
+document.addEventListener("visibilitychange", () => { if (!document.hidden && ac && ac.state !== "running") ac.resume().catch(() => {}); });
 // a tone that slides from f0 to f1 over dur seconds
 function tone(f0, f1, dur, { type = "sine", vol = 0.2, at = 0, attack = 0.005 } = {}) {
   const a = ctx(); if (!a || muted) return;
