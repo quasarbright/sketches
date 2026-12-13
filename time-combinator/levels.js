@@ -23,22 +23,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "first",
-    chapter: "Echoes",
-    name: "Threshold",
-    map: `
-########
-#S...DG#
-#P#p####
-########`,
-    // before the portal: hold the plate, then walk back into the portal. After: you're back at t=0
-    // on the portal; walk through the door while your past self holds the plate
-    solution: [
-      ["right", "right", "down", "wait", "wait", "up", "left", "left", "down"],
-      ["up", "right", "right", "right", "right", "right"],
-    ],
-  },
-  {
     id: "closing-time",
     chapter: "Echoes",
     name: "Closing Time",
@@ -54,6 +38,22 @@ export const LEVELS = [
     solution: [
       [...rep("right", 8), "down", "down"],
       ["up", "up", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "first",
+    chapter: "Echoes",
+    name: "Threshold",
+    map: `
+########
+#S...DG#
+#P#p####
+########`,
+    // before the portal: hold the plate, then walk back into the portal. After: you're back at t=0
+    // on the portal; walk through the door while your past self holds the plate
+    solution: [
+      ["right", "right", "down", "wait", "wait", "up", "left", "left", "down"],
+      ["up", "right", "right", "right", "right", "right"],
     ],
   },
   {
