@@ -324,12 +324,14 @@ export const LEVELS = [
 #Pc.###
 ##Dp###
 ##E####
+##g####
 ##G####
-#######`,
+#######
+@ 7`,
     // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
     solution: [
       ["wait", "down", "up", "right", "wait", "up", ...rep("left", 3), "down", "down"],
-      ["right", "wait", "down", "wait", "down", "down"],
+      ["right", "wait", "down", "wait", "down", "down", "down"],
     ],
   },
 ];
