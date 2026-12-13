@@ -143,7 +143,6 @@ body.halted .tc-pad { opacity: .35; pointer-events: none; }
 }
 .tc-logo span:last-child { color: var(--accent); }
 .tc-menu-list { display: grid; gap: 10px; width: min(280px, 80vw); }
-.tc-menu-list about-modal { display: block; }
 .tc-menu-list .btn { width: 100%; height: 52px; font-size: 1.05rem; }
 
 .tc-levels-card { width: min(760px, 100%); align-self: start; padding-top: 4px; }

@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797200882" />
+  <link rel="stylesheet" href="style.css?v=1797200990" />
 </head>
 <body>
   <div id="stage">
@@ -82,34 +82,6 @@
         <button class="btn btn-primary tc-big" id="t-play">play</button>
         <button class="btn tc-big" id="t-levels">levels</button>
         <button class="btn tc-big" id="t-editor">level editor</button>
-        <about-modal label="how it works">
-          <h2>How it works</h2>
-          <p>The levels teach everything by themselves. This page is here if you want the rules written down.</p>
-          <h3>Portals</h3>
-          <p>Step into a portal and you're back at turn 0 (the “t=0” on it), on the same portal. Your
-          earlier self starts over too, pressing exactly the buttons you pressed, and you both play the
-          same turns side by side. Each portal works once, then it's sealed, so a level gives you one
-          trip back per portal. It's all one life: the number on you is how many steps you've lived.</p>
-          <p>Your past self is a recording of button presses, not a video. If you get in its way it
-          does something different, and a press that no longer does anything just fails.</p>
-          <h3>Consistent timelines</h3>
-          <p>You come out of a portal carrying whatever your past self carried in. When you close a loop
-          or reach the goal, the game replays the loop, handing each self what the one before it carried
-          in, until two replays agree. That's the real timeline. If the replays keep flipping between
-          versions forever, or your past self can't reach its portal any more, it's a paradox, and you
-          undo.</p>
-          <h3>Things</h3>
-          <p>Doors open while every plate of their color is held down, by someone or by a crate. Walk into
-          a crate to push it. A door or gate that shuts on someone crushes them. A gate shuts for good
-          at the turn written on it.</p>
-          <p>Everything else happens by walking. You hold one key at most: walk onto a key to pick it up,
-          onto an empty lock to put it in, onto a full lock with empty hands to take it back out. Once
-          every lock of a color is full at the same time, its doors open for good. A battery in a socket
-          opens its color's doors for the turns shown on the socket.</p>
-          <h3>Controls</h3>
-          <p>Arrows or WASD move, Space waits, Z undoes, R restarts, Esc opens the levels. Drag the
-          timeline to look at any turn.</p>
-        </about-modal>
       </div>
     </div>
   </section>
@@ -126,6 +98,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797200882"></script>
+  <script type="module" src="main.js?v=1797200990"></script>
 </body>
 </html>
