@@ -208,6 +208,10 @@ export class World {
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
     for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0) this.power[i]--;
     const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
+    // Everyone moves at once. A move into a tile that someone (or the crate they'd push) is about to
+    // leave waits until they've gone, so a line of selves and crates all stepping the same way moves
+    // together like a train. Moves still stuck when nothing else can go fail.
+    let pending = [];
     for (const c of copies) {
       if (!this.present(c)) continue;
       const a = actionOf(c) ?? "wait";
@@ -215,25 +219,45 @@ export class World {
       c.last = a;
       if (!DIRS[a]) continue;
       c.face = a;
-      const [dx, dy] = DIRS[a];
+      pending.push(c);
+    }
+    const tryMove = (c) => {
+      const [dx, dy] = DIRS[c.last];
       const x = c.pos % L.w + dx, y = Math.floor(c.pos / L.w) + dy;
-      if (!inBounds(x, y)) { c.failed = true; continue; }
+      if (!inBounds(x, y)) return "fail";
       const to = y * L.w + x;
-      if (this.blocked(to, t)) { c.failed = true; continue; }
+      if (this.blocked(to, t)) return "fail";
       const other = this.occupant(to), box = this.crateAt(to);
       const bx = x + dx, by = y + dy, beyond = by * L.w + bx;
+      const leaving = (o) => o && o !== c && pending.includes(o);
       if (box >= 0) {
         // a crate in the way slides one tile along, if there's room
-        if (!inBounds(bx, by) || !this.crateFits(beyond)) { c.failed = true; continue; }
+        if (!inBounds(bx, by)) return "fail";
+        if (!this.crateFits(beyond)) return leaving(this.occupant(beyond)) ? "wait" : "fail";
         this.crates[box] = beyond;
       } else if (other) {
+        // someone about to step away: wait for them rather than shove them
+        if (leaving(other)) return "wait";
         // a push: the copy in the way moves one tile along, if there's room
-        if (!inBounds(bx, by) || this.blocked(beyond, t) || this.occupant(beyond) || this.crateAt(beyond) >= 0) { c.failed = true; continue; }
+        if (!inBounds(bx, by) || this.blocked(beyond, t) || this.crateAt(beyond) >= 0) return "fail";
+        if (this.occupant(beyond)) return leaving(this.occupant(beyond)) ? "wait" : "fail";
         other.pos = beyond; other.nudged = true;
         this.enter(other, t);
       }
       c.pos = to;
       this.enter(c, t);
+      return "moved";
+    };
+    while (pending.length) {
+      let progress = false;
+      for (const c of pending.slice()) {
+        const r = tryMove(c);
+        if (r === "wait") continue;
+        if (r === "fail") c.failed = true;
+        pending = pending.filter((o) => o !== c);
+        progress = true;
+      }
+      if (!progress) { for (const c of pending) c.failed = true; break; }
     }
     this.latch();
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts

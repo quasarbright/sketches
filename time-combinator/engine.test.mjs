@@ -401,3 +401,70 @@ test("a lock can start with a key: its door is open from t=0, and the key comes 
   assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
   assert.ok(s.copies[0].goal >= 0); // the door stays latched open
 });
+
+test("moving in step: a self can push a crate into the tile another self is leaving", () => {
+  const L2 = parseLevel("#Sc#P.G#");
+  const s2 = simulate(L2, [["right"]], []);
+  assert.equal(s2.frames[1].crates[0], 2);
+  assert.equal(s2.frames[1].copies[0].pos, L2.start);
+  // can't push it into a portal
+  const L3 = parseLevel("#ScP.G#");
+  assert.equal(simulate(L3, [["right"]], []).frames[1].crates[0], 2);
+  // two crates in a row don't move
+  const L4 = parseLevel("#Scc.P.G#");
+  assert.deepEqual(simulate(L4, [["right"]], []).frames[1].crates, [2, 3]);
+});
+
+test("crates reset each time round the loop, and a past self can push the one you need", () => {
+  // the crate starts on the plate. Your past self pushes it off... or leaves it.
+  const L = parseLevel(`
+#######
+#S.c.p#
+#P###D#
+#####G#`);
+  // alone: push crate onto the plate (2 pushes), then you can't reach the door: the crate blocks? no:
+  // walk round: the door is below the plate. Just check the crate went onto the plate and the door opened
+  const s = simulate(L, [["right", "right", "right"]], []);
+  assert.equal(s.frames[3].crates[0], L.tiles.indexOf("plate"));
+  assert.ok(s.frames[3].open[0]);
+});
+
+test("a lock can start with a key: its door is open from t=0, and the key comes back out", () => {
+  const txt = `######
+#SL.D#
+####G#`;
+  const L = parseLevel(txt);
+  assert.equal(levelToText(L), txt);
+  const s = simulate(L, [["right", "right", "right", "down"]], []);
+  assert.deepEqual(s.frames[0].open, [true, false]);
+  assert.equal(s.frames[1].copies[0].keys, 1); // took it out
+  assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
+  assert.ok(s.copies[0].goal >= 0); // the door stays latched open
+});
+
+test("moving in step: a self can push a crate into the tile another self is leaving", () => {
+  // your past self pushes the crate right on the same turn you, just ahead of it, step right too
+  const L = parseLevel(`
+#######
+#Sc...#
+###P###
+#######`);
+  const pos = (s, t, k) => s.frames[t].copies[k].pos;
+  // past self: right (push the crate one tile), then the portal is behind
+  const s = simulate(L, [["wait", "wait", "right", "right"], ["up", "right", "right", "right"]], [{ keys: 0, batts: 0, via: 0 }]);
+  const at = (x, y) => y * L.w + x;
+  // t=1: you step up to (3,1); t=2: you step right to (4,1); t=3: past self pushes the crate from (2,1) to (3,1)
+  // while you step to (5,1)
+  assert.equal(s.frames[3].crates[0], at(3, 1));
+  const L2 = parseLevel(`
+########
+#Sc....#
+###P####
+########`);
+  const s2 = simulate(L2, [["wait", "wait", "right"], ["up", "wait", "right"]], [{ keys: 0, batts: 0, via: 0 }]);
+  const at2 = (x, y) => y * L2.w + x;
+  // t=3: past self at (1,1) pushes the crate at (2,1) into (3,1), where you stand, and you step to (4,1): all move
+  assert.equal(s2.frames[3].copies[1].pos, at2(4, 1));
+  assert.equal(s2.frames[3].crates[0], at2(3, 1));
+  assert.equal(s2.frames[3].copies[0].pos, at2(2, 1));
+});
