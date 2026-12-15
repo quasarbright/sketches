@@ -3,12 +3,10 @@
 let ac = null, master = null;
 let muted = localStorage.getItem("tc:muted") === "1";
 export const isMuted = () => muted;
-export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 0.5; if (m) keepAlive?.pause(); }
+export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 0.5; }
 function make() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  // iOS Safari 16.4+: play through the ringer's silent switch, like a game
-  try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch {}
   ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
   return ac;
 }
@@ -18,28 +16,11 @@ function ctx() {
   return ac;
 }
 
-// iPhone, and Chrome on iPhone too (it's WebKit underneath), has two ways of going quiet:
-// - The ringer's silent switch mutes WebAudio, unless some <audio> element is playing media. Chrome's
-//   web view doesn't offer navigator.audioSession, so a looping silent <audio> track keeps the page
-//   in "media playback" mode, which isn't muted by the switch.
-// - Going to the background, a call or another app suspends or interrupts the AudioContext, and it
-//   only comes back inside a tap. A context that won't come back is thrown away and made again.
-let keepAlive = null;
-function silentTrack() {
-  // half a second of 8 kHz mono silence as a WAV file
-  const n = 4000, buf = new ArrayBuffer(44 + n), v = new DataView(buf), str = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
-  str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
-  v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true);
-  for (let k = 0; k < n; k++) v.setUint8(44 + k, 128);
-  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-}
-const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+// iPhone (Chrome there is WebKit too): going to the background, a call or another app suspends or
+// interrupts the AudioContext, and it only comes back inside a tap. A context that won't come back
+// is thrown away and made again.
 let wokeAt = 0;
 function unlock() {
-  if (IOS && !navigator.audioSession && !muted) {
-    if (!keepAlive) { keepAlive = new Audio(silentTrack()); keepAlive.loop = true; keepAlive.setAttribute("playsinline", ""); keepAlive.preload = "auto"; }
-    if (keepAlive.paused) keepAlive.play().catch(() => {});
-  }
   if (ac && (ac.state === "closed" || ac.state === "interrupted")) { try { ac.close(); } catch {} ac = null; }
   const a = ctx(); if (!a) return;
   // a silent blip inside the tap, which is what actually unlocks output on iOS
@@ -50,7 +31,7 @@ function unlock() {
 }
 for (const ev of ["pointerdown", "touchend", "click", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) { keepAlive?.pause(); return; }
+  if (document.hidden) return;
   if (ac && ac.state !== "running") ac.resume().catch(() => {});
 });
 // a tone that slides from f0 to f1 over dur seconds
@@ -89,4 +70,4 @@ export const sfx = {
   crush: () => { noise(0.3, { freq: 200, q: 0.7, vol: 0.4 }); tone(90, 40, 0.3, { type: "square", vol: 0.1 }); },
   paradox: () => { tone(330, 311, 0.6, { type: "sawtooth", vol: 0.05 }); tone(349, 370, 0.6, { type: "sawtooth", vol: 0.05 }); },
 };
-window.__tcSound = () => ({ context: ac?.state ?? "none", keepAlive: keepAlive ? (keepAlive.paused ? "paused" : "playing") : "none" });
+window.__tcSound = () => ({ context: ac?.state ?? "none" });
