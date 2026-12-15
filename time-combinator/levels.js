@@ -41,6 +41,24 @@ export const LEVELS = [
     ],
   },
   {
+    id: "battery",
+    chapter: "Echoes",
+    name: "Battery",
+    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
+    // as the door shuts and is crushed. So your past self powers it and you, already back near the
+    // door, walk through
+    map: `
+########
+#Sbs...#
+#......#
+#####DP#
+#####G##`,
+    solution: [
+      [...rep("right", 5), "down", "down"],
+      ["up", "left", "down", "down"],
+    ],
+  },
+  {
     id: "first",
     chapter: "Echoes",
     name: "Threshold",
@@ -110,6 +128,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "point-of-no-return",
+    chapter: "Helpers",
+    name: "Point of No Return",
+    map: `
+##############
+#S..c....p.DG#
+#####g########
+#####P########
+@ 13`,
+    // the crate only goes right, and whoever pushes it is stuck behind it for good. Your past self
+    // shoves it onto the plate; you come out of the portal before it arrives and wait ahead of it
+    solution: [
+      ["wait", ...rep("right", 7), "left", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 5), "wait", "wait", "wait", "wait", "right", "right"],
+    ],
+  },
+  {
     id: "relay",
     chapter: "Helpers",
     name: "Relay",
@@ -125,24 +160,6 @@ export const LEVELS = [
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
       ["down", "wait", "right", "right", ...rep("wait", 4), "right", "right", "right", "right"],
-    ],
-  },
-  {
-    id: "battery",
-    chapter: "Helpers",
-    name: "Battery",
-    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
-    // as the door shuts and is crushed. So your past self powers it and you, already back near the
-    // door, walk through
-    map: `
-########
-#Sbs...#
-#......#
-#####DP#
-#####G##`,
-    solution: [
-      [...rep("right", 5), "down", "down"],
-      ["up", "left", "down", "down"],
     ],
   },
   {
@@ -240,27 +257,6 @@ export const LEVELS = [
       ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
       ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
       ["right", "right", "right", "down", "down"],
-    ],
-  },
-  {
-    id: "fuse",
-    chapter: "Heirlooms",
-    name: "Fuse",
-    map: `
-###########
-#S......b.#
-#..########
-#P..g.s...#
-########PD#
-#########G#
-###########
-@ 5`,
-    // carry the battery back so a later you can beat the gate to the socket, and have the you after
-    // that waiting by the door when it opens
-    solution: [
-      [...rep("right", 7), ...rep("left", 7), "down", "down"],
-      [...rep("right", 7), "down"],
-      [...rep("wait", 5), "right", "down"],
     ],
   },
   {
