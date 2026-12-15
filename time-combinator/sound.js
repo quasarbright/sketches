@@ -30,10 +30,12 @@ function unlock() {
   setTimeout(() => { if (wokeAt === t && ac && ac.state !== "running") { try { ac.close(); } catch {} ac = null; } }, 400);
 }
 for (const ev of ["pointerdown", "touchend", "click", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
+// iOS can hand back a context after the page was in the background that says "running" but makes no
+// sound, so leaving the page throws it away; the next tap makes a fresh one
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return;
-  if (ac && ac.state !== "running") ac.resume().catch(() => {});
+  if (document.hidden && ac) { try { ac.close(); } catch {} ac = null; }
 });
+window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
 // a tone that slides from f0 to f1 over dur seconds
 function tone(f0, f1, dur, { type = "sine", vol = 0.2, at = 0, attack = 0.005 } = {}) {
   const a = ctx(); if (!a || muted) return;
