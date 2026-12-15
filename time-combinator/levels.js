@@ -184,6 +184,39 @@ export const LEVELS = [
     ],
   },
   {
+    id: "parcel",
+    chapter: "Currents",
+    name: "Parcel",
+    map: `
+########
+#S.c>>v#
+#.####v#
+#.####p#
+#DG#####`,
+    // no portal: push the crate onto the belt and it carries it round the corner onto the plate,
+    // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
+    solution: [
+      ["right", "right", "left", "left", "down", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "walkway",
+    chapter: "Currents",
+    name: "Walkway",
+    map: `
+#############
+#S........gG#
+#.########.##
+#>>>>>>>>>^##
+#############
+@ 9`,
+    // the straight path reaches the gate a turn late. Walking along the belt moves you two tiles a
+    // turn, so the longer way round is faster
+    solution: [
+      ["down", "down", ...rep("right", 4), "up", "up", "right"],
+    ],
+  },
+  {
     id: "keepsake",
     chapter: "Heirlooms",
     name: "Keepsake",
