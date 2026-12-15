@@ -564,3 +564,74 @@ test("simultaneous: stepping off a plate as someone steps out of its door is saf
   assert.ok(s.copies[1].goal >= 0);
   assert.ok(!(s.copies[1].dead >= 0));
 });
+
+// ---- conveyor belts: belts run first, all at once, then everyone steps ----
+const one = (map, tape) => { const L = parseLevel(map); return { L, s: simulate(L, [tape], []) }; };
+const xy = (L, i) => [i % L.w, Math.floor(i / L.w)];
+
+test("belts: a belt carries you one tile a turn, even when you wait", () => {
+  const { L, s } = one("#S>>>.G#", ["right", "wait", "wait"]);
+  assert.deepEqual(xy(L, s.frames[1].copies[0].pos), [2, 0]); // stepped onto the belt
+  assert.deepEqual(xy(L, s.frames[2].copies[0].pos), [3, 0]); // carried
+  assert.deepEqual(xy(L, s.frames[3].copies[0].pos), [4, 0]);
+});
+
+test("belts: the belt moves you before your step, so walking against it keeps you in place", () => {
+  const { L, s } = one("#S.>>.G#", ["right", "right", "left", "left"]);
+  assert.deepEqual(xy(L, s.frames[2].copies[0].pos), [3, 0]);
+  assert.deepEqual(xy(L, s.frames[3].copies[0].pos), [3, 0]); // carried to 4, stepped back to 3
+  assert.deepEqual(xy(L, s.frames[4].copies[0].pos), [3, 0]);
+  // walking with the belt: carried one, then step one
+  const b = one("#S>...G#", ["right", "right"]);
+  assert.deepEqual(xy(b.L, b.s.frames[2].copies[0].pos), [4, 0]);
+});
+
+test("belts: a blocked belt leaves you where you are", () => {
+  const { L, s } = one("#S>>#", ["right", "wait", "wait", "wait"]);
+  assert.deepEqual(xy(L, s.frames[4].copies[0].pos), [3, 0]);
+  const d = one("#S>>D.G#", ["right", "wait", "wait", "wait"]); // a shut door
+  assert.deepEqual(xy(d.L, d.s.frames[4].copies[0].pos), [3, 0]);
+});
+
+test("belts: crates ride belts onto plates, and a line on a belt moves together", () => {
+  const { L, s } = one("#Sc>>p.D.G#", ["right", "wait", "wait", "wait", "right", "right", "right"]);
+  // pushed onto the belt, then carried to the plate; the door opens
+  assert.equal(L.tiles[s.frames[4].crates[0]], "plate");
+  assert.ok(s.frames[4].open[0]);
+  // a crate in front of you on the same belt: you both move
+  const t = one("#S.c>>>..#", ["right", "right", "right", "wait"]);
+  assert.deepEqual(xy(t.L, t.s.frames[3].crates[0]), [5, 0]);
+  assert.deepEqual(xy(t.L, t.s.frames[3].copies[0].pos), [4, 0]);
+  assert.deepEqual(xy(t.L, t.s.frames[4].crates[0]), [6, 0]);
+  assert.deepEqual(xy(t.L, t.s.frames[4].copies[0].pos), [5, 0]);
+});
+
+test("belts: two belts feeding one square both stop, with a clash", () => {
+  const L = parseLevel(`
+#######
+#S>.<P#
+#######`);
+  const s = simulate(L, [["right", "wait"], ["left", "wait"]], [{ keys: 0, batts: 0, via: 0 }]);
+  // t=1: you step onto the right belt, your future self steps onto the left one
+  // t=2: both belts aim at the middle: both stay
+  assert.deepEqual(xy(L, s.frames[2].copies[0].pos), [2, 1]);
+  assert.deepEqual(xy(L, s.frames[2].copies[1].pos), [4, 1]);
+  assert.ok(s.frames[2].copies[0].clash);
+});
+
+test("belts: a belt carries you into a portal and onto the goal", () => {
+  const { L, s } = one("#S>G#", ["right", "wait"]);
+  assert.ok(s.copies[0].goal >= 0);
+  const p = one("#S>P#", ["right", "wait"]);
+  assert.ok(p.s.copies[0].gone >= 0);
+});
+
+test("belts: keys stay put; a belt doesn't move items", () => {
+  const { L, s } = one("#S.>k>.#", ["wait", "wait"]);
+  assert.equal(s.frames[2].keys[L.tiles.indexOf("belt") + 1], 1);
+});
+
+test("belts round-trip through level text", () => {
+  const txt = "#S><^vG#";
+  assert.equal(levelToText(parseLevel(txt)), txt);
+});

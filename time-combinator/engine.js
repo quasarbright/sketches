@@ -34,6 +34,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //      crushing anyone standing in it
 //   L / M  a lock (A / B) that starts with a key in it
 //   C  a crate already sitting on an A plate
+//   > < ^ v  conveyor belt: at the start of each turn, before anyone steps, it carries whoever or
+//      whatever crate is on it one tile its way
 //   c  crate: pushed one tile when you walk into it, if there's room. Holds plates down. Can only
 //      sit on floor and plates
 export function parseLevel(text, meta = {}) {
@@ -42,13 +44,14 @@ export function parseLevel(text, meta = {}) {
   const at = rows.findIndex((r) => r.startsWith("@"));
   if (at >= 0) { meta = { ...meta, gates: rows[at].slice(1).trim().split(/\s+/).filter(Boolean).map(Number) }; rows = rows.filter((_, i) => i !== at); }
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
-  const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [];
+  const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
+  const BELTS = { ">": "right", "<": "left", "^": "up", v: "down" };
   let start = -1, goal = -1, gi = 0;
   const pins = [], pouts = [];
   const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], s: ["socket", 0], t: ["socket", 1], 1: ["lock", 0], 2: ["lock", 1] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x] ?? "#", i = y * w + x;
-    keys[i] = 0; lockN[i] = 0; batts[i] = 0; color[i] = -1; gateT[i] = -1;
+    keys[i] = 0; lockN[i] = 0; batts[i] = 0; color[i] = -1; gateT[i] = -1; belt[i] = null;
     let t = "floor";
     if (c === "#") t = "wall";
     else if (c === "S") start = i;
@@ -58,6 +61,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "b") batts[i] = 1;
     else if (c === "c") crates.push(i);
     else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
+    else if (BELTS[c]) { t = "belt"; belt[i] = BELTS[c]; }
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "L" || c === "M") { t = "lock"; lockN[i] = 1; color[i] = c === "L" ? 0 : 1; keys[i] = 1; } // a lock that starts with a key in it
     else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; }
@@ -69,7 +73,7 @@ export function parseLevel(text, meta = {}) {
   const pairOf = tiles.map(() => -1);
   pins.forEach((i, n) => { pairOf[i] = n; pouts.push(i); });
   const portalT = pins.map(() => 0);
-  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, start, goal, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 const CHAR = { plate: "pq", door: "DE", socket: "st", lock: "12" };
@@ -79,7 +83,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g"
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "belt" ? { right: ">", left: "<", up: "^", down: "v" }[L.belt[i]]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
         : L.crates?.includes(i) ? "c" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
@@ -189,7 +193,7 @@ export class World {
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
     const L = this.L;
-    return (L.tiles[i] === "floor" || L.tiles[i] === "plate") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
+    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
   }
   // arrivals come out of their portal at its target turn: everyone due comes out at once, each from
   // their own portal, as soon as that tile is clear
@@ -225,7 +229,7 @@ export class World {
   }
   step(t, actionOf) {
     const L = this.L, copies = this.copies;
-    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.last = null; }
+    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.belted = false; c.last = null; }
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
     for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0) this.power[i]--;
@@ -233,6 +237,7 @@ export class World {
     // Everyone moves at once. A move into a tile that someone (or the crate they'd push) is about to
     // leave waits until they've gone, so a line of selves and crates all stepping the same way moves
     // together like a train. Moves still stuck when nothing else can go fail.
+    this.belts(t);
     let pending = [];
     for (const c of copies) {
       if (!this.present(c)) continue;
@@ -298,6 +303,45 @@ export class World {
       if (!progress) { for (const c of pending) c.failed = true; break; }
     }
     this.latch();
+  }
+  // Belts run first, all at once: each carries whoever or whatever crate is on it one tile its way.
+  // A rider stops if the way is blocked or someone not on a belt is there; it can follow a rider
+  // who's leaving, so a line on a belt moves together; two riders headed for one square both stop
+  belts(t) {
+    const L = this.L;
+    if (!L.belt || !L.belt.some(Boolean)) return;
+    const riders = [];
+    for (const c of this.copies) if (this.present(c) && L.belt[c.pos]) riders.push({ c, pos: c.pos, dir: L.belt[c.pos] });
+    this.crates.forEach((p, box) => { if (L.belt[p]) riders.push({ box, pos: p, dir: L.belt[p] }); });
+    const dest = (r) => {
+      const [dx, dy] = DIRS[r.dir], x = r.pos % L.w + dx, y = Math.floor(r.pos / L.w) + dy;
+      return x >= 0 && y >= 0 && x < L.w && y < L.h ? y * L.w + x : -1;
+    };
+    let pending = riders.slice();
+    const claims = new Map();
+    for (const r of pending) { const d = dest(r); if (d >= 0) claims.set(d, [...(claims.get(d) || []), r]); }
+    for (const rs of claims.values()) if (rs.length > 1) for (const r of rs) { if (r.c) r.c.clash = true; pending = pending.filter((o) => o !== r); }
+    const riderAt = (i) => pending.find((r) => r.pos === i);
+    while (pending.length) {
+      let progress = false;
+      for (const r of pending.slice()) {
+        const to = dest(r);
+        let ok = to >= 0;
+        if (ok && r.c) ok = !this.blocked(to, t);
+        if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
+        if (ok && (this.occupant(to) || this.crateAt(to) >= 0)) {
+          if (riderAt(to)) continue; // wait for the rider ahead to move on
+          ok = false;
+        }
+        if (ok) {
+          if (r.c) { r.c.pos = to; r.c.belted = true; this.enter(r.c, t); }
+          else this.crates[r.box] = to;
+        }
+        pending = pending.filter((o) => o !== r);
+        progress = true;
+      }
+      if (!progress) break;
+    }
   }
   // once every lock of a color holds a key at the same time, its doors open for good
   latch() {

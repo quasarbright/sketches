@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797356199";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797356199";
-import { LEVELS } from "./levels.js?v=1797356199";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797356680";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797356680";
+import { LEVELS } from "./levels.js?v=1797356680";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -23,7 +23,7 @@ const C = {
   teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
   gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
   crate: "#a07a55", crateDark: "#5a3c24", crateHi: "#c39a70",
-  gate: "#c9cbe0", gateDark: "#4a4e78",
+  gate: "#c9cbe0", belt: "#8a90c8", gateDark: "#4a4e78",
 };
 // the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
 const PAL = [
@@ -149,7 +149,7 @@ function drawThumb(cv, L) {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
-    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99 });
+    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s);
     if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
@@ -648,6 +648,23 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     }
     return;
   }
+  if (type === "belt") {
+    // a conveyor: a dark track with chevrons sliding the way it carries you
+    const dir = o.dir || "right", ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
+    ctx.fillStyle = "#151830"; rr(ctx, -s * .46, -s * .4, s * .92, s * .8, s * .1); ctx.fill();
+    ctx.strokeStyle = "#2b3058"; ctx.lineWidth = Math.max(1, s * .03);
+    ctx.beginPath(); ctx.moveTo(-s * .46, -s * .32); ctx.lineTo(s * .46, -s * .32); ctx.moveTo(-s * .46, s * .32); ctx.lineTo(s * .46, s * .32); ctx.stroke();
+    ctx.beginPath(); ctx.rect(-s * .46, -s * .3, s * .92, s * .6); ctx.clip();
+    const phase = o.icon ? 0 : ((now * 1.2) % 1) * s * .33;
+    ctx.strokeStyle = C.belt; ctx.lineWidth = Math.max(2, s * .08); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let k = -2; k <= 2; k++) {
+      const bx = k * s * .33 + phase;
+      ctx.beginPath(); ctx.moveTo(bx - s * .08, -s * .16); ctx.lineTo(bx + s * .06, 0); ctx.lineTo(bx - s * .08, s * .16); ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   if (type === "gate") {
     // a portcullis between two posts: raised into the lintel while open, bars across the tile once
     // it shuts. It starts dropping in the last few turns, and the turn it shuts is on a plate on the lintel
@@ -861,7 +878,7 @@ function render() {
   const crateOn = new Set(f ? f.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)],
+    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1092,6 +1109,7 @@ const TOOLS = [
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
   ["key", "Key"], ["battery", "Battery: walk onto it to pick it up"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["gate", "Gate: shuts for good at its turn. Click a gate again to change when"],
+  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it"],
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
   ["door", "Door"], ["doorB", "Door, orange"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, orange"],
@@ -1141,7 +1159,7 @@ function openEditor(text) {
   setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
-const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", gate: "g",
+const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", gate: "g", belt: ">",
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
 function paint(i) {
   const L = S.L, tool = S.tool;
@@ -1159,7 +1177,9 @@ function paint(i) {
   if (grid[y][x] !== "g" && tool === "gate") gates.splice(gateIndex(), 0, 6);
   // one start and one goal: painting one moves it
   if (ch === "S" || ch === "G") for (const r of grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
-  grid[y][x] = ch;
+  // clicking a belt again turns it a quarter turn clockwise
+  const TURN = { ">": "v", v: "<", "<": "^", "^": ">" };
+  grid[y][x] = tool === "belt" && TURN[grid[y][x]] ? TURN[grid[y][x]] : ch;
   const text = grid.map((r) => r.join("")).join("\n") + (gates.length ? "\n@ " + gates.join(" ") : "");
   if (text !== prevText) saveCustom(text);
 }
