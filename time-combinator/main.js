@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797352001";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797352001";
-import { LEVELS } from "./levels.js?v=1797352001";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797352309";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797352309";
+import { LEVELS } from "./levels.js?v=1797352309";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -193,7 +193,8 @@ function act(a) {
     // a door closed on you: the run is over, undo to try again
     S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
     showStep(before, shownFrame(), r.event.sim);
-    card("bad", `<h2>Crushed</h2><p>The door closed while you were standing in it.</p>`,
+    const me = r.event.sim.frames.at(-1)?.copies[S.game.live], what = me && S.L.tiles[me.pos] === "gate" ? "gate" : "door";
+    card("bad", `<h2>Crushed</h2><p>The ${what} closed while you were standing in it.</p>`,
       [{ label: "undo", primary: true, run: undo }, { label: "look", run: hideCard }]);
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
