@@ -499,6 +499,7 @@ test("simultaneous: two selves stepping into the same empty square both bump", (
   const s = simulate(L, [["right"], ["left"]], ARR);
   assert.equal(posAt(s, 1, 0), L.start);
   assert.equal(posAt(s, 1, 1), L.pins[0]);
+  assert.ok(s.frames[1].copies[0].clash && s.frames[1].copies[1].clash); // so the game plays a bump
   // the same with the roles swapped (order in the list doesn't matter)
   const L2 = parseLevel(`
 #####

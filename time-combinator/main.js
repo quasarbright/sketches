@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797355479";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797355479";
-import { LEVELS } from "./levels.js?v=1797355479";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797356199";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797356199";
+import { LEVELS } from "./levels.js?v=1797356199";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -313,7 +313,8 @@ function stepSounds(before, after, wrap) {
   const L = S.L, land = (f) => setTimeout(f, STEP_MS * .8);
   const live = after.copies[S.game.live];
   if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
-  if (live?.failed && S.replay == null) sfx.bump();
+  // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
+  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
   if (after.copies.some((c, i) => before.copies[i] && c.keys > before.copies[i].keys) || after.copies.some((c, i) => before.copies[i] && c.batts > before.copies[i].batts)) land(sfx.key);
   if (after.keys.some((k, i) => L.tiles[i] === "lock" && k !== before.keys[i])) land(sfx.lock);

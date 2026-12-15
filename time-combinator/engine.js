@@ -225,7 +225,7 @@ export class World {
   }
   step(t, actionOf) {
     const L = this.L, copies = this.copies;
-    for (const c of copies) { c.nudged = false; c.failed = false; c.last = null; }
+    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.last = null; }
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
     for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0) this.power[i]--;
@@ -284,7 +284,7 @@ export class World {
     }
     for (const cs of claims.values()) {
       const who = [...new Set(cs)];
-      if (who.length > 1) for (const c of who) { c.failed = true; pending = pending.filter((o) => o !== c); }
+      if (who.length > 1) for (const c of who) { c.failed = true; c.clash = true; pending = pending.filter((o) => o !== c); }
     }
     while (pending.length) {
       let progress = false;
@@ -318,7 +318,7 @@ export class World {
     return {
       t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
-        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, act: c.last })),
+        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, act: c.last })),
     };
   }
 }

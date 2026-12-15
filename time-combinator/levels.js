@@ -159,7 +159,7 @@ export const LEVELS = [
     // holds the orange plate for the orange door
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
-      ["down", "wait", "right", "right", ...rep("wait", 4), "right", "right", "right", "right"],
+      ["down", "wait", "right", "right", ...rep("wait", 3), "right", "right", "right", "right"],
     ],
   },
   {
