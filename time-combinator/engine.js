@@ -201,8 +201,30 @@ export class World {
     }
   }
   // one turn: everyone present presses actionOf(copy), oldest first
+  // One turn. A door counts as open for stepping into if it's open at the end of the turn, the same
+  // way you can step out of a door on the turn it closes. So the moves are tried with the doors as
+  // they are; if that opens a door, they're tried again with it open, and that's kept as long as the
+  // door really ends up open.
   turn(t, actionOf) {
-    const L = this.L, { locks, colorOf } = infoOf(L), copies = this.copies;
+    const { colorOf } = infoOf(this.L);
+    const base = this.clone(), before = this.open.slice();
+    let w = base.clone(); w.step(t, actionOf);
+    const after = w.doorsOpen();
+    if (after.some((o, i) => o && !before[i])) {
+      const assume = before.map((o, i) => o || after[i]);
+      const w2 = base.clone(); w2.open = assume; w2.step(t, actionOf);
+      const end = w2.doorsOpen();
+      if (assume.every((o, i) => !o || end[i])) w = w2;
+    }
+    // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
+    this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue"]) this[k].splice(0, this[k].length, ...w[k]);
+    // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
+    this.open = this.doorsOpen();
+    for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
+  }
+  step(t, actionOf) {
+    const L = this.L, copies = this.copies;
     for (const c of copies) { c.nudged = false; c.failed = false; c.last = null; }
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
@@ -248,6 +270,22 @@ export class World {
       this.enter(c, t);
       return "moved";
     };
+    // two things headed for the same square (two selves, or a self and a crate someone pushes, or
+    // a self someone shoves) all stop: nobody gets there first just because of the order they're listed
+    const claims = new Map(), claim = (i, c) => claims.set(i, [...(claims.get(i) || []), c]);
+    for (const c of pending) {
+      const [dx, dy] = DIRS[c.last];
+      const x = c.pos % L.w + dx, y = Math.floor(c.pos / L.w) + dy;
+      if (!inBounds(x, y)) continue;
+      const to = y * L.w + x;
+      claim(to, c);
+      const bx = x + dx, by = y + dy, other = this.occupant(to);
+      if (inBounds(bx, by) && (this.crateAt(to) >= 0 || (other && !pending.includes(other)))) claim(by * L.w + bx, c);
+    }
+    for (const cs of claims.values()) {
+      const who = [...new Set(cs)];
+      if (who.length > 1) for (const c of who) { c.failed = true; pending = pending.filter((o) => o !== c); }
+    }
     while (pending.length) {
       let progress = false;
       for (const c of pending.slice()) {
@@ -260,9 +298,6 @@ export class World {
       if (!progress) { for (const c of pending) c.failed = true; break; }
     }
     this.latch();
-    // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
-    this.open = this.doorsOpen();
-    for (const c of copies) if (this.present(c) && ((L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
   }
   // once every lock of a color holds a key at the same time, its doors open for good
   latch() {

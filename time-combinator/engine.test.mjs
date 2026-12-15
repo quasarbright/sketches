@@ -468,3 +468,98 @@ test("moving in step: a self can push a crate into the tile another self is leav
   assert.equal(s2.frames[3].crates[0], at2(3, 1));
   assert.equal(s2.frames[3].copies[0].pos, at2(2, 1));
 });
+
+test("door timing is the same both ways: you can step into a door on the turn it opens", () => {
+  const L = parseLevel(`
+######
+#Sp..#
+###P##
+###D##
+###G##
+######`);
+  // your past self steps onto the plate at t=1 as you step into the door; it steps off at t=2 as you leave
+  const s = simulate(L, [["right", "right", "down"], ["down", "down"]], [{ keys: 0, batts: 0, via: 0 }]);
+  const at = (x, y) => y * L.w + x;
+  assert.equal(s.frames[1].copies[1].pos, at(3, 3));
+  assert.ok(s.copies[1].goal >= 0);
+  // and it doesn't let you into a door that won't be open: no plate, no door
+  const s2 = simulate(L, [["wait", "right", "down"], ["down", "down"]], [{ keys: 0, batts: 0, via: 0 }]);
+  assert.equal(s2.frames[1].copies[1].pos, at(3, 2));
+});
+
+// ---- simultaneous moves: everyone moves at once, so the result never depends on who is listed first ----
+const ARR = [{ keys: 0, batts: 0, via: 0 }];
+const posAt = (s, t, k) => s.frames[t].copies[k].pos;
+
+test("simultaneous: two selves stepping into the same empty square both bump", () => {
+  const L = parseLevel(`
+#####
+#S.P#
+#####`);
+  const s = simulate(L, [["right"], ["left"]], ARR);
+  assert.equal(posAt(s, 1, 0), L.start);
+  assert.equal(posAt(s, 1, 1), L.pins[0]);
+  // the same with the roles swapped (order in the list doesn't matter)
+  const L2 = parseLevel(`
+#####
+#P.S#
+#####`);
+  const s2 = simulate(L2, [["left"], ["right"]], ARR);
+  assert.equal(posAt(s2, 1, 0), L2.start);
+  assert.equal(posAt(s2, 1, 1), L2.pins[0]);
+});
+
+test("simultaneous: two selves walking into each other both bump (no swapping places)", () => {
+  const L = parseLevel(`
+####
+#SP#
+####`);
+  const s = simulate(L, [["right"], ["left"]], ARR);
+  assert.equal(posAt(s, 1, 0), L.start);
+  assert.equal(posAt(s, 1, 1), L.pins[0]);
+});
+
+test("simultaneous: a pushed crate and a self heading for the same square both stop", () => {
+  const L = parseLevel(`
+#######
+#Sc..##
+###P###
+#######`);
+  // your past self pushes the crate right into (3,1) as you step up into (3,1)
+  const s = simulate(L, [["right"], ["up"]], ARR);
+  assert.equal(s.frames[1].crates[0], L.crates[0]);
+  assert.equal(posAt(s, 1, 0), L.start);
+  assert.equal(posAt(s, 1, 1), L.pins[0]);
+});
+
+test("simultaneous: selves walking in single file all move", () => {
+  const L = parseLevel(`
+#######
+#SP...#
+#######`);
+  // you come out at (2,1) and step right as your past self steps into the square you leave
+  const s = simulate(L, [["wait", "right"], ["right", "right"]], ARR);
+  assert.equal(posAt(s, 2, 1), L.pins[0] + 2);
+  // order doesn't matter: the past self leads, you follow
+  const L2 = parseLevel(`
+#######
+#PS...#
+#######`);
+  const s2 = simulate(L2, [["right"], ["right"]], ARR);
+  assert.equal(posAt(s2, 1, 0), L2.start + 1);
+  assert.equal(posAt(s2, 1, 1), L2.pins[0] + 1);
+});
+
+test("simultaneous: stepping off a plate as someone steps out of its door is safe", () => {
+  const L = parseLevel(`
+######
+#Sp..#
+###P##
+###D##
+###G##
+######`);
+  // past self holds the plate at t=1 and t=2, leaves at t=3 as you step from the door to the goal
+  const s = simulate(L, [["right", "wait", "right", "right", "down"], ["wait", "down", "down"]], ARR);
+  assert.ok(s.copies[1].goal >= 0);
+  assert.ok(!(s.copies[1].dead >= 0));
+});
