@@ -205,6 +205,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "hold-the-door",
+    chapter: "Heirlooms",
+    name: "Hold the Door",
+    map: `
+#######
+#S.Dk2#
+#P#####
+#pEG###
+#######`,
+    // the plate is down past the portal, so only you (after the jump back) can hold the teal door.
+    // Your past self has to walk into the shut door on faith, fetch the key and latch the exit for you
+    solution: [
+      ["right", "right", "right", "right", "left", "left", "left", "left", "down"],
+      ["down", ...rep("wait", 7), "right", "right"],
+    ],
+  },
+  {
     id: "courier",
     chapter: "Heirlooms",
     name: "Courier",
