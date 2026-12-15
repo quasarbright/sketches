@@ -111,26 +111,22 @@ export const LEVELS = [
     ],
   },
   {
-    id: "second-shift",
+    id: "daisy-chain",
     chapter: "Helpers",
-    name: "Second Shift",
+    name: "Daisy Chain",
     map: `
-##########
-#S.p...q##
-####P#####
-###..cq###
-####...g##
-#######P##
-#G.E.D..##
-##########
-@ 9`,
-    // three rooms joined only by the portals. Your first self relays the plates like Relay; your
-    // middle self pushes the crate onto the second orange plate (the gate shuts before it could stand
-    // there itself and still reach its portal); you walk out
+#######
+#S.Dq##
+#P#####
+#.p.P##
+###E###
+###G###`,
+    // the loops chain backwards: your middle self holds the teal door open for your first self, on
+    // the way in and back, so your first self can hold the orange plate that opens the exit for you
     solution: [
-      ["right", "right", "wait", "right", "right", "right", "right", "wait", "left", "left", "left", "down"],
-      ["down", "right", "down", "right", "right", "down"],
-      ["down", "left", "left", "left", "wait", "wait", "wait", "left", "left", "left"],
+      [...rep("right", 6), ...rep("left", 3), "down"],
+      ["down", "right", ...rep("wait", 9), "right", "right"],
+      ["left", ...rep("wait", 3), "down", "down"],
     ],
   },
   {
