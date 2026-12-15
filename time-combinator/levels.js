@@ -75,6 +75,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "stand-in",
+    chapter: "Echoes",
+    name: "Stand-in",
+    map: `
+##########
+#S..c.p..#
+#........#
+#P......p#
+####D#####
+####G#####`,
+    // two plates and only one trip back: push the crate onto one plate, and your past self holds the other
+    solution: [
+      [...rep("right", 4), "down", "down", ...rep("right", 3), "wait", "wait", ...rep("left", 7)],
+      [...rep("right", 3), ...rep("wait", 6), "down", "down"],
+    ],
+  },
+  {
     id: "two-plates",
     chapter: "Echoes",
     name: "Two Plates",
@@ -108,23 +125,6 @@ export const LEVELS = [
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
       ["down", "wait", "right", "right", ...rep("wait", 4), "right", "right", "right", "right"],
-    ],
-  },
-  {
-    id: "stand-in",
-    chapter: "Helpers",
-    name: "Stand-in",
-    map: `
-##########
-#S..c.p..#
-#........#
-#P......p#
-####D#####
-####G#####`,
-    // two plates and only one trip back: push the crate onto one plate, and your past self holds the other
-    solution: [
-      [...rep("right", 4), "down", "down", ...rep("right", 3), "wait", "wait", ...rep("left", 7)],
-      [...rep("right", 3), ...rep("wait", 6), "down", "down"],
     ],
   },
   {
