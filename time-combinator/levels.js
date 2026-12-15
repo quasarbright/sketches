@@ -111,25 +111,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "daisy-chain",
-    chapter: "Helpers",
-    name: "Daisy Chain",
-    map: `
-#######
-#S.Dq##
-#P#####
-#.p.P##
-###E###
-###G###`,
-    // the loops chain backwards: your middle self holds the teal door open for your first self, on
-    // the way in and back, so your first self can hold the orange plate that opens the exit for you
-    solution: [
-      [...rep("right", 6), ...rep("left", 3), "down"],
-      ["down", "right", ...rep("wait", 9), "right", "right"],
-      ["left", ...rep("wait", 3), "down", "down"],
-    ],
-  },
-  {
     id: "stand-in",
     chapter: "Helpers",
     name: "Stand-in",
@@ -263,6 +244,25 @@ export const LEVELS = [
       [...rep("right", 7), ...rep("left", 7), "down", "down"],
       [...rep("right", 7), "down"],
       [...rep("wait", 5), "right", "down"],
+    ],
+  },
+  {
+    id: "daisy-chain",
+    chapter: "Paradoxes",
+    name: "Daisy Chain",
+    map: `
+#######
+#S.Dq##
+#P#####
+#.p.P##
+###E###
+###G###`,
+    // the loops chain backwards: your middle self holds the teal door open for your first self, on
+    // the way in and back, so your first self can hold the orange plate that opens the exit for you
+    solution: [
+      [...rep("right", 6), ...rep("left", 3), "down"],
+      ["down", "right", ...rep("wait", 9), "right", "right"],
+      ["left", ...rep("wait", 3), "down", "down"],
     ],
   },
   {
