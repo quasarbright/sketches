@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393220";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797393220";
-import { LEVELS } from "./levels.js?v=1797393220";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393630";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797393630";
+import { LEVELS } from "./levels.js?v=1797393630";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -8,7 +8,7 @@ import { LEVELS } from "./levels.js?v=1797393220";
 const HUE0 = 195, HUE_STEP = 5;
 const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
 // the hue swings between sky blue and violet and back, so you never drift into the reds and
-// oranges that mean danger, keys and the orange color
+// oranges that mean danger and keys
 const HUE_SPAN = 105;
 const hueColor = (step, a = 1) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN), h = HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); return `hsla(${h}, 85%, 66%, ${a})`; };
 const colorAt = (k, local = 0) => hueColor(lifeOffset(k) + local);
@@ -28,7 +28,7 @@ const C = {
 // the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
 const PAL = [
   { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
-  { main: "#ff9f5a", mid: "#b8612a", dark: "#6e3518", shadow: "#3a1a0c", pale: "#ffe6d2", hi: "#d97f3e", paleHi: "#fff4ea" },
+  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#506fe6", paleHi: "#f1f4ff" },
   // battery doors and the battery cells in the walls that run them
   { main: C.batt, mid: "#4c9a3c", dark: C.battDark, shadow: "#14310f", pale: "#e2f8d8", hi: "#6cc153", paleHi: "#f2fff0" },
 ];
@@ -863,7 +863,7 @@ function battMeter(ctx, cx, cy, u, n, max, big = .62) {
   const w = u * .56, h = u * .3, tip = u * .05, x0 = cx - w / 2, y0 = cy - h / 2, rim = u * .035, pad = u * .04;
   const pale = n > 0 ? "#cfe9c6" : "#6b7088";
   ctx.save();
-  // a dark inside, so the pale number reads on any tile (a lit orange socket included)
+  // a dark inside, so the pale number reads on any tile (a lit socket included)
   ctx.fillStyle = "#000"; rr(ctx, x0, y0, w, h, u * .07); ctx.fill();
   ctx.strokeStyle = pale; ctx.lineWidth = rim; rr(ctx, x0, y0, w, h, u * .07); ctx.stroke();
   ctx.fillStyle = pale; rr(ctx, x0 + w + rim / 2, cy - h * .2, tip, h * .4, u * .02); ctx.fill();
@@ -1264,11 +1264,11 @@ const TOOLS = [
   ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
-  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then an orange one, which only run while their color is on"],
-  ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
-  ["door", "Door"], ["doorB", "Door, orange"],
-  ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, orange"],
-  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, orange"],
+  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then a blue one, which only run while their color is on"],
+  ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
+  ["door", "Door"], ["doorB", "Door, blue"],
+  ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
+  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"],
 ];
 function buildTools() {
   const box = $("tools");
@@ -1366,7 +1366,7 @@ function paint(i, erase = false, toolId = null) {
   const prevText = levelToText(L), T = splitText(prevText);
   const x = i % L.w, y = Math.floor(i / L.w), cur = T.grid[y][x];
   // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
-  // teal-powered belt, then an orange-powered one, then back to a plain one
+  // teal-powered belt, then a blue-powered one, then back to a plain one
   const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
   setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : TOOL_CHAR[tool], L.w);
   const text = joinText(T);

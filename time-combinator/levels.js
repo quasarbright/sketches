@@ -1,7 +1,7 @@
 // The levels, in order. Map key (engine.js parseLevel has the full list):
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
 //   k key  b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
-//   p/q plate  D/E door  1/2 lock  s/t socket (teal/orange: each opens only doors of its own color)
+//   p/q plate  D/E door  1/2 lock  s/t socket (teal/blue: each opens only doors of its own color)
 // Every level has an intended solution, one tape per stretch of your life. tools/check-levels.mjs
 // checks it works, that one fewer trip back can't do it, and that every helper is needed.
 const rep = (a, n) => Array(n).fill(a);
@@ -156,7 +156,7 @@ export const LEVELS = [
 #.D.E.G###
 ##########`,
     // one past self holds the teal plate while you go through the teal door, then walks over and
-    // holds the orange plate for the orange door
+    // holds the blue plate for the blue door
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
       ["down", "wait", "right", "right", ...rep("wait", 3), "right", "right", "right", "right"],
@@ -175,8 +175,8 @@ export const LEVELS = [
 ####P#E####
 ######G####`,
     // three stretches of you. The first holds the teal plate so the second can get into the airlock;
-    // the second holds the orange plate inside it, then takes the inner portal; the third comes out
-    // of that portal inside the airlock at t=0 and leaves through the orange door
+    // the second holds the blue plate inside it, then takes the inner portal; the third comes out
+    // of that portal inside the airlock at t=0 and leaves through the blue door
     solution: [
       ["right", "right", ...rep("wait", 5), "left", "left", "down", "down"],
       ["up", ...rep("right", 4), "down", "down", "right", "right", ...rep("wait", 4), "left", "left", "left", "down"],
@@ -283,7 +283,7 @@ export const LEVELS = [
 #...#E#..#
 #####G####`,
     // one battery, two sockets, and the doors only open from the portal. Your past self powers teal
-    // while you step into the first door, takes the battery back out and carries it to orange while
+    // while you step into the first door, takes the battery back out and carries it to blue while
     // you wait between the doors
     solution: [
       ["right", "right", "right", "left", "right", "right", "right", "down", "left"],
@@ -303,9 +303,9 @@ export const LEVELS = [
 #...#.#..#
 #####G####
 @ 6`,
-    // the doors are back to back, so teal and orange must be on at the same time, and there's one
+    // the doors are back to back, so teal and blue must be on at the same time, and there's one
     // battery. Your past self powers teal, takes the battery back out and carries it into the
-    // portal; you come out holding it and power orange, so the one battery is in both sockets at once
+    // portal; you come out holding it and power blue, so the one battery is in both sockets at once
     solution: [
       ["right", "right", "down", "up", "right", "right", "right", "right", "down"],
       ["left", "left", "down", "down", "down", "down"],
@@ -399,7 +399,7 @@ export const LEVELS = [
 ###E###
 ###G###`,
     // the loops chain backwards: your middle self holds the teal door open for your first self, on
-    // the way in and back, so your first self can hold the orange plate that opens the exit for you
+    // the way in and back, so your first self can hold the blue plate that opens the exit for you
     solution: [
       [...rep("right", 6), ...rep("left", 3), "down"],
       ["down", "right", ...rep("wait", 9), "right", "right"],
