@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797389718";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797389718";
-import { LEVELS } from "./levels.js?v=1797389718";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797390490";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797390490";
+import { LEVELS } from "./levels.js?v=1797390490";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -366,7 +366,13 @@ function card(cls, html, buttons) {
 const pastCount = () => Math.max(S.game.live, S.settle?.sim?.copies?.length ? S.settle.sim.copies.length - 1 : 0);
 const lifeName = (k) => (k >= S.game.live && S.mode !== "solved" ? "you" : pastCount() <= 1 ? "your past self" : `your past self #${k + 1}`);
 const LifeName = (k) => { const n = lifeName(k); return n[0].toUpperCase() + n.slice(1); };
-const keysText = (d) => { const n = d && typeof d === "object" ? d.keys : d; return n == null ? "never reaches the portal" : `goes in with ${n} key${n === 1 ? "" : "s"}`; };
+const keysText = (d) => {
+  const n = d && typeof d === "object" ? d.keys : d, b = d && typeof d === "object" ? d.batts || 0 : 0;
+  if (n == null) return "never reaches the portal";
+  // say what it carries: keys, a battery with its charge, or nothing
+  const parts = [n ? `${n} key${n === 1 ? "" : "s"}` : "", b ? `a battery with ${b} turn${b === 1 ? "" : "s"} left` : ""].filter(Boolean);
+  return `goes in with ${parts.length ? parts.join(" and ") : "nothing"}`;
+};
 function roundsList(rounds) {
   return `<ol start="0">${rounds.map((D) => `<li>${D.map((d, k) => `${lifeName(k)} ${keysText(d).replace("goes in with ", "→ ").replace("never reaches the portal", "→ never")}`).join(", ")}</li>`).join("")}</ol>`;
 }
@@ -508,6 +514,7 @@ function courseWarning() {
     const wl = d.expected.leaves[k], nl = d.ahead.leaves[k];
     if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
     if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
+    if (wl && nl && (wl.batts || 0) !== (nl.batts || 0)) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal ${nl.batts ? `with a battery with ${nl.batts} turns left` : "without a battery"}, not ${wl.batts ? `with ${wl.batts}` : "without one"}.</b>`;
   }
   return "";
 }
@@ -1037,8 +1044,8 @@ function render() {
     ctx.strokeStyle = PAL[Math.max(0, L.color?.[c.pos] ?? 0)].main; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
     if (!on) ctx.setLineDash([s * .07, s * .06]);
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (t === "socket") {
-      // the charge bars, above the tile while someone stands on it
+    if (t === "socket" && f.power[c.pos] > 0) {
+      // the charge left, above the tile while someone stands on it
       ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .38, y * s - s * .34, s * .76, s * .4, s * .1); ctx.fill();
       battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], Math.max(POWER, f.power[c.pos]));
     }
