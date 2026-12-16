@@ -76,10 +76,11 @@ export const sfx = {
   push: () => noise(0.12, { freq: 300, q: 0.8, vol: 0.4 }),
   key: () => { tone(1320, 1320, 0.08, { type: "triangle", vol: 0.1 }); tone(1760, 1760, 0.12, { type: "triangle", vol: 0.08, at: 0.05 }); },
   lock: () => { tone(500, 380, 0.06, { type: "square", vol: 0.07 }); tone(900, 900, 0.1, { type: "triangle", vol: 0.08, at: 0.04 }); },
-  battery: () => { tone(300, 1200, 0.18, { type: "sawtooth", vol: 0.05 }); noise(0.15, { freq: 3000, q: 2, vol: 0.06 }); },
-  // a plate going down or coming back up: a sharp mechanical click, nothing like a footstep
-  plateDown: () => { noise(0.035, { freq: 2600, q: 3, vol: 0.3 }); tone(150, 90, 0.07, { type: "square", vol: 0.07 }); },
-  plateUp: () => { noise(0.03, { freq: 3800, q: 3, vol: 0.18 }); tone(210, 280, 0.05, { type: "square", vol: 0.05 }); },
+  // a battery going in: a big electric hum that swells up (Mike: "hum without zap, but bigger")
+  battery: () => { buzz(55, 110, 0.6, { type: "square", vol: 0.07, wobble: 50, cut: 1200, attack: 0.06 }); buzz(110, 220, 0.6, { type: "sawtooth", vol: 0.04, wobble: 50, cut: 1600, attack: 0.06 }); },
+  // a plate going down or coming back up: a small button click (Mike's pick, "B: button click")
+  plateDown: () => { tone(1800, 1800, 0.015, { type: "square", vol: 0.04 }); tone(900, 900, 0.035, { type: "triangle", vol: 0.07, at: 0.01 }); },
+  plateUp: () => tone(1300, 1300, 0.015, { type: "square", vol: 0.03 }),
   // doors slide: an airy whoosh with a rising (opening) or falling (closing) hum
   open: () => { noise(0.22, { freq: 1100, q: 1.5, vol: 0.12 }); tone(330, 660, 0.2, { type: "sine", vol: 0.09 }); },
   close: () => { noise(0.18, { freq: 700, q: 1.5, vol: 0.12 }); tone(400, 160, 0.16, { type: "sine", vol: 0.1 }); },
@@ -95,46 +96,21 @@ export const sfx = {
 };
 // candidates on the soundboard (sounds.html) for Mike to pick from; not used by the game
 export const candidates = {
-  "Plate, pressed": {
-    "A: soft thunk": () => { tone(180, 110, 0.1, { type: "sine", vol: 0.16 }); noise(0.05, { freq: 500, type: "lowpass", vol: 0.08 }); },
-    "B: button click": () => { tone(1800, 1800, 0.015, { type: "square", vol: 0.04 }); tone(900, 900, 0.035, { type: "triangle", vol: 0.07, at: 0.01 }); },
-    "C: stone slab": () => { noise(0.12, { freq: 250, q: 0.7, vol: 0.22 }); tone(90, 55, 0.13, { type: "sine", vol: 0.14 }); },
-    "D: two-note chime": () => { tone(660, 660, 0.07, { type: "triangle", vol: 0.1 }); tone(990, 990, 0.1, { type: "triangle", vol: 0.08, at: 0.05 }); },
-    "current": () => sfx.plateDown(),
-  },
-  "Plate, released": {
-    "A: soft thunk": () => tone(130, 190, 0.08, { type: "sine", vol: 0.1 }),
-    "B: button click": () => tone(1300, 1300, 0.015, { type: "square", vol: 0.03 }),
-    "C: stone slab": () => noise(0.09, { freq: 420, q: 0.8, vol: 0.12 }),
-    "D: two-note chime": () => { tone(990, 990, 0.07, { type: "triangle", vol: 0.08 }); tone(660, 660, 0.1, { type: "triangle", vol: 0.07, at: 0.05 }); },
-    "current": () => sfx.plateUp(),
-  },
-  "Battery in": {
-    "A: charging whine": () => { buzz(180, 1400, 0.4, { vol: 0.06, wobble: 28, cut: 3000 }); noise(0.05, { freq: 5000, q: 1, vol: 0.06, at: 0.36 }); },
-    "B: zap, then hum": () => { noise(0.05, { freq: 4500, q: 0.8, vol: 0.16 }); buzz(60, 120, 0.35, { type: "square", vol: 0.04, wobble: 50, cut: 900, at: 0.03 }); },
-    "C: power-up with sparks": () => { tone(300, 1500, 0.32, { type: "sine", vol: 0.08 }); for (let i = 0; i < 6; i++) noise(0.012, { freq: 6000, q: 2, vol: 0.12, at: 0.03 + i * 0.05 + Math.random() * 0.02 }); },
-    "D: capacitor fill": () => { buzz(90, 600, 0.5, { vol: 0.05, wobble: 18, cut: 1800 }); tone(1200, 1200, 0.12, { type: "sine", vol: 0.06, at: 0.45 }); },
-    "current": () => sfx.battery(),
-  },
   "Door opens": {
-    "A: sliding metal door": () => { noise(0.32, { freq: 400, freq1: 1500, q: 1.2, vol: 0.16, attack: 0.04 }); tone(130, 80, 0.09, { type: "square", vol: 0.06, at: 0.3 }); },
-    "B: heavy stone door": () => { noise(0.5, { freq: 220, type: "lowpass", vol: 0.3, attack: 0.08 }); tone(65, 50, 0.5, { type: "sine", vol: 0.12 }); },
-    "C: pneumatic hiss": () => { tone(160, 90, 0.06, { type: "square", vol: 0.06 }); noise(0.3, { freq: 3500, freq1: 1500, type: "highpass", vol: 0.1, at: 0.04 }); },
-    "D: latch, then slide": () => { tone(900, 700, 0.03, { type: "square", vol: 0.05 }); noise(0.25, { freq: 700, freq1: 1200, q: 1.5, vol: 0.13, at: 0.06, attack: 0.03 }); },
+    "E: wooden door creak": () => { buzz(170, 260, 0.4, { type: "sawtooth", vol: 0.035, wobble: 11, cut: 1400 }); tone(90, 60, 0.1, { type: "sine", vol: 0.12, at: 0.36 }); },
+    "F: elevator ding, then slide": () => { tone(1046, 1046, 0.35, { type: "sine", vol: 0.08 }); noise(0.28, { freq: 500, freq1: 900, q: 0.8, vol: 0.08, at: 0.12, attack: 0.05 }); },
+    "G: portcullis chain": () => { for (let i = 0; i < 12; i++) noise(0.02, { freq: 2800, q: 8, vol: 0.14, at: i * 0.032 }); tone(110, 80, 0.12, { type: "square", vol: 0.05, at: 0.4 }); },
+    "H: bolt, ka-chunk": () => { tone(220, 130, 0.05, { type: "square", vol: 0.07 }); noise(0.05, { freq: 350, vol: 0.2 }); tone(180, 100, 0.07, { type: "square", vol: 0.08, at: 0.1 }); noise(0.07, { freq: 260, vol: 0.24, at: 0.1 }); },
+    "I: garage roll-up": () => { buzz(38, 46, 0.55, { type: "square", vol: 0.06, wobble: 24, cut: 700, attack: 0.05 }); noise(0.55, { freq: 400, type: "lowpass", vol: 0.12, attack: 0.05 }); },
     "current": () => sfx.open(),
   },
   "Door closes": {
-    "A: sliding metal door": () => { noise(0.26, { freq: 1500, freq1: 400, q: 1.2, vol: 0.16, attack: 0.03 }); tone(120, 60, 0.12, { type: "square", vol: 0.09, at: 0.24 }); noise(0.06, { freq: 300, vol: 0.2, at: 0.24 }); },
-    "B: heavy stone door": () => { noise(0.35, { freq: 260, type: "lowpass", vol: 0.28, attack: 0.05 }); tone(70, 40, 0.2, { type: "sine", vol: 0.18, at: 0.3 }); noise(0.1, { freq: 180, vol: 0.3, at: 0.3 }); },
-    "C: pneumatic hiss": () => { noise(0.22, { freq: 1500, freq1: 3500, type: "highpass", vol: 0.1 }); tone(140, 70, 0.08, { type: "square", vol: 0.08, at: 0.2 }); },
-    "D: slide, then latch": () => { noise(0.22, { freq: 1200, freq1: 600, q: 1.5, vol: 0.13, attack: 0.03 }); tone(700, 500, 0.04, { type: "square", vol: 0.06, at: 0.22 }); },
+    "E: wooden door creak": () => { buzz(260, 170, 0.3, { type: "sawtooth", vol: 0.035, wobble: 11, cut: 1400 }); tone(85, 45, 0.16, { type: "sine", vol: 0.2, at: 0.28 }); noise(0.08, { freq: 200, type: "lowpass", vol: 0.25, at: 0.28 }); },
+    "F: elevator slide, then ding": () => { noise(0.25, { freq: 900, freq1: 500, q: 0.8, vol: 0.08, attack: 0.04 }); tone(784, 784, 0.35, { type: "sine", vol: 0.08, at: 0.22 }); },
+    "G: portcullis drop": () => { for (let i = 0; i < 8; i++) noise(0.02, { freq: 2800, q: 8, vol: 0.12, at: i * 0.022 }); tone(90, 45, 0.2, { type: "square", vol: 0.08, at: 0.18 }); noise(0.1, { freq: 200, vol: 0.3, at: 0.18 }); },
+    "H: bolt, chunk-ka": () => { tone(180, 100, 0.07, { type: "square", vol: 0.08 }); noise(0.07, { freq: 260, vol: 0.24 }); tone(240, 160, 0.04, { type: "square", vol: 0.06, at: 0.1 }); noise(0.04, { freq: 450, vol: 0.16, at: 0.1 }); },
+    "I: garage roll-down": () => { buzz(46, 36, 0.5, { type: "square", vol: 0.06, wobble: 24, cut: 700 }); noise(0.5, { freq: 400, type: "lowpass", vol: 0.12 }); tone(70, 40, 0.15, { type: "sine", vol: 0.15, at: 0.48 }); },
     "current": () => sfx.close(),
-  },
-  "Push": {
-    "A: same, a third as loud": () => noise(0.12, { freq: 300, q: 0.8, vol: 0.14 }),
-    "B: soft shove": () => { noise(0.1, { freq: 600, q: 1, vol: 0.1 }); tone(120, 90, 0.08, { type: "sine", vol: 0.05 }); },
-    "C: light scrape": () => noise(0.18, { freq: 1200, q: 4, vol: 0.08 }),
-    "current": () => sfx.push(),
   },
 };
 window.__tcSound = () => ({ context: ac?.state ?? "none" });
