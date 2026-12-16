@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393076";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797393076";
-import { LEVELS } from "./levels.js?v=1797393076";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393220";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797393220";
+import { LEVELS } from "./levels.js?v=1797393220";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -574,6 +574,7 @@ function wiresOf(L) {
     if (nodes.length < 2 || !nodes.some(isSource) || !nodes.some(isSink)) continue;
     // over walls and bare floor; around other pieces, so a wire never hides what it's wired to
     // shortest path first; the small extra on floor only breaks ties toward the walls
+    const big = (i) => !["wall", "floor", "cell", "plate"].includes(L.tiles[i]);
     const cost = (i) => (nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     const inTree = new Set([nodes[0]]), left = new Set(nodes.slice(1));
     while (left.size) {
@@ -589,9 +590,11 @@ function wiresOf(L) {
         const x = i % L.w, y = Math.floor(i / L.w);
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= L.w || Y >= L.h) continue;
+          // two full-tile pieces side by side leave no room for a wire you can see, so it goes
+          // round over the walls; a small piece (a wall battery, a plate) wires straight to its neighbor
           // never over another color's wire, unless there's no other way
           const j = Y * L.w + X, other = usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j);
-          const nd = d + cost(j) + (other ? 60 : 0);
+          const nd = d + cost(j) + (big(i) && big(j) ? 3 : 0) + (other ? 60 : 0);
           if (nd < (dist.get(j) ?? Infinity)) { dist.set(j, nd); prev.set(j, i); q.push([nd, j]); }
         }
       }
@@ -617,8 +620,11 @@ function drawWires(ctx, L, s, f) {
     // each color runs in its own lane across a tile, so two colors can never lie on top of each other
     const lane = (col - 1) * s * .16; ax += lane; bx += lane; ay += lane; by += lane;
     const mx = (ax + bx) / 2, my = (ay + by) / 2, ux = (bx - ax) / s, uy = (by - ay) / s;
-    if (piece(a)) { ax = mx - ux * s * .12; ay = my - uy * s * .12; }
-    if (piece(b)) { bx = mx + ux * s * .12; by = my + uy * s * .12; }
+    // how far from its center a piece's art reaches: small things (the battery in a wall, a plate)
+    // let the wire come in close, so even two neighbors get a dotted run you can see
+    const reach = (i) => ({ cell: .18, plate: .3 }[L.tiles[i]] ?? .38) * s;
+    if (piece(a)) { ax += ux * reach(a); ay += uy * reach(a); }
+    if (piece(b)) { bx -= ux * reach(b); by -= uy * reach(b); }
     ctx.strokeStyle = on ? P.main : P.mid; ctx.globalAlpha = on ? .8 : .45;
     ctx.lineWidth = Math.max(1.5, s * .06); ctx.setLineDash([s * .02, s * .12]);
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
