@@ -635,3 +635,34 @@ test("belts round-trip through level text", () => {
   const txt = "#S><^vG#";
   assert.equal(levelToText(parseLevel(txt)), txt);
 });
+
+test("powered belts: a teal belt runs only on turns that start with teal on", () => {
+  // the plate is below the start; step down onto it and the belt starts next turn
+  const L = parseLevel(`
+#####
+#S→.#
+#p..#
+#####`);
+  const crate = (s, t) => xy(L, s.frames[t].crates?.[0] ?? -1);
+  // a past-less run: you stand still, nothing moves on the belt; put a crate on it via the map
+  const L2 = parseLevel(`
+######
+#.c→.#
+#S...#
+#p...#
+######`);
+  // push the crate onto the belt while teal is off: it sits there
+  let s = simulate(L2, [["up", "right", "wait"]], []);
+  assert.deepEqual(xy(L2, s.frames[3].crates[0]), [3, 1]);
+  // with you on the plate the belt carries it
+  s = simulate(L2, [["up", "right", "left", "down", "down", "wait"]], []);
+  // t=5 you step on the plate; teal is on at the start of t=6, so the crate moves then
+  assert.deepEqual(xy(L2, s.frames[5].crates[0]), [3, 1]);
+  assert.deepEqual(xy(L2, s.frames[6].crates[0]), [4, 1]);
+  void L; void crate;
+});
+
+test("powered belts round-trip through level text", () => {
+  const txt = "#S→←↑↓⇒⇐⇑⇓><G#";
+  assert.equal(levelToText(parseLevel(txt)), txt);
+});

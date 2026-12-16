@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797388197";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797388197";
-import { LEVELS } from "./levels.js?v=1797388197";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797388350";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797388350";
+import { LEVELS } from "./levels.js?v=1797388350";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -653,11 +653,14 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     const dir = o.dir || "right", ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
     ctx.fillStyle = "#151830"; rr(ctx, -s * .46, -s * .4, s * .92, s * .8, s * .1); ctx.fill();
-    ctx.strokeStyle = "#2b3058"; ctx.lineWidth = Math.max(1, s * .03);
+    ctx.strokeStyle = o.col >= 0 ? PAL[o.col].mid : "#2b3058"; ctx.lineWidth = Math.max(1, s * .03);
     ctx.beginPath(); ctx.moveTo(-s * .46, -s * .32); ctx.lineTo(s * .46, -s * .32); ctx.moveTo(-s * .46, s * .32); ctx.lineTo(s * .46, s * .32); ctx.stroke();
     ctx.beginPath(); ctx.rect(-s * .46, -s * .3, s * .92, s * .6); ctx.clip();
-    const phase = o.icon ? 0 : ((now * 1.2) % 1) * s * .33;
-    ctx.strokeStyle = C.belt; ctx.lineWidth = Math.max(2, s * .08); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    // a powered belt is in its color, and only slides while that color is on
+    const powered = o.col >= 0, running = !powered || o.open;
+    const phase = o.icon || !running ? 0 : ((now * 1.2) % 1) * s * .33;
+    ctx.strokeStyle = !powered ? C.belt : running ? PAL[o.col].main : PAL[o.col].mid;
+    if (powered) { ctx.globalAlpha = running ? 1 : .55; } ctx.lineWidth = Math.max(2, s * .08); ctx.lineCap = "round"; ctx.lineJoin = "round";
     for (let k = -2; k <= 2; k++) {
       const bx = k * s * .33 + phase;
       ctx.beginPath(); ctx.moveTo(bx - s * .08, -s * .16); ctx.lineTo(bx + s * .06, 0); ctx.lineTo(bx - s * .08, s * .16); ctx.stroke();
@@ -1109,7 +1112,7 @@ const TOOLS = [
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
   ["key", "Key"], ["battery", "Battery: walk onto it to pick it up"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["gate", "Gate: shuts for good at its turn. Click a gate again to change when"],
-  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it"],
+  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then an orange one, which only run while their color is on"],
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
   ["door", "Door"], ["doorB", "Door, orange"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, orange"],
@@ -1177,8 +1180,9 @@ function paint(i) {
   if (grid[y][x] !== "g" && tool === "gate") gates.splice(gateIndex(), 0, 6);
   // one start and one goal: painting one moves it
   if (ch === "S" || ch === "G") for (const r of grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
-  // clicking a belt again turns it a quarter turn clockwise
-  const TURN = { ">": "v", v: "<", "<": "^", "^": ">" };
+  // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
+  // teal-powered belt, then an orange-powered one, then back to a plain one
+  const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
   grid[y][x] = tool === "belt" && TURN[grid[y][x]] ? TURN[grid[y][x]] : ch;
   const text = grid.map((r) => r.join("")).join("\n") + (gates.length ? "\n@ " + gates.join(" ") : "");
   if (text !== prevText) saveCustom(text);

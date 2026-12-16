@@ -234,6 +234,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "valve",
+    chapter: "Currents",
+    name: "Valve",
+    map: `
+########
+#Sp...P#
+###D####
+###↑####
+###↑####
+###D####
+###G####`,
+    // one teal plate opens both doors and runs the belt between them, which carries you back up.
+    // Your past self holds the plate, lets go while you walk down the belt, then steps back on
+    solution: [
+      ["right", "wait", "wait", "wait", "right", "wait", "left", ...rep("right", 4)],
+      [...rep("left", 3), "down", "down", "down", "down", "down"],
+    ],
+  },
+  {
     id: "keepsake",
     chapter: "Heirlooms",
     name: "Keepsake",

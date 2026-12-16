@@ -36,6 +36,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   C  a crate already sitting on an A plate
 //   > < ^ v  conveyor belt: at the start of each turn, before anyone steps, it carries whoever or
 //      whatever crate is on it one tile its way
+//   → ← ↑ ↓ / ⇒ ⇐ ⇑ ⇓  powered belt (A / B): only runs on turns that start with its color on (the
+//      same thing that opens that color's doors)
 //   c  crate: pushed one tile when you walk into it, if there's room. Holds plates down. Can only
 //      sit on floor and plates
 export function parseLevel(text, meta = {}) {
@@ -45,7 +47,8 @@ export function parseLevel(text, meta = {}) {
   if (at >= 0) { meta = { ...meta, gates: rows[at].slice(1).trim().split(/\s+/).filter(Boolean).map(Number) }; rows = rows.filter((_, i) => i !== at); }
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
   const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
-  const BELTS = { ">": "right", "<": "left", "^": "up", v: "down" };
+  const BELTS = {};
+  BELT_CHARS.forEach((set, k) => DIR4.forEach((d, j) => { BELTS[set[j]] = [d, k - 1]; }));
   let start = -1, goal = -1, gi = 0;
   const pins = [], pouts = [];
   const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], s: ["socket", 0], t: ["socket", 1], 1: ["lock", 0], 2: ["lock", 1] };
@@ -61,7 +64,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "b") batts[i] = 1;
     else if (c === "c") crates.push(i);
     else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
-    else if (BELTS[c]) { t = "belt"; belt[i] = BELTS[c]; }
+    else if (BELTS[c]) { t = "belt"; [belt[i], color[i]] = BELTS[c]; }
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "L" || c === "M") { t = "lock"; lockN[i] = 1; color[i] = c === "L" ? 0 : 1; keys[i] = 1; } // a lock that starts with a key in it
     else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; }
@@ -77,13 +80,16 @@ export function parseLevel(text, meta = {}) {
 }
 
 const CHAR = { plate: "pq", door: "DE", socket: "st", lock: "12" };
+// belt chars by power color (none, A, B), in the order of DIR4
+const DIR4 = ["right", "left", "up", "down"];
+const BELT_CHARS = [[">", "<", "^", "v"], ["→", "←", "↑", "↓"], ["⇒", "⇐", "⇑", "⇓"]];
 export function levelToText(L) {
   let out = [];
   for (let y = 0; y < L.h; y++) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "belt" ? { right: ">", left: "<", up: "^", down: "v" }[L.belt[i]]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
         : L.crates?.includes(i) ? "c" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
@@ -212,11 +218,11 @@ export class World {
   turn(t, actionOf) {
     const { colorOf } = infoOf(this.L);
     const base = this.clone(), before = this.open.slice();
-    let w = base.clone(); w.step(t, actionOf);
+    let w = base.clone(); w.step(t, actionOf, before);
     const after = w.doorsOpen();
     if (after.some((o, i) => o && !before[i])) {
       const assume = before.map((o, i) => o || after[i]);
-      const w2 = base.clone(); w2.open = assume; w2.step(t, actionOf);
+      const w2 = base.clone(); w2.open = assume; w2.step(t, actionOf, before);
       const end = w2.doorsOpen();
       if (assume.every((o, i) => !o || end[i])) w = w2;
     }
@@ -227,7 +233,8 @@ export class World {
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
   }
-  step(t, actionOf) {
+  // powered belts go by what was on when the turn started (on), not by a door assumed open
+  step(t, actionOf, on = this.open) {
     const L = this.L, copies = this.copies;
     for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.belted = false; c.last = null; }
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
@@ -237,7 +244,7 @@ export class World {
     // Everyone moves at once. A move into a tile that someone (or the crate they'd push) is about to
     // leave waits until they've gone, so a line of selves and crates all stepping the same way moves
     // together like a train. Moves still stuck when nothing else can go fail.
-    this.belts(t);
+    this.belts(t, on);
     let pending = [];
     for (const c of copies) {
       if (!this.present(c)) continue;
@@ -307,12 +314,14 @@ export class World {
   // Belts run first, all at once: each carries whoever or whatever crate is on it one tile its way.
   // A rider stops if the way is blocked or someone not on a belt is there; it can follow a rider
   // who's leaving, so a line on a belt moves together; two riders headed for one square both stop
-  belts(t) {
+  belts(t, on = this.open) {
     const L = this.L;
     if (!L.belt || !L.belt.some(Boolean)) return;
     const riders = [];
-    for (const c of this.copies) if (this.present(c) && L.belt[c.pos]) riders.push({ c, pos: c.pos, dir: L.belt[c.pos] });
-    this.crates.forEach((p, box) => { if (L.belt[p]) riders.push({ box, pos: p, dir: L.belt[p] }); });
+    // a powered belt runs on turns that start with its color on
+    const runs = (i) => L.belt[i] && (!(L.color?.[i] >= 0) || on[L.color[i]]);
+    for (const c of this.copies) if (this.present(c) && runs(c.pos)) riders.push({ c, pos: c.pos, dir: L.belt[c.pos] });
+    this.crates.forEach((p, box) => { if (runs(p)) riders.push({ box, pos: p, dir: L.belt[p] }); });
     const dest = (r) => {
       const [dx, dy] = DIRS[r.dir], x = r.pos % L.w + dx, y = Math.floor(r.pos / L.w) + dy;
       return x >= 0 && y >= 0 && x < L.w && y < L.h ? y * L.w + x : -1;
