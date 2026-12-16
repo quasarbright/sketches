@@ -46,7 +46,7 @@ body.editing #board { cursor: crosshair; }
    (Mike), so the board and its replay stay in full view */
 .tc-card {
   grid-row: 3 / -1; grid-column: 1 / -1; align-self: stretch; justify-self: center; z-index: 5;
-  display: flex; flex-direction: column; justify-content: center;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
   width: 100%; max-width: 760px; box-sizing: border-box; overflow: auto;
   background: var(--panel);
   border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow);

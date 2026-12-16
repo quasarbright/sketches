@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797394715";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797394715";
-import { LEVELS } from "./levels.js?v=1797394715";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797394805";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797394805";
+import { LEVELS } from "./levels.js?v=1797394805";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -471,7 +471,7 @@ const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
 const startHint = () => "&nbsp;";
 const touch = () => document.body.classList.contains("touch");
-const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board" : "Any key"} stops.`;
+const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board to stop." : "Press any key to stop."}`;
 function setHintText() {
   const h = $("hint");
   if (!S.L) return;
