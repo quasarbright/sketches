@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797392487";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797392487";
-import { LEVELS } from "./levels.js?v=1797392487";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797392655";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797392655";
+import { LEVELS } from "./levels.js?v=1797392655";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -734,7 +734,7 @@ function drawTile(ctx, type, x, y, s, o = {}) {
   }
   if (type === "battery") {
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .8, s * .34, s * .07, 0, 0, 7); ctx.fill();
-    if (o.power > 0) battMeter(ctx, cx, y + s * .52, s * 1.25, o.power, o.power);
+    if (o.power > 0) battMeter(ctx, cx, y + s * .52, s * 1.25, o.power, o.max || o.power);
     else battGlyph(ctx, cx, y + s * .52, s * 1.2);
     return;
   }
@@ -851,19 +851,26 @@ function battGlyph(ctx, cx, cy, u) {
   ctx.restore();
 }
 // a phone-style battery: an outline that empties as it runs down, with the turns left written in it
+// a battery's full charge, to show how empty it is. Levels have one battery, so it's the biggest
+// starting charge on the map (sockets and carried batteries use it too)
+const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0)) || POWER;
 function battMeter(ctx, cx, cy, u, n, max) {
-  const w = u * .58, h = u * .32, x0 = cx - w / 2 - u * .03, y0 = cy - h / 2;
+  // the cell (body without the nub) is centered on cx, and the number on the cell
+  const w = u * .56, h = u * .3, tip = u * .05, x0 = cx - w / 2, y0 = cy - h / 2, rim = u * .035, pad = u * .04;
+  const pale = n > 0 ? "#cfe9c6" : "#6b7088";
   ctx.save();
-  ctx.fillStyle = n > 0 ? C.battDark : "#2a2f45";
-  rr(ctx, x0, y0, w, h, u * .06); ctx.fill();
-  ctx.fillRect(x0 + w, cy - h * .22, u * .06, h * .44);
-  const f = Math.max(0, Math.min(1, n / max));
-  if (f > 0) { ctx.fillStyle = C.batt; rr(ctx, x0 + u * .03, y0 + u * .03, (w - u * .06) * f, h - u * .06, u * .035); ctx.fill(); }
-  ctx.fillStyle = n > 0 ? "#0c1a0a" : "#8a8fa3";
-  ctx.font = `800 ${Math.round(h * .78)}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  // a dark number over the green part, a light one on the empty part
-  ctx.lineWidth = Math.max(1.5, u * .035); ctx.strokeStyle = n > 0 ? "rgba(226,248,216,.85)" : "rgba(0,0,0,.6)";
-  ctx.strokeText(String(n), cx, cy + h * .04); ctx.fillText(String(n), cx, cy + h * .04);
+  ctx.strokeStyle = pale; ctx.lineWidth = rim; rr(ctx, x0, y0, w, h, u * .07); ctx.stroke();
+  ctx.fillStyle = pale; rr(ctx, x0 + w + rim / 2, cy - h * .2, tip, h * .4, u * .02); ctx.fill();
+  const f = Math.max(0, Math.min(1, n / max)), fw = (w - pad * 2) * f;
+  if (f > 0) { ctx.fillStyle = C.batt; rr(ctx, x0 + pad, y0 + pad, fw, h - pad * 2, u * .04); ctx.fill(); }
+  // the number twice, like a phone: pale over the empty part, dark over the green
+  ctx.font = `700 ${Math.round(h * .62)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const ty = cy + h * .04;
+  ctx.fillStyle = pale; ctx.fillText(String(n), cx, ty);
+  if (f > 0) {
+    ctx.beginPath(); ctx.rect(x0 + pad, y0, fw, h); ctx.clip();
+    ctx.fillStyle = "#0d1a0b"; ctx.fillText(String(n), cx, ty);
+  }
   ctx.restore();
 }
 // a chunky upright key: ring bow on top, shaft down, two teeth to the right
@@ -911,7 +918,9 @@ function drawCopy(ctx, c, px, py, s, o) {
   if (c.batts > 0) {
     ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
     // the one it holds, with its charge
-    battMeter(ctx, px + s * .22, py + s * .8, s * .55, c.batts, Math.max(POWER, c.batts));
+    // big enough to read its number, on a dark backing so it stands off the player
+    ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, px - s * .14, py + s * .66, s * .68, s * .36, s * .1); ctx.fill();
+    battMeter(ctx, px + s * .18, py + s * .84, s * .95, c.batts, Math.max(battCap(S.L), c.batts));
     ctx.restore();
   }
   // keys it's carrying: one key at its side, with a count badge from 2 up
@@ -1003,7 +1012,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(POWER, f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
@@ -1060,7 +1069,7 @@ function render() {
     if (t === "socket" && f.power[c.pos] > 0) {
       // the charge left, above the tile while someone stands on it
       ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .38, y * s - s * .34, s * .76, s * .4, s * .1); ctx.fill();
-      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], Math.max(POWER, f.power[c.pos]));
+      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));
     }
     if (t === "lock") {
       const n = L.lockN[c.pos] ?? 2;
