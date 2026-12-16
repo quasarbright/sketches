@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393971";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797393971";
-import { LEVELS } from "./levels.js?v=1797393971";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797394259";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797394259";
+import { LEVELS } from "./levels.js?v=1797394259";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -302,7 +302,9 @@ function showStep(before, after, sim) {
     if (c.here) {
       // same timeline: slide from where it was; a jump back cuts; someone new fades in
       if (wrap) moves.push({ c, from: c.pos, to: c.pos });
-      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos });
+      // a move that's blocked (a wall, a shut door, a crate with no room, someone in the way)
+      // nudges toward what stopped it and springs back
+      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: c.failed && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null });
       else moves.push({ c, from: c.pos, to: c.pos, fadeIn: true });
     } else if (!wrap && b?.here && (c.gone || c.done || c.dead)) {
       // leaving the board, into a portal, onto the goal or under a door: slide there, then gone
@@ -949,30 +951,6 @@ function drawCopy(ctx, c, px, py, s, o) {
   }
 }
 
-// ---------- clock: "t=N" as a seven-segment display ----------
-// segments: a top, b top right, c bottom right, d bottom, e bottom left, f top left, g middle
-const SEGS = { 0: "abcdef", 1: "bc", 2: "abdeg", 3: "abcdg", 4: "bcfg", 5: "acdfg", 6: "acdefg", 7: "abc", 8: "abcdefg", 9: "abcdfg", t: "defg", "=": "dg" };
-function segDigit(ch, x, on, off) {
-  // a 12 x 22 cell; each segment a pointed bar, k = half its thickness
-  const k = 1.5, gap = .7;
-  const H = (x1, x2, y) => `M${x1 + gap},${y} L${x1 + gap + k},${y - k} L${x2 - gap - k},${y - k} L${x2 - gap},${y} L${x2 - gap - k},${y + k} L${x1 + gap + k},${y + k} Z`;
-  const V = (xx, y1, y2) => `M${xx},${y1 + gap} L${xx + k},${y1 + gap + k} L${xx + k},${y2 - gap - k} L${xx},${y2 - gap} L${xx - k},${y2 - gap - k} L${xx - k},${y1 + gap + k} Z`;
-  const l = x + 1.5, r = x + 10.5, t = 1.5, m = 11, b = 20.5;
-  const seg = { a: H(l, r, t), g: H(l, r, m), d: H(l, r, b), f: V(l, t, m), b: V(r, t, m), e: V(l, m, b), c: V(r, m, b) };
-  const lit = SEGS[ch] || "";
-  // unlit segments glow faintly behind digits only, so "t" and "=" don't read as 8s
-  const ghost = /[0-9]/.test(ch);
-  return Object.entries(seg).filter(([n]) => ghost || lit.includes(n)).map(([n, d]) => `<path d="${d}" fill="${lit.includes(n) ? on : off}"/>`).join("");
-}
-let clockShown = null;
-function drawClock(turn) {
-  const text = `t=${turn}`;
-  if (text === clockShown) return;
-  clockShown = text;
-  const W = 16, body = [...text].map((ch, i) => segDigit(ch, 2 + i * W, C.portal, "rgba(167,139,250,.1)")).join("");
-  $("clock").innerHTML = `<svg viewBox="0 0 ${text.length * W + 6} 22" role="img" aria-label="${text}"><g transform="translate(3 0) skewX(-7) translate(1.5 0)">${body}</g></svg>`;
-}
-
 function render() {
   requestAnimationFrame(render);
   if (!S.L) return;
@@ -1035,7 +1013,6 @@ function render() {
   }
   const ahead = S.mode === "play" && !S.editing;
   const tlArgs = ahead ? [derived().forecast, turn, derived().live.frames.length - 1] : [sim, turn, null];
-  drawClock(turn);
   if (!f) return drawTimeline(...tlArgs);
   const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
   // where the ghosts are headed if you wait
@@ -1106,16 +1083,13 @@ function render() {
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
   for (const m of shown) {
     const c = m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
-    const x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease, alpha = m.fadeIn ? ease : 1;
+    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;
+    const alpha = m.fadeIn ? ease : 1;
+    if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = .18 * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
-    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" });
+    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
-    if (c.failed) {
-      ctx.strokeStyle = C.danger; ctx.lineWidth = Math.max(1.5, s * .05);
-      const cx = x * s + s * .5, cy = y * s + s * .04;
-      ctx.beginPath(); ctx.moveTo(cx - s * .07, cy - s * .0); ctx.lineTo(cx + s * .07, cy + s * .14); ctx.moveTo(cx + s * .07, cy); ctx.lineTo(cx - s * .07, cy + s * .14); ctx.stroke();
-    }
   }
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
@@ -1171,13 +1145,15 @@ function render() {
 // ---------- timeline: a row for you and one for each past self ----------
 let tgeo = null;
 // nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
+// the timeline: a lane per stretch of you, labeled by a little square of that self, and a playhead
+// that carries the turn number (there's no separate clock)
 function drawTimeline(sim, turn, nowT) {
   const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
-  // doesn't shrink when you go back in time and a row is added
+  // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
-  const rowH = rows > 6 ? 13 : 18;
-  const W = Math.floor(wrap.getBoundingClientRect().width), H = rows * rowH + 22;
+  const tight = rows > 5, rowH = tight ? 15 : 22, top = 28, bottom = 4;
+  const W = Math.floor(wrap.getBoundingClientRect().width), H = top + rows * rowH + bottom;
   if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }
   const ctx = tctx;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1188,66 +1164,57 @@ function drawTimeline(sim, turn, nowT) {
     for (const c of sim.copies) if (c.k !== S.game.live) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[c.k]?.length || 0));
     end = Math.min(end, busy + 1);
   }
-  const lab = 58, last = Math.max(end, 10);
-  const X = (t) => lab + (t / last) * (W - lab - 10);
-  tgeo = { X, lab, last, W, end };
-  ctx.font = `600 11px "JetBrains Mono", monospace`; ctx.textBaseline = "middle";
-  // turn axis
-  ctx.fillStyle = C.muted; ctx.textAlign = "center";
+  const chip = tight ? 11 : 16, th = tight ? 6 : 9, lab = chip + 10 + th / 2, rightPad = th / 2 + 2, last = Math.max(end, 10);
+  const X = (t) => lab + (t / last) * (W - lab - rightPad);
+  tgeo = { X, lab, last, W, end, rightPad };
+  const laneTop = top, laneBot = top + rows * rowH, px = Math.round(X(turn));
+  // faint turn lines every 5 (or 10, 20), so the lanes can be read against each other
   const step = last > 60 ? 20 : last > 24 ? 10 : 5;
-  for (let t = 0; t <= last; t += step) {
-    ctx.fillStyle = "#23274a"; ctx.fillRect(X(t), 0, 1, rows * rowH);
-    ctx.fillStyle = C.muted; ctx.fillText(t, X(t), rows * rowH + 11);
-  }
+  ctx.fillStyle = "rgba(42,47,85,.6)";
+  for (let t = step; t <= last; t += step) ctx.fillRect(Math.round(X(t)), laneTop, 1, rows * rowH);
+  const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];
   for (const c of sim.copies) {
-    const y = c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
-    // the row's color runs along the life: each turn a step later, a little further round the hue wheel
-    const fNow = sim.frames[Math.min(end, sim.frames.length - 1)]?.copies[c.k];
-    const col = colorAt(c.k, fNow?.local ?? 0);
-    ctx.fillStyle = col; ctx.textAlign = "left";
-    ctx.fillText(isLive ? "you" : sim.copies.length > 2 ? `past #${c.k + 1}` : "past", 0, y);
-    // waiting inside the portal
-    if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .6; ctx.setLineDash([2, 3]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
-    // a row ends where that stretch went into a portal, reached the goal (your timeline ends there)
-    // or was crushed by a door
+    const y = laneTop + c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
+    // the self's color on the board right now (before it's out, the color it comes out with)
+    let here = fr?.copies[c.k];
+    for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
+    const col = colorAt(c.k, here?.local ?? 0);
+    ctx.fillStyle = col; rr(ctx, 2, y - chip / 2, chip, chip, chip * .28); ctx.fill();
+    if (isLive && S.mode !== "solved") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
+    ctx.fillStyle = "#0c0d18";
+    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(2 + chip / 2 + sx * chip * .17, y - chip * .05, chip * .07, chip * .1, 0, 0, 7); ctx.fill(); }
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = stop >= 0 ? Math.min(stop, end) : end;
-    if (c.emerged >= 0) {
-      const grad = ctx.createLinearGradient(X(from), 0, X(Math.max(from + .2, to)), 0);
-      const span = Math.max(1, to - from);
-      for (let i = 0; i <= 8; i++) {
-        const t = Math.round(from + (span * i) / 8), fc = sim.frames[Math.min(t, sim.frames.length - 1)]?.copies[c.k];
-        grad.addColorStop(i / 8, colorAt(c.k, fc?.local ?? 0));
-      }
-      ctx.strokeStyle = grad; ctx.globalAlpha = isLive ? 1 : .7; ctx.lineWidth = isLive ? 5 : 4; ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(X(from), y); ctx.lineTo(X(Math.max(from + .2, to)), y); ctx.stroke(); ctx.globalAlpha = 1;
+    // waiting inside the portal before it came out
+    if (c.emerged > 0) { ctx.strokeStyle = C.portal; ctx.globalAlpha = .7; ctx.setLineDash([2, 4]); ctx.lineWidth = 2; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(X(0), y); ctx.lineTo(X(c.emerged), y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+    if (c.emerged >= 0 && to > from) {
+      // full color up to now, dim after it: the playhead is the boundary
+      const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
+      ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
+      ctx.fillStyle = col; ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
+      ctx.globalAlpha = .28; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
+      ctx.restore();
     }
-    // what happened, turn by turn
-    for (let t = 1; t <= (stop >= 0 ? Math.min(stop, end) : end); t++) {
-      const fc = sim.frames[t].copies[c.k];
-      if (!fc) continue;
-      const prev = sim.frames[t - 1].copies[c.k];
-      if (fc.failed) { ctx.fillStyle = C.danger; ctx.fillRect(X(t - .5) - 1, y - 6, 2, 12); }
-      if (fc.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X(t), y, 5, 0, 7); ctx.stroke(); }
-      if (prev && fc.keys !== prev.keys) { ctx.fillStyle = C.key; ctx.beginPath(); ctx.arc(X(t - .5), y, fc.keys > prev.keys ? 3.5 : 2.5, 0, 7); ctx.fill(); }
-    }
-    if (c.gone >= 0 && c.gone <= end) { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.moveTo(X(c.gone) + 2, y - 6); ctx.lineTo(X(c.gone) + 9, y); ctx.lineTo(X(c.gone) + 2, y + 6); ctx.fill(); }
-    if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead) + 6; ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
-    if (c.goal >= 0 && c.goal <= end) { ctx.fillStyle = C.goal; ctx.fillRect(X(c.goal) + 2, y - 6, 2, 12); ctx.beginPath(); ctx.moveTo(X(c.goal) + 4, y - 6); ctx.lineTo(X(c.goal) + 11, y - 3); ctx.lineTo(X(c.goal) + 4, y); ctx.fill(); }
+    // crushed by a door
+    if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
-  if (nowT != null && end > nowT) {
-    ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1, 0, X(end) - X(nowT) + 12, rows * rowH);
-    ctx.fillStyle = "rgba(230,232,239,.55)"; ctx.fillRect(X(nowT) - 1, 0, 2, rows * rowH);
-  }
-  // the turn on the board
-  ctx.fillStyle = S.viewTurn != null ? C.text : "rgba(230,232,239,.55)";
-  ctx.fillRect(X(turn) - 1, 0, 2, rows * rowH);
+  // dragging back over a timeline you haven't finished: the turns after now are only a forecast
+  if (nowT != null && end > nowT) { ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
+  // the playhead, with the turn riding on top in a pill sized for the level's biggest turn
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(px - 1.5, laneTop - 4, 3, rows * rowH + 4);
+  ctx.font = `700 12px "JetBrains Mono", monospace`;
+  const w = ctx.measureText(`t=${"0".repeat(String(last).length)}`).width + 14;
+  const bx = Math.max(lab - th / 2, Math.min(W - w, px - w / 2));
+  rr(ctx, bx, 2, w, 19, 7); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(px - 4, 20); ctx.lineTo(px + 4, 20); ctx.lineTo(px, 25); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = "#0c0d18"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`t=${turn}`, bx + w / 2, 12);
 }
 
 function turnAt(ev) {
   const r = tl.getBoundingClientRect(), x = ev.clientX - r.left;
   if (!tgeo) return 0;
-  const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - 10)) * tgeo.last);
+  const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad)) * tgeo.last);
   return Math.max(0, Math.min(tgeo.end, t));
 }
 tl.addEventListener("pointerdown", (e) => {
@@ -1502,7 +1469,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
   b.addEventListener("click", (e) => { if (e.detail === 0) act(a); b.blur(); });
 });
 // no hover on touch screens, so no tooltips on the play buttons there
-if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip], #clock[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
+if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("edit").onclick = () => setEditing(!S.editing);
 $("to-levels").onclick = () => showScreen("levels");
 const SPEAKER = `<path d="M3 7h3l4-4v14l-4-4H3z" fill="currentColor"/>`;

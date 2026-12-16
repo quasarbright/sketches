@@ -58,9 +58,6 @@ body.editing #board { cursor: crosshair; }
 
 #timeline-wrap { min-height: 0; cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
-/* the current turn, as a little seven-segment display */
-.tc-clock { display: flex; justify-content: center; padding: 2px 0 6px; }
-.tc-clock svg { display: block; height: 26px; width: auto; }
 
 /* movement is pressed every turn, so the d-pad is the biggest thing after the board;
    the rarer actions sit apart in a smaller block beside it */
@@ -193,7 +190,7 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
 @media (max-width: 700px) { body.editing #mute { display: none; } }
 
 /* narrow touch screens in portrait (a folded Duo): the board takes the full width, and the d-pad
-   sits to the right of the clock, timeline and undo/restart instead of over the board */
+   sits to the right of the timeline and undo/restart instead of over the board */
 @media (max-width: 560px) and (orientation: portrait) {
   body.touch #stage { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; }
   body.touch .tc-head, body.touch #board-wrap { grid-column: 1 / -1; }
