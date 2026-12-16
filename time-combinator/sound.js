@@ -3,11 +3,14 @@
 let ac = null, master = null;
 let muted = localStorage.getItem("tc:muted") === "1";
 export const isMuted = () => muted;
-export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 0.5; }
+export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 1; }
 function make() {
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!AC) return null;
-  ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : 0.5; master.connect(ac.destination);
+  ac = new AC(); master = ac.createGain(); master.gain.value = muted ? 0 : 1;
+  // the same squeeze Minesweeper uses, so sounds that land together don't clip
+  const comp = ac.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
+  master.connect(comp); comp.connect(ac.destination);
   return ac;
 }
 function ctx() {
@@ -36,12 +39,14 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && ac) { try { ac.close(); } catch {} ac = null; }
 });
 window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
+// every sound below is scaled by this, to sit about as loud as Minesweeper
+const LOUD = 3.5;
 // a tone that slides from f0 to f1 over dur seconds
 function tone(f0, f1, dur, { type = "sine", vol = 0.2, at = 0, attack = 0.005 } = {}) {
   const a = ctx(); if (!a || muted) return;
   const t = a.currentTime + at, o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * LOUD, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   o.connect(g); g.connect(master); o.start(t); o.stop(t + dur + 0.02);
 }
 // a burst of filtered noise
@@ -50,13 +55,13 @@ function noise(dur, { freq = 800, q = 1, vol = 0.2, at = 0, type = "bandpass" } 
   const t = a.currentTime + at, n = Math.ceil(a.sampleRate * dur), buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
   for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
   const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
-  src.buffer = buf; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+  src.buffer = buf; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol * LOUD;
   src.connect(f); f.connect(g); g.connect(master); src.start(t);
 }
 export const sfx = {
-  step: () => tone(220, 180, 0.05, { type: "triangle", vol: 0.06 }),
-  bump: () => tone(110, 70, 0.08, { type: "square", vol: 0.05 }),
-  push: () => noise(0.12, { freq: 300, q: 0.8, vol: 0.25 }),
+  step: () => tone(220, 180, 0.05, { type: "triangle", vol: 0.12 }),
+  bump: () => tone(110, 70, 0.08, { type: "square", vol: 0.09 }),
+  push: () => noise(0.12, { freq: 300, q: 0.8, vol: 0.4 }),
   key: () => { tone(1320, 1320, 0.08, { type: "triangle", vol: 0.1 }); tone(1760, 1760, 0.12, { type: "triangle", vol: 0.08, at: 0.05 }); },
   lock: () => { tone(500, 380, 0.06, { type: "square", vol: 0.07 }); tone(900, 900, 0.1, { type: "triangle", vol: 0.08, at: 0.04 }); },
   battery: () => { tone(300, 1200, 0.18, { type: "sawtooth", vol: 0.05 }); noise(0.15, { freq: 3000, q: 2, vol: 0.06 }); },
