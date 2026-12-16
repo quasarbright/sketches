@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797395068";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797395068";
-import { LEVELS } from "./levels.js?v=1797395068";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797395204";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797395204";
+import { LEVELS } from "./levels.js?v=1797395204";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -280,6 +280,22 @@ function shownFrame() {
 // to. When `after` is an earlier turn (a jump back to t=0), whoever stepped into a portal on that
 // last step slides onto it as the copy that comes back out of it, and everyone else cuts.
 const STEP_MS = 150;
+// how far a blocked move nudges in: two selves (or a self and a crate) heading for the same empty
+// square go until they touch, about .62 of a tile from opposite sides and .3 from the side
+// (bodies are .72 wide); against a wall or a door it's a small .18 knock
+function bumpReach(c, b, before, after) {
+  if (!c.clash || !DIRS[c.act]) return .18;
+  const [dx, dy] = DIRS[c.act];
+  for (const o of after.copies) {
+    if (o === c || !o.clash || !DIRS[o.act]) continue;
+    const [ox, oy] = DIRS[o.act], ob = before.copies[o.k];
+    if (!ob?.here) continue;
+    const L = S.L, tx = b.pos % L.w + dx, ty = Math.floor(b.pos / L.w) + dy;
+    if (ob.pos % L.w + ox !== tx || Math.floor(ob.pos / L.w) + oy !== ty) continue;
+    return ox === -dx && oy === -dy ? .62 : .3;
+  }
+  return .3;
+}
 function showStep(before, after, sim) {
   if (!before || !after) { S.anim = null; return; }
   const now = performance.now(), L = S.L;
@@ -303,8 +319,9 @@ function showStep(before, after, sim) {
       // same timeline: slide from where it was; a jump back cuts; someone new fades in
       if (wrap) moves.push({ c, from: c.pos, to: c.pos });
       // a move that's blocked (a wall, a shut door, a crate with no room, someone in the way)
-      // nudges toward what stopped it and springs back
-      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: c.failed && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null });
+      // nudges toward what stopped it and springs back; two heading for the same square go far enough
+      // in to meet in the middle
+      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: c.failed && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null, reach: bumpReach(c, b, before, after) });
       else moves.push({ c, from: c.pos, to: c.pos, fadeIn: true });
     } else if (!wrap && b?.here && (c.gone || c.done || c.dead)) {
       // leaving the board, into a portal, onto the goal or under a door: slide there, then gone
@@ -1090,7 +1107,7 @@ function render() {
     const c = m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;
     const alpha = m.fadeIn ? ease : 1;
-    if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = .18 * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
+    if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });
     if (m.leaving) continue;
