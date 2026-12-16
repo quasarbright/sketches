@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393780";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797393780";
-import { LEVELS } from "./levels.js?v=1797393780";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393971";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797393971";
+import { LEVELS } from "./levels.js?v=1797393971";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -611,14 +611,18 @@ function wiresOf(L) {
 function drawWires(ctx, L, s, f) {
   const segs = wiresOf(L);
   if (!segs.length) return;
+  // wires run down the middle of a tile; a color only moves into its own lane when its wire shares
+  // a tile with another color's, where they'd lie on top of each other
+  const tilesOf = [new Set(), new Set(), new Set()];
+  for (const [col, a, b] of segs) { tilesOf[col].add(a); tilesOf[col].add(b); }
+  const crowded = tilesOf.map((mine, col) => [...mine].some((i) => tilesOf.some((o, c2) => c2 !== col && o.has(i))));
   ctx.save(); ctx.lineCap = "round";
   for (const [col, a, b] of segs) {
     const on = f ? f.open?.[col] : false, P = PAL[col];
     let ax = (a % L.w + .5) * s, ay = (Math.floor(a / L.w) + .5) * s, bx = (b % L.w + .5) * s, by = (Math.floor(b / L.w) + .5) * s;
     // into a piece's tile only as far as its edge, so the wire meets it without covering it
     const piece = (i) => !["wall", "floor"].includes(L.tiles[i]);
-    // each color runs in its own lane across a tile, so two colors can never lie on top of each other
-    const lane = (col - 1) * s * .16; ax += lane; bx += lane; ay += lane; by += lane;
+    const lane = crowded[col] ? (col - 1) * s * .16 : 0; ax += lane; bx += lane; ay += lane; by += lane;
     const mx = (ax + bx) / 2, my = (ay + by) / 2, ux = (bx - ax) / s, uy = (by - ay) / s;
     // how far from its center a piece's art reaches: small things (the battery in a wall, a plate)
     // let the wire come in close, so even two neighbors get a dotted run you can see
@@ -1456,6 +1460,7 @@ function resize(which) {
 }
 
 // ---------- wiring ----------
+const HOLD_MS = 240; let lastKeyAct = 0;
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) { if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); act("undo"); } return; }
   if (e.target.closest("input, textarea, select")) return;
@@ -1464,6 +1469,10 @@ document.addEventListener("keydown", (e) => {
   if (!a) return;
   e.preventDefault();
   if (S.screen) return;
+  // holding a key repeats at a walking pace, not the keyboard's own rate (Mike: "moves you too fast")
+  const now = performance.now();
+  if (e.repeat && now - lastKeyAct < HOLD_MS) return;
+  lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
   if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
   act(a);
@@ -1475,7 +1484,23 @@ document.addEventListener("keydown", (e) => {
 });
 // touch screens get the see-through d-pad over the board (style.css, body.touch)
 if (matchMedia("(pointer: coarse)").matches || (navigator.maxTouchPoints > 0 && innerWidth <= 900) || new URLSearchParams(location.search).has("touch")) document.body.classList.add("touch");
-document.querySelectorAll("#bar [data-act]").forEach((b) => b.addEventListener("click", () => { act(b.dataset.act); b.blur(); }));
+// the move and wait buttons step once on press and, held, keep stepping at the same pace as a held key
+const HOLD_DELAY = 350, PAD = ["up", "down", "left", "right", "wait"];
+document.querySelectorAll("#bar [data-act]").forEach((b) => {
+  const a = b.dataset.act;
+  if (!PAD.includes(a)) return b.addEventListener("click", () => { act(a); b.blur(); });
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; };
+  b.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); stop(); act(a);
+    const again = () => { act(a); timer = setTimeout(again, HOLD_MS); };
+    timer = setTimeout(again, HOLD_DELAY);
+  });
+  for (const ev of ["pointerup", "pointerleave", "pointercancel"]) b.addEventListener(ev, stop);
+  // a keyboard press on the focused button (Enter or Space) still works once
+  b.addEventListener("click", (e) => { if (e.detail === 0) act(a); b.blur(); });
+});
 // no hover on touch screens, so no tooltips on the play buttons there
 if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip], #clock[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("edit").onclick = () => setEditing(!S.editing);
