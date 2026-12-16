@@ -65,8 +65,12 @@ export const sfx = {
   key: () => { tone(1320, 1320, 0.08, { type: "triangle", vol: 0.1 }); tone(1760, 1760, 0.12, { type: "triangle", vol: 0.08, at: 0.05 }); },
   lock: () => { tone(500, 380, 0.06, { type: "square", vol: 0.07 }); tone(900, 900, 0.1, { type: "triangle", vol: 0.08, at: 0.04 }); },
   battery: () => { tone(300, 1200, 0.18, { type: "sawtooth", vol: 0.05 }); noise(0.15, { freq: 3000, q: 2, vol: 0.06 }); },
-  open: () => tone(260, 520, 0.16, { type: "triangle", vol: 0.1 }),
-  close: () => tone(300, 140, 0.14, { type: "triangle", vol: 0.12 }),
+  // a plate going down or coming back up: a sharp mechanical click, nothing like a footstep
+  plateDown: () => { noise(0.035, { freq: 2600, q: 3, vol: 0.3 }); tone(150, 90, 0.07, { type: "square", vol: 0.07 }); },
+  plateUp: () => { noise(0.03, { freq: 3800, q: 3, vol: 0.18 }); tone(210, 280, 0.05, { type: "square", vol: 0.05 }); },
+  // doors slide: an airy whoosh with a rising (opening) or falling (closing) hum
+  open: () => { noise(0.22, { freq: 1100, q: 1.5, vol: 0.12 }); tone(330, 660, 0.2, { type: "sine", vol: 0.09 }); },
+  close: () => { noise(0.18, { freq: 700, q: 1.5, vol: 0.12 }); tone(400, 160, 0.16, { type: "sine", vol: 0.1 }); },
   gate: () => { noise(0.25, { freq: 1800, q: 6, vol: 0.12 }); tone(180, 120, 0.25, { type: "square", vol: 0.06 }); },
   // a portal sealing behind whoever went in: a low clunk that closes the whoosh
   seal: () => { tone(220, 70, 0.22, { type: "triangle", vol: 0.16, at: 0.2 }); noise(0.08, { freq: 300, vol: 0.12, at: 0.2 }); },

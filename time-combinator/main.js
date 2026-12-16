@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797394887";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797394887";
-import { LEVELS } from "./levels.js?v=1797394887";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797395068";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797395068";
+import { LEVELS } from "./levels.js?v=1797395068";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -339,6 +339,11 @@ function stepSounds(before, after, wrap) {
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
   if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
+  // plates: something landing on one clicks it down, the last thing leaving lets it up
+  const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
+  const was = onPlate(before), now = onPlate(after);
+  if ([...now].some((p) => !was.has(p))) land(sfx.plateDown);
+  else if ([...was].some((p) => !now.has(p))) land(sfx.plateUp);
   if (after.copies.some((c, i) => before.copies[i] && c.keys > before.copies[i].keys) || after.copies.some((c, i) => before.copies[i] && c.batts > before.copies[i].batts)) land(sfx.key);
   if (after.keys.some((k, i) => L.tiles[i] === "lock" && k !== before.keys[i])) land(sfx.lock);
   if (after.power.some((p, i) => p > (before.power[i] || 0) + 1)) land(sfx.battery);
