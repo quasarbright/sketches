@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797388350";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797388350";
-import { LEVELS } from "./levels.js?v=1797388350";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797388939";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797388939";
+import { LEVELS } from "./levels.js?v=1797388939";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -29,6 +29,8 @@ const C = {
 const PAL = [
   { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
   { main: "#ff9f5a", mid: "#b8612a", dark: "#6e3518", shadow: "#3a1a0c", pale: "#ffe6d2", hi: "#d97f3e", paleHi: "#fff4ea" },
+  // battery doors and the battery cells in the walls that run them
+  { main: C.batt, mid: "#4c9a3c", dark: C.battDark, shadow: "#14310f", pale: "#e2f8d8", hi: "#6cc153", paleHi: "#f2fff0" },
 ];
 
 // ---------- state ----------
@@ -149,7 +151,7 @@ function drawThumb(cv, L) {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
-    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true });
+    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: L.gateT?.[i], max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s);
     if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
@@ -529,6 +531,62 @@ function sizeBoard() {
 }
 function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r); }
 
+// ---------- wires ----------
+// Like the dotted lines on the floor in Portal: each color's plates, locks, sockets and battery cells
+// are wired to the doors and powered belts they run. The wiring is worked out from the map: a tree
+// that joins every piece of one color, grown by always adding the nearest piece not yet joined.
+// It runs along the floor where it can, and under walls where it has to.
+const wireCache = new WeakMap();
+function wiresOf(L) {
+  if (wireCache.has(L)) return wireCache.get(L);
+  const out = [];
+  const isSource = (i) => ["plate", "lock", "socket", "cell"].includes(L.tiles[i]);
+  const isSink = (i) => L.tiles[i] === "door" || (L.tiles[i] === "belt" && L.color[i] >= 0);
+  for (const col of [0, 1, 2]) {
+    const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (L.tiles[i] !== "belt" || L.color[i] === col));
+    if (nodes.length < 2 || !nodes.some(isSource) || !nodes.some(isSink)) continue;
+    const cost = (i) => (L.tiles[i] === "wall" || L.tiles[i] === "cell" ? 8 : nodes.includes(i) || ["floor", "goal"].includes(L.tiles[i]) ? 1 : 3);
+    const inTree = new Set([nodes[0]]), left = new Set(nodes.slice(1));
+    while (left.size) {
+      // Dijkstra from the whole tree to the nearest piece not yet joined
+      const dist = new Map(), prev = new Map(), q = [...inTree].map((i) => [0, i]);
+      for (const i of inTree) dist.set(i, 0);
+      let hit = -1;
+      while (q.length) {
+        q.sort((a, b) => a[0] - b[0]);
+        const [d, i] = q.shift();
+        if (d > dist.get(i)) continue;
+        if (left.has(i)) { hit = i; break; }
+        const x = i % L.w, y = Math.floor(i / L.w);
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= L.w || Y >= L.h) continue;
+          const j = Y * L.w + X, nd = d + cost(j);
+          if (nd < (dist.get(j) ?? Infinity)) { dist.set(j, nd); prev.set(j, i); q.push([nd, j]); }
+        }
+      }
+      if (hit < 0) break;
+      for (let j = hit; !inTree.has(j); j = prev.get(j)) { out.push([col, prev.get(j), j]); inTree.add(j); }
+      left.delete(hit);
+      for (const j of inTree) left.delete(j);
+    }
+  }
+  wireCache.set(L, out);
+  return out;
+}
+function drawWires(ctx, L, s, f) {
+  const segs = wiresOf(L);
+  if (!segs.length) return;
+  ctx.save(); ctx.lineCap = "round";
+  for (const [col, a, b] of segs) {
+    const on = f ? f.open?.[col] : false, P = PAL[col];
+    const ax = (a % L.w + .5) * s, ay = (Math.floor(a / L.w) + .5) * s, bx = (b % L.w + .5) * s, by = (Math.floor(b / L.w) + .5) * s;
+    ctx.strokeStyle = on ? P.main : P.mid; ctx.globalAlpha = on ? .8 : .45;
+    ctx.lineWidth = Math.max(1.5, s * .06); ctx.setLineDash([s * .02, s * .12]);
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
   const now = performance.now() / 1000;
@@ -540,6 +598,13 @@ function drawTile(ctx, type, x, y, s, o = {}) {
   }
   if (type === "floor") return;
   const cx = x + s / 2, cy = y + s / 2;
+  if (type === "cell") {
+    // a battery set into the wall, showing the turns it has left, like a phone's battery
+    drawTile(ctx, "wall", x, y, s);
+    ctx.fillStyle = "#0b0d1a"; rr(ctx, x + s * .14, y + s * .26, s * .72, s * .5, s * .1); ctx.fill();
+    battMeter(ctx, cx, y + s * .51, s, o.power ?? 0, o.max || 1);
+    return;
+  }
   if (type === "portal" && o.sealed) {
     // used up: a dim closed disc
     ctx.save(); ctx.translate(cx, cy);
@@ -637,14 +702,11 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     const p = o.power || 0;
     ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
     ctx.fillStyle = p ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
-    if (p) battGlyph(ctx, cx, y + s * .4, s * .72);
+    // the slot: empty, or a battery showing the turns it has left
+    if (p) battMeter(ctx, cx, y + s * .47, s, p, POWER);
     else {
-      ctx.fillStyle = "#0a1a1e"; rr(ctx, cx - s * .27, y + s * .27, s * .5, s * .27, s * .06); ctx.fill();
-      ctx.fillRect(cx + s * .23, y + s * .35, s * .06, s * .11);
-    }
-    for (let i = 0; i < POWER; i++) {
-      const bw = s * .13, gap = s * .05, bx = cx - (POWER * bw + (POWER - 1) * gap) / 2 + i * (bw + gap);
-      ctx.fillStyle = i < p ? C.batt : "#0a1a1e"; rr(ctx, bx, y + s * .68, bw, s * .1, s * .03); ctx.fill();
+      ctx.fillStyle = "#0a1a1e"; rr(ctx, cx - s * .3, y + s * .32, s * .56, s * .3, s * .07); ctx.fill();
+      ctx.fillRect(cx + s * .26, y + s * .41, s * .07, s * .12);
     }
     return;
   }
@@ -744,6 +806,22 @@ function battGlyph(ctx, cx, cy, u) {
   ctx.fillStyle = C.battDark; ctx.beginPath();
   ctx.moveTo(u * .04, -h * .38); ctx.lineTo(-u * .1, h * .06); ctx.lineTo(-u * .01, h * .06);
   ctx.lineTo(-u * .05, h * .4); ctx.lineTo(u * .1, -h * .08); ctx.lineTo(u * .01, -h * .08); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// a phone-style battery: an outline that empties as it runs down, with the turns left written in it
+function battMeter(ctx, cx, cy, u, n, max) {
+  const w = u * .58, h = u * .32, x0 = cx - w / 2 - u * .03, y0 = cy - h / 2;
+  ctx.save();
+  ctx.fillStyle = n > 0 ? C.battDark : "#2a2f45";
+  rr(ctx, x0, y0, w, h, u * .06); ctx.fill();
+  ctx.fillRect(x0 + w, cy - h * .22, u * .06, h * .44);
+  const f = Math.max(0, Math.min(1, n / max));
+  if (f > 0) { ctx.fillStyle = C.batt; rr(ctx, x0 + u * .03, y0 + u * .03, (w - u * .06) * f, h - u * .06, u * .035); ctx.fill(); }
+  ctx.fillStyle = n > 0 ? "#0c1a0a" : "#8a8fa3";
+  ctx.font = `800 ${Math.round(h * .78)}px ui-monospace, Menlo, monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  // a dark number over the green part, a light one on the empty part
+  ctx.lineWidth = Math.max(1.5, u * .035); ctx.strokeStyle = n > 0 ? "rgba(226,248,216,.85)" : "rgba(0,0,0,.6)";
+  ctx.strokeText(String(n), cx, cy + h * .04); ctx.fillText(String(n), cx, cy + h * .04);
   ctx.restore();
 }
 // a chunky upright key: ring bow on top, shaft down, two teeth to the right
@@ -877,13 +955,14 @@ function render() {
     ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
     ctx.fillRect(x * s, y * s, s, s);
   }
+  drawWires(ctx, L, s, f);
   const onTile = new Set(f ? f.copies.filter((c) => c.here).map((c) => c.pos) : []);
   const crateOn = new Set(f ? f.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? 0, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : POWER, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
@@ -939,11 +1018,8 @@ function render() {
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
     if (t === "socket") {
       // the charge bars, above the tile while someone stands on it
-      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .22, s * .72, s * .24, s * .08); ctx.fill();
-      for (let b = 0; b < POWER; b++) {
-        const bw = s * .13, gap = s * .04, bx = x * s + s * .5 - (POWER * bw + (POWER - 1) * gap) / 2 + b * (bw + gap);
-        ctx.fillStyle = b < f.power[c.pos] ? C.batt : "#0a1a1e"; rr(ctx, bx, y * s - s * .15, bw, s * .1, s * .03); ctx.fill();
-      }
+      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .38, y * s - s * .34, s * .76, s * .4, s * .1); ctx.fill();
+      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], POWER);
     }
     if (t === "lock") {
       const n = L.lockN[c.pos] ?? 2;
@@ -1009,6 +1085,20 @@ function render() {
     ctx.fillStyle = "rgba(224,85,107,.12)"; ctx.fillRect(0, 0, L.w * s, L.h * s);
     const h = $("hint"), txt = `<b style="color:${C.danger}">Paradox.</b> Showing version ${which} at turn ${turn}. Press <kbd>Z</kbd> to undo.`;
     if (h.innerHTML !== txt) h.innerHTML = txt;
+  }
+  // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
+  if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
+    const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.tool;
+    ctx.save(); ctx.globalAlpha = .5;
+    if (id === "floor") { ctx.strokeStyle = C.muted; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
+    else if (id === "key" || id === "battery" || id === "crate") drawTile(ctx, id, x, y, s);
+    else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true });
+    else {
+      const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
+      if (base !== "wall" && base !== "cell") { ctx.fillStyle = C.floor; ctx.fillRect(x, y, s, s); }
+      drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
+    }
+    ctx.restore();
   }
   drawTimeline(...tlArgs);
 }
@@ -1111,7 +1201,8 @@ const TOOLS = [
   ["wall", "Wall"], ["floor", "Floor: erase"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
   ["key", "Key"], ["battery", "Battery: walk onto it to pick it up"], ["crate", "Crate: walk into it to push it. Holds plates down"],
-  ["gate", "Gate: shuts for good at its turn. Click a gate again to change when"],
+  ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Click it again to change the charge"],
+  ["doorC", "Battery door: open while a battery cell has charge"],
   ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then an orange one, which only run while their color is on"],
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
   ["door", "Door"], ["doorB", "Door, orange"],
@@ -1129,8 +1220,8 @@ function buildTools() {
     const c = cv.getContext("2d");
     if (id !== "wall") { c.fillStyle = C.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
-    const base = id.replace(/B$/, "");
-    drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : 0, tlabel: id === "gate" ? "t=6" : "", left: 6 });
+    const base = id.replace(/[BC]$/, "");
+    drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: 6, max: 6 });
     b.appendChild(cv);
     b.onclick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
     box.appendChild(b);
@@ -1162,22 +1253,23 @@ function openEditor(text) {
   setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
-const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", gate: "g", belt: ">",
+const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
-function paint(i) {
-  const L = S.L, tool = S.tool;
+function paint(i, erase = false) {
+  const L = S.L, tool = erase ? "floor" : S.tool;
   const prevText = levelToText(L);
   const rows = prevText.split("\n");
   let gates = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map(Number) : [];
   const grid = rows.map((r) => [...r]);
   const x = i % L.w, y = Math.floor(i / L.w), ch = TOOL_CHAR[tool];
-  // which gate (in reading order) a tile is, for its shut turn
-  const gateIndex = () => grid.flat().slice(0, i).filter((c) => c === "g").length;
-  if (grid[y][x] === "g") {
-    if (tool === "gate") { const n = gateIndex(); gates[n] = gates[n] >= 20 ? 1 : gates[n] + 1; } // clicking a gate again changes when it shuts
+  // which battery cell (or old gate), in reading order, a tile is, for its number on the "@" line
+  const timed = (c) => c === "g" || c === "u";
+  const gateIndex = () => grid.flat().slice(0, i).filter(timed).length;
+  if (timed(grid[y][x])) {
+    if (tool === "cell" && grid[y][x] === "u") { const n = gateIndex(); gates[n] = gates[n] >= 20 ? 1 : gates[n] + 1; } // clicking a cell again adds charge
     else gates.splice(gateIndex(), 1);
   }
-  if (grid[y][x] !== "g" && tool === "gate") gates.splice(gateIndex(), 0, 6);
+  if (!(tool === "cell" && grid[y][x] === "u") && tool === "cell") gates.splice(gateIndex(), 0, 6);
   // one start and one goal: painting one moves it
   if (ch === "S" || ch === "G") for (const r of grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
   // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
@@ -1208,13 +1300,19 @@ board.addEventListener("pointerdown", (e) => {
   if (!S.editing && (S.replay || S.viewTurn != null)) { S.replay = null; S.viewTurn = null; S.anim = null; updateHint(); return; }
   if (!S.editing) return;
   board.setPointerCapture(e.pointerId);
-  const i = cellAt(e); if (i >= 0) { paint(i); painting = i; }
+  // right click (or right drag) erases
+  erasing = e.button === 2;
+  const i = cellAt(e); if (i >= 0) { paint(i, erasing); painting = i; }
 });
 board.addEventListener("pointermove", (e) => {
+  if (S.editing && e.pointerType === "mouse") S.hover = cellAt(e);
   if (!S.editing || !board.hasPointerCapture(e.pointerId)) return;
   const i = cellAt(e);
-  if (i >= 0 && i !== painting && !["start", "portal", "goal"].includes(S.tool)) { paint(i); painting = i; }
+  if (i >= 0 && i !== painting && (erasing || !["start", "portal", "goal"].includes(S.tool))) { paint(i, erasing); painting = i; }
 });
+let erasing = false;
+board.addEventListener("pointerleave", () => { S.hover = -1; });
+board.addEventListener("contextmenu", (e) => { if (S.editing) e.preventDefault(); });
 function resize(which) {
   const rows = levelToText(S.L).split("\n");
   let out = rows;

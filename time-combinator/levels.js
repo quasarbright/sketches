@@ -27,8 +27,8 @@ export const LEVELS = [
     chapter: "Echoes",
     name: "Closing Time",
     map: `
-##############
-#S.........gG#
+###########u##
+#S.........FG#
 #########.####
 #########P####
 ##############
@@ -79,8 +79,8 @@ export const LEVELS = [
     chapter: "Echoes",
     name: "Last Call",
     map: `
-##########
-#S.p...g.#
+#######u##
+#S.p...F.#
 ########.#
 #G..D...P#
 ##########
@@ -134,7 +134,7 @@ export const LEVELS = [
     map: `
 ##############
 #S..c....p.DG#
-#####g########
+####uF########
 #####P########
 @ 13`,
     // the crate only goes right, and whoever pushes it is stuck behind it for good. Your past self
@@ -204,8 +204,8 @@ export const LEVELS = [
     chapter: "Currents",
     name: "Walkway",
     map: `
-#############
-#S........gG#
+##########u##
+#S........FG#
 #.########.##
 #>>>>>>>>>^##
 #############
@@ -259,8 +259,8 @@ export const LEVELS = [
     map: `
 ###########
 #S......k##
-#.#########
-#.....g1.DG
+#.####u####
+#.....F1.DG
 #P#########
 ###########
 @ 8`,
@@ -278,8 +278,8 @@ export const LEVELS = [
     map: `
 ##########
 #S...L...#
-########D#
-#G.E2g.P.#
+#####u##D#
+#G.E2F.P.#
 ######...#
 ##########
 @ 4`,
@@ -315,8 +315,8 @@ export const LEVELS = [
 ############
 #S.....D..k#
 #.#p####.###
-#P######.###
-#######P.g2#
+#P######.u##
+#######P.F2#
 ##########E#
 ##########G#
 @ 4`,
@@ -377,7 +377,7 @@ export const LEVELS = [
 ###########.#
 ####1.k.1...#
 ######P#D####
-########g####
+#######uF####
 ########G####
 @ 11`,
     // the locks have to latch early, before the gate shuts, and you're the only one near them in
@@ -437,7 +437,7 @@ export const LEVELS = [
 #Pc.###
 ##Dp###
 ##E####
-##g####
+#uF####
 ##G####
 #######
 @ 7`,
