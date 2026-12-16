@@ -92,6 +92,8 @@ body:not(.touch) .tc-acts { justify-self: end; }
 
 .tc-rail canvas { width: 24px; height: 24px; display: block; }
 .tc-rail .tool { position: relative; }
+/* every tool fits on a 900px-tall laptop without scrolling */
+.tc-rail .tool { width: 36px; height: 36px; }
 
 @media (max-width: 700px) {
   #stage { padding: 10px 10px 30px; gap: 6px; }

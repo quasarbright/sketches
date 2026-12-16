@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393630";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797393630";
-import { LEVELS } from "./levels.js?v=1797393630";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393780";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797393780";
+import { LEVELS } from "./levels.js?v=1797393780";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -625,7 +625,8 @@ function drawWires(ctx, L, s, f) {
     const reach = (i) => ({ cell: .18, plate: .3 }[L.tiles[i]] ?? .38) * s;
     if (piece(a)) { ax += ux * reach(a); ay += uy * reach(a); }
     if (piece(b)) { bx -= ux * reach(b); by -= uy * reach(b); }
-    ctx.strokeStyle = on ? P.main : P.mid; ctx.globalAlpha = on ? .8 : .45;
+    // off in its own color (3:1 or more on walls and floor), lit up pale while it runs
+    ctx.strokeStyle = on ? P.pale : P.main; ctx.globalAlpha = 1;
     ctx.lineWidth = Math.max(1.5, s * .06); ctx.setLineDash([s * .02, s * .12]);
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
   }
