@@ -253,6 +253,24 @@ export const LEVELS = [
     ],
   },
   {
+    id: "pileup",
+    chapter: "Currents",
+    name: "Pileup",
+    map: `
+#######
+#S.P.P#
+#c...##
+#<<<<G#
+#######`,
+    // the flag sits at the top of a belt three tiles long: you can only step onto the last tile
+    // and off to the flag if the three below you are jammed. One crate, so two of them are you
+    solution: [
+      ["down", "right", "down", "up", "up", "up", "right"],
+      ["up", "down", "down", "up", "right", "up", "right"],
+      ["left", "down", "down", "right"],
+    ],
+  },
+  {
     id: "handoff",
     chapter: "Currents",
     name: "Handoff",
