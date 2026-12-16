@@ -255,7 +255,7 @@ test("battery: one charge can't get whoever powered the socket through the door"
   // the door shuts at the end of the POWER-th turn: you need to be through it by then, not just in it
   assert.ok(dist.get(door) >= POWER, `door is ${dist.get(door)} steps from the socket`);
   // and there's only one battery to go round
-  assert.equal(L.batts.reduce((a, b) => a + b, 0), 1);
+  assert.equal(L.batts.filter((b) => b > 0).length, 1);
 });
 
 test("your timeline ends at the goal: you're off the board from then on", () => {
@@ -677,4 +677,16 @@ test("battery cells: a battery in the wall keeps battery doors open for its char
   assert.ok(late.copies[0].goal < 0); // a turn late: the door is shut
   const crush = simulate(parseLevel("####u\n#S.F.G\n#####\n@ 2"), [["right", "right", "wait"]], []);
   assert.ok(crush.copies[0].dead >= 0); // standing in it when it shuts
+});
+
+test("batteries: walking onto a socket with a battery in it takes it back out, charge and all", () => {
+  // put it in, walk off, come back with empty hands: you're holding what's left of it
+  const L = parseLevel("#Sbs..D.G#\n##########\n@ 5");
+  assert.equal(levelToText(L), "#Sbs..D.G#\n##########\n@ 5");
+  const s = simulate(L, [["right", "right", "right", "left", "wait"]], []);
+  assert.equal(s.frames[2].power[3], 5); // in, full
+  assert.equal(s.frames[3].power[3], 4);
+  assert.equal(s.frames[4].copies[0].batts, 3); // taken back out with 3 turns left
+  assert.equal(s.frames[4].power[3], 0);
+  assert.ok(!s.frames[4].open[0]);
 });

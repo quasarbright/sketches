@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797388939";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797388939";
-import { LEVELS } from "./levels.js?v=1797388939";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797389718";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797389718";
+import { LEVELS } from "./levels.js?v=1797389718";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -153,7 +153,7 @@ function drawThumb(cv, L) {
     if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
     drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: L.gateT?.[i], max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
-    if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s);
+    if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
     if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
   }
   for (const i of L.crates || []) drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s);
@@ -166,7 +166,26 @@ function restart(keepHistory = false) {
   S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null; S.flashes = [];
   hideCard(); updateHint();
 }
-function levelFromHash() {
+// A level in a link: the map text deflated and written in base64url, behind "#z=". Old "#map="
+// links (the plain text) still open.
+async function packLevel(text) {
+  const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("deflate-raw"))).arrayBuffer());
+  let bin = ""; for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function unpackLevel(code) {
+  const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+let hashSeq = 0;
+function setLevelHash(text) {
+  const n = ++hashSeq;
+  packLevel(text).then((z) => { if (n === hashSeq) history.replaceState(null, "", "#z=" + z); }).catch(() => {});
+}
+async function levelFromHash() {
+  const z = location.hash.match(/z=([A-Za-z0-9_-]+)/);
+  if (z) { try { return await unpackLevel(z[1]); } catch { return null; } }
   const m = location.hash.match(/map=([^&]+)/);
   if (!m) return null;
   return decodeURIComponent(m[1]).replace(/\//g, "\n");
@@ -450,7 +469,8 @@ function setHintText() {
   if (!S.L) return;
   if (S.editing) {
     const missing = checkLevel(S.L);
-    h.innerHTML = missing.length ? `Pick a tool on the left and paint. This level still needs ${missing.join(", ")}.` : "Pick a tool on the left and paint. Press <b>play it</b> to try it.";
+    const how = document.body.classList.contains("touch") ? "Pick a tool on the left and paint." : "Click a tool to paint with it, or drag one onto the board. Right click erases; scroll over a battery to change its charge.";
+    h.innerHTML = missing.length ? `${how} This level still needs ${missing.join(", ")}.` : `${how} Press <b>play it</b> to try it.`;
     return;
   }
   if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press <b>edit</b> to add ${m.length > 1 ? "them" : "it"}.`; } return; }
@@ -693,7 +713,8 @@ function drawTile(ctx, type, x, y, s, o = {}) {
   }
   if (type === "battery") {
     ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .8, s * .34, s * .07, 0, 0, 7); ctx.fill();
-    battGlyph(ctx, cx, y + s * .52, s * 1.2);
+    if (o.power > 0) battMeter(ctx, cx, y + s * .52, s * 1.25, o.power, o.power);
+    else battGlyph(ctx, cx, y + s * .52, s * 1.2);
     return;
   }
   if (type === "socket") {
@@ -703,7 +724,7 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
     ctx.fillStyle = p ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
     // the slot: empty, or a battery showing the turns it has left
-    if (p) battMeter(ctx, cx, y + s * .47, s, p, POWER);
+    if (p) battMeter(ctx, cx, y + s * .47, s, p, o.max || POWER);
     else {
       ctx.fillStyle = "#0a1a1e"; rr(ctx, cx - s * .3, y + s * .32, s * .56, s * .3, s * .07); ctx.fill();
       ctx.fillRect(cx + s * .26, y + s * .41, s * .07, s * .12);
@@ -868,8 +889,8 @@ function drawCopy(ctx, c, px, py, s, o) {
   // batteries it's carrying: on its other side, with a count from 2 up
   if (c.batts > 0) {
     ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
-    battGlyph(ctx, px + s * .22, py + s * .8, s * .5);
-    if (c.batts > 1) { ctx.fillStyle = C.batt; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.fillText(String(c.batts), px + s * .04, py + s * .66); }
+    // the one it holds, with its charge
+    battMeter(ctx, px + s * .22, py + s * .8, s * .55, c.batts, Math.max(POWER, c.batts));
     ctx.restore();
   }
   // keys it's carrying: one key at its side, with a count badge from 2 up
@@ -962,10 +983,10 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : POWER, inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(POWER, f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
-    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s);
+    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
     const k = t === "lock" ? 0 : f ? f.keys[i] : L.keys[i];
     if (k > 0) {
       drawTile(ctx, "key", x * s, y * s, s);
@@ -1019,7 +1040,7 @@ function render() {
     if (t === "socket") {
       // the charge bars, above the tile while someone stands on it
       ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .38, y * s - s * .34, s * .76, s * .4, s * .1); ctx.fill();
-      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], POWER);
+      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], Math.max(POWER, f.power[c.pos]));
     }
     if (t === "lock") {
       const n = L.lockN[c.pos] ?? 2;
@@ -1088,10 +1109,12 @@ function render() {
   }
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
-    const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.tool;
+    const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool);
     ctx.save(); ctx.globalAlpha = .5;
     if (id === "floor") { ctx.strokeStyle = C.muted; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
-    else if (id === "key" || id === "battery" || id === "crate") drawTile(ctx, id, x, y, s);
+    else if (!id) { ctx.strokeStyle = C.text; ctx.lineWidth = 2; rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
+    else if (id === "key" || id === "crate") drawTile(ctx, id, x, y, s);
+    else if (id === "battery") drawTile(ctx, id, x, y, s, { power: POWER });
     else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true });
     else {
       const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
@@ -1198,16 +1221,17 @@ tl.addEventListener("pointermove", (e) => {
 
 // ---------- editor ----------
 const TOOLS = [
+  ["move", "Move: drag anything on the board to another tile"],
   ["wall", "Wall"], ["floor", "Floor: erase"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
-  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up"], ["crate", "Crate: walk into it to push it. Holds plates down"],
-  ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Click it again to change the charge"],
+  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it"], ["crate", "Crate: walk into it to push it. Holds plates down"],
+  ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
   ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then an orange one, which only run while their color is on"],
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, orange"],
   ["door", "Door"], ["doorB", "Door, orange"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, orange"],
-  ["socket", `Socket: step on it holding a battery to open doors of its color for ${POWER} turns. Uses the battery up`], ["socketB", "Socket, orange"],
+  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, orange"],
 ];
 function buildTools() {
   const box = $("tools");
@@ -1221,9 +1245,32 @@ function buildTools() {
     if (id !== "wall") { c.fillStyle = C.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
     const base = id.replace(/[BC]$/, "");
-    drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: 6, max: 6 });
+    if (id === "move") {
+      // four arrows out from the middle
+      c.strokeStyle = C.text; c.lineWidth = 3; c.lineCap = "round"; c.lineJoin = "round";
+      c.beginPath(); c.moveTo(24, 10); c.lineTo(24, 38); c.moveTo(10, 24); c.lineTo(38, 24);
+      for (const [x, y, dx, dy] of [[24, 10, 0, 1], [24, 38, 0, -1], [10, 24, 1, 0], [38, 24, -1, 0]]) { c.moveTo(x + dx * 6 - dy * 5, y + dy * 6 - dx * 5); c.lineTo(x, y); c.lineTo(x + dx * 6 + dy * 5, y + dy * 6 + dx * 5); }
+      c.stroke();
+    } else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
     b.appendChild(cv);
-    b.onclick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
+    const pick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
+    // a click picks it as the brush; dragging it onto the board places one and keeps the brush you had
+    b.addEventListener("pointerdown", (e) => {
+      if (id === "move" || e.button !== 0) { pick(); return; }
+      e.preventDefault();
+      const x0 = e.clientX, y0 = e.clientY;
+      let dragging = false;
+      const mv = (ev) => {
+        if (!dragging && Math.hypot(ev.clientX - x0, ev.clientY - y0) > 6) dragging = true;
+        if (dragging) { S.dragTool = id; S.hover = cellAt(ev); }
+      };
+      const up = (ev) => {
+        removeEventListener("pointermove", mv); removeEventListener("pointerup", up);
+        if (dragging) { const i = cellAt(ev); if (S.editing && i >= 0) paint(i, false, id); S.dragTool = null; S.hover = -1; }
+        else pick();
+      };
+      addEventListener("pointermove", mv); addEventListener("pointerup", up);
+    });
     box.appendChild(b);
   }
 }
@@ -1248,40 +1295,71 @@ function openEditor(text) {
   showScreen(null);
   const t = text || localStorage.getItem("tc:custom") || BLANK;
   localStorage.setItem("tc:custom", t);
-  history.replaceState(null, "", "#map=" + encodeURIComponent(t.replace(/\n/g, "/")));
+  setLevelHash(t);
   loadLevel("custom", t, "Your level");
   setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
-function paint(i, erase = false) {
-  const L = S.L, tool = erase ? "floor" : S.tool;
-  const prevText = levelToText(L);
-  const rows = prevText.split("\n");
-  let gates = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map(Number) : [];
+// The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
+// charges, in reading order), so a tile can be changed and its number kept in step
+const NUMBERED = { g: 6, u: 6, b: 4 }; // and the number a new one starts with
+function splitText(text) {
+  const rows = text.split("\n");
+  const nums = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map(Number) : [];
   const grid = rows.map((r) => [...r]);
-  const x = i % L.w, y = Math.floor(i / L.w), ch = TOOL_CHAR[tool];
-  // which battery cell (or old gate), in reading order, a tile is, for its number on the "@" line
-  const timed = (c) => c === "g" || c === "u";
-  const gateIndex = () => grid.flat().slice(0, i).filter(timed).length;
-  if (timed(grid[y][x])) {
-    if (tool === "cell" && grid[y][x] === "u") { const n = gateIndex(); gates[n] = gates[n] >= 20 ? 1 : gates[n] + 1; } // clicking a cell again adds charge
-    else gates.splice(gateIndex(), 1);
-  }
-  if (!(tool === "cell" && grid[y][x] === "u") && tool === "cell") gates.splice(gateIndex(), 0, 6);
-  // one start and one goal: painting one moves it
-  if (ch === "S" || ch === "G") for (const r of grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
+  // fill in numbers a level left out (its batteries default to full)
+  let n = 0; for (const r of grid) for (const c of r) if (NUMBERED[c] != null) { if (!(nums[n] > 0)) nums[n] = c === "b" ? POWER : 8; n++; }
+  return { grid, nums: nums.slice(0, n) };
+}
+const joinText = ({ grid, nums }) => grid.map((r) => r.join("")).join("\n") + (nums.length ? "\n@ " + nums.join(" ") : "");
+const numIndex = (grid, i, w) => grid.flat().slice(0, i).filter((c) => NUMBERED[c] != null).length;
+// put ch at tile i (num: the number it carries, if it's a numbered thing)
+function setChar(T, i, ch, w, num) {
+  const x = i % w, y = Math.floor(i / w), old = T.grid[y][x];
+  if (old === ch && num == null) return;
+  if (NUMBERED[old] != null) T.nums.splice(numIndex(T.grid, i, w), 1);
+  if (ch === "S" || ch === "G") for (const r of T.grid) for (let j = 0; j < r.length; j++) if (r[j] === ch) r[j] = ".";
+  T.grid[y][x] = ch;
+  if (NUMBERED[ch] != null) T.nums.splice(numIndex(T.grid, i, w), 0, num ?? NUMBERED[ch]);
+}
+function paint(i, erase = false, toolId = null) {
+  const L = S.L, tool = erase ? "floor" : toolId || S.tool;
+  const prevText = levelToText(L), T = splitText(prevText);
+  const x = i % L.w, y = Math.floor(i / L.w), cur = T.grid[y][x];
   // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
   // teal-powered belt, then an orange-powered one, then back to a plain one
   const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
-  grid[y][x] = tool === "belt" && TURN[grid[y][x]] ? TURN[grid[y][x]] : ch;
-  const text = grid.map((r) => r.join("")).join("\n") + (gates.length ? "\n@ " + gates.join(" ") : "");
+  setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : TOOL_CHAR[tool], L.w);
+  const text = joinText(T);
+  if (text !== prevText) saveCustom(text);
+}
+// scroll over a battery cell, battery or gate: its number goes up or down
+function nudgeNumber(i, d) {
+  const L = S.L, prevText = levelToText(L), T = splitText(prevText);
+  const x = i % L.w, y = Math.floor(i / L.w);
+  if (NUMBERED[T.grid[y][x]] == null) return false;
+  const k = numIndex(T.grid, i, L.w);
+  T.nums[k] = Math.max(1, Math.min(20, T.nums[k] + d));
+  const text = joinText(T);
+  if (text !== prevText) saveCustom(text);
+  return true;
+}
+// the move tool: carry whatever is on one tile to another, number and all
+function moveThing(from, to) {
+  const L = S.L, prevText = levelToText(L), T = splitText(prevText), w = L.w;
+  const fx = from % w, fy = Math.floor(from / w), ch = T.grid[fy][fx];
+  if (ch === "." || ch === "#" || from === to) return;
+  const num = NUMBERED[ch] != null ? T.nums[numIndex(T.grid, from, w)] : undefined;
+  setChar(T, from, ch === "u" ? "#" : ".", w); // a battery cell leaves its wall behind
+  setChar(T, to, ch, w, num);
+  const text = joinText(T);
   if (text !== prevText) saveCustom(text);
 }
 function saveCustom(text) {
   localStorage.setItem("tc:custom", text);
-  history.replaceState(null, "", "#map=" + encodeURIComponent(text.replace(/\n/g, "/")));
+  setLevelHash(text);
   if (S.levelId !== "custom") { S.levelId = "custom"; S.name = "Your level"; $("level-num").textContent = ""; $("level-name").textContent = S.name; }
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
@@ -1302,12 +1380,28 @@ board.addEventListener("pointerdown", (e) => {
   board.setPointerCapture(e.pointerId);
   // right click (or right drag) erases
   erasing = e.button === 2;
-  const i = cellAt(e); if (i >= 0) { paint(i, erasing); painting = i; }
+  const i = cellAt(e);
+  if (S.tool === "move" && !erasing) { moveFrom = i; painting = i; return; }
+  if (i >= 0) { paint(i, erasing); painting = i; }
 });
+let moveFrom = -1;
+board.addEventListener("pointerup", (e) => {
+  if (!S.editing || moveFrom < 0) return;
+  const to = cellAt(e);
+  if (to >= 0) moveThing(moveFrom, to);
+  moveFrom = -1;
+});
+// scrolling over a battery cell or battery changes its charge
+board.addEventListener("wheel", (e) => {
+  if (!S.editing) return;
+  const i = cellAt(e);
+  if (i >= 0 && nudgeNumber(i, e.deltaY < 0 ? 1 : -1)) e.preventDefault();
+}, { passive: false });
 board.addEventListener("pointermove", (e) => {
   if (S.editing && e.pointerType === "mouse") S.hover = cellAt(e);
   if (!S.editing || !board.hasPointerCapture(e.pointerId)) return;
   const i = cellAt(e);
+  if (S.tool === "move" && !erasing) return;
   if (i >= 0 && i !== painting && (erasing || !["start", "portal", "goal"].includes(S.tool))) { paint(i, erasing); painting = i; }
 });
 let erasing = false;
@@ -1367,7 +1461,7 @@ $("share").onclick = async () => {
 addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
-const fromHash = levelFromHash();
+const fromHash = await levelFromHash();
 // a shared link opens that level, ready to play; otherwise the title screen
 if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Their level"); $("editor-panel").hidden = false; $("edit").textContent = "edit"; }
 else showScreen("title");

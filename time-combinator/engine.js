@@ -64,7 +64,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "G") { t = "goal"; goal = i; }
     else if (c === "P") { t = "portal"; pins.push(i); }
     else if (c === "k") keys[i] = 1;
-    else if (c === "b") batts[i] = 1;
+    else if (c === "b") batts[i] = meta.gates?.[gi++] ?? POWER; // a battery's charge, in turns
     else if (c === "c") crates.push(i);
     else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
     else if (BELTS[c]) { t = "belt"; [belt[i], color[i]] = BELTS[c]; }
@@ -100,8 +100,10 @@ export function levelToText(L) {
     }
     out.push(r);
   }
-  const gates = L.gateT ? L.gateT.filter((n) => n >= 0) : [];
-  if (gates.length) out.push("@ " + gates.join(" "));
+  // the "@" line: each gate's shut turn, battery cell's and battery's charge, in reading order
+  const nums = [];
+  L.tiles.forEach((t, i) => { if (L.gateT?.[i] >= 0) nums.push(L.gateT[i]); else if (L.batts?.[i] > 0 && t !== "cell") nums.push(L.batts[i]); });
+  if (nums.length) out.push("@ " + nums.join(" "));
   return out.join("\n");
 }
 
@@ -179,9 +181,15 @@ export class World {
     const L = this.L, keys = this.keys;
     if (L.tiles[c.pos] === "lock" && c.keys > 0 && keys[c.pos] === 0) { c.keys--; keys[c.pos] = 1; }
     else if (keys[c.pos] > 0 && c.keys === 0) { c.keys = 1; keys[c.pos]--; }
-    if (this.batts[c.pos] > 0) { c.batts += this.batts[c.pos]; this.batts[c.pos] = 0; }
-    // a socket takes one battery and burns through it
-    if (L.tiles[c.pos] === "socket" && this.power[c.pos] === 0 && c.batts > 0) { c.batts--; this.power[c.pos] = POWER; }
+    // batteries work like keys: you carry one at most, and c.batts is its charge in turns (0 = none).
+    // Stepping onto one with empty hands picks it up; onto an empty socket puts yours in, where it
+    // burns a turn of charge each turn; onto a socket with a battery in it with empty hands takes it
+    // back out, with whatever charge it has left
+    if (this.batts[c.pos] > 0 && c.batts === 0) { c.batts = this.batts[c.pos]; this.batts[c.pos] = 0; }
+    if (L.tiles[c.pos] === "socket") {
+      if (this.power[c.pos] === 0 && c.batts > 0) { this.power[c.pos] = c.batts; c.batts = 0; }
+      else if (this.power[c.pos] > 0 && c.batts === 0) { c.batts = this.power[c.pos]; this.power[c.pos] = 0; }
+    }
   }
   // doors of a color open while every plate of that color is held down (by someone or a crate), or
   // once every lock of that color has held a key at the same time, or while a socket of that color

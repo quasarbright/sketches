@@ -253,6 +253,47 @@ export const LEVELS = [
     ],
   },
   {
+    id: "handoff",
+    chapter: "Currents",
+    name: "Handoff",
+    map: `
+##########
+#Sbs..t..#
+#....P...#
+#...#D#..#
+#...#.#..#
+#...#E#..#
+#####G####`,
+    // one battery, two sockets, and the doors only open from the portal. Your past self powers teal
+    // while you step into the first door, takes the battery back out and carries it to orange while
+    // you wait between the doors
+    solution: [
+      ["right", "right", "right", "left", "right", "right", "right", "down", "left"],
+      ["wait", "down", "down", "wait", "wait", "wait", "wait", "down", "down"],
+    ],
+  },
+  {
+    id: "spare",
+    chapter: "Currents",
+    name: "Spare",
+    map: `
+##########
+#Sbs.....#
+#.....tP.#
+#...#D#..#
+#...#E#..#
+#...#.#..#
+#####G####
+@ 6`,
+    // the doors are back to back, so teal and orange must be on at the same time, and there's one
+    // battery. Your past self powers teal, takes the battery back out and carries it into the
+    // portal; you come out holding it and power orange, so the one battery is in both sockets at once
+    solution: [
+      ["right", "right", "down", "up", "right", "right", "right", "right", "down"],
+      ["left", "left", "down", "down", "down", "down"],
+    ],
+  },
+  {
     id: "keepsake",
     chapter: "Heirlooms",
     name: "Keepsake",
