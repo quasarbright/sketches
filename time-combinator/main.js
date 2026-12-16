@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797392655";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797392655";
-import { LEVELS } from "./levels.js?v=1797392655";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER } from "./engine.js?v=1797393076";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797393076";
+import { LEVELS } from "./levels.js?v=1797393076";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -573,8 +573,8 @@ function wiresOf(L) {
     const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (L.tiles[i] !== "belt" || L.color[i] === col));
     if (nodes.length < 2 || !nodes.some(isSource) || !nodes.some(isSink)) continue;
     // over walls and bare floor; around other pieces, so a wire never hides what it's wired to
-    const cost = (i) => (nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.2 : 6);
-    const isPiece = (i) => !["wall", "floor"].includes(L.tiles[i]);
+    // shortest path first; the small extra on floor only breaks ties toward the walls
+    const cost = (i) => (nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     const inTree = new Set([nodes[0]]), left = new Set(nodes.slice(1));
     while (left.size) {
       // Dijkstra from the whole tree to the nearest piece not yet joined
@@ -589,11 +589,9 @@ function wiresOf(L) {
         const x = i % L.w, y = Math.floor(i / L.w);
         for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
           const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= L.w || Y >= L.h) continue;
-          // never straight from one piece into the next: go round over the walls, so every piece
-          // gets a wire you can see
-          // and never over another color's wire, unless there's no other way
+          // never over another color's wire, unless there's no other way
           const j = Y * L.w + X, other = usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j);
-          const nd = d + (isPiece(i) && isPiece(j) ? 4 : cost(j)) + (other ? 60 : 0);
+          const nd = d + cost(j) + (other ? 60 : 0);
           if (nd < (dist.get(j) ?? Infinity)) { dist.set(j, nd); prev.set(j, i); q.push([nd, j]); }
         }
       }
@@ -854,17 +852,19 @@ function battGlyph(ctx, cx, cy, u) {
 // a battery's full charge, to show how empty it is. Levels have one battery, so it's the biggest
 // starting charge on the map (sockets and carried batteries use it too)
 const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0)) || POWER;
-function battMeter(ctx, cx, cy, u, n, max) {
+function battMeter(ctx, cx, cy, u, n, max, big = .62) {
   // the cell (body without the nub) is centered on cx, and the number on the cell
   const w = u * .56, h = u * .3, tip = u * .05, x0 = cx - w / 2, y0 = cy - h / 2, rim = u * .035, pad = u * .04;
   const pale = n > 0 ? "#cfe9c6" : "#6b7088";
   ctx.save();
+  // a dark inside, so the pale number reads on any tile (a lit orange socket included)
+  ctx.fillStyle = "#000"; rr(ctx, x0, y0, w, h, u * .07); ctx.fill();
   ctx.strokeStyle = pale; ctx.lineWidth = rim; rr(ctx, x0, y0, w, h, u * .07); ctx.stroke();
   ctx.fillStyle = pale; rr(ctx, x0 + w + rim / 2, cy - h * .2, tip, h * .4, u * .02); ctx.fill();
   const f = Math.max(0, Math.min(1, n / max)), fw = (w - pad * 2) * f;
   if (f > 0) { ctx.fillStyle = C.batt; rr(ctx, x0 + pad, y0 + pad, fw, h - pad * 2, u * .04); ctx.fill(); }
   // the number twice, like a phone: pale over the empty part, dark over the green
-  ctx.font = `700 ${Math.round(h * .62)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = `700 ${Math.round(h * big)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const ty = cy + h * .04;
   ctx.fillStyle = pale; ctx.fillText(String(n), cx, ty);
   if (f > 0) {
@@ -908,19 +908,19 @@ function drawCopy(ctx, c, px, py, s, o) {
     ctx.fill();
   }
   // age: how many steps this stretch of you has lived, counting from the very start
-  if (!o.noAge) {
+  // (while it carries a battery, the battery sits there instead)
+  if (!o.noAge && !(c.batts > 0)) {
     ctx.fillStyle = "rgba(12,13,24,.7)";
     ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
   }
   ctx.restore();
-  // batteries it's carrying: on its other side, with a count from 2 up
+  // the battery it's carrying sits on its body where the age goes, big enough to read the charge
   if (c.batts > 0) {
     ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
-    // the one it holds, with its charge
-    // big enough to read its number, on a dark backing so it stands off the player
-    ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, px - s * .14, py + s * .66, s * .68, s * .36, s * .1); ctx.fill();
-    battMeter(ctx, px + s * .18, py + s * .84, s * .95, c.batts, Math.max(battCap(S.L), c.batts));
+    // (u = 1.5 tiles keeps the digit 10px+ tall on a folded phone)
+    const u = s * 1.5, cx = px + s / 2 - u * .025, cy = py + s * .74;
+    battMeter(ctx, cx, cy, u, c.batts, Math.max(battCap(S.L), c.batts), .85);
     ctx.restore();
   }
   // keys it's carrying: one key at its side, with a count badge from 2 up
