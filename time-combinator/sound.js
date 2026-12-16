@@ -70,6 +70,18 @@ function buzz(f0, f1, dur, { type = "sawtooth", vol = 0.05, at = 0, wobble = 30,
   o.connect(lp); lp.connect(am); am.connect(g); g.connect(master);
   o.start(t); lfo.start(t); o.stop(t + dur + 0.02); lfo.stop(t + dur + 0.02);
 }
+// FM: a carrier whose pitch is wobbled by a modulator; a decaying index gives a metallic clank
+function fm(car, mod, index, dur, { vol = 0.1, at = 0, car1 = 0 } = {}) {
+  const a = ctx(); if (!a || muted) return;
+  const t = a.currentTime + at, c = a.createOscillator(), m = a.createOscillator(), mg = a.createGain(), g = a.createGain();
+  c.frequency.setValueAtTime(car, t); if (car1) c.frequency.exponentialRampToValueAtTime(car1, t + dur);
+  m.frequency.value = mod; mg.gain.setValueAtTime(index * mod, t); mg.gain.exponentialRampToValueAtTime(1, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol * LOUD, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  m.connect(mg); mg.connect(c.frequency); c.connect(g); g.connect(master);
+  c.start(t); m.start(t); c.stop(t + dur + 0.02); m.stop(t + dur + 0.02);
+}
+// a struck metal plate: a few inharmonic sine partials that die away fast, high ones first
+const strike = (f, dur, vol, at = 0) => [[1, 1], [2.76, .5], [5.4, .3], [8.93, .18]].forEach(([r, v], i) => tone(f * r, f * r, dur / (1 + i), { type: "sine", vol: vol * v, at }));
 export const sfx = {
   step: () => tone(220, 180, 0.05, { type: "triangle", vol: 0.12 }),
   bump: () => tone(110, 70, 0.08, { type: "square", vol: 0.09 }),
@@ -96,10 +108,20 @@ export const sfx = {
 };
 // candidates on the soundboard (sounds.html) for Mike to pick from; not used by the game
 export const candidates = {
-  // metal shink, quick, at lower and lower pitches (Mike: "metal is closer but too high")
-  "Door opens": Object.fromEntries([["L1: a bit lower", 0.7], ["L2: lower", 0.5], ["L3: low", 0.35], ["L4: very low", 0.25]].map(([n, k]) =>
-    [n, () => { noise(0.08, { freq: 4000 * k, q: 5, vol: 0.13 }); tone(900 * k, 1500 * k, 0.07, { type: "triangle", vol: 0.07 }); }]).concat([["current", () => sfx.open()]])),
-  "Door closes": Object.fromEntries([["L1: a bit lower", 0.7], ["L2: lower", 0.5], ["L3: low", 0.35], ["L4: very low", 0.25]].map(([n, k]) =>
-    [n, () => { noise(0.08, { freq: 3000 * k, q: 5, vol: 0.13 }); tone(1500 * k, 900 * k, 0.07, { type: "triangle", vol: 0.07 }); }]).concat([["current", () => sfx.close()]])),
+  // quick, and built from pitched parts rather than noise (Mike: noise bursts sound like an 808 hi-hat)
+  "Door opens": {
+    "P: struck metal panel": () => { strike(190, 0.16, 0.09); tone(110, 70, 0.08, { type: "sine", vol: 0.14 }); },
+    "Q: motor slide": () => { buzz(70, 150, 0.11, { vol: 0.07, wobble: 60, cut: 900, attack: 0.01 }); tone(140, 90, 0.05, { type: "sine", vol: 0.12, at: 0.09 }); },
+    "R: hydraulic whump": () => { tone(380, 120, 0.12, { type: "sine", vol: 0.14 }); tone(190, 60, 0.12, { type: "triangle", vol: 0.1 }); },
+    "S: FM clank": () => fm(170, 240, 6, 0.14, { vol: 0.12 }),
+    "current": () => sfx.open(),
+  },
+  "Door closes": {
+    "P: struck metal panel": () => { strike(150, 0.18, 0.1); tone(90, 50, 0.1, { type: "sine", vol: 0.18 }); },
+    "Q: motor slide": () => { buzz(150, 70, 0.11, { vol: 0.07, wobble: 60, cut: 900, attack: 0.01 }); tone(110, 60, 0.07, { type: "sine", vol: 0.16, at: 0.09 }); },
+    "R: hydraulic whump": () => { tone(260, 70, 0.13, { type: "sine", vol: 0.16 }); tone(130, 45, 0.13, { type: "triangle", vol: 0.12 }); },
+    "S: FM clank": () => fm(130, 185, 7, 0.16, { vol: 0.13, car1: 110 }),
+    "current": () => sfx.close(),
+  },
 };
 window.__tcSound = () => ({ context: ac?.state ?? "none" });
