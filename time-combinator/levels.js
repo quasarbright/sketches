@@ -217,6 +217,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "brake",
+    chapter: "Currents",
+    name: "Brake",
+    map: `
+#########
+#S.....P#
+##.c#####
+#<<<G####
+#########`,
+    // walking up a belt goes nowhere unless the tile behind you is jammed. The crate jams the end,
+    // your past self jams the next tile, and you walk over them to the flag
+    solution: [
+      ["right", "right", "down", "left", "down", "wait", "wait", "up", "up", ...rep("right", 5)],
+      [...rep("left", 4), "down", "down", "right"],
+    ],
+  },
+  {
     id: "keepsake",
     chapter: "Heirlooms",
     name: "Keepsake",
