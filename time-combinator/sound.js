@@ -96,22 +96,10 @@ export const sfx = {
 };
 // candidates on the soundboard (sounds.html) for Mike to pick from; not used by the game
 export const candidates = {
-  // all quick: done in about a tenth of a second, well inside a turn
-  "Door opens": {
-    "J: swish": () => noise(0.09, { freq: 900, freq1: 2200, q: 1, vol: 0.18, attack: 0.01 }),
-    "K: snap": () => { tone(260, 140, 0.05, { type: "square", vol: 0.06 }); noise(0.04, { freq: 400, vol: 0.18 }); },
-    "L: metal shink": () => { noise(0.07, { freq: 4000, q: 6, vol: 0.12 }); tone(900, 1500, 0.06, { type: "triangle", vol: 0.05 }); },
-    "M: air puff": () => noise(0.07, { freq: 2500, type: "highpass", vol: 0.15 }),
-    "N: wood knock": () => { tone(200, 150, 0.05, { type: "sine", vol: 0.2 }); noise(0.03, { freq: 900, q: 2, vol: 0.14 }); },
-    "current": () => sfx.open(),
-  },
-  "Door closes": {
-    "J: swish": () => noise(0.09, { freq: 2200, freq1: 700, q: 1, vol: 0.18, attack: 0.01 }),
-    "K: snap": () => { tone(200, 100, 0.06, { type: "square", vol: 0.07 }); noise(0.05, { freq: 300, vol: 0.2 }); },
-    "L: metal shink": () => { noise(0.07, { freq: 3000, q: 6, vol: 0.12 }); tone(1500, 900, 0.06, { type: "triangle", vol: 0.05 }); },
-    "M: air puff": () => { noise(0.06, { freq: 2000, type: "highpass", vol: 0.13 }); tone(120, 80, 0.05, { type: "square", vol: 0.05, at: 0.05 }); },
-    "N: wood knock": () => { tone(160, 110, 0.06, { type: "sine", vol: 0.22 }); noise(0.03, { freq: 700, q: 2, vol: 0.15 }); },
-    "current": () => sfx.close(),
-  },
+  // metal shink, quick, at lower and lower pitches (Mike: "metal is closer but too high")
+  "Door opens": Object.fromEntries([["L1: a bit lower", 0.7], ["L2: lower", 0.5], ["L3: low", 0.35], ["L4: very low", 0.25]].map(([n, k]) =>
+    [n, () => { noise(0.08, { freq: 4000 * k, q: 5, vol: 0.13 }); tone(900 * k, 1500 * k, 0.07, { type: "triangle", vol: 0.07 }); }]).concat([["current", () => sfx.open()]])),
+  "Door closes": Object.fromEntries([["L1: a bit lower", 0.7], ["L2: lower", 0.5], ["L3: low", 0.35], ["L4: very low", 0.25]].map(([n, k]) =>
+    [n, () => { noise(0.08, { freq: 3000 * k, q: 5, vol: 0.13 }); tone(1500 * k, 900 * k, 0.07, { type: "triangle", vol: 0.07 }); }]).concat([["current", () => sfx.close()]])),
 };
 window.__tcSound = () => ({ context: ac?.state ?? "none" });
