@@ -96,20 +96,21 @@ export const sfx = {
 };
 // candidates on the soundboard (sounds.html) for Mike to pick from; not used by the game
 export const candidates = {
+  // all quick: done in about a tenth of a second, well inside a turn
   "Door opens": {
-    "E: wooden door creak": () => { buzz(170, 260, 0.4, { type: "sawtooth", vol: 0.035, wobble: 11, cut: 1400 }); tone(90, 60, 0.1, { type: "sine", vol: 0.12, at: 0.36 }); },
-    "F: elevator ding, then slide": () => { tone(1046, 1046, 0.35, { type: "sine", vol: 0.08 }); noise(0.28, { freq: 500, freq1: 900, q: 0.8, vol: 0.08, at: 0.12, attack: 0.05 }); },
-    "G: portcullis chain": () => { for (let i = 0; i < 12; i++) noise(0.02, { freq: 2800, q: 8, vol: 0.14, at: i * 0.032 }); tone(110, 80, 0.12, { type: "square", vol: 0.05, at: 0.4 }); },
-    "H: bolt, ka-chunk": () => { tone(220, 130, 0.05, { type: "square", vol: 0.07 }); noise(0.05, { freq: 350, vol: 0.2 }); tone(180, 100, 0.07, { type: "square", vol: 0.08, at: 0.1 }); noise(0.07, { freq: 260, vol: 0.24, at: 0.1 }); },
-    "I: garage roll-up": () => { buzz(38, 46, 0.55, { type: "square", vol: 0.06, wobble: 24, cut: 700, attack: 0.05 }); noise(0.55, { freq: 400, type: "lowpass", vol: 0.12, attack: 0.05 }); },
+    "J: swish": () => noise(0.09, { freq: 900, freq1: 2200, q: 1, vol: 0.18, attack: 0.01 }),
+    "K: snap": () => { tone(260, 140, 0.05, { type: "square", vol: 0.06 }); noise(0.04, { freq: 400, vol: 0.18 }); },
+    "L: metal shink": () => { noise(0.07, { freq: 4000, q: 6, vol: 0.12 }); tone(900, 1500, 0.06, { type: "triangle", vol: 0.05 }); },
+    "M: air puff": () => noise(0.07, { freq: 2500, type: "highpass", vol: 0.15 }),
+    "N: wood knock": () => { tone(200, 150, 0.05, { type: "sine", vol: 0.2 }); noise(0.03, { freq: 900, q: 2, vol: 0.14 }); },
     "current": () => sfx.open(),
   },
   "Door closes": {
-    "E: wooden door creak": () => { buzz(260, 170, 0.3, { type: "sawtooth", vol: 0.035, wobble: 11, cut: 1400 }); tone(85, 45, 0.16, { type: "sine", vol: 0.2, at: 0.28 }); noise(0.08, { freq: 200, type: "lowpass", vol: 0.25, at: 0.28 }); },
-    "F: elevator slide, then ding": () => { noise(0.25, { freq: 900, freq1: 500, q: 0.8, vol: 0.08, attack: 0.04 }); tone(784, 784, 0.35, { type: "sine", vol: 0.08, at: 0.22 }); },
-    "G: portcullis drop": () => { for (let i = 0; i < 8; i++) noise(0.02, { freq: 2800, q: 8, vol: 0.12, at: i * 0.022 }); tone(90, 45, 0.2, { type: "square", vol: 0.08, at: 0.18 }); noise(0.1, { freq: 200, vol: 0.3, at: 0.18 }); },
-    "H: bolt, chunk-ka": () => { tone(180, 100, 0.07, { type: "square", vol: 0.08 }); noise(0.07, { freq: 260, vol: 0.24 }); tone(240, 160, 0.04, { type: "square", vol: 0.06, at: 0.1 }); noise(0.04, { freq: 450, vol: 0.16, at: 0.1 }); },
-    "I: garage roll-down": () => { buzz(46, 36, 0.5, { type: "square", vol: 0.06, wobble: 24, cut: 700 }); noise(0.5, { freq: 400, type: "lowpass", vol: 0.12 }); tone(70, 40, 0.15, { type: "sine", vol: 0.15, at: 0.48 }); },
+    "J: swish": () => noise(0.09, { freq: 2200, freq1: 700, q: 1, vol: 0.18, attack: 0.01 }),
+    "K: snap": () => { tone(200, 100, 0.06, { type: "square", vol: 0.07 }); noise(0.05, { freq: 300, vol: 0.2 }); },
+    "L: metal shink": () => { noise(0.07, { freq: 3000, q: 6, vol: 0.12 }); tone(1500, 900, 0.06, { type: "triangle", vol: 0.05 }); },
+    "M: air puff": () => { noise(0.06, { freq: 2000, type: "highpass", vol: 0.13 }); tone(120, 80, 0.05, { type: "square", vol: 0.05, at: 0.05 }); },
+    "N: wood knock": () => { tone(160, 110, 0.06, { type: "sine", vol: 0.22 }); noise(0.03, { freq: 700, q: 2, vol: 0.15 }); },
     "current": () => sfx.close(),
   },
 };

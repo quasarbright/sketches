@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797397950";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797397950";
-import { LEVELS } from "./levels.js?v=1797397950";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797398727";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797398727";
+import { LEVELS } from "./levels.js?v=1797398727";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
