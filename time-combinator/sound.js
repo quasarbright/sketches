@@ -101,8 +101,6 @@ const mixed = {
   open: () => synthDoor.open(),
   close: () => synthDoor.close(),
   gate: () => { noise(0.25, { freq: 1800, q: 6, vol: 0.12 }); tone(180, 120, 0.25, { type: "square", vol: 0.06 }); },
-  // a portal sealing behind whoever went in: a low clunk that closes the whoosh
-  seal: () => { tone(220, 70, 0.22, { type: "triangle", vol: 0.16, at: 0.2 }); noise(0.08, { freq: 300, vol: 0.12, at: 0.2 }); },
   portal: () => { tone(300, 900, 0.3, { type: "sine", vol: 0.12 }); tone(450, 1350, 0.3, { type: "sine", vol: 0.06, at: 0.02 }); },
   back: () => { tone(900, 300, 0.35, { type: "sine", vol: 0.12 }); },
   goal: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.25, { type: "triangle", vol: 0.1, at: i * 0.07 })),
@@ -114,7 +112,7 @@ const mixed = {
 // Sound themes (Mike 12-21: one consistent theme, every sound short and quick). Every theme plays
 // the same score below; a theme only says what its three voices sound like:
 //   tick(v, at)     a tiny accent (steps, plates)
-//   thud(f, at, v)  a short low body (bumps, pushes, doors, seals, crushes)
+//   thud(f, at, v)  a short low body (bumps, pushes, doors, crushes)
 //   note(f, at, v)  a short pitched note (keys, portals, the goal, solving)
 const score = (V) => ({
   step: () => V.tick(0.9),
@@ -128,7 +126,6 @@ const score = (V) => ({
   open: () => { V.thud(260, 0, 1); V.thud(390, 0.05, 0.9); },
   close: () => { V.thud(390, 0, 1); V.thud(240, 0.05, 1); },
   gate: () => { V.thud(160, 0, 1); V.thud(120, 0.06, 1); },
-  seal: () => V.thud(140, 0.2, 1),
   portal: () => [523, 659, 784, 1047].forEach((f, i) => V.note(f, i * 0.03, 0.7)),
   back: () => [1047, 784, 659, 523].forEach((f, i) => V.note(f, i * 0.03, 0.7)),
   goal: () => { V.note(784, 0, 0.9); V.note(1175, 0.06, 0.9); },
@@ -201,7 +198,6 @@ Object.assign(themes.glass, {
   // echo, rising going in and falling coming back out at t=0
   portal: () => mystic([523, 659, 831, 1047], 0),
   back: () => mystic([1047, 831, 659, 523], 0, 0.97),
-  seal: () => { fm(110, 155, 2.2, 0.28, { vol: 0.09, at: 0.2 }); fm(740, 2590, 0.9, 0.3, { vol: 0.025, at: 0.22 }); fm(1047, 3665, 0.9, 0.3, { vol: 0.02, at: 0.22 }); },
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };

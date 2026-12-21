@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797893543";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797893543";
-import { LEVELS } from "./levels.js?v=1797893543";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797893945";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797893945";
+import { LEVELS } from "./levels.js?v=1797893945";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -368,7 +368,6 @@ function stepSounds(before, after, wrap) {
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
   if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
   if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
-  if ((after.sealed || []).some((on, p) => on && !before.sealed?.[p])) land(sfx.seal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
   if (after.copies.some((c, i) => c.dead && !before.copies[i]?.dead)) land(sfx.crush);
 }
