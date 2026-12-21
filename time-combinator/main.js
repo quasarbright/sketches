@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894247";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797894247";
-import { LEVELS } from "./levels.js?v=1797894247";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894377";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797894377";
+import { LEVELS } from "./levels.js?v=1797894377";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -26,10 +26,11 @@ const C = {
   gate: "#c9cbe0", belt: "#8a90c8", gateDark: "#4a4e78",
 };
 // the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
-// `hi` is the shine on a plate: about 1.45 times as bright as `mid` in every color
+// `hi` is the shine on a plate: about 1.45 times as bright as `mid` in every color.
+// `lit` is the body of a lock or socket that is on, where `main` is too close to `mid` to show it
 const PAL = [
   { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
-  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#768ef2", paleHi: "#f1f4ff" },
+  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#768ef2", lit: "#9db4ff", paleHi: "#f1f4ff" },
   // battery doors and the battery cells in the walls that run them
   { main: C.batt, mid: "#4c9a3c", dark: C.battDark, shadow: "#14310f", pale: "#e2f8d8", hi: "#6cc153", paleHi: "#f2fff0" },
 ];
@@ -722,7 +723,7 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     // a teal block with a padlock and one slot per key it needs; latched, the padlock opens
     const on = o.on, n = o.n ?? 2;
     ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
-    ctx.fillStyle = on ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    ctx.fillStyle = on ? P.lit ?? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
     const by = y + s * .42, pale = on ? P.paleHi : P.pale;
     ctx.strokeStyle = pale; ctx.lineWidth = s * .09; ctx.lineCap = "round";
     ctx.beginPath();
@@ -776,7 +777,7 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     // a teal block with a battery-shaped slot; powered, the slot holds a lit battery and the bars count down
     const p = o.power || 0;
     ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
-    ctx.fillStyle = p ? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
+    ctx.fillStyle = p ? P.lit ?? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
     // the slot: empty, or a battery showing the turns it has left
     if (p) battMeter(ctx, cx, y + s * .47, s, p, o.max || POWER);
     else {
