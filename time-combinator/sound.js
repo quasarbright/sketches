@@ -170,6 +170,16 @@ const voices = {
   },
 };
 export const themes = { ...Object.fromEntries(Object.entries(voices).map(([k, v]) => [k, score(v)])), mixed };
+// a slow-ish run of detuned glass notes, each with a quiet echo; bend < 1 lets every note sag down
+function mystic(fs, at, bend = 1) {
+  fs.forEach((f, i) => {
+    const t = at + i * 0.045;
+    for (const [d, v] of [[1, 0.05], [1.007, 0.035]]) {
+      fm(f * d, f * d * 2.01, 0.8, 0.32, { vol: v, at: t, car1: bend < 1 ? f * d * bend : 0 });
+      fm(f * d, f * d * 2.01, 0.8, 0.28, { vol: v * 0.3, at: t + 0.13, car1: bend < 1 ? f * d * bend : 0 });
+    }
+  });
+}
 // Glass's own versions of a few sounds (Mike 12-21: "battery in should sound more electric, plate
 // noises don't sound right, bump could be a little bigger")
 Object.assign(themes.glass, {
@@ -183,6 +193,11 @@ Object.assign(themes.glass, {
   plateDown: () => { fm(880, 1240, 2, 0.07, { vol: 0.11 }); tone(240, 170, 0.05, { vol: 0.12, attack: 0.001 }); },
   plateUp: () => fm(1320, 1860, 1.4, 0.05, { vol: 0.07 }),
   // a fuller knock: a deeper glass thud with a low body under it
+  // portals (Mike: "more mysterious"): an augmented, whole-tone shimmer of detuned glass with a faint
+  // echo, rising going in and falling coming back out at t=0
+  portal: () => mystic([523, 659, 831, 1047], 0),
+  back: () => mystic([1047, 831, 659, 523], 0, 0.97),
+  seal: () => { fm(110, 155, 2.2, 0.28, { vol: 0.09, at: 0.2 }); fm(740, 2590, 0.9, 0.3, { vol: 0.025, at: 0.22 }); fm(1047, 3665, 0.9, 0.3, { vol: 0.02, at: 0.22 }); },
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
