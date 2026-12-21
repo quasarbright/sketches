@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894377";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797894377";
-import { LEVELS } from "./levels.js?v=1797894377";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894589";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797894589";
+import { LEVELS } from "./levels.js?v=1797894589";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -76,7 +76,10 @@ function levelNumber(id) {
   const c = CHAPTERS.indexOf(lv.chapter);
   return `${c + 1}-${LEVELS.filter((l) => l.chapter === lv.chapter).indexOf(lv) + 1}`;
 }
-const UNLOCK_ALL = new URLSearchParams(location.search).has("all");
+// every level is open to everyone for now (Mike 12-21). To go back to unlocking one at a time, set
+// this to false; ?all still opens everything then
+const ALL_OPEN = true;
+const UNLOCK_ALL = ALL_OPEN || new URLSearchParams(location.search).has("all");
 // a level opens once the one before it is solved
 const isOpen = (i) => UNLOCK_ALL || i === 0 || S.solved.has(LEVELS[i - 1].id) || S.solved.has(LEVELS[i].id);
 const firstUnsolved = () => LEVELS.find((l) => !S.solved.has(l.id)) || LEVELS[LEVELS.length - 1];

@@ -169,9 +169,11 @@ body.halted .tc-pad { opacity: .35; pointer-events: none; }
 .tc-lv:hover:not(:disabled) { border-color: var(--accent); transform: translateY(-2px); }
 .tc-lv:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tc-lv canvas { width: 100%; height: 96px; display: block; }
-.tc-lv-name { display: flex; align-items: baseline; gap: 8px; font-weight: 600; white-space: nowrap; overflow: hidden; }
-.tc-lv-name .tc-num { font-size: .8rem; }
-.tc-lv-name .tick { margin-left: auto; color: var(--success); }
+.tc-lv-name { display: flex; align-items: baseline; gap: 6px; font-size: .84rem; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.tc-lv-name .tc-num { font-size: .72rem; }
+.tc-lv { position: relative; }
+/* a badge on the corner, so it covers neither the name nor the map */
+.tc-lv-name .tick { position: absolute; top: -6px; right: -5px; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; background: var(--success); color: #0c0d18; font-size: .72rem; }
 .tc-lv.is-next { border-color: color-mix(in srgb, var(--accent) 60%, var(--border)); background: var(--panel-2); }
 .tc-lv:disabled { cursor: default; opacity: .45; }
 .tc-lv:disabled canvas { filter: grayscale(1) brightness(.6); }
@@ -180,6 +182,7 @@ body.halted .tc-pad { opacity: .35; pointer-events: none; }
   .tc-grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
   .tc-lv { grid-template-rows: 76px auto; padding: 8px; }
   .tc-lv canvas { height: 76px; }
+  .tc-lv-name { gap: 5px; font-size: .77rem; }
   .tc-levels-head h2 { font-size: 1.3rem; }
 }
 /* the timeline lines up with the header above the board */
