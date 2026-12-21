@@ -20,19 +20,35 @@
     .grid .btn b { font-family: "JetBrains Mono", monospace; font-size: .95rem; }
     .grid .btn span { color: #8a8fa3; font-size: .8rem; }
     a { color: #a78bfa; }
+    .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin: 0 0 10px; }
+    .themes .btn { min-height: 44px; font-weight: 600; }
+    .themes .btn[aria-pressed="true"] { background: #a78bfa; color: #0c0d18; border-color: #a78bfa; }
+    #about { min-height: 2.6em; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 18px; }
+    .row p { margin: 0; }
   </style>
 </head>
 <body>
   <main>
     <h1>Time Combinator sounds</h1>
-    <p>Every sound in the game. Tap one to hear it. <a href="./">Back to the game</a></p>
+    <p>Pick a sound theme, then tap a sound to hear it. The theme you pick here is the one the game plays. <a href="./">Back to the game</a></p>
+    <div class="themes" id="themes"></div>
+    <p id="about"></p>
+    <div class="row"><button class="btn" id="run">Play a short run</button><p>a few moves, a plate, a door, a key, the portal and the goal, in a row</p></div>
     <div class="grid" id="grid"></div>
-    <div id="cands"></div>
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, candidates, setMuted } from "./sound.js?v=1797872048";
+    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1797874638";
     setMuted(false);
+    const ABOUT = {
+      pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
+      lab: "A clean test lab: servo clicks, air-piston thunks for doors and plates, and smooth synth tones.",
+      beep: "Clean square-wave beeps, like the old sounds, but all from one kit.",
+      wood: "A marimba and woodblocks: knocks for moves and doors, wooden notes for keys and the goal.",
+      glass: "Glass and bells: soft clinks and chimes.",
+      mixed: "What the game had before the themes, for comparison.",
+    };
     // when each one plays in the game
     const WHEN = {
       step: "anyone moves a tile",
@@ -54,27 +70,33 @@
       crush: "a door closes on someone",
       paradox: "a paradox",
     };
-    const names = Object.keys(sfx);
+    const tbar = document.getElementById("themes"), about = document.getElementById("about");
+    function show() {
+      for (const b of tbar.children) b.setAttribute("aria-pressed", b.dataset.t === getTheme());
+      about.innerHTML = `${ABOUT[getTheme()]} <a href="./?theme=${getTheme()}">Play the game with ${THEME_NAMES[getTheme()]}</a>`;
+    }
+    for (const [t, name] of Object.entries(THEME_NAMES)) {
+      const b = document.createElement("button"); b.className = "btn"; b.dataset.t = t; b.textContent = name;
+      b.onclick = () => { setTheme(t); show(); sfx.key(); };
+      tbar.append(b);
+    }
+    show();
     const grid = document.getElementById("grid");
-    names.forEach((n) => {
+    for (const n of Object.keys(sfx)) {
       const b = document.createElement("button");
       b.className = "btn";
       b.innerHTML = `<b>${n}</b><span>${WHEN[n] || ""}</span>`;
       b.onclick = () => sfx[n]();
       grid.append(b);
-    });
-    // options to pick between: each group lists a few, with what's in the game now last
-    const cands = document.getElementById("cands");
-    cands.insertAdjacentHTML("beforeend", `<h2>Candidates</h2><p>Generated door sounds (Seed Audio). The game plays A unless you open it with another one: try them at the door's moment in <a href="./?door=A">A</a>, <a href="./?door=B">B</a>, <a href="./?door=C">C</a> or <a href="./?door=synth">the old synth</a>.</p>`);
-    for (const [group, opts] of Object.entries(candidates)) {
-      cands.insertAdjacentHTML("beforeend", `<h2>${group}</h2>`);
-      const g = document.createElement("div"); g.className = "grid";
-      for (const [label, play] of Object.entries(opts)) {
-        const b = document.createElement("button"); b.className = "btn";
-        b.innerHTML = `<b>${label}</b>`; b.onclick = play; g.append(b);
-      }
-      cands.append(g);
     }
+    // a short made-up run at the game's step pace (150ms a move)
+    const RUN = ["step", "step", "plateDown", "open", "step", "step", "key", "step", "lock", "step", "portal", "back", "step", "bump", "step", "push", "close", "step", "goal", "solved"];
+    let busy = 0;
+    document.getElementById("run").onclick = () => {
+      clearTimeout(busy); let i = 0;
+      const next = () => { if (i >= RUN.length) return; const n = RUN[i++]; sfx[n](); busy = setTimeout(next, n === "back" || n === "goal" ? 400 : 180); };
+      next();
+    };
   </script>
 </body>
 </html>
