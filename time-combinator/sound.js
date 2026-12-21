@@ -189,6 +189,10 @@ Object.assign(themes.glass, {
     buzz(220, 660, 0.26, { type: "square", vol: 0.025, wobble: 70, cut: 3200, attack: 0.01 });
     fm(392, 1372, 1.2, 0.2, { vol: 0.05 }); fm(523, 1830, 1.2, 0.2, { vol: 0.05, at: 0.06 }); fm(784, 2744, 1.2, 0.24, { vol: 0.06, at: 0.12 });
   },
+  // a soft, low glass tap: it plays on every move, so nothing bright (Mike: "a bit high and annoying")
+  step: () => tone(520, 440, 0.04, { vol: 0.06, attack: 0.003 }),
+  // one soft brush stroke with a little weight under it (Mike: "more brushy")
+  push: () => { noise(0.13, { freq: 1300, freq1: 700, q: 0.5, vol: 0.14, attack: 0.025 }); tone(150, 110, 0.08, { vol: 0.07, attack: 0.01 }); },
   // a glass button: a clear tap with a little body when pressed, a lighter, higher tap when let go
   plateDown: () => { fm(880, 1240, 2, 0.07, { vol: 0.11 }); tone(240, 170, 0.05, { vol: 0.12, attack: 0.001 }); },
   plateUp: () => fm(1320, 1860, 1.4, 0.05, { vol: 0.07 }),
