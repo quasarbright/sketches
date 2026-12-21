@@ -26,6 +26,7 @@ let wokeAt = 0;
 function unlock() {
   if (ac && (ac.state === "closed" || ac.state === "interrupted")) { try { ac.close(); } catch {} ac = null; }
   const a = ctx(); if (!a) return;
+  prepare();
   // a silent blip inside the tap, which is what actually unlocks output on iOS
   const b = a.createBuffer(1, 1, 22050), src = a.createBufferSource(); src.buffer = b; src.connect(a.destination); src.start(0);
   // if it still isn't running a moment after a tap, start over with a fresh context on the next one
@@ -39,6 +40,35 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden && ac) { try { ac.close(); } catch {} ac = null; }
 });
 window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
+// recorded samples (generated with Seed Audio, see sounds/): the bytes are fetched once and decoded
+// for each AudioContext, since iOS makes a fresh context after the page was in the background
+const SAMPLES = {};
+const decoded = new WeakMap();
+function loadSample(name) {
+  if (SAMPLES[name]) return;
+  SAMPLES[name] = { bytes: null };
+  fetch(new URL(`./sounds/${name}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((b) => { SAMPLES[name].bytes = b; prepare(); }).catch(() => {});
+}
+// decode every fetched sample for the current context, so the first play has no delay
+function prepare() {
+  if (!ac) return;
+  let m = decoded.get(ac); if (!m) decoded.set(ac, (m = {}));
+  for (const [name, s] of Object.entries(SAMPLES)) {
+    if (!s.bytes || m[name]) continue;
+    m[name] = "pending";
+    ac.decodeAudioData(s.bytes.slice(0)).then((buf) => { m[name] = buf; }, () => { delete m[name]; });
+  }
+}
+function sample(name, { vol = 1 } = {}) {
+  const a = ctx(); if (!a || muted) return;
+  prepare();
+  const buf = decoded.get(a)?.[name]; if (!buf || buf === "pending") return;
+  const src = a.createBufferSource(), g = a.createGain();
+  src.buffer = buf; g.gain.value = vol; src.connect(g); g.connect(master); src.start();
+}
+// which generated door to play: ?door=A, B or C (A by default); ?door=synth plays the old synth one
+const DOOR = (new URLSearchParams(location.search).get("door") || "A").toUpperCase();
+for (const v of "ABC") for (const k of ["open", "close"]) loadSample(`door-${v}-${k}`);
 // every sound below is scaled by this, to sit about as loud as Minesweeper
 const LOUD = 3.5;
 // a tone that slides from f0 to f1 over dur seconds
@@ -82,6 +112,10 @@ function fm(car, mod, index, dur, { vol = 0.1, at = 0, car1 = 0 } = {}) {
 }
 // a struck metal plate: a few inharmonic sine partials that die away fast, high ones first
 const strike = (f, dur, vol, at = 0) => [[1, 1], [2.76, .5], [5.4, .3], [8.93, .18]].forEach(([r, v], i) => tone(f * r, f * r, dur / (1 + i), { type: "sine", vol: vol * v, at }));
+const synthDoor = {
+  open: () => { noise(0.22, { freq: 1100, q: 1.5, vol: 0.12 }); tone(330, 660, 0.2, { type: "sine", vol: 0.09 }); },
+  close: () => { noise(0.18, { freq: 700, q: 1.5, vol: 0.12 }); tone(400, 160, 0.16, { type: "sine", vol: 0.1 }); },
+};
 export const sfx = {
   step: () => tone(220, 180, 0.05, { type: "triangle", vol: 0.12 }),
   bump: () => tone(110, 70, 0.08, { type: "square", vol: 0.09 }),
@@ -93,9 +127,9 @@ export const sfx = {
   // a plate going down or coming back up: a small button click (Mike's pick, "B: button click")
   plateDown: () => { tone(1800, 1800, 0.015, { type: "square", vol: 0.04 }); tone(900, 900, 0.035, { type: "triangle", vol: 0.07, at: 0.01 }); },
   plateUp: () => tone(1300, 1300, 0.015, { type: "square", vol: 0.03 }),
-  // doors slide: an airy whoosh with a rising (opening) or falling (closing) hum
-  open: () => { noise(0.22, { freq: 1100, q: 1.5, vol: 0.12 }); tone(330, 660, 0.2, { type: "sine", vol: 0.09 }); },
-  close: () => { noise(0.18, { freq: 700, q: 1.5, vol: 0.12 }); tone(400, 160, 0.16, { type: "sine", vol: 0.1 }); },
+  // doors: generated samples (Seed Audio); ?door=synth keeps the old synthesized whoosh
+  open: () => (DOOR === "SYNTH" ? synthDoor.open() : sample(`door-${DOOR}-open`)),
+  close: () => (DOOR === "SYNTH" ? synthDoor.close() : sample(`door-${DOOR}-close`)),
   gate: () => { noise(0.25, { freq: 1800, q: 6, vol: 0.12 }); tone(180, 120, 0.25, { type: "square", vol: 0.06 }); },
   // a portal sealing behind whoever went in: a low clunk that closes the whoosh
   seal: () => { tone(220, 70, 0.22, { type: "triangle", vol: 0.16, at: 0.2 }); noise(0.08, { freq: 300, vol: 0.12, at: 0.2 }); },
@@ -106,22 +140,19 @@ export const sfx = {
   crush: () => { noise(0.3, { freq: 200, q: 0.7, vol: 0.4 }); tone(90, 40, 0.3, { type: "square", vol: 0.1 }); },
   paradox: () => { tone(330, 311, 0.6, { type: "sawtooth", vol: 0.05 }); tone(349, 370, 0.6, { type: "sawtooth", vol: 0.05 }); },
 };
-// candidates on the soundboard (sounds.html) for Mike to pick from; not used by the game
+// candidates on the soundboard (sounds.html) for Mike to pick from. The game plays one by ?door=
 export const candidates = {
-  // quick, and built from pitched parts rather than noise (Mike: noise bursts sound like an 808 hi-hat)
   "Door opens": {
-    "P: struck metal panel": () => { strike(190, 0.16, 0.09); tone(110, 70, 0.08, { type: "sine", vol: 0.14 }); },
-    "Q: motor slide": () => { buzz(70, 150, 0.11, { vol: 0.07, wobble: 60, cut: 900, attack: 0.01 }); tone(140, 90, 0.05, { type: "sine", vol: 0.12, at: 0.09 }); },
-    "R: hydraulic whump": () => { tone(380, 120, 0.12, { type: "sine", vol: 0.14 }); tone(190, 60, 0.12, { type: "triangle", vol: 0.1 }); },
-    "S: FM clank": () => fm(170, 240, 6, 0.14, { vol: 0.12 }),
-    "current": () => sfx.open(),
+    "A: sci-fi pneumatic": () => sample("door-A-open"),
+    "B: steel bolt clunk": () => sample("door-B-open"),
+    "C: stone scrape": () => sample("door-C-open"),
+    "old synth": () => synthDoor.open(),
   },
   "Door closes": {
-    "P: struck metal panel": () => { strike(150, 0.18, 0.1); tone(90, 50, 0.1, { type: "sine", vol: 0.18 }); },
-    "Q: motor slide": () => { buzz(150, 70, 0.11, { vol: 0.07, wobble: 60, cut: 900, attack: 0.01 }); tone(110, 60, 0.07, { type: "sine", vol: 0.16, at: 0.09 }); },
-    "R: hydraulic whump": () => { tone(260, 70, 0.13, { type: "sine", vol: 0.16 }); tone(130, 45, 0.13, { type: "triangle", vol: 0.12 }); },
-    "S: FM clank": () => fm(130, 185, 7, 0.16, { vol: 0.13, car1: 110 }),
-    "current": () => sfx.close(),
+    "A: sci-fi pneumatic": () => sample("door-A-close"),
+    "B: steel bolt clunk": () => sample("door-B-close"),
+    "C: stone scrape": () => sample("door-C-close"),
+    "old synth": () => synthDoor.close(),
   },
 };
 window.__tcSound = () => ({ context: ac?.state ?? "none" });

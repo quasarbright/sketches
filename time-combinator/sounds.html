@@ -31,7 +31,7 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, candidates, setMuted } from "./sound.js?v=1797401375";
+    import { sfx, candidates, setMuted } from "./sound.js?v=1797872048";
     setMuted(false);
     // when each one plays in the game
     const WHEN = {
@@ -65,7 +65,7 @@
     });
     // options to pick between: each group lists a few, with what's in the game now last
     const cands = document.getElementById("cands");
-    cands.insertAdjacentHTML("beforeend", `<h2>Candidates</h2><p>Options for the sounds being retuned. "current" is what the game plays now.</p>`);
+    cands.insertAdjacentHTML("beforeend", `<h2>Candidates</h2><p>Generated door sounds (Seed Audio). The game plays A unless you open it with another one: try them at the door's moment in <a href="./?door=A">A</a>, <a href="./?door=B">B</a>, <a href="./?door=C">C</a> or <a href="./?door=synth">the old synth</a>.</p>`);
     for (const [group, opts] of Object.entries(candidates)) {
       cands.insertAdjacentHTML("beforeend", `<h2>${group}</h2>`);
       const g = document.createElement("div"); g.className = "grid";
