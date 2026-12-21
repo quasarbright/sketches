@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797893945";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797893945";
-import { LEVELS } from "./levels.js?v=1797893945";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894247";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797894247";
+import { LEVELS } from "./levels.js?v=1797894247";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -26,9 +26,10 @@ const C = {
   gate: "#c9cbe0", belt: "#8a90c8", gateDark: "#4a4e78",
 };
 // the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
+// `hi` is the shine on a plate: about 1.45 times as bright as `mid` in every color
 const PAL = [
   { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
-  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#506fe6", paleHi: "#f1f4ff" },
+  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#768ef2", paleHi: "#f1f4ff" },
   // battery doors and the battery cells in the walls that run them
   { main: C.batt, mid: "#4c9a3c", dark: C.battDark, shadow: "#14310f", pale: "#e2f8d8", hi: "#6cc153", paleHi: "#f2fff0" },
 ];
