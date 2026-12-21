@@ -170,10 +170,25 @@ const voices = {
   },
 };
 export const themes = { ...Object.fromEntries(Object.entries(voices).map(([k, v]) => [k, score(v)])), mixed };
+// Glass's own versions of a few sounds (Mike 12-21: "battery in should sound more electric, plate
+// noises don't sound right, bump could be a little bigger")
+Object.assign(themes.glass, {
+  // a quick electric charge-up: a buzzing hum that climbs under the three glass notes
+  battery: () => {
+    buzz(110, 330, 0.26, { type: "sawtooth", vol: 0.05, wobble: 70, cut: 2600, attack: 0.01 });
+    buzz(220, 660, 0.26, { type: "square", vol: 0.025, wobble: 70, cut: 3200, attack: 0.01 });
+    fm(392, 1372, 1.2, 0.2, { vol: 0.05 }); fm(523, 1830, 1.2, 0.2, { vol: 0.05, at: 0.06 }); fm(784, 2744, 1.2, 0.24, { vol: 0.06, at: 0.12 });
+  },
+  // a glass button: a clear tap with a little body when pressed, a lighter, higher tap when let go
+  plateDown: () => { fm(880, 1240, 2, 0.07, { vol: 0.11 }); tone(240, 170, 0.05, { vol: 0.12, attack: 0.001 }); },
+  plateUp: () => fm(1320, 1860, 1.4, 0.05, { vol: 0.07 }),
+  // a fuller knock: a deeper glass thud with a low body under it
+  bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
+});
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
 // the theme: ?theme= wins, then the last one picked on the soundboard
-let theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("tc:theme") || "mixed";
-if (!themes[theme]) theme = "mixed";
+let theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("tc:theme") || "glass";
+if (!themes[theme]) theme = "glass";
 export const getTheme = () => theme;
 export function setTheme(t) { if (themes[t]) { theme = t; localStorage.setItem("tc:theme", t); } }
 // what main.js calls: each name plays the current theme's version
