@@ -16,7 +16,9 @@
     p { color: #8a8fa3; margin: 0 0 18px; }
     h2 { font-size: 1.05rem; margin: 28px 0 4px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); grid-auto-rows: 1fr; gap: 10px; }
-    .grid .btn { display: grid; gap: 2px; height: auto; min-height: 64px; padding: 10px 12px; text-align: left; align-content: center; }
+    .grid .btn { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; height: auto; min-height: 64px; padding: 10px 12px; text-align: left; align-content: start; transition: background .12s, border-color .12s; }
+    .grid .btn i { grid-row: 1; grid-column: 2; align-self: center; font-style: normal; color: #a78bfa; font-size: .8rem; }
+    .grid .btn.lit { background: #2c2550; border-color: #a78bfa; }
     .grid .btn b { font-family: "JetBrains Mono", monospace; font-size: .95rem; }
     .grid .btn span { color: #8a8fa3; font-size: .8rem; }
     a { color: #a78bfa; }
@@ -39,7 +41,7 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1797874638";
+    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1797874738";
     setMuted(false);
     const ABOUT = {
       pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
@@ -49,7 +51,8 @@
       glass: "Glass and bells: soft clinks and chimes.",
       mixed: "What the game had before the themes, for comparison.",
     };
-    // when each one plays in the game
+    // a plain name for each sound and when it plays in the game (gate is left out: no level has one)
+    const NAME = { step: "step", bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate pressed", plateUp: "plate released", open: "door opens", close: "door closes", seal: "portal seals", portal: "into the portal", back: "back to t=0", goal: "goal", solved: "solved", crush: "crushed", paradox: "paradox" };
     const WHEN = {
       step: "anyone moves a tile",
       bump: "a move is blocked, or two things hit",
@@ -68,7 +71,7 @@
       goal: "reaching the goal",
       solved: "solving the level",
       crush: "a door closes on someone",
-      paradox: "a paradox",
+      paradox: "the timeline can't settle: a past self can't do what it did",
     };
     const tbar = document.getElementById("themes"), about = document.getElementById("about");
     function show() {
@@ -82,19 +85,22 @@
     }
     show();
     const grid = document.getElementById("grid");
-    for (const n of Object.keys(sfx)) {
+    const cards = {};
+    // light a card briefly while its sound plays, so a quiet one still shows it fired
+    const play = (n) => { sfx[n](); const c = cards[n]; c.classList.add("lit"); clearTimeout(c._t); c._t = setTimeout(() => c.classList.remove("lit"), 220); };
+    for (const n of Object.keys(NAME)) {
       const b = document.createElement("button");
       b.className = "btn";
-      b.innerHTML = `<b>${n}</b><span>${WHEN[n] || ""}</span>`;
-      b.onclick = () => sfx[n]();
-      grid.append(b);
+      b.innerHTML = `<b>${NAME[n]}</b><i aria-hidden="true">▶</i><span style="grid-column: 1 / -1">${WHEN[n] || ""}</span>`;
+      b.onclick = () => play(n);
+      grid.append(cards[n] = b);
     }
     // a short made-up run at the game's step pace (150ms a move)
     const RUN = ["step", "step", "plateDown", "open", "step", "step", "key", "step", "lock", "step", "portal", "back", "step", "bump", "step", "push", "close", "step", "goal", "solved"];
     let busy = 0;
     document.getElementById("run").onclick = () => {
       clearTimeout(busy); let i = 0;
-      const next = () => { if (i >= RUN.length) return; const n = RUN[i++]; sfx[n](); busy = setTimeout(next, n === "back" || n === "goal" ? 400 : 180); };
+      const next = () => { if (i >= RUN.length) return; const n = RUN[i++]; play(n); busy = setTimeout(next, n === "back" || n === "goal" ? 400 : 180); };
       next();
     };
   </script>
