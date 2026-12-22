@@ -12,14 +12,15 @@ export const LEVELS = [
     chapter: "Echoes",
     name: "Paperweight",
     map: `
-##########
-#Spc...DG#
-#......###
-##########`,
-    // no portal yet: you walk over the plate and see the door open, then shut. Go round below and
-    // push the crate back onto the plate to keep it open
+########
+#S.p.DG#
+#..c..##
+#.....##
+########`,
+    // no portal yet (Mike's map): walk over the plate and see the door open, then shut. Go round
+    // below the crate and push it up onto the plate to keep the door open
     solution: [
-      ["down", "right", "right", "right", "up", "left", ...rep("right", 5)],
+      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
     ],
   },
   {
