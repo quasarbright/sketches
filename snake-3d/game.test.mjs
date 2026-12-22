@@ -99,6 +99,22 @@ test("a bent neck stays joined to the body and puts the head where it's told", a
   assert.deepEqual(bent.tip.p, tip);
 });
 
+test("a neck pulled back or turned aside bends smoothly, with no folds", async () => {
+  const { bendNeck } = await import("./neck.mjs");
+  const g = G.newGame(() => 0.5);
+  g.egg = [6, 6, 6];
+  for (let i = 0; i < 60; i++) { G.turn(g, 0.03, 0); G.advance(g, 1 / 60); }
+  const side = G.vec.cross(g.fwd, g.up);
+  for (const turn of [-1, 0, 1]) {
+    const fwd = G.vec.unit(G.vec.add(g.fwd, side, turn)), bent = bendNeck(g, G.endOf(g), G.vec.add(g.pos, g.fwd, -0.9), fwd, g.up);
+    const line = [...bent.points.map((q) => q.p), bent.tip.p];
+    for (let i = 2; i < line.length; i++) {
+      const bend = G.vec.dot(G.vec.unit(G.vec.sub(line[i], line[i - 1])), G.vec.unit(G.vec.sub(line[i - 1], line[i - 2])));
+      assert.ok(bend > 0.8, `turned ${turn}, joint ${i} folds: ${bend}`);
+    }
+  }
+});
+
 test("the camera's way out of the room keeps clear of the snake", async () => {
   const { planWatch, along } = await import("./watch.mjs");
   const body = Array.from({ length: 60 }, (_, i) => [0, 0, i * G.STEP - 4.8]); // a straight tail, bitten from +x
