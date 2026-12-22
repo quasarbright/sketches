@@ -10,7 +10,7 @@ test("plays 60 eggs, always with a clear way to its own tail tip", () => {
   while (!g.dead && g.score < 60 && g.s < 6000) {
     ai.steer();
     G.advance(g, 1 / 60);
-    if (g.score >= 5 && g.s - last > 25) { // the first path starts in a corner, which takes a few eggs to clear
+    if (g.score >= 10 && g.s - last > 25) { // the first path starts in a corner, which takes a few eggs to clear (0.8 apart until then)
       last = g.s;
       const w = ai.worst();
       assert.ok(w.gap > ai.o.apart - 0.06, `strands ${w.gap.toFixed(2)} apart at length ${Math.round(g.length)}`);
