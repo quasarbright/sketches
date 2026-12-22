@@ -1,7 +1,7 @@
 // Everything drawn in 3D: the room, the tail, the egg, and the two cameras (your eyes, and a view
 // of the whole room from outside for the start screen and after a crash).
 import * as THREE from "three";
-import { HALF, RADIUS, STEP, RADIUS_GLSL, wallAhead, frontOf, endOf, lastIndex, settledIndex, tailPoint, nearestOnTail } from "./game.mjs";
+import { LUMPS, GAP, HALF, RADIUS, STEP, RADIUS_GLSL, wallAhead, frontOf, endOf, lastIndex, settledIndex, tailPoint, nearestOnTail } from "./game.mjs";
 import { createHead, NOSE } from "./head.mjs";
 import { bendNeck } from "./neck.mjs";
 import { planWatch, along as curve } from "./watch.mjs";
@@ -14,6 +14,8 @@ const coarse = matchMedia("(pointer: coarse)").matches;
 
 /** Over a top corner: where the outside view starts. */
 export const CORNER = { yaw: 0.62, pitch: 0.4, zoom: 1 };
+
+const ramp = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
@@ -89,7 +91,7 @@ export function createView(canvas) {
   scene.add(mark);
 
   // ---------- the tail: a tube that gets rings added at the front ----------
-  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uHead: { value: 0 }, uBite: { value: new THREE.Vector3() }, uGulp: { value: [0, 1, 2].map(() => new THREE.Vector2()) } };
+  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uHead: { value: 0 }, uBite: { value: new THREE.Vector3() }, uGulp: { value: Array.from({ length: LUMPS }, () => new THREE.Vector2()) } };
   const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
   tail.uSkin.value = tail.uBump.value = blank;
   const VERT_HEAD = `attribute vec3 along; attribute vec2 aPath;
@@ -266,10 +268,10 @@ export function createView(canvas) {
   meal.castShadow = true; meal.visible = meal.userData.on = false;
   scene.add(meal);
   const GULP = 0.2, mealFrom = V(), throat = V();
-  let mealAge = 9, lumps = [];
+  let mealAge = 9, lumps = []; // how far along the body each swallowed egg is, 0 to 1, newest first
   /** Swallow the egg that was here. */
   function eat(at) { mealFrom.fromArray(at); mealAge = 0; eggAge = 0; }
-  function updateMeal(dt, whole) {
+  function updateMeal(g, dt, whole) {
     const was = mealAge;
     mealAge += dt;
     const on = mealAge < GULP, k = Math.min(1, mealAge / GULP);
@@ -277,8 +279,11 @@ export function createView(canvas) {
     meal.position.copy(mealFrom).lerp(throat.set(0, -0.2, -0.2).applyMatrix4(head.matrixWorld), k * k);
     meal.quaternion.copy(egg.quaternion);
     meal.scale.setScalar(1 - 0.5 * k * k);
-    if (was < GULP && !on) { rig.gulp(); lumps.unshift(0); lumps.length = Math.min(3, lumps.length); }
-    lumps = lumps.map((d) => d + dt * 9).filter((d) => d < 16);
+    if (was < GULP && !on) { rig.gulp(); lumps.unshift(0); lumps.length = Math.min(LUMPS, lumps.length); }
+    // each one goes the length of the snake, shrinking all the way, and is gone before the tail end
+    const way = GAP + g.length - 2, step = (dt * Math.max(9, way / 12)) / way;
+    lumps = lumps.map((f) => f + step).filter((f) => f < 1);
+    tail.uGulp.value.forEach((u, i) => { const f = lumps[i] ?? 1; u.set(g.s - f * way - arcZero, 0.55 * (1 - f) ** 0.8 * ramp(0, 1.2, f * way)); });
     return on;
   }
   // bits of shell that fly past when you eat one
@@ -416,13 +421,11 @@ export function createView(canvas) {
     far.y = 1 - (y0 + y1);
   }
   // ---------- biting your own tail ----------
-  // The head pulls back with its mouth open, strikes, and bites the spot it ran into. The end of the
-  // neck and the head go where the bite needs them, and bendNeck works out the bend in between.
-  const STRIKE = 1.25, REAR = 1.35;                   // when, and how far back it goes first
+  // The head goes where the bite needs it, and bendNeck works out the bend behind it.
   const JAWS = V().set(0, -0.48, -0.92);              // the middle of what's bitten, from the end of the neck
-  const ramp = (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
+  const BITE = 0.7;                                   // how open the mouth is around it
   let bitten = null;
-  const biteQ = new THREE.Quaternion(), headQ = new THREE.Quaternion(), headP = V();
+  const biteQ = new THREE.Quaternion();
   function findBite(g) {
     const arc = nearestOnTail(g, g.pos), i = Math.round(arc / STEP), at = V().fromArray(tailPoint(g, i).p);
     const along = V().fromArray(tailPoint(g, Math.min(i + 1, lastIndex(g))).p).sub(V().fromArray(tailPoint(g, Math.max(i - 1, g.base)).p)).normalize();
@@ -433,41 +436,17 @@ export function createView(canvas) {
     if (over.dot(V().fromArray(g.up)) < 0) over.negate();
     const look = dir.clone().addScaledVector(over, 0.3).normalize(); // the jaw opens farther down than the top does up
     biteQ.setFromRotationMatrix(new THREE.Matrix4().lookAt(V(), look, over));
-    const found = { g, arc, at, dir, q: biteQ.clone(), bend: bendNeck(g, arc) };
-    // plan the camera around the snake as it will be, neck bent and all
-    const face = [V().set(0, 0, -1), V().set(0, 1, 0)].map((v) => v.applyQuaternion(found.q).toArray());
-    const [ready, bit] = [REAR, 0].map((back) => jawsAt(found, back));
-    const body = [], bent = bendNeck(g, arc)(bit.toArray(), ...face, 240);
+    const q = biteQ.clone(), tip = JAWS.clone().applyQuaternion(q).negate().add(at).clampScalar(-HALF + 0.55, HALF - 0.55);
+    const [face, crown] = [V().set(0, 0, -1), V().set(0, 1, 0)].map((v) => v.applyQuaternion(q).toArray());
+    const bent = bendNeck(g, arc, tip.toArray(), face, crown);
+    const body = []; // the snake as it will be, for the camera to stay out of
     for (let i = Math.max(g.base, Math.ceil(endOf(g) / STEP)); i < bent.from; i++) body.push(tailPoint(g, i).p);
-    for (let i = bent.from; i * STEP < frontOf(g); i++) body.push(tailPoint(g, i).p);
-    const mid = (p) => p.clone().add(V().set(0, 0.1, -0.5).applyQuaternion(found.q)).toArray();
-    found.watch = planWatch({
-      body, neck: bent.points.map((p) => p.p), heads: [mid(ready), mid(bit)], eye: g.pos, fwd: g.fwd,
+    const found = { g, arc, at, q, tip, neck: bent, watch: planWatch({
+      body: [...body, ...bent.points.map((p) => p.p)], tail: body, head: V().set(0, 0.1, -0.5).applyQuaternion(q).add(tip).toArray(),
       at: at.toArray(), dir: dir.toArray(), over: over.toArray(), side: along.toArray(), far: farP.toArray(),
-    });
+    }) };
     return found;
   }
-  /** Where the neck ends for the jaws to be this far short of the bite. */
-  function jawsAt({ at, dir, q }, back) {
-    const p = JAWS.clone().applyQuaternion(q).negate().add(at).addScaledVector(dir, -back);
-    return p.clampScalar(-HALF + 0.55, HALF - 0.55);
-  }
-  /** Where the head is this long after the crash, and how open the mouth is. */
-  function bite(g, since) {
-    const { q, bend } = bitten;
-    const rear = ramp(0.55, 1, since), hit = ramp(STRIKE, STRIKE + 0.14, since);
-    // now and then it tugs at it
-    const beat = Number.isFinite(since) ? (since - STRIKE) % 2.4 : 0, tug = since > STRIKE + 1 ? Math.sin(ramp(0, 0.5, beat) * Math.PI * 4) * 0.5 : 0;
-    headP.copy(jawsAt(bitten, REAR * (1 - hit) + 0.09 * Math.abs(tug)));
-    headP.lerp(V().fromArray(g.pos), 1 - rear);
-    headQ.copy(eyeQ).slerp(q, rear);
-    if (tug) headQ.multiply(q4.setFromAxisAngle(s3.set(0, 0, 1), tug * 0.14));
-    neck = bend(headP.toArray(), V().set(0, 0, -1).applyQuaternion(headQ).toArray(), V().set(0, 1, 0).applyQuaternion(headQ).toArray(), since === Infinity ? 240 : 0);
-    const shut = ramp(STRIKE + 0.1, STRIKE + 0.17, since);
-    tail.uBite.value.z = 0.16 * shut + 0.05 * Math.abs(tug);
-    return ramp(0.65, 1.05, since) * (1 - 0.3 * shut);
-  }
-
   // After a wall crash the head is drawn far enough back along its path that none of it is past a wall.
   const EDGES = [[0, 0, -NOSE - 0.2], [0.8, 0, -0.4], [-0.8, 0, -0.4], [0.5, 0.52, -0.7], [-0.5, 0.52, -0.7], [0, -0.45, -0.4], [0.42, -0.1, -1.18], [-0.42, -0.1, -1.18]];
   function backOff(g) {
@@ -485,7 +464,7 @@ export function createView(canvas) {
   function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 }, orbit = CORNER, since = Infinity, pose = null } = {}) {
     updateBits(dt);
     // a head that hit the wall is drawn with its nose against it, not sticking through
-    const whole = out > (g.dead === "tail" ? 0.1 : 0.07); // by then the camera is clear of the neck
+    const whole = g.dead === "tail" || out > 0.07; // by then the camera is clear of the neck
     const back = g.dead === "wall" ? backOff(g) : 0;
     const pos = x3.set(0, 0, 0).fromArray(g.pos), fwd = z3.fromArray(g.fwd);
     basis.lookAt(pos, V().copy(pos).add(fwd), up.fromArray(g.up));
@@ -497,36 +476,33 @@ export function createView(canvas) {
     head.quaternion.copy(eyeQ);
     neck = null;
     tail.uBite.value.set(0, 0, 0);
-    let mouth = null;
-    if (g.dead === "tail") {
+    if (g.dead === "tail") { // it's already biting when the view leaves its eyes
       if (bitten?.g !== g) { outside(free, orbit); bitten = findBite(g); }
-      if (whole) { mouth = bite(g, since); head.position.copy(headP); head.quaternion.copy(headQ); }
+      neck = bitten.neck;
+      head.position.copy(bitten.tip); head.quaternion.copy(bitten.q);
     }
     updateTail(g, whole, back);
-    if (g.dead === "tail") { tail.uBite.value.x = bitten.arc - arcZero; tail.uBite.value.y = 1; }
+    if (g.dead === "tail") tail.uBite.value.set(bitten.arc - arcZero, 1, 0.16); // red, and squeezed a little
     head.updateMatrixWorld(true);
-    const eating = updateMeal(dt, whole);
-    tail.uGulp.value.forEach((u, i) => u.set(g.s - (lumps[i] || 0) - arcZero, i in lumps ? 0.42 * ramp(0, 1.2, lumps[i]) * ramp(16, 11, lumps[i]) : 0));
+    const eating = updateMeal(g, dt, whole);
     // the mouth opens as you come up to an egg, and stays open until it's in
     const toEgg = V().fromArray(g.egg).sub(pos), near_ = toEgg.length(), facing = toEgg.dot(fwd) / near_;
     const want = g.dead ? 0 : eating ? 1 : ramp(3.6, 2, near_) * ramp(0.35, 0.7, facing);
     rig.move(g.dead && since === Infinity ? 1 : dt, { want, dead: g.dead });
-    if (mouth !== null) rig.now.mouth = mouth;
-    if (g.dead === "tail" && since < STRIKE + 1.6) rig.now.shut = 0; // no blinking through the bite
+    if (g.dead === "tail") {
+      rig.now.mouth = BITE;
+      if (since < 1.2) rig.now.shut = 0; // no blinking up close
+    }
     rig.pose(pose || rig.now);
     const eye = V().copy(pos);
-    const step = 1 - (1 - Math.min(1, since / 0.2)) ** 3; // out of the tail, if that's what you hit
-    if (g.dead === "tail") eye.lerp(V().fromArray(bitten.watch.start), step);
-    else if (g.dead) eye.addScaledVector(fwd, -0.35);
-    if (out > 0 && g.dead === "tail") {
-      // over to the side to watch the bite, then out of the room
-      const go = ramp(0, 0.24, out), leave = ramp(0.6, 1, out);
+    if (g.dead) eye.addScaledVector(fwd, -0.35);
+    if (g.dead === "tail") {
+      // cut to the bite as the screen flashes, then straight out of the room
+      const { seat, via } = bitten.watch, k = ramp(0, 1, out);
       outside(free, orbit);
-      const { start, seat, viaIn, viaOut } = bitten.watch;
-      camera.position.fromArray(leave ? curve(seat, viaOut, farP.toArray(), leave) : curve(start, viaIn, seat, go));
-      headQ.setFromRotationMatrix(basis.lookAt(camera.position, V().copy(bitten.at).addScaledVector(bitten.dir, -0.5).multiplyScalar(1 - leave), V().set(0, 1, 0)));
-      camera.quaternion.copy(eyeQ).slerp(headQ, ramp(0, 0.2, out));
-      far.x *= leave; far.y *= leave;
+      camera.position.fromArray(curve(seat, via, farP.toArray(), k));
+      camera.quaternion.setFromRotationMatrix(basis.lookAt(camera.position, V().copy(bitten.at).lerp(head.position, 0.4).multiplyScalar(1 - k), V().set(0, 1, 0)));
+      far.x *= k; far.y *= k;
     } else if (out > 0) {
       const k = out * out * (3 - 2 * out);
       outside(free, orbit);
@@ -543,7 +519,7 @@ export function createView(canvas) {
     if (shake) camera.position.addScaledVector(up, Math.sin(shake * 40) * 0.07 * shake).addScaledVector(V().crossVectors(fwd, up), Math.sin(shake * 53) * 0.07 * shake);
     // 75 degrees up and down, or more on a tall screen, so the sides aren't too narrow
     const tall = Math.min(100, Math.max(75, (2 * Math.atan(Math.tan((62 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI));
-    camera.fov = tall + (FAR_FOV - tall) * Math.min(1, out * (g.dead === "tail" ? 3 : 1.1));
+    camera.fov = g.dead === "tail" ? 50 + (FAR_FOV - 50) * out : tall + (FAR_FOV - tall) * Math.min(1, out * 1.1);
     // slide the picture so the room sits in the part of the screen the menu doesn't cover
     if (out > 0) camera.setViewOffset(W, H, (-far.x * out * W) / 2, (far.y * out * H) / 2, W, H); else camera.clearViewOffset();
     if (api.close) { camera.position.copy(api.close.from); camera.up.set(0, 1, 0); camera.lookAt(api.close.at); camera.fov = 40; camera.clearViewOffset(); } // for tests and pictures
@@ -553,7 +529,7 @@ export function createView(canvas) {
     mark.visible = out > 0 && g.dead === "wall";
     egg.position.fromArray(g.egg);
     renderer.clear();
-    drawMirrors(g.s - 0.12 - head.position.distanceTo(neck ? headP : pos));
+    drawMirrors(g.s - 0.12 - head.position.distanceTo(neck ? head.position : pos));
     renderer.clearDepth();
     renderer.render(scene, camera);
   }
