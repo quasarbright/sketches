@@ -40,7 +40,10 @@
     <div class="k-menu">
       <h1 class="k-title" id="title">3D Snake</h1>
       <div class="k-controls" id="controls">
-      <button class="k-btn is-green is-big" id="playBtn">Play</button>
+      <div class="k-buttons">
+        <button class="k-btn is-green is-big" id="playBtn">Play</button>
+        <button class="k-btn" id="newBtn" hidden>New Game</button>
+      </div>
       <p class="k-hint" id="hint"></p>
       <div class="k-row">
         <label class="k-slider" title="how far you turn when you move the mouse or drag"><span>Turn speed</span><input type="range" id="sens" min="0" max="100" step="1"></label>
@@ -57,11 +60,12 @@
       <p class="k-why" id="why"></p>
       <div class="k-results">
         <div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div>
-        <div class="k-stat"><span>Best</span><b id="overBest"></b></div>
+        <div class="k-stat"><span id="overBestLabel">Best</span><b id="overBest"></b></div>
       </div>
       <button class="k-btn is-green" id="againBtn">New Game</button>
     </div>
   </div>
+  <div class="k-hit" id="hit"></div>
   <div class="k-fade" id="fade"></div>
 
   <template id="aboutTpl">

@@ -1,7 +1,7 @@
 // Everything drawn in 3D: the room, the tail, the egg, and the two cameras (your eyes, and a view
 // of the whole room from outside for the start screen and after a crash).
 import * as THREE from "three";
-import { HALF, RADIUS, STEP, RADIUS_GLSL, frontOf, endOf, lastIndex, settledIndex, tailPoint } from "./game.mjs";
+import { HALF, RADIUS, STEP, RADIUS_GLSL, wallAhead, frontOf, endOf, lastIndex, settledIndex, tailPoint } from "./game.mjs";
 
 const AROUND = 24;                              // sides of the tail's cross-section
 const TILE = 2 * (2 * Math.PI * RADIUS);        // one skin tile is as long as two trips around the body
@@ -35,7 +35,7 @@ export function createView(canvas) {
 
   // ---------- the room ----------
   const room = { uEye: { value: new THREE.Vector3() }, uWarn: { value: 1 } };
-  const walls = new THREE.MeshLambertMaterial({ side: THREE.BackSide });
+  const walls = new THREE.MeshLambertMaterial({ side: THREE.BackSide, dithering: true });
   walls.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, room);
     s.vertexShader = s.vertexShader
@@ -60,20 +60,27 @@ export function createView(canvas) {
         wall *= shade;
         wall = mix(wall, wall * 1.9 + .02, line);
         // the patch of wall you're about to reach turns red
-        float near = uWarn * smoothstep(5., .8, distance(vAt, uEye));
-        wall = mix(wall, vec3(.85, .10, .13), near * (.5 + .4 * line));
+        float near = uWarn * smoothstep(5., 1.6, distance(vAt, uEye));
+        wall = mix(wall, vec3(.80, .05, .08), near * (.72 + .28 * line));
         diffuseColor.rgb = wall;`);
   };
   const cube = new THREE.Mesh(new THREE.BoxGeometry(2 * HALF, 2 * HALF, 2 * HALF), walls);
   cube.receiveShadow = true;
   scene.add(cube);
+  // from outside you look in through the near walls, so a crash into one of those gets its own red mark
+  const mark = new THREE.Mesh(cube.geometry, new THREE.ShaderMaterial({
+    uniforms: room, transparent: true, depthWrite: false,
+    vertexShader: "varying vec3 vAt; void main() { vAt = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: "varying vec3 vAt; uniform vec3 uEye; void main() { gl_FragColor = vec4(1., .3, .38, .8 * smoothstep(3.2, .4, distance(vAt, uEye))); }",
+  }));
+  scene.add(mark);
 
   // ---------- the tail: a tube that gets rings added at the front ----------
-  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uFlash: { value: 0 } };
+  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uHit: { value: new THREE.Vector4() } };
   const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
   tail.uSkin.value = tail.uBump.value = blank;
   const VERT_HEAD = `attribute vec3 along; attribute vec2 aPath;
-    uniform float uFront, uEnd; varying vec2 vSkin; varying vec3 vWorld; ${RADIUS_GLSL}`;
+    uniform float uFront, uEnd; varying vec2 vSkin; varying vec3 vWorld; varying float vCap; ${RADIUS_GLSL}`;
   const VERT_POS = "vec3 transformed = position + normal * radiusAt(aPath.x);";
   const tubeVertex = (s) => {
     s.vertexShader = s.vertexShader
@@ -82,7 +89,8 @@ export function createView(canvas) {
         float slope = clamp((radiusAt(aPath.x + .05) - radiusAt(aPath.x - .05)) / .1, -6., 6.);
         vec3 objectNormal = normalize(normal - along * slope);`)
       .replace("#include <begin_vertex>", VERT_POS + `
-        vSkin = vec2(aPath.y, ${(1 - 440 / 2048).toFixed(5)} + skinAt(aPath.x - uEnd) / ${TILE.toFixed(6)}); vWorld = transformed;`);
+        vSkin = vec2(aPath.y, ${(1 - 440 / 2048).toFixed(5)} + skinAt(aPath.x - uEnd) / ${TILE.toFixed(6)}); vWorld = transformed;
+        vCap = smoothstep(.75, .4, uFront - aPath.x);`);
   };
   const skin = new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0, side: THREE.DoubleSide });
   skin.onBeforeCompile = (s) => {
@@ -90,7 +98,7 @@ export function createView(canvas) {
     tubeVertex(s);
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>
-        varying vec2 vSkin; varying vec3 vWorld; uniform sampler2D uSkin, uBump; uniform float uHasSkin, uHasBump, uFlash;
+        varying vec2 vSkin; varying vec3 vWorld; varying float vCap; uniform sampler2D uSkin, uBump; uniform float uHasSkin, uHasBump; uniform vec4 uHit;
         // stand-in pattern until the painted skin loads: a light belly and dark diamonds down the back
         vec3 plainSkin(vec2 uv) {
           float back = abs(uv.x - .5) * 2., d = back * 1.6 + abs(fract(uv.y * 3.) - .5) * 1.5, w = fwidth(d);
@@ -100,19 +108,23 @@ export function createView(canvas) {
         }`)
       .replace("#include <color_fragment>", `
         diffuseColor.rgb = uHasSkin > .5 ? texture2D(uSkin, vSkin).rgb : plainSkin(vSkin);
+        // scales would pinch together on the rounded front, so it's plain
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.012, .10, .055), vCap);
+        // the piece you ran into stays red
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .09, .14), uHit.w * smoothstep(1.9, 1., distance(vWorld, uHit.xyz)));
         // a little darker where it's close to a wall
         vec3 gap = ${HALF.toFixed(1)} - abs(vWorld);
         diffuseColor.rgb *= mix(.62, 1., smoothstep(0., 1.8, min(gap.x, min(gap.y, gap.z))));`)
       .replace("#include <normal_fragment_maps>", `
         if (uHasBump > .5) { // light the scales as real bumps, from their height map
-          float h = texture2D(uBump, vSkin).r * .02;
+          float h = texture2D(uBump, vSkin).r * .02 * (1. - vCap);
+          h *= smoothstep(.08, .4, abs(dot(normal, normalize(vViewPosition)))); // no sparkle along the edges
           vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
           vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
           float det = dot(sx, r1);
           vec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
           normal = normalize(abs(det) * normal - grad);
-        }`)
-      .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += vec3(.9, .08, .1) * uFlash;");
+        }`);
   };
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
   depth.onBeforeCompile = (s) => { Object.assign(s.uniforms, tail); tubeVertex(s); s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", ""); };
@@ -172,8 +184,8 @@ export function createView(canvas) {
   }
 
   let drawn = null, settled = -1;
-  function updateTail(g, whole) {
-    const front = whole ? g.s + 0.45 : frontOf(g), end = Math.min(endOf(g), front);
+  function updateTail(g, whole, back) {
+    const front = whole ? g.s + 0.45 - back : frontOf(g), end = Math.min(endOf(g), front);
     const lo = Math.max(g.base, Math.floor(end / STEP) - 1), last = lastIndex(g);
     if (g !== drawn || last + 2 - first >= cap) { // a new game, or out of room: start the buffers over
       const live = last - lo + 2;
@@ -202,13 +214,17 @@ export function createView(canvas) {
 
   // ---------- the head (you only see it from outside) ----------
   const head = new THREE.Group();
+  const NOSE = 1.4; // how far the head reaches ahead of its center
+  let scalp;
   {
     const green = new THREE.MeshStandardMaterial({ color: "#2f9d57", roughness: 0.45 });
     const jaw = new THREE.MeshStandardMaterial({ color: "#b9d98a", roughness: 0.5 });
+    scalp = green;
     const ball = new THREE.SphereGeometry(1, 40, 28);
-    const add = (mat, pos, scale) => { const m = new THREE.Mesh(ball, mat); m.position.set(...pos); m.scale.set(...scale); m.castShadow = m.receiveShadow = true; head.add(m); return m; };
-    add(green, [0, 0.06, -0.3], [0.62, 0.42, 0.88]);
-    add(jaw, [0, -0.1, -0.3], [0.56, 0.32, 0.82]);
+    const skull = new THREE.SphereGeometry(1, 48, 32).rotateY(-Math.PI / 2).rotateX(-Math.PI / 2); // so the skin runs nose to neck
+    const add = (mat, pos, scale, shape = ball) => { const m = new THREE.Mesh(shape, mat); m.position.set(...pos); m.scale.set(...scale); m.castShadow = m.receiveShadow = true; head.add(m); return m; };
+    add(green, [0, 0.06, -0.3], [0.62, 0.42, 0.88], skull);
+    add(jaw, [0, -0.1, -0.3], [0.5, 0.28, 0.8]);
     const white = new THREE.MeshStandardMaterial({ color: "#ffe08a", roughness: 0.2 });
     const black = new THREE.MeshStandardMaterial({ color: "#10140f", roughness: 0.15 });
     for (const s of [-1, 1]) {
@@ -234,7 +250,7 @@ export function createView(canvas) {
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vEgg;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvEgg = position;");
     s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>
       varying vec3 vEgg;
-      vec3 rnd(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx); }`)
+      vec3 rnd(vec3 p) { return fract(sin(vec3(dot(p, vec3(127.1, 311.7, 74.7)), dot(p, vec3(269.5, 183.3, 246.1)), dot(p, vec3(113.5, 271.9, 124.6)))) * 43758.5453); }`)
       .replace("#include <color_fragment>", `
         vec3 q = vEgg * 9.; float spot = 0.;
         for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
@@ -260,6 +276,7 @@ export function createView(canvas) {
   function burst(at, fwd) {
     bitAge = 0; eggAge = 0;
     bitList = Array.from({ length: BITS }, () => ({
+      from: Math.random() * 6.3,
       p: new THREE.Vector3(...at.map((c) => c + (Math.random() - 0.5) * 0.8)), spin: new THREE.Vector3(Math.random(), Math.random(), Math.random()).normalize(),
       v: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 2.5).addScaledVector(new THREE.Vector3(...fwd), 8.5),
     }));
@@ -270,7 +287,7 @@ export function createView(canvas) {
     bits.visible = bitAge < 0.7;
     if (bits.visible) bitList.forEach((b, i) => {
       b.p.addScaledVector(b.v, dt); b.v.y -= 9 * dt;
-      m4.compose(b.p, q4.setFromAxisAngle(b.spin, bitAge * 14), s3.setScalar((1 - (bitAge / 0.7) ** 2) * Math.min(1, b.p.distanceTo(camera.position) / 1.2)));
+      m4.compose(b.p, q4.setFromAxisAngle(b.spin, b.from + bitAge * 14), s3.setScalar((1 - (bitAge / 0.7) ** 2) * Math.min(1, b.p.distanceTo(camera.position) / 1.2)));
       bits.setMatrixAt(i, m4);
     });
     bits.instanceMatrix.needsUpdate = true;
@@ -312,20 +329,34 @@ export function createView(canvas) {
     far.y = 1 - (y0 + y1) - (b[2] + b[3]) / 2;
   }
   /** out: 0 is through the snake's eyes, 1 is the whole room from outside. */
-  function render(g, { out = 0, dt = 0, flash = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 } } = {}) {
+  function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 } } = {}) {
     updateBits(dt);
-    updateTail(g, out > 0);
+    // a head that hit the wall is drawn with its nose against it, not sticking through
+    const whole = out > 0.07; // by then the camera has risen clear of the neck
+    const back = whole && g.dead === "wall" ? Math.max(0, NOSE - wallAhead(g.pos, g.fwd)) : 0;
+    updateTail(g, whole, back);
     const pos = x3.set(0, 0, 0).fromArray(g.pos), fwd = z3.fromArray(g.fwd);
     basis.lookAt(pos, V().copy(pos).add(fwd), up.fromArray(g.up));
     eyeQ.setFromRotationMatrix(basis);
-    head.visible = out > 0.12;
-    head.position.copy(pos); head.quaternion.copy(eyeQ);
+    head.visible = whole;
+    if (back) head.position.fromArray(tailPoint(g, Math.round((g.s - back) / STEP)).p); else head.position.copy(pos);
+    head.quaternion.copy(eyeQ);
+    const eye = V().copy(pos);
+    if (g.dead) eye.addScaledVector(fwd, -0.35); // just outside what you hit
     if (out > 0) {
       const k = out * out * (3 - 2 * out);
       outside(free);
-      camera.position.lerpVectors(pos, farP, k);
-      camera.quaternion.slerpQuaternions(eyeQ, farQ, Math.min(1, k * 1.15));
-    } else { camera.position.copy(pos); camera.quaternion.copy(eyeQ); }
+      // straight back into the room first, then out, watching the crash the whole way
+      const via = V().copy(pos).addScaledVector(fwd, -6);
+      camera.position.copy(eye).multiplyScalar((1 - k) ** 2).addScaledVector(via, 2 * k * (1 - k)).addScaledVector(farP, k * k)
+        .addScaledVector(up, 1.6 * Math.min(1, out * 9) * (1 - k));
+      if (k < 1) {
+        const at = V().copy(pos).addScaledVector(fwd, 0.5 * (1 - k)).multiplyScalar(1 - k);
+        const over = V().copy(up).multiplyScalar(1 - k).add(V().set(0.01, k, 0.01));
+        camera.quaternion.setFromRotationMatrix(basis.lookAt(camera.position, at, over));
+      } else camera.quaternion.copy(farQ);
+    } else { camera.position.copy(eye); camera.quaternion.copy(eyeQ); }
+    if (shake) camera.position.addScaledVector(up, Math.sin(shake * 40) * 0.07 * shake).addScaledVector(V().crossVectors(fwd, up), Math.sin(shake * 53) * 0.07 * shake);
     // 75 degrees up and down, or more on a tall screen, so the sides aren't too narrow
     const tall = Math.min(100, Math.max(75, (2 * Math.atan(Math.tan((62 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI));
     camera.fov = tall + (FAR_FOV - tall) * Math.min(1, out * 1.1);
@@ -334,7 +365,8 @@ export function createView(canvas) {
     camera.updateProjectionMatrix();
     lamp.intensity = LAMP * (1 - out);
     room.uEye.value.copy(pos); room.uWarn.value = g.dead === "wall" ? 1 : 1 - out;
-    tail.uFlash.value = flash;
+    mark.visible = out > 0 && g.dead === "wall";
+    tail.uHit.value.set(...g.pos, g.dead === "tail" ? 1 : 0);
     egg.position.fromArray(g.egg);
     renderer.render(scene, camera);
   }
@@ -356,7 +388,11 @@ export function createView(canvas) {
       if (color) tex.colorSpace = THREE.SRGBColorSpace;
       ok(tex);
     }, undefined, no));
-    load(url, true).then((tex) => { tail.uSkin.value = tex; tail.uHasSkin.value = 1; }, () => {});
+    load(url, true).then((tex) => { tail.uSkin.value = tex; tail.uHasSkin.value = 1;
+      const top = tex.clone(); // the head gets the stretch of skin with one dark band, at the back
+      top.repeat.set(1, 0.36); top.offset.set(0, 0.636);
+      scalp.map = top; scalp.color.set("#ffffff"); scalp.needsUpdate = true;
+    }, () => {});
     if (bumpUrl) load(bumpUrl, false).then((tex) => { tail.uBump.value = tex; tail.uHasBump.value = 1; }, () => {});
   }
 

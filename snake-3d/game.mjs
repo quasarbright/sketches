@@ -27,16 +27,17 @@ export const vec = { add, sub, dot, cross, unit };
 
 export function newGame(rng = Math.random) {
   const g = {
-    pos: [0, 0, 2], fwd: [0, 0, -1], up: [0, 1, 0],
+    // from one corner toward the opposite one, the longest way across
+    pos: [3, 0, 3], fwd: unit([-1, 0, -1]), up: [0, 1, 0],
     s: 0,                 // distance traveled, counting the tail laid down before the start
     length: START_LENGTH, pending: 0,
     raw: [], base: 0,     // raw[k] is where you were (and which way was up) at distance (base + k) * STEP
     egg: null, score: 0, dead: null, rng,
   };
   const n = Math.ceil((START_LENGTH + GAP) / STEP);
-  for (let i = 0; i <= n; i++) g.raw.push({ p: [0, 0, 2 + (n - i) * STEP], up: [0, 1, 0] });
+  for (let i = 0; i <= n; i++) g.raw.push({ p: add(g.pos, g.fwd, -(n - i) * STEP), up: [0, 1, 0] });
   g.s = n * STEP;
-  g.egg = [1.6, 0.9, -4.5];
+  g.egg = add(add(g.pos, g.fwd, 7.5), [1.2, 0.9, -1.2]);
   return g;
 }
 

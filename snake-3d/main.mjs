@@ -24,15 +24,18 @@ try { view = createView(canvas); } catch {
 let mode = "menu", game = G.newGame(), best = +store.get("best") || 0;
 let out = 1;              // 0 is through the snake's eyes, 1 is the whole room
 let diedAt = 0, over = 0; // seconds since the crash
-let easeIn = 1;
-let flash = 0, manual = false;
+let easeIn = 1, wait = 0;
+let startBest = 0;
+let manual = false;
 const HOLD = 0.7, PULL = calm ? 0.01 : 1.5; // after a crash: stay a moment, then back out of the room
 
 function setMode(m) {
   mode = m;
+  canvas.style.opacity = 1;
   const playing = m === "play";
   document.body.classList.toggle("is-playing", playing);
   $("hud").hidden = m === "menu" || m === "over";
+  $("newBtn").hidden = m !== "paused";
   $("menu").hidden = m !== "menu" && m !== "paused";
   $("menu").classList.toggle("is-paused", m === "paused");
   $("over").hidden = true;
@@ -55,13 +58,16 @@ function start() {
   $("fade").classList.add("is-on"); // the view jumps from outside to the snake's eyes, so fade through it
   setTimeout(() => {
     game = G.newGame();
-    out = 0; flash = 0; easeIn = 0.25; held.clear();
+    startBest = best;
+    out = 0; held.clear(); getSet();
     setMode("play");
     $("fade").classList.remove("is-on");
     changing = false;
   }, manual ? 0 : 170);
 }
-function resume() { audio.unlockAudio(); capture(); held.clear(); setMode("play"); }
+function resume() { audio.unlockAudio(); capture(); held.clear(); getSet(); setMode("play"); }
+/** Hold still until the mouse is captured (the browser can take a second), then pick up speed. */
+function getSet() { easeIn = 0.2; wait = touch || manual ? 0 : 1.6; }
 function pause() {
   if (mode !== "play") return;
   audio.play("pause");
@@ -70,7 +76,7 @@ function pause() {
 }
 function crash() {
   audio.play("crash");
-  flash = game.dead === "tail" ? 1 : 0;
+  $("hit").classList.remove("is-on"); void $("hit").offsetWidth; $("hit").classList.add("is-on");
   if (navigator.vibrate) navigator.vibrate(60);
   diedAt = 0;
   setMode("over");
@@ -80,6 +86,8 @@ function showResult() {
   $("why").textContent = game.dead === "tail" ? "You ran into your tail" : "You ran into a wall";
   $("overScore").textContent = game.score;
   $("overBest").textContent = best;
+  $("overBestLabel").textContent = game.score > startBest ? "New Best!" : "Best";
+  $("overBestLabel").parentNode.classList.toggle("is-new", game.score > startBest);
   $("over").hidden = false;
 }
 
@@ -101,6 +109,7 @@ function release() { clearTimeout(retry); if (captured()) document.exitPointerLo
 function syncPointer() { document.body.classList.toggle("is-free", !captured()); }
 document.addEventListener("pointerlockchange", () => {
   syncPointer();
+  if (captured()) wait = 0;
   if (!captured()) pause();          // Escape
   else if (mode !== "play" && !changing) release();
 });
@@ -117,8 +126,10 @@ document.addEventListener("mousemove", (e) => {
 });
 let drag = null;
 canvas.addEventListener("pointerdown", (e) => {
+  if (mode === "over") return go();
   if (mode !== "play" || captured()) return;
   if (!touch) capture();
+  wait = 0;
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 });
@@ -136,13 +147,14 @@ addEventListener("keydown", (e) => {
   if (document.querySelector(".cohesion-modal-backdrop") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === "KeyM" && !e.repeat) return toggleSound();
   if (mode === "play") {
-    if (KEYS[e.code]) { held.add(KEYS[e.code]); e.preventDefault(); }
+    if (KEYS[e.code]) { held.add(KEYS[e.code]); wait = 0; e.preventDefault(); }
     else if (["Escape", "KeyP", "Space"].includes(e.code) && !e.repeat) { e.preventDefault(); pause(); }
     return;
   }
   if (e.target.matches?.("input")) return;
+  if (e.code === "KeyP" && mode === "paused" && !e.repeat) return resume();
   if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) return;
-  if (e.target.matches?.("button") && !["playBtn", "againBtn"].includes(e.target.id)) return; // that button's own press
+  if (e.target.matches?.("button") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
   e.preventDefault();
   go();
 });
@@ -153,10 +165,14 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) pause
 function go() {
   if (mode === "menu") start();
   else if (mode === "paused") resume();
-  else if (mode === "over" && !$("over").hidden) start();
+  else if (mode === "over") {
+    if (!$("over").hidden) start();
+    else if (diedAt > 0.3) diedAt = HOLD + PULL; // skip to the result
+  }
 }
 // anywhere works, not just the button
-$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row")) go(); });
+$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn")) go(); });
+$("newBtn").addEventListener("click", start);
 $("over").addEventListener("click", go);
 $("pauseBtn").addEventListener("click", pause);
 
@@ -174,7 +190,7 @@ $("aboutBtn").addEventListener("click", () => {
   drawRule(el.querySelector("#dia"));
 });
 $("hint").innerHTML = touch ? "Drag to steer. Eat eggs. Avoid the walls and your tail."
-  : "Steer with the mouse. Eat eggs. Avoid the walls and your tail.<br><kbd>Q</kbd> <kbd>E</kbd> roll &nbsp; <kbd>Esc</kbd> pause";
+  : "Steer with the mouse or WASD. Eat eggs. Avoid the walls and your tail.<br><kbd>Q</kbd> <kbd>E</kbd> roll &nbsp; <kbd>Esc</kbd> pause";
 
 // the about picture: the real collision check, on a straight piece of tail seen from its end
 function drawRule(cv) {
@@ -213,7 +229,7 @@ function freeSpace() {
 }
 
 function draw(dt) {
-  view.render(game, { out, dt, flash, free: out > 0 ? freeSpace() : undefined });
+  view.render(game, { out, dt, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0, free: out > 0 ? freeSpace() : undefined });
   if (mode !== "play") return;
   $("cross").classList.toggle("is-tail", G.tailAhead(game, 5) < Infinity);
   const f = view.findEgg(game), el = $("find");
@@ -226,9 +242,10 @@ function draw(dt) {
 
 function tick(dt) {
   if (mode === "play") {
+    if (wait > 0) { wait -= dt; return; }
     const k = 2.2 * dt, on = (a) => (held.has(a) ? k : 0);
     if (held.size) G.turn(game, on("right") - on("left"), on("up") - on("down"), on("cw") - on("ccw"));
-    easeIn = Math.min(1, easeIn + dt / 1.5); // a new game picks up speed over the first moment
+    easeIn = Math.min(1, easeIn + dt / 2); // a new game picks up speed over the first moment
     const before = game.egg, what = G.advance(game, dt, G.SPEED * easeIn);
     if (game.egg !== before) {
       view.burst(before, game.fwd);
@@ -240,12 +257,13 @@ function tick(dt) {
   } else if (mode === "menu") {
     G.autopilot(game, dt);
     G.advance(game, dt);
-    if (game.dead) { over += dt; if (over > 1.2) { over = 0; game = G.newGame(); } }
-    else if (game.score >= 25) game = G.newGame();
+    if (game.dead) over += dt;
+    else if (game.score >= 25) over = Math.max(over, 1) + dt; // long enough, start over
+    canvas.style.opacity = over > 1 ? 0 : 1;
+    if (over > 1.5) { over = 0; game = G.newGame(); }
   } else if (mode === "over") {
     diedAt += dt;
     out = Math.min(1, Math.max(0, (diedAt - HOLD) / PULL));
-    flash = game.dead === "tail" ? Math.max(0, 1 - diedAt / 0.9) * 0.6 : 0;
     if (out >= 1 && $("over").hidden) showResult();
   }
 }

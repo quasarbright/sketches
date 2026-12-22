@@ -18,7 +18,7 @@ test("flying straight ends at the wall", () => {
   const g = G.newGame(); g.egg = [8, 8, 8];
   fly(g, 50);
   assert.equal(g.dead, "wall");
-  assert.ok(Math.abs(g.pos[2] + G.HALF) < 0.3);
+  assert.ok(Math.abs(g.pos[2] + G.HALF) < 0.3 && Math.abs(g.pos[0] + G.HALF) < 0.3);
 });
 
 test("the crosshair on the tail is a hit, and just off it passes through", () => {
@@ -46,7 +46,7 @@ test("turning straight back runs into the tail", () => {
 });
 
 test("an egg makes the tail longer by GROW without the end jumping", () => {
-  const g = G.newGame(seeded(3)); g.egg = [0, 0, 0];
+  const g = G.newGame(seeded(3)); g.egg = [2, 0, 2];
   let end = G.endOf(g), ate = false;
   for (let i = 0; i < 100 && !g.dead; i++) {
     if (G.advance(g, 0.1, 1) === "egg") { ate = true; g.egg = [8, 8, 8]; }
