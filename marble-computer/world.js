@@ -11,7 +11,7 @@ export const COLORS = {
 };
 // mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
 // marbles and dark grid lines all show up on it
-export const FLOOR = { color: "#66784f", far: "#8b9a78", line: "#1d2614", strength: 0.85 };
+export const FLOOR = { color: "#66784f", far: "#c3d2cf", sky: "#6fa3c7", line: "#1d2614", strength: 0.85 };
 let ground = null;
 // speckled grass, drawn once and repeated every 8 cells
 function groundMap() {
@@ -31,7 +31,7 @@ function groundMap() {
   ground = new THREE.CanvasTexture(c); ground.colorSpace = THREE.SRGBColorSpace; ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 8;
   return ground;
 }
-export const CORDS = ["#ff8fa8", "#6fd6ff", "#ffd36b", "#b7f07a", "#d6a4ff", "#ffab6b"];
+export const CORDS = ["#ff2e7e", "#19c3ff", "#ffe100", "#8a3dff", "#ff7300", "#ffffff"];
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
 // ---------- shapes ----------
@@ -234,11 +234,22 @@ export class World {
       s.uniforms.reach = this.groundReach;
       s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 atWorld;\nvoid main() {").replace("#include <uv_vertex>", "atWorld = (modelMatrix * vec4(position, 1.)).xyz;\nvMapUv = atWorld.xz / 8.;");
       s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec3 atWorld; uniform float reach;\nvoid main() {")
-        .replace("#include <opaque_fragment>", "diffuseColor.a *= 1. - smoothstep(reach * .45, reach, distance(atWorld.xz, cameraPosition.xz));\n#include <opaque_fragment>");
+        .replace("#include <opaque_fragment>", "diffuseColor.a *= 1. - smoothstep(reach * .3, reach, distance(atWorld.xz, cameraPosition.xz));\n#include <opaque_fragment>");
     };
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), g);
     this.ground.receiveShadow = true; this.ground.renderOrder = -2; this.grid.renderOrder = -1;
-    this.scene.add(this.grid, this.ground);
+    // hazy at the horizon, where the grass fades out, and bluer higher up
+    this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 48), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, depthTest: false,
+      uniforms: { low: { value: new THREE.Color(FLOOR.far) }, high: { value: new THREE.Color(FLOOR.sky) } },
+      vertexShader: "varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * vec4(mat3(viewMatrix) * position * 10., 1.); gl_Position.z = 0.; }",
+      fragmentShader: `varying vec3 d; uniform vec3 low, high;
+        void main(){ gl_FragColor = vec4(mix(low, high, smoothstep(0., .3, normalize(d).y)), 1.);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.sky.frustumCulled = false; this.sky.renderOrder = -10;
+    this.scene.add(this.grid, this.ground, this.sky);
   }
 
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
@@ -286,7 +297,7 @@ export class World {
       if (this.cords.get(k)?.sig === sig) continue;
       this.dropCord(k);
       const curve = cordCurve(anchor(pa), anchor(pb));
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: color, emissiveIntensity: 0.12, transparent: faint, opacity: faint ? 0.2 : 1 }));
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), new THREE.MeshBasicMaterial({ color, transparent: faint, opacity: faint ? 0.2 : 1 }));
       mesh.castShadow = !faint;
       this.root.add(mesh);
       this.cords.set(k, { sig, mesh, a, b, points: curve.getPoints(28) });
@@ -416,11 +427,11 @@ export class World {
     for (; i < this.marbles.length; i++) this.marbles[i].visible = false;
 
     if (this.grid && camera) {
-      const y = this.level ?? 0, size = Math.max(60, span * 5);
+      const y = this.level ?? 0, size = Math.max(80, span * 8);
       for (const m of [this.grid, this.ground]) { m.scale.set(size, 1, size); m.position.set(camera.position.x, m === this.grid ? y - 0.004 : -0.012, camera.position.z); }
       this.groundReach.value = size / 2;
       this.grid.material.uniforms.eye.value.copy(camera.position);
-      this.grid.material.uniforms.reach.value = size / 2;
+      this.grid.material.uniforms.reach.value = size * 0.32;
       // a raised grid is a different color, so it can't be taken for the floor
       this.grid.material.uniforms.strength.value = y ? 0.95 : FLOOR.strength;
       this.grid.material.uniforms.line.value.set(y ? "#ffb347" : FLOOR.line);
@@ -448,6 +459,7 @@ export class Rig {
     cam.near = this.far / 200; cam.far = this.far * 20 + 500; cam.updateProjectionMatrix();
     const c = Math.cos(this.pitch);
     cam.position.set(this.target.x + this.far * c * Math.sin(this.yaw), this.target.y + this.far * Math.sin(this.pitch), this.target.z + this.far * c * Math.cos(this.yaw));
+    cam.position.y = Math.max(cam.position.y, 0.6);   // never under the grass
     this.camera.lookAt(this.target);
     this.camera.updateMatrixWorld();
   }

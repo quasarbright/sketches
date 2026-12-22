@@ -687,8 +687,7 @@ const tip = (name, key, does) => `${name}${key ? ` (${key})` : ""}${does ? `: ${
 const ico = (act, icon, label, key, does, cls = "") => `<button class="mc-ico ${cls}" data-act="${act}" data-tooltip="${tip(label, key, does)}" aria-label="${label}">${ICON[icon]}</button>`;
 const shiftZ = mac ? "⇧⌘Z" : "Ctrl Shift Z";
 function build() {
-  $("#examples").innerHTML = [...EXAMPLES, SHARED].map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("")
-    + `<button class="reset" data-act="reset" hidden>Reset</button>`;
+  $("#examples").innerHTML = [...EXAMPLES, SHARED].map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("");
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
@@ -1028,6 +1027,7 @@ requestAnimationFrame(frame);
 
 // for tests
 window.marble = {
+  get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
   rig, renderer, world, screen, gizmo, EXAMPLES,
   freeze(on) { playing = !on; }, showing: () => shown,

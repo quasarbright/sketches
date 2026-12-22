@@ -347,3 +347,9 @@ test("handles stay out from under the panels", async () => {
   }
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test("the camera never goes under the grass", async () => {
+  await press("8"); await click(await mid(0, 0, 0)); await press("v");
+  await page.mouse.move(700, 300); await page.mouse.down({ button: "right" }); await page.mouse.move(700, 20, { steps: 5 }); await page.mouse.up({ button: "right" }); await settle();
+  assert.ok((await page.evaluate(() => window.marble.camera.y)) >= 0.6);
+});
