@@ -240,3 +240,4 @@ body.editing .tc-edbar { display: flex; }
   .tc-edbar .btn { width: 44px; } .tc-edbar .tc-reset { width: auto; }
 }
 .tc-ed-acts #clear { grid-column: 1 / -1; }
+.tc-hint .tc-warn { color: var(--danger); }

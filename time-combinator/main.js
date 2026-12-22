@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797912542";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797912542";
-import { LEVELS } from "./levels.js?v=1797912542";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797912954";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797912954";
+import { LEVELS } from "./levels.js?v=1797912954";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -524,7 +524,8 @@ function setHintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
     const how = document.body.classList.contains("touch") ? "Paint with a tool. Use the arrow to select, move, or set a battery's charge." : "Click a tool and paint. Right click erases, Shift-drag fills a box, Alt-click picks a piece. Scroll over a battery to set its charge.";
-    h.innerHTML = missing.length ? `${how} This level still needs ${missing.join(", ")}.` : `${how} Press <b>play</b> to try it.`;
+    h.innerHTML = S.note ? `<b class="tc-warn">${S.note}</b>`
+      : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.slice(2)).join(" or ")}.</b> Add ${missing.join(" and ")} so it can be played.` : `${how} Press <b>play</b> to try it.`;
     return;
   }
   if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; } return; }
@@ -1536,6 +1537,7 @@ function saveLevel(text, keepSel = false) {
   if (h.step !== stepId) { h.undo.push(h.now); if (h.undo.length > 500) h.undo.shift(); }
   h.step = stepId; h.redo = []; h.now = text;
   if (!keepSel) S.sel = null;
+  S.note = "";
   putLevel(text);
 }
 function timeTravel(from, to) {
@@ -1631,13 +1633,31 @@ board.addEventListener("pointermove", (e) => {
 let erasing = false;
 board.addEventListener("pointerleave", () => { S.hover = -1; });
 board.addEventListener("contextmenu", (e) => { if (S.editing) e.preventDefault(); });
+// Take one column or row out without losing anything in it (Mike's goal vanished this way once):
+// the last one inside the wall if it's only floor and wall, else the nearest one that's the same as
+// its neighbor. If every one holds something or shapes the room, nothing goes, and the hint says so.
+function shrink(T, w, h, cols) {
+  const last = (cols ? w : h) - 2, line = (k) => (cols ? T.grid.map((r) => r[k]) : T.grid[k]).join("");
+  const plain = (k) => /^[#.]+$/.test(line(k));
+  let k = plain(last) ? last : -1;
+  for (let j = last; k < 0 && j > 1; j--) if (plain(j) && plain(j - 1) && line(j) === line(j - 1)) k = j;
+  if (k < 0) { note(`There's no spare ${cols ? "column" : "row"} to take out. Move or delete something first.`); return false; }
+  if (cols) T.grid.forEach((r) => r.splice(k, 1)); else T.grid.splice(k, 1);
+  return true;
+}
+// a message in the hint line for a few seconds
+let noteTimer = 0;
+function note(text) {
+  S.note = text; updateHint(); clearTimeout(noteTimer);
+  noteTimer = setTimeout(() => { S.note = ""; updateHint(); }, 3500);
+}
 function resize(which) {
-  // the grid without the "@" numbers; a removed row or column is cleared first, so its numbers go too
+  // the grid without the "@" numbers
   const T = splitText(levelToText(S.L)), g = T.grid, w = S.L.w, h = S.L.h;
   if (which === "w+" && w < 24) g.forEach((r, y) => r.splice(w - 1, 0, y === 0 || y === h - 1 ? "#" : "."));
-  if (which === "w-" && w > 4) { for (let y = 0; y < h; y++) setChar(T, y * w + w - 2, ".", w); g.forEach((r) => r.splice(w - 2, 1)); }
+  if (which === "w-" && w > 4 && !shrink(T, w, h, true)) return;
   if (which === "h+" && h < 18) g.splice(h - 1, 0, [..."#" + ".".repeat(w - 2) + "#"]);
-  if (which === "h-" && h > 4) { for (let x = 0; x < w; x++) setChar(T, (h - 2) * w + x, ".", w); g.splice(h - 2, 1); }
+  if (which === "h-" && h > 4 && !shrink(T, w, h, false)) return;
   saveLevel(joinText(T));
 }
 
@@ -1728,9 +1748,9 @@ $("share").onclick = async () => {
   try { await navigator.clipboard.writeText(levelLink); flash("share", "copied", "copy link"); } catch { flash("share", "copy failed", "copy link"); }
 };
 // the level as text, to paste in a chat: which level it is, then its map in a code block
-const levelForChat = () => `Time Combinator level ${builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId})` : "(a new one)"}\n\`\`\`\n${levelToText(S.L)}\n\`\`\``;
+const levelForChat = () => `Time Combinator level ${builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId})` : "(a new one)"}\n\`\`\`\n${levelToText(S.L)}\n\`\`\`${checkLevel(S.L).map((m) => `\n(missing ${m})`).join("")}`;
 $("copy-text").onclick = async () => {
-  try { await navigator.clipboard.writeText(levelForChat()); flash("copy-text", "copied", "copy as text"); } catch { flash("copy-text", "copy failed", "copy as text"); }
+  try { await navigator.clipboard.writeText(levelForChat()); const missing = checkLevel(S.L); flash("copy-text", "copied", "copy as text"); if (missing.length) note(`Copied, but this level has no ${missing.map((m) => m.slice(2)).join(" or ")}.`); } catch { flash("copy-text", "copy failed", "copy as text"); }
 };
 addEventListener("resize", () => { cache.game = null; updateHint(); });
 
