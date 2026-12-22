@@ -32,7 +32,8 @@ const press = async (k) => { await page.keyboard.press(k); await settle(); };
 
 beforeEach(async () => {
   await page.keyboard.press("Escape"); await page.keyboard.press("Escape");
-  await page.click('[data-example="blank"]');
+  await page.click('[data-example="yours"]');
+  if ((await parts()).length) { await press("Control+a"); await press("Delete"); await page.click('[data-example="yours"]'); }
   await page.evaluate(() => { window.marble.freeze(true); });
   await page.waitForTimeout(700);
 });
@@ -252,4 +253,97 @@ test("a machine survives a reload", async () => {
   const before = await cells();
   await page.reload(); await page.waitForFunction("window.marble", null, { timeout: 60000 });
   assert.deepEqual(await cells(), before);
+});
+
+test("the floor's grid and shadows are easy to see", async () => {
+  const lum = async (clip) => {   // the darkest and the usual brightness in a patch of the screen
+    const png = (await page.screenshot({ clip })).toString("base64");
+    return page.evaluate(async (b) => {
+      const i = await createImageBitmap(await (await fetch("data:image/png;base64," + b)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext("2d");
+      c.drawImage(i, 0, 0);
+      const d = c.getImageData(0, 0, i.width, i.height).data, f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), l = [];
+      for (let k = 0; k < d.length; k += 4) l.push(0.2126 * f(d[k]) + 0.7152 * f(d[k + 1]) + 0.0722 * f(d[k + 2]));
+      l.sort((a, b) => a - b);
+      return { dark: l[Math.floor(l.length * 0.01)], mid: l[l.length >> 1] };
+    }, png);
+  };
+  const g = await lum({ x: 450, y: 250, width: 400, height: 300 }), ratio = (g.mid + 0.05) / (g.dark + 0.05);
+  console.log("grid contrast", ratio.toFixed(2));
+  assert.ok(ratio > 1.5, "grid " + ratio);
+  // a part five levels up still darkens the ground under it
+  for (let i = 0; i < 5; i++) await press("e");
+  await press("8"); await dragTo(await mid(-1, 5, 0), await mid(1, 5, 0));
+  await press("v"); await press("Escape"); await press("a"); await page.mouse.move(640, 790);
+  await settle(); await page.waitForTimeout(300);
+  const box = await page.evaluate(() => { const p = [-1, 0, 1].map((x) => window.marble.screen(x + 0.5, 0, 0.5)); return p; });
+  const s = await lum({ x: Math.min(...box.map((p) => p.x)) - 150, y: Math.min(...box.map((p) => p.y)) - 60, width: 300, height: 160 });
+  assert.ok((s.mid + 0.05) / (s.dark + 0.05) > 1.5, "shadow");
+});
+
+const reload = async (url = URL) => { await page.goto("about:blank"); await page.goto(url); await page.waitForFunction("window.marble", null, { timeout: 60000 }); };
+const tab = async (id) => { await page.click(`[data-example="${id}"]`); await page.waitForTimeout(500); };
+
+test("opening an example leaves your own machine alone, even after a reload", async () => {
+  await wall();
+  const mine = await cells();
+  await tab("adder"); await reload();
+  assert.ok(await page.locator('[data-example="adder"].is-active').count());
+  await tab("yours");
+  assert.deepEqual(await cells(), mine);
+});
+
+test("changes to an example stay with it until you reset it, and undo brings them back", async () => {
+  await tab("adder");
+  const whole = await cells(), reset = page.locator('[data-act="reset"]');
+  assert.ok(!(await reset.isVisible()));
+  await press("Control+a"); await press("Delete"); await reload();
+  assert.equal((await parts()).length, 0);
+  await reset.click(); await settle();
+  assert.deepEqual(await cells(), whole);
+  assert.ok(!(await reset.isVisible()));
+  await press("Control+z"); assert.equal((await parts()).length, 0);
+  await press("Control+Shift+z"); assert.deepEqual(await cells(), whole);
+});
+
+test("a link opens beside your own machine", async () => {
+  await wall();
+  const mine = await cells();
+  const link = await page.evaluate(() => { const d = { p: [[1, "t", 0, 0, 0, 0]], c: [] }; d.p[0][1] = window.marble.design.toJSON().p[0][1]; return "#m=" + btoa(JSON.stringify(d)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); });
+  await reload(URL + link);
+  assert.ok(await page.locator('[data-example="shared"].is-active').count());
+  assert.equal((await parts()).length, 1);
+  await tab("yours");
+  assert.deepEqual(await cells(), mine);
+});
+
+test("undoing a delete or a cut selects what came back", async () => {
+  await wall(); await press("Control+a");
+  const n = await selected();
+  for (const k of ["Delete", "Control+x"]) {
+    await press(k); assert.equal(await selected(), 0);
+    await press("Control+z"); assert.equal(await selected(), n);
+  }
+});
+
+test("a copy that lands off screen is brought into view", async () => {
+  await tab("adder"); await press("Control+a"); await press("Control+d"); await page.waitForTimeout(700);
+  const xs = await page.evaluate(() => window.marble.selected.map((id) => { const p = window.marble.design.parts.get(id); return window.marble.screen(p.x + 0.5, p.y + 0.5, p.z + 0.5); }));
+  assert.ok(xs.every((p) => p.x > 180 && p.x < 1090 && p.y > 60 && p.y < 740));
+  await press("Control+z");
+});
+
+test("Fit on one part leaves some room around it", async () => {
+  await press("8"); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.5, 0)); await press("f"); await page.waitForTimeout(700);
+  const a = await at(0, 0, 0), b = await at(1, 0, 0);
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 130);
+});
+
+test("handles stay out from under the panels", async () => {
+  await page.setViewportSize({ width: 1100, height: 700 });
+  for (const id of ["counter", "adder", "multiplier"]) {
+    await tab(id); await press("Control+a");
+    const under = await page.evaluate(() => window.marble.gizmo().flatMap((g) => (g.type === "arrow" ? [g.a, g.b] : g.pts ?? [g.at])).filter((p) => document.elementFromPoint(p.x, p.y)?.id !== "view").length);
+    assert.equal(under, 0, id);
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
 });

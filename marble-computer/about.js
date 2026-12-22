@@ -2,7 +2,7 @@
 // the same code as the page.
 import * as THREE from "three";
 import { Design, Sim, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { World, Rig } from "./world.js";
+import { World, Rig, FLOOR } from "./world.js";
 import { counter } from "./examples.js";
 import { PARTS } from "./parts.js";
 
@@ -91,7 +91,7 @@ let raf = 0, renderer = null;
 export function startDiagrams(el) {
   renderer ??= new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.setClearColor("#161a22");
+  renderer.setClearColor(FLOOR.far);
   const dias = [...el.querySelectorAll("[data-dia]")].map((canvas) => {
     const { make, speed } = DIAGRAMS[canvas.dataset.dia], d = make(), world = new World(renderer), rig = new Rig(), sim = new Sim(d);
     rig.yaw = -0.32; rig.pitch = 0.5;

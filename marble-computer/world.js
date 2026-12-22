@@ -9,6 +9,28 @@ export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
 };
+// mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
+// marbles and dark grid lines all show up on it
+export const FLOOR = { color: "#66784f", far: "#8b9a78", line: "#1d2614", strength: 0.85 };
+let ground = null;
+// speckled grass, drawn once and repeated every 8 cells
+function groundMap() {
+  if (ground) return ground;
+  const n = 512, c = document.createElement("canvas"); c.width = c.height = n;
+  const g = c.getContext("2d"); let seed = 7;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = FLOOR.color; g.fillRect(0, 0, n, n);
+  for (let i = 0; i < 70; i++) {   // soft patches, wrapped around the edges
+    const x = r() * n, y = r() * n, s = 30 + r() * 80, v = r() < 0.5 ? "0,0,0" : "255,255,255";
+    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+      const f = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, s);
+      f.addColorStop(0, `rgba(${v},.022)`); f.addColorStop(1, `rgba(${v},0)`); g.fillStyle = f; g.fillRect(x + dx - s, y + dy - s, 2 * s, 2 * s);
+    }
+  }
+  for (let i = 0; i < 9000; i++) { g.fillStyle = r() < 0.55 ? `rgba(0,0,0,${0.04 + r() * 0.1})` : `rgba(255,255,255,${0.04 + r() * 0.1})`; const s = 1 + r() * 1.8; g.fillRect(r() * n, r() * n, s, s); }
+  ground = new THREE.CanvasTexture(c); ground.colorSpace = THREE.SRGBColorSpace; ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 8;
+  return ground;
+}
 export const CORDS = ["#ff8fa8", "#6fd6ff", "#ffd36b", "#b7f07a", "#d6a4ff", "#ffab6b"];
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
@@ -200,12 +222,23 @@ export class World {
       vertexShader: "varying vec3 p; void main(){ vec4 w = modelMatrix * vec4(position, 1.); p = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: `varying vec3 p; uniform vec3 eye, line; uniform float reach, strength;
         float grid(float s){ vec2 q = p.xz / s, w = fwidth(q); vec2 g = abs(fract(q - .5) - .5) / w; return (1. - min(min(g.x, g.y), 1.)) * clamp(1.4 - max(w.x, w.y) * 3., 0., 1.); }
-        void main(){ float a = max(grid(1.) * .55, grid(4.)) * strength * (1. - smoothstep(reach * .4, reach, distance(p.xz, eye.xz))); gl_FragColor = vec4(line, a); }`,
+        void main(){ float a = max(grid(1.) * .55, grid(4.)) * strength * (1. - smoothstep(reach * .5, reach, distance(p.xz, eye.xz))); gl_FragColor = vec4(line, a);
+          #include <colorspace_fragment>
+        }`,
     });
     this.grid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m);
-    this.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShadowMaterial({ opacity: 0.34 }));
-    this.shade.receiveShadow = true;
-    this.scene.add(this.grid, this.shade);
+    // the ground stays at the bottom whatever level the grid is on, so shadows show how high things are
+    const g = new THREE.MeshStandardMaterial({ map: groundMap(), roughness: 1, metalness: 0, envMapIntensity: 0.2, transparent: true });
+    this.groundReach = { value: 40 };
+    g.onBeforeCompile = (s) => {
+      s.uniforms.reach = this.groundReach;
+      s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 atWorld;\nvoid main() {").replace("#include <uv_vertex>", "atWorld = (modelMatrix * vec4(position, 1.)).xyz;\nvMapUv = atWorld.xz / 8.;");
+      s.fragmentShader = s.fragmentShader.replace("void main() {", "varying vec3 atWorld; uniform float reach;\nvoid main() {")
+        .replace("#include <opaque_fragment>", "diffuseColor.a *= 1. - smoothstep(reach * .45, reach, distance(atWorld.xz, cameraPosition.xz));\n#include <opaque_fragment>");
+    };
+    this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), g);
+    this.ground.receiveShadow = true; this.ground.renderOrder = -2; this.grid.renderOrder = -1;
+    this.scene.add(this.grid, this.ground);
   }
 
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
@@ -291,7 +324,7 @@ export class World {
       o.spring = add(shape("pad-plate", () => [box(-0.4, 0, -0.4, 0.4, 0.07, 0.4, "#7fe3ab"), box(-0.22, 0.07, -0.22, 0.22, 0.085, 0.22, "#2f8f5c")]));
       const from = [p.x, p.y, p.z], to = [p.x + p.tx, p.y + p.ty, p.z + p.tz], kind = this.design.at(...to)?.kind, pts = [];
       for (let i = 0; i <= 40; i++) { const q = arc(from, to, kind, flightBeats(p), i / 40); pts.push(new THREE.Vector3(q[0] - p.x - 0.5, q[1] - p.y, q[2] - p.z - 0.5)); }
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: "#7fe3ab", dashSize: 0.14, gapSize: 0.16, transparent: true, opacity: look === "faint" ? 0.08 : look ? 0.95 : 0.34 }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: "#eafff2", dashSize: 0.14, gapSize: 0.16, transparent: true, opacity: look === "faint" ? 0.08 : look ? 1 : 0.6 }));
       line.computeLineDistances();
       group.add(line);
     }
@@ -384,13 +417,13 @@ export class World {
 
     if (this.grid && camera) {
       const y = this.level ?? 0, size = Math.max(60, span * 5);
-      for (const m of [this.grid, this.shade]) { m.scale.set(size, 1, size); m.position.set(camera.position.x, y - 0.004, camera.position.z); }
-      this.shade.position.y -= 0.004;
+      for (const m of [this.grid, this.ground]) { m.scale.set(size, 1, size); m.position.set(camera.position.x, m === this.grid ? y - 0.004 : -0.012, camera.position.z); }
+      this.groundReach.value = size / 2;
       this.grid.material.uniforms.eye.value.copy(camera.position);
       this.grid.material.uniforms.reach.value = size / 2;
       // a raised grid is a different color, so it can't be taken for the floor
-      this.grid.material.uniforms.strength.value = y ? 0.45 : 0.3;
-      this.grid.material.uniforms.line.value.set(y ? "#ffb347" : "#8b98b5");
+      this.grid.material.uniforms.strength.value = y ? 0.95 : FLOOR.strength;
+      this.grid.material.uniforms.line.value.set(y ? "#ffb347" : FLOOR.line);
     }
   }
 }
@@ -419,8 +452,8 @@ export class Rig {
     this.camera.updateMatrixWorld();
   }
   // back up until the box fits in the part of the view the page's panels leave free, in pixels:
-  // { w, h, left, right, top, bottom }
-  fit(b, view) {
+  // { w, h, left, right, top, bottom }. It never gets closer than `near`.
+  fit(b, view, near = 6) {
     const mid = b.min.map((v, i) => (v + b.max[i] + 1) / 2);
     this.target.set(...mid);
     const corners = [];
@@ -433,11 +466,11 @@ export class Rig {
       return { x0: f(Math.min, "x"), x1: f(Math.max, "x"), y0: f(Math.min, "y"), y1: f(Math.max, "y") };
     };
     const L = (view.left / view.w) * 2 - 1, R = 1 - (view.right / view.w) * 2, T = 1 - (view.top / view.h) * 2, B = (view.bottom / view.h) * 2 - 1;
-    this.dist = 8;
+    this.dist = Math.max(8, near);
     for (let i = 0; i < 24; i++) {
       const s = spot();
       this.dist *= Math.max(0.3, Math.min(3, Math.max((s.x1 - s.x0) / (R - L), (s.y1 - s.y0) / (T - B))));
-      this.dist = Math.max(6, this.dist);
+      this.dist = Math.max(near, this.dist);
       const q = spot(), h = this.dist * Math.tan((this.fov * Math.PI) / 360);
       const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
       this.target.addScaledVector(right, ((q.x0 + q.x1) / 2 - (L + R) / 2) * h * this.camera.aspect).addScaledVector(up, ((q.y0 + q.y1) / 2 - (T + B) / 2) * h);

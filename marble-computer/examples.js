@@ -95,5 +95,5 @@ export const EXAMPLES = [
   { id: "counter", name: "Counter", tip: "counts in binary with one marble", make: () => counter(), hint: "One marble, counting in binary. Add up the signs in front of the levers that show 1." },
   { id: "adder", name: "Adder", tip: "adds two numbers", make: () => adder(), hint: "The red levers start at A and end up at A + B. Double-click a lever or gate to change its bit." },
   { id: "multiplier", name: "Multiplier", tip: "multiplies by adding over and over", make: () => multiplier(), hint: "Counts A down to 0, adding B each time. The long row ends up at A × B." },
-  { id: "blank", name: "Blank", tip: "an empty grid. Undo brings back what was here", make: () => new Design(), hint: "" },
+  { id: "yours", name: "Yours", tip: "a machine of your own, saved as you build", make: () => new Design(), hint: "" },
 ];

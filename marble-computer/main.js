@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Design, Sim, KINDS, EAST, opposite, flightBeats } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
-import { World, Rig, anchor } from "./world.js";
+import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, PART } from "./parts.js";
 import { beatSounds, isMuted, setMuted } from "./sound.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
@@ -43,7 +43,7 @@ const TOOLS = [
 // ---------- what's on screen ----------
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.setClearColor("#161a22");
+renderer.setClearColor(FLOOR.far);
 const rig = new Rig();
 
 let design, sim, history, world;
@@ -75,17 +75,23 @@ function commit(d, sel) {
   if (sel) selected = new Set(sel);
   use(d);
   history.push(JSON.stringify(d));
-  store.set("design", history.now);
+  save();
   refresh(); showButtons(); inspect();
 }
-function goto(state) {
+function goto(state, back = false) {
   if (!state) return;
+  const gone = design;
   const old = new Set(JSON.parse(JSON.stringify(design)).p.map(String)), next = JSON.parse(state).p, same = next.filter((p) => old.has(String(p))).length;
   const other = next.length > 0 && same < next.length / 2 && Math.abs(next.length - old.size) > 3;   // a whole other machine
   if (other) selected = new Set();
   shown = null; pasting = null; drag = null; region = null;
   use(Design.from(JSON.parse(state)));
-  store.set("design", state);
+  save();
+  // undoing a delete or a cut selects what came back
+  if (back && (tool === "select" || tool === "frame") && [...gone.parts.keys()].every((id) => design.parts.has(id))) {
+    const ids = [...design.parts.keys()].filter((id) => !gone.parts.has(id));
+    if (ids.length) selected = new Set(ids);
+  }
   refresh(); showButtons(); inspect();
   if (other) glideTo(() => fit());
 }
@@ -108,7 +114,15 @@ function glideTo(set) {
   Object.assign(rig, { yaw: from.yaw, pitch: from.pitch, dist: from.dist }); rig.target.copy(from.target);
   glide = { from, to, start: performance.now() };
 }
-const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view());
+// at its closest there are still a few cells around the part
+const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view(), 18);
+// if any of the parts are off screen or behind the panels, back up until they, and `also`, are in view
+function reveal(ids, also) {
+  const b = E.boundsOf(design, ids), v = view(), give = 40;
+  const out = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => screen(i & 1 ? b.max[0] + 1 : b.min[0], i & 2 ? b.max[1] + 1 : b.min[1], i & 4 ? b.max[2] + 1 : b.min[2]))
+    .some((p) => p.behind || p.x < v.left - give || p.x > v.w - v.right + give || p.y < v.top - give || p.y > v.h - v.bottom + give);
+  if (out) glideTo(() => rig.fit(E.boundsOf(design, [...ids, ...also]), v, rig.dist));
+}
 function orbit(dx, dy) { glide = null; rig.yaw -= dx * 0.006; rig.pitch = Math.min(1.5707, Math.max(-0.05, rig.pitch + dy * 0.006)); dirty = true; }
 function pan(dx, dy) {
   glide = null;
@@ -389,20 +403,24 @@ function startErase(e) {
 // ---------- handles on the selection ----------
 // Arrows move it along one axis, the curved arrow turns it, and the dots resize the box. They're
 // drawn at a constant size on screen, on the sides facing the camera.
+const panels = () => [...document.querySelectorAll(".mc-head, .mc-rail, .mc-top, .mc-inspect, .mc-level, .mc-bar")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
 function gizmo() {
   if ((tool !== "select" && tool !== "frame") || !selected.size || pasting) return [];
   const moving = drag?.box, b = moving ?? E.boundsOf(viewDesign(), shown?.ids ?? selected);
   if (!b || (drag && !drag.shifting && !drag.grip)) return [];
+  const rects = panels(), clear = (p) => p.x > 8 && p.y > 8 && p.x < innerWidth - 8 && p.y < innerHeight - 8 && !rects.some((q) => p.x > q.left - 8 && p.x < q.right + 8 && p.y > q.top - 8 && p.y < q.bottom + 8);
+  const firstClear = (places) => places.find((ps) => ps.every(clear)) ?? places[0];
   const out = [], r = region ?? b, lo = r.min.map((v, i) => Math.min(v, b.min[i])), hi = r.max.map((v, i) => Math.max(v, b.max[i]) + 1);
   const mid = lo.map((v, i) => (v + hi[i]) / 2), cam = rig.camera.position.toArray(), px = (rig.camera.position.distanceTo(new THREE.Vector3(...mid)) * 2 * Math.tan((rig.camera.fov * Math.PI) / 360)) / innerHeight;
   [0, 1, 2].forEach((axis) => {
     const s = axis === 1 || cam[axis] > mid[axis] ? 1 : -1, face = [...mid];
     face[axis] = s > 0 ? hi[axis] : lo[axis];
-    const a = [...face], z = [...face];
-    a[axis] += s * px * 18; z[axis] += s * px * 58;
     const from = [...face];
+    // it slides back over the parts if it would end up under a panel or off the window
+    const long = hi[axis] - lo[axis] + px * 76, place = (back) => [18, 58].map((n) => { const q = [...face]; q[axis] += s * (px * n - back); return screen(...q); });
+    const [a, z] = firstClear(Array.from({ length: 25 }, (_, i) => place((long * i) / 24)));
     out.push({
-      type: "arrow", axis, a: screen(...a), b: screen(...z),
+      type: "arrow", axis, a, b: z,
       start(e) {
         const u0 = along(e, from, axis);
         shifting(e, (ev) => ({ [["dx", "dy", "dz"][axis]]: Math.round(along(ev, from, axis) - u0) }));
@@ -411,12 +429,16 @@ function gizmo() {
     });
   });
   // turning: an arc on the ground at the corner nearest the camera
-  const cx = cam[0] > mid[0] ? hi[0] : lo[0], cz = cam[2] > mid[2] ? hi[2] : lo[2], out2 = px * 34;
-  const corner = [cx + Math.sign(cx - mid[0]) * out2 * 0.7, lo[1], cz + Math.sign(cz - mid[2]) * out2 * 0.7], ang = Math.atan2(corner[2] - mid[2], corner[0] - mid[0]);
-  const rad = Math.hypot(corner[0] - mid[0], corner[2] - mid[2]), w = Math.min(0.6, (px * 34) / rad), pts = [];
-  for (let i = 0; i <= 12; i++) { const q = ang - w + (2 * w * i) / 12; pts.push(screen(mid[0] + rad * Math.cos(q), lo[1], mid[2] + rad * Math.sin(q))); }
+  const nx = cam[0] > mid[0] ? 1 : -1, nz = cam[2] > mid[2] ? 1 : -1, out2 = px * 34;
+  const arcAt = (sx, sz, k) => {
+    const x = sx * ((hi[0] - lo[0]) / 2 + out2 * 0.7) * k, z = sz * ((hi[2] - lo[2]) / 2 + out2 * 0.7) * k, ang = Math.atan2(z, x), rad = Math.hypot(x, z), w = Math.min(0.6, out2 / rad), pts = [];
+    for (let i = 0; i <= 12; i++) { const q = ang - w + (2 * w * i) / 12; pts.push(screen(mid[0] + rad * Math.cos(q), lo[1], mid[2] + rad * Math.sin(q))); }
+    return pts;
+  };
+  // another corner if that one's under a panel, or closer in if they all are
+  const pts = firstClear([1, 0.75, 0.5].flatMap((k) => [[nx, nz], [nx, -nz], [-nx, nz], [-nx, -nz]].map(([x, z]) => arcAt(x, z, k))));
   out.push({
-    type: "spin", pts, at: screen(...corner),
+    type: "spin", pts, at: pts[6],
     start(e) {
       // 90 pixels along the arrow is a quarter turn
       const p = pts[0], q = pts.at(-1), n = Math.hypot(q.x - p.x, q.y - p.y) || 1, far = (ev) => ((ev.x - e.x) * (q.x - p.x) + (ev.y - e.y) * (q.y - p.y)) / n;
@@ -434,8 +456,12 @@ function gizmo() {
     if (axis !== 1 && s !== (cam[axis] > mid[axis] ? 1 : -1) && drag?.grip !== "grip" + axis + s) continue;   // the far sides would only get in the way
     const f = [0, 1, 2].map((i) => (region.min[i] + region.max[i] + 1) / 2);
     f[axis] = s > 0 ? region.max[axis] + 1 : region.min[axis];
+    // the middle of the side, or another spot on it if that's under a panel
+    const [u, v] = [0, 1, 2].filter((i) => i !== axis), spots = [0, -0.25, 0.25, -0.45, 0.45];
+    const on = (p, q) => { const c = [...f]; c[u] += p * (region.max[u] + 1 - region.min[u]); c[v] += q * (region.max[v] + 1 - region.min[v]); return [screen(...c)]; };
+    const [at] = firstClear(spots.flatMap((p) => spots.map((q) => on(p, q))));
     out.push({
-      type: "grip", id: "grip" + axis + s, at: screen(...f),
+      type: "grip", id: "grip" + axis + s, at,
       start(e) {
         const keep = { selected, region }, box = { min: [...region.min], max: [...region.max] }, u0 = along(e, f, axis), first = s > 0 ? box.max[axis] : box.min[axis];
         drag = {
@@ -611,7 +637,10 @@ function copy() {
   return true;
 }
 const count = (n) => (n === 1 ? "1 part" : `${n} parts`);
-function cut() { if (selected.size && copy()) { const n = selected.size; erase(); toast(`Cut ${count(n)}`); } }
+function cut() {
+  if (!selected.size) return toast("Select some parts to cut");
+  if (copy()) { const n = selected.size; erase(); toast(`Cut ${count(n)}`); }
+}
 function startPaste() {
   const saved = store.get("clip");
   if (saved) try { clip = Design.from(JSON.parse(saved)); } catch {}   // copied here or in another tab
@@ -627,8 +656,10 @@ function duplicate() {
   const b = E.boundsOf(design, selected), q = ((Math.round(rig.yaw / (Math.PI / 2)) % 4) + 4) % 4, [x, z] = [[1, 0], [0, -1], [-1, 0], [0, 1]][q];
   let n = (x ? b.max[0] - b.min[0] : b.max[2] - b.min[2]) + 1, r;
   do { r = E.transform(design, selected, { dx: x * n, dz: z * n }, true); n++; } while (r.replaced.length);
+  const from = [...selected];
   region = null;
   commit(r.design, r.ids);
+  reveal(r.ids, from);
 }
 function erase() { if (selected.size) { const d = E.remove(design, selected); selected = new Set(); region = null; commit(d); } }
 function selectAll() { setTool("select"); selected = new Set(design.parts.keys()); region = null; refresh(); inspect(); }
@@ -656,7 +687,8 @@ const tip = (name, key, does) => `${name}${key ? ` (${key})` : ""}${does ? `: ${
 const ico = (act, icon, label, key, does, cls = "") => `<button class="mc-ico ${cls}" data-act="${act}" data-tooltip="${tip(label, key, does)}" aria-label="${label}">${ICON[icon]}</button>`;
 const shiftZ = mac ? "⇧⌘Z" : "Ctrl Shift Z";
 function build() {
-  $("#examples").innerHTML = EXAMPLES.map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("");
+  $("#examples").innerHTML = [...EXAMPLES, SHARED].map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("")
+    + `<button class="reset" data-act="reset" hidden>Reset</button>`;
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
@@ -673,14 +705,26 @@ function buttons() {
   for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("is-active", b.dataset.tool === tool);
   for (const b of document.querySelectorAll("[data-kind]")) b.classList.toggle("is-active", tool === "place" && b.dataset.kind === kind);
 }
-let example = null, about = null;   // the machine that's open, and the one its hint is about (it may have been changed a little)
+// Every machine along the top is its own document, with its own undo and its own place in storage. So
+// opening one never touches another, and changes to an example are still there when you come back.
+const SHARED = { id: "shared", name: "Shared", tip: "the machine from the last link you opened", hint: "" };
+const EMPTY_JSON = JSON.stringify(new Design()), histories = {};
+let doc = "counter", about = null;   // the machine that's open, and the one its hint is about (it may have been changed a little)
+const original = (id) => EXAMPLES.find((x) => x.id === id)?.json ?? EMPTY_JSON;
+const read = (s) => { try { return s ? JSON.stringify(Design.from(JSON.parse(s))) : null; } catch { return null; } };
+const historyOf = (id) => (histories[id] ??= new E.History(read(store.get("doc:" + id)) ?? original(id)));
+// an example that hasn't been changed isn't stored, so it stays up to date
+const save = (id = doc) => { const s = historyOf(id).now; store.set("doc:" + id, s === original(id) ? "" : s); };
+const alike = (json, x) => { const have = new Set(JSON.parse(json).p.map((p) => p.slice(1, 5).join())), p = JSON.parse(x.json).p; return p.length > 0 && p.filter((q) => have.has(q.slice(1, 5).join())).length > p.length * 0.7; };
 function showButtons() {
   $('[data-act="undo"]').disabled = !history.past.length;
   $('[data-act="redo"]').disabled = !history.future.length;
-  example = EXAMPLES.find((x) => x.json === history.now)?.id ?? null;
-  const have = new Set(design.toJSON().p.map((p) => p.slice(1, 5).join()));
-  about = example ?? EXAMPLES.find((x) => { const p = JSON.parse(x.json).p; return p.length && p.filter((q) => have.has(q.slice(1, 5).join())).length > p.length * 0.7; })?.id ?? null;
-  for (const b of document.querySelectorAll("[data-example]")) b.classList.toggle("is-active", b.dataset.example === example);
+  const x = EXAMPLES.find((q) => q.id === doc), reset = $('[data-act="reset"]');
+  about = x && alike(history.now, x) ? doc : null;
+  reset.hidden = !x || doc === "yours" || history.now === x.json;
+  if (x) reset.dataset.tooltip = `Put the ${x.name} back the way it came. Undo brings your changes back`;
+  $('[data-example="shared"]').hidden = doc !== "shared" && historyOf("shared").now === EMPTY_JSON;
+  for (const b of document.querySelectorAll("[data-example]")) b.classList.toggle("is-active", b.dataset.example === doc);
   hint();
 }
 function showPlay() {
@@ -746,7 +790,7 @@ function inspect() {
 
 const wasTop = { on: false, yaw: 0, pitch: 0 };
 const ACT = {
-  undo: () => goto(history.undo()), redo: () => goto(history.redo()),
+  undo: () => goto(history.undo(), true), redo: () => goto(history.redo()),
   fit: () => glideTo(() => fit(selected)),
   top: () => glideTo(() => {
     if (rig.pitch > 1.5) Object.assign(rig, { yaw: wasTop.on ? wasTop.yaw : -0.42, pitch: wasTop.on ? wasTop.pitch : 0.72 });
@@ -764,6 +808,7 @@ const ACT = {
   step: () => { if (sim.done) restart(); playing = false; stepping = true; },
   slower: () => setSpeed(speed / 2), faster: () => setSpeed(speed * 2),
   restart: () => restart(),
+  reset: () => { selected = new Set(); region = null; pasting = null; commit(Design.from(JSON.parse(original(doc)))); restart(); glideTo(() => fit()); },
   about: () => window.cohesion.openModal(ABOUT(thumbs), { className: "cohesion-about" }),
   turn: () => turn(1), mirror, copy, dupe: duplicate, delete: erase,
   less: () => bump(-1), more: () => bump(1),
@@ -843,11 +888,11 @@ document.addEventListener("click", (e) => {
   if (!b.closest(".cohesion-modal")) b.blur();
 });
 function open(id) {
-  const x = EXAMPLES.find((q) => q.id === id);
-  selected = new Set(); region = null; pasting = null; tool = "select";
+  doc = id; history = historyOf(id); store.set("open", id);
+  selected = new Set(); region = null; pasting = null; shown = null; load = null; tool = "select";
+  use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
-  commit(Design.from(JSON.parse(x.json)));
-  buttons(); restart();
+  refresh(); showButtons(); inspect(); buttons(); restart();
   glideTo(() => { rig.yaw = -0.42; rig.pitch = 0.72; fit(); });
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
@@ -911,7 +956,7 @@ function pictures() {
     renderer.render(w.scene, r.camera);
     thumbs[kind] = canvas.toDataURL();
   }
-  renderer.setClearColor("#161a22", 1);
+  renderer.setClearColor(FLOOR.far, 1);
 }
 
 let last = 0, hz = 60;
@@ -960,13 +1005,24 @@ pictures();
 build();
 world = new World(renderer);
 let first = null;
-try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = JSON.stringify(Design.from(JSON.parse(unpack(m[1])))); } catch {}
+try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
-if (!first) try { const s = store.get("design"); if (s) first = JSON.stringify(Design.from(JSON.parse(s))); } catch {}
-if (!first || JSON.parse(first).p.length === 0) first = EXAMPLES[0].json;
-design = Design.from(JSON.parse(first));
+doc = [...EXAMPLES, SHARED].find((x) => x.id === store.get("open"))?.id;
+if (!doc) {
+  // there used to be one place for everything: what's in it goes to the example it's a version of, or to Yours
+  const old = read(store.get("design"));
+  doc = !old || old === EMPTY_JSON ? "counter" : EXAMPLES.find((x) => x.json === old)?.id ?? EXAMPLES.find((x) => alike(old, x))?.id ?? "yours";
+  if (old && old !== EMPTY_JSON) { histories[doc] = new E.History(old); save(); }
+}
+if (first && first !== EMPTY_JSON) {
+  // a link opens beside your own machines. Undo goes back to the last one that was opened.
+  doc = EXAMPLES.find((x) => historyOf(x.id).now === first)?.id ?? "shared";
+  if (doc === "shared") { if (historyOf(doc).now === EMPTY_JSON) histories[doc] = new E.History(first); else historyOf(doc).push(first); save(); }
+}
+store.set("open", doc);
+history = historyOf(doc);
+design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-history = new E.History(first);
 resize(); fit(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
 requestAnimationFrame(frame);
 
