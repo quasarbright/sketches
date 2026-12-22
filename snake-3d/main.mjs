@@ -1,5 +1,5 @@
 import * as G from "./game.mjs";
-import { createView } from "./view.mjs";
+import { createView, CORNER } from "./view.mjs";
 import * as audio from "../snake/audio.mjs";
 import { openModal, appHeight } from "../shared/cohesion.js";
 
@@ -24,6 +24,8 @@ try { view = createView(canvas); } catch {
 let mode = "menu", game = G.newGame(), best = +store.get("best") || 0;
 let out = 1;              // 0 is through the snake's eyes, 1 is the whole room
 let diedAt = 0, over = 0; // seconds since the crash
+let orbit = { ...CORNER }, idle = 0; // the view of the room after a crash
+let drag = null;
 let easeIn = 1, wait = 0;
 let startBest = 0;
 let manual = false;
@@ -33,7 +35,9 @@ function setMode(m) {
   mode = m;
   canvas.style.opacity = 1;
   const playing = m === "play";
+  drag = null;
   document.body.classList.toggle("is-playing", playing);
+  document.body.classList.toggle("is-over", m === "over");
   $("hud").hidden = m === "menu" || m === "over";
   $("newBtn").hidden = m !== "paused";
   $("menu").hidden = m !== "menu" && m !== "paused";
@@ -78,7 +82,8 @@ function crash() {
   audio.play("crash");
   $("hit").classList.remove("is-on"); void $("hit").offsetWidth; $("hit").classList.add("is-on");
   if (navigator.vibrate) navigator.vibrate(60);
-  diedAt = 0;
+  diedAt = 0; idle = 0;
+  orbit = { ...CORNER };
   setMode("over");
   release();
 }
@@ -124,21 +129,34 @@ document.addEventListener("mousemove", (e) => {
   if (!captured() || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; // browsers sometimes report a wild jump
   steer(e.movementX, e.movementY, 0.0022);
 });
-let drag = null;
 canvas.addEventListener("pointerdown", (e) => {
-  if (mode === "over") return go();
+  if (mode === "over" && out < 1) return go();
+  if (mode === "over") { grab(e); return; }
   if (mode !== "play" || captured()) return;
   if (!touch) capture();
   wait = 0;
+  grab(e);
+});
+function grab(e) {
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
-});
+}
 canvas.addEventListener("pointermove", (e) => {
   if (!drag || drag.id !== e.pointerId || captured()) return;
-  steer(e.clientX - drag.x, e.clientY - drag.y, 0.0075);
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (mode === "over") {
+    orbit.yaw -= dx * 0.007;
+    orbit.pitch = Math.min(1.45, Math.max(-1.45, orbit.pitch + dy * 0.007));
+    idle = -1;
+  } else steer(dx, dy, 0.0075);
   drag.x = e.clientX; drag.y = e.clientY;
 });
 for (const t of ["pointerup", "pointercancel"]) canvas.addEventListener(t, (e) => { if (drag?.id === e.pointerId) drag = null; });
+
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (mode === "over") orbit.zoom = Math.min(3, Math.max(0.6, orbit.zoom * Math.exp(-e.deltaY * 0.0012)));
+}, { passive: false });
 
 // ---------- keys ----------
 const held = new Set();
@@ -173,7 +191,7 @@ function go() {
 // anywhere works, not just the button
 $("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn")) go(); });
 $("newBtn").addEventListener("click", start);
-$("over").addEventListener("click", go);
+$("againBtn").addEventListener("click", start);
 $("pauseBtn").addEventListener("click", pause);
 
 // ---------- sound, about ----------
@@ -229,15 +247,9 @@ function freeSpace() {
 }
 
 function draw(dt) {
-  view.render(game, { out, dt, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0, free: out > 0 ? freeSpace() : undefined });
+  view.render(game, { out, dt, orbit: mode === "over" ? orbit : CORNER, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0, free: out > 0 ? freeSpace() : undefined });
   if (mode !== "play") return;
   $("cross").classList.toggle("is-tail", G.tailAhead(game, 5) < Infinity);
-  const f = view.findEgg(game), el = $("find");
-  el.classList.toggle("is-on", !f.seen);
-  if (!f.seen) {
-    const r = Math.min(innerWidth, innerHeight) * 0.3;
-    el.style.transform = `translate(${Math.cos(f.angle) * r}px, ${-Math.sin(f.angle) * r}px) rotate(${-f.angle}rad)`;
-  }
 }
 
 function tick(dt) {
@@ -264,7 +276,11 @@ function tick(dt) {
   } else if (mode === "over") {
     diedAt += dt;
     out = Math.min(1, Math.max(0, (diedAt - HOLD) / PULL));
-    if (out >= 1 && $("over").hidden) showResult();
+    if (out >= 1) {
+      if ($("over").hidden) showResult();
+      idle += dt; // the room turns by itself, and picks up again a moment after you let go of it
+      if (!drag && !calm) orbit.yaw += 0.22 * dt * Math.min(1, Math.max(0, idle / 1.5));
+    }
   }
 }
 

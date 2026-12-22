@@ -3,17 +3,22 @@
 import * as THREE from "three";
 import { HALF, RADIUS, STEP, RADIUS_GLSL, wallAhead, frontOf, endOf, lastIndex, settledIndex, tailPoint } from "./game.mjs";
 
+const PANEL = (2 * HALF) / 6;                   // the walls are 6 by 6 panels
 const AROUND = 24;                              // sides of the tail's cross-section
 const TILE = 2 * (2 * Math.PI * RADIUS);        // one skin tile is as long as two trips around the body
 const LAMP = 1.1;                              // the light you carry
 const coarse = matchMedia("(pointer: coarse)").matches;
+
+/** Over a top corner: where the outside view starts. */
+export const CORNER = { yaw: 0.62, pitch: 0.4, zoom: 1 };
 
 export function createView(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color("#0f141c");
+  renderer.setClearColor("#0f141c");
+  renderer.autoClear = false;
   const camera = new THREE.PerspectiveCamera(75, 1, 0.03, 420);
   scene.add(camera);
 
@@ -24,7 +29,7 @@ export function createView(canvas) {
   sun.position.set(3, 24, 2);
   sun.castShadow = true;
   sun.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -11, right: 11, top: 11, bottom: -11, near: 8, far: 40 });
+  Object.assign(sun.shadow.camera, { left: -8.5, right: 8.5, top: 8.5, bottom: -8.5, near: 8, far: 40 });
   sun.shadow.bias = -0.0008;
   sun.shadow.normalBias = 0.04;
   sun.shadow.radius = 5;
@@ -35,7 +40,7 @@ export function createView(canvas) {
 
   // ---------- the room ----------
   const room = { uEye: { value: new THREE.Vector3() }, uWarn: { value: 1 } };
-  const walls = new THREE.MeshLambertMaterial({ side: THREE.BackSide, dithering: true });
+  const walls = new THREE.MeshLambertMaterial({ side: THREE.BackSide, dithering: true, transparent: true });
   walls.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, room);
     s.vertexShader = s.vertexShader
@@ -51,18 +56,22 @@ export function createView(canvas) {
         vec3 wall = f.x > .5 ? vec3(.105, .175, .30) : f.z > .5 ? vec3(.17, .15, .31)
                   : vFace.y > 0. ? vec3(.075, .19, .19) : vec3(.23, .30, .40);
         // tile lines, always about as thick, fading out where they'd be too fine to draw
-        vec2 cell = at / 2. + .5, w = fwidth(cell);
+        vec2 cell = (at + ${HALF.toFixed(2)}) / ${PANEL.toFixed(5)}, w = fwidth(cell);
         vec2 l = smoothstep(.013 + w, vec2(.013), abs(fract(cell - .5) - .5)) * clamp(1.4 - w * 4., 0., 1.);
         float line = max(l.x, l.y);
         // corners are darker, the way they are in a real room
-        vec2 e = ${HALF.toFixed(1)} - abs(at);
+        vec2 e = ${HALF.toFixed(2)} - abs(at);
         float shade = mix(.5, 1., (1. - .8 * exp(-e.x * .7)) * (1. - .8 * exp(-e.y * .7)));
         wall *= shade;
         wall = mix(wall, wall * 1.9 + .02, line);
         // the patch of wall you're about to reach turns red
-        float near = uWarn * smoothstep(5., 1.6, distance(vAt, uEye));
+        float near = uWarn * smoothstep(3.6, 1.1, distance(vAt, uEye));
         wall = mix(wall, vec3(.80, .05, .08), near * (.72 + .28 * line));
-        diffuseColor.rgb = wall;`);
+        // each panel is a dim mirror: the reflections are already on screen behind the wall, and they
+        // show through it, more at a glancing angle. The lines between panels aren't mirrors.
+        float glance = 1. - abs(dot(normalize(vAt - cameraPosition), vFace));
+        float mirror = mix(MIRROR_LOW, MIRROR_HIGH, glance * glance * glance) * (1. - line) * (1. - .55 * near);
+        diffuseColor = vec4(wall, 1. - mirror);`.replace("MIRROR_LOW", "0.34").replace("MIRROR_HIGH", "0.62"));
   };
   const cube = new THREE.Mesh(new THREE.BoxGeometry(2 * HALF, 2 * HALF, 2 * HALF), walls);
   cube.receiveShadow = true;
@@ -76,11 +85,11 @@ export function createView(canvas) {
   scene.add(mark);
 
   // ---------- the tail: a tube that gets rings added at the front ----------
-  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uHit: { value: new THREE.Vector4() } };
+  const tail = { uFront: { value: 0 }, uEnd: { value: 0 }, uSkin: { value: null }, uBump: { value: null }, uHasSkin: { value: 0 }, uHasBump: { value: 0 }, uHit: { value: new THREE.Vector4() }, uHead: { value: 0 } };
   const blank = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); blank.needsUpdate = true;
   tail.uSkin.value = tail.uBump.value = blank;
   const VERT_HEAD = `attribute vec3 along; attribute vec2 aPath;
-    uniform float uFront, uEnd; varying vec2 vSkin; varying vec3 vWorld; varying float vCap; ${RADIUS_GLSL}`;
+    uniform float uFront, uEnd, uHead; varying vec2 vSkin; varying vec3 vWorld; varying float vCap; ${RADIUS_GLSL}`;
   const VERT_POS = "vec3 transformed = position + normal * radiusAt(aPath.x);";
   const tubeVertex = (s) => {
     s.vertexShader = s.vertexShader
@@ -89,7 +98,7 @@ export function createView(canvas) {
         float slope = clamp((radiusAt(aPath.x + .05) - radiusAt(aPath.x - .05)) / .1, -6., 6.);
         vec3 objectNormal = normalize(normal - along * slope);`)
       .replace("#include <begin_vertex>", VERT_POS + `
-        vSkin = vec2(aPath.y, ${(1 - 440 / 2048).toFixed(5)} + skinAt(aPath.x - uEnd) / ${TILE.toFixed(6)}); vWorld = transformed;
+        vSkin = vec2(aPath.y, skinAt(aPath.x) / ${TILE.toFixed(6)}); vWorld = transformed;
         vCap = smoothstep(.75, .4, uFront - aPath.x);`);
   };
   const skin = new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0, side: THREE.DoubleSide });
@@ -113,7 +122,7 @@ export function createView(canvas) {
         // the piece you ran into stays red
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1., .09, .14), uHit.w * smoothstep(1.9, 1., distance(vWorld, uHit.xyz)));
         // a little darker where it's close to a wall
-        vec3 gap = ${HALF.toFixed(1)} - abs(vWorld);
+        vec3 gap = ${HALF.toFixed(2)} - abs(vWorld);
         diffuseColor.rgb *= mix(.62, 1., smoothstep(0., 1.8, min(gap.x, min(gap.y, gap.z))));`)
       .replace("#include <normal_fragment_maps>", `
         if (uHasBump > .5) { // light the scales as real bumps, from their height map
@@ -210,6 +219,7 @@ export function createView(canvas) {
     geo.setDrawRange(skip * AROUND * 6, Math.max(0, rings - 1 - skip) * AROUND * 6);
     tail.uFront.value = front - arcZero;
     tail.uEnd.value = end - arcZero;
+    tail.uHead.value = g.s - arcZero;
   }
 
   // ---------- the head (you only see it from outside) ----------
@@ -264,22 +274,27 @@ export function createView(canvas) {
   egg.rotation.set(0.25, 0, -0.3);
   egg.castShadow = true;
   scene.add(egg);
-  // where the tail hides the egg, a faint outline of it shows through
-  const ghost = new THREE.Mesh(egg.geometry, new THREE.MeshBasicMaterial({ color: "#f6e3c5", transparent: true, opacity: 0.28, depthFunc: THREE.GreaterDepth, depthWrite: false }));
-  egg.add(ghost);
-
   // bits of shell that fly past when you eat one
-  const BITS = 26, bits = new THREE.InstancedMesh(new THREE.CircleGeometry(0.032, 3), new THREE.MeshStandardMaterial({ color: "#fff1d8", roughness: 0.6, side: THREE.DoubleSide }), BITS);
+  function shard() { // a curved scrap of eggshell with a ragged edge
+    const g = new THREE.CircleGeometry(0.045, 9), p = g.attributes.position;
+    [1, 1, 0.62, 0.9, 0.55, 0.8, 1.05, 0.6, 0.85, 0.7, 1].forEach((k, i) => p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.8, i ? -0.03 * k * k : 0));
+    g.computeVertexNormals();
+    return g;
+  }
+  const BITS = 12, bits = new THREE.InstancedMesh(shard(), new THREE.MeshStandardMaterial({ color: "#fff1d8", roughness: 0.6, side: THREE.DoubleSide }), BITS);
   bits.frustumCulled = false; bits.visible = false;
   scene.add(bits);
   let bitList = [], bitAge = 9, eggAge = 9;
   function burst(at, fwd) {
     bitAge = 0; eggAge = 0;
-    bitList = Array.from({ length: BITS }, () => ({
-      from: Math.random() * 6.3,
-      p: new THREE.Vector3(...at.map((c) => c + (Math.random() - 0.5) * 0.8)), spin: new THREE.Vector3(Math.random(), Math.random(), Math.random()).normalize(),
-      v: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(2 + Math.random() * 2.5).addScaledVector(new THREE.Vector3(...fwd), 8.5),
-    }));
+    const f = V().set(...fwd), u = V().set(f.y, f.z, f.x).cross(f).normalize(), w = V().crossVectors(f, u);
+    bitList = Array.from({ length: BITS }, (_, i) => { // outward in a ring, so they pass around you
+      const a = (i / BITS) * 6.283 + Math.random() * 0.4, dir = u.clone().multiplyScalar(Math.cos(a)).addScaledVector(w, Math.sin(a));
+      return {
+        size: 0.6 + Math.random() * 0.8, from: Math.random() * 6.3, spin: V().randomDirection(),
+        p: V().set(...at).addScaledVector(dir, 0.35), v: dir.multiplyScalar(3.5 + Math.random() * 2).addScaledVector(f, 2 + Math.random() * 2),
+      };
+    });
   }
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = V();
   function updateBits(dt) {
@@ -287,12 +302,81 @@ export function createView(canvas) {
     bits.visible = bitAge < 0.7;
     if (bits.visible) bitList.forEach((b, i) => {
       b.p.addScaledVector(b.v, dt); b.v.y -= 9 * dt;
-      m4.compose(b.p, q4.setFromAxisAngle(b.spin, b.from + bitAge * 14), s3.setScalar((1 - (bitAge / 0.7) ** 2) * Math.min(1, b.p.distanceTo(camera.position) / 1.2)));
+      m4.compose(b.p, q4.setFromAxisAngle(b.spin, b.from + bitAge * 14), s3.setScalar(b.size * (1 - (bitAge / 0.7) ** 2) * Math.min(1, b.p.distanceTo(camera.position) / 1.2)));
       bits.setMatrixAt(i, m4);
     });
     bits.instanceMatrix.needsUpdate = true;
     const k = Math.min(1, eggAge / 0.35);
     egg.scale.setScalar(k < 1 ? 1 - (1 - k) ** 3 : 1);
+  }
+
+  // ---------- reflections ----------
+  // Each wall is a flat mirror, so what you see in it is the snake and the egg flipped to the other
+  // side of that wall. They're drawn first, then the walls go over them, partly see-through. Only
+  // the snake and the egg are flipped, never the walls, so there's one bounce and no mirror tunnel.
+  const mirrors = new THREE.Scene();
+  const mirrorTail = { ...tail, uFront: { value: 0 } };  // in a mirror you see your whole self, head included
+  const mirrorFragment = (paint) => `
+    varying vec3 vReal, vShown, vN; varying vec2 vSkin; uniform vec3 uWall; uniform sampler2D uSkin; uniform vec3 uColor; uniform float uHasSkin; uniform vec4 uHit;
+    void main() {
+      float to = dot(vShown - cameraPosition, uWall), from = ${HALF.toFixed(2)} - dot(cameraPosition, uWall);
+      if (from < 0. || dot(vReal, uWall) > ${HALF.toFixed(2)}) discard;          // behind this mirror
+      vec3 hit = abs(cameraPosition + (vShown - cameraPosition) * from / to) * (1. - abs(uWall));
+      if (max(hit.x, max(hit.y, hit.z)) > ${HALF.toFixed(2)}) discard;           // past its edge
+      vec3 n = normalize(vN);
+      vec3 light = mix(vec3(.24, .30, .36), vec3(.62, .65, .68), n.y * .5 + .5) + vec3(.6, .57, .52) * max(0., dot(n, normalize(vec3(3., 24., 2.))));
+      vec3 c = ${paint} * light;
+      float deep = ${HALF.toFixed(2)} - dot(vReal, uWall);                       // softer the farther it is from the glass
+      gl_FragColor = vec4(mix(c, vec3(.005, .007, .012), .6 * smoothstep(0., ${(2 * HALF).toFixed(1)}, deep)), 1.);
+      #include <colorspace_fragment>
+    }`;
+  const mirrorEnd = `vN = nn; vReal = at; vShown = at + uWall * 2. * (${HALF.toFixed(2)} - dot(at, uWall));
+      gl_Position = projectionMatrix * viewMatrix * vec4(vShown, 1.);`;
+  const walls6 = [];
+  const solids = [egg, ...head.children];
+  for (const n of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+    const uWall = { value: V().set(...n) }, group = new THREE.Group();
+    const tubeCopy = new THREE.Mesh(tube.geometry, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide, uniforms: { ...mirrorTail, uWall, uColor: { value: new THREE.Color() } },
+      vertexShader: `attribute vec3 along; attribute vec2 aPath; uniform float uFront, uEnd, uHead; uniform vec3 uWall;
+        varying vec3 vReal, vShown, vN; varying vec2 vSkin; ${RADIUS_GLSL}
+        void main() {
+          vec3 at = position + normal * radiusAt(aPath.x), nn = normal; vSkin = vec2(aPath.y, skinAt(aPath.x) / ${TILE.toFixed(6)}); ${mirrorEnd} }`,
+      // the skin is read a little blurred, since these aren't perfect mirrors
+      fragmentShader: mirrorFragment("mix(mix(vec3(.05, .35, .16), texture2D(uSkin, vSkin, 2.5).rgb, uHasSkin), vec3(1., .09, .14), uHit.w * smoothstep(1.9, 1., distance(vReal, uHit.xyz)))"),
+    }));
+    tubeCopy.userData.tube = true;
+    group.add(tubeCopy);
+    for (const m of solids) {
+      const copy = new THREE.Mesh(m.geometry, new THREE.ShaderMaterial({
+        side: THREE.DoubleSide, uniforms: { uWall, uColor: { value: m.material.color }, uSkin: tail.uSkin, uHasSkin: tail.uHasSkin, uHit: { value: new THREE.Vector4() } },
+        vertexShader: `uniform vec3 uWall; varying vec3 vReal, vShown, vN; varying vec2 vSkin;
+          void main() { vec3 at = (modelMatrix * vec4(position, 1.)).xyz, nn = mat3(modelMatrix) * normal; vSkin = uv * vec2(1., .36) + vec2(0., .636); ${mirrorEnd} }`,
+        fragmentShader: mirrorFragment(m.material === scalp ? "mix(uColor, texture2D(uSkin, vSkin, 1.5).rgb, uHasSkin)" : "uColor"),
+      }));
+      copy.matrixAutoUpdate = false;
+      copy.userData.of = m;
+      group.add(copy);
+    }
+    group.children.forEach((c) => (c.frustumCulled = false));
+    const face = new THREE.Box3(V().setScalar(-HALF), V().setScalar(HALF));
+    n.forEach((s, k) => { const e = "xyz"[k]; if (s) face.min[e] = face.max[e] = s * HALF; });
+    walls6.push({ group, face });
+    mirrors.add(group);
+  }
+  const seen = new THREE.Frustum();
+  function drawMirrors(front) {
+    mirrorTail.uFront.value = front - arcZero;
+    head.updateMatrixWorld(true); egg.updateMatrixWorld(true); camera.updateMatrixWorld();
+    seen.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const { group, face } of walls6) {
+      group.visible = seen.intersectsBox(face);
+      if (group.visible) for (const c of group.children) {
+        if (c.userData.tube) { if (c.geometry !== geo) c.geometry = geo; }
+        else c.matrix.copy(c.userData.of.matrixWorld);
+      }
+    }
+    renderer.render(mirrors, camera);
   }
 
   // ---------- cameras ----------
@@ -308,28 +392,20 @@ export function createView(canvas) {
   const basis = new THREE.Matrix4(), x3 = V(), z3 = V();
   const eyeQ = new THREE.Quaternion(), farQ = new THREE.Quaternion(), farP = V();
   const far = { x: 0, y: 0 };                     // how far to slide the picture, in half-screens
-  /** Back out over a top corner until the whole room fits in part of the screen (fractions of it). */
-  function outside({ x0, y0, x1, y1 }) {
-    const dir = V().set(0.72, 0.52, 1).normalize(), ty = Math.tan((FAR_FOV * Math.PI) / 360), tx = ty * camera.aspect;
-    farQ.setFromRotationMatrix(basis.lookAt(dir, V(), new THREE.Vector3(0, 1, 0)));
-    const inv = farQ.clone().invert(), corners = [];
-    for (let i = 0; i < 8; i++) corners.push(V().set(i & 1 ? HALF : -HALF, i & 2 ? HALF : -HALF, i & 4 ? HALF : -HALF).applyQuaternion(inv));
-    const box = (d) => {
-      const xs = corners.map((c) => c.x / (d - c.z) / tx), ys = corners.map((c) => c.y / (d - c.z) / ty);
-      return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    };
-    let lo = 18, hi = 400;
-    for (let i = 0; i < 30; i++) {
-      const d = (lo + hi) / 2, b = box(d);
-      if (b[1] - b[0] > 2 * (x1 - x0) || b[3] - b[2] > 2 * (y1 - y0)) lo = d; else hi = d;
-    }
-    const b = box(hi);
-    farP.copy(dir).multiplyScalar(hi);
-    far.x = x0 + x1 - 1 - (b[0] + b[1]) / 2;
-    far.y = 1 - (y0 + y1) - (b[2] + b[3]) / 2;
+  /** From outside, looking at the middle of the room, far enough back that it fits in part of the
+   *  screen (fractions of it) whichever way it's turned. The walls only show from the inside, so
+   *  you always look in past the near ones. */
+  function outside({ x0, y0, x1, y1 }, { yaw, pitch, zoom }) {
+    const ty = Math.tan((FAR_FOV * Math.PI) / 360), tx = ty * camera.aspect;
+    const wide = HALF * Math.SQRT2, high = HALF * Math.cos(pitch) + wide * Math.sin(Math.abs(pitch)), near = wide * Math.cos(pitch) + HALF * Math.sin(Math.abs(pitch));
+    const room = Math.max(wide / (tx * (x1 - x0)), high / (ty * (y1 - y0))) + near * 0.35; // the widest and tallest parts are a bit nearer than the middle
+    farP.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(room / zoom);
+    farQ.setFromRotationMatrix(basis.lookAt(farP, V(), new THREE.Vector3(0, 1, 0)));
+    far.x = x0 + x1 - 1;
+    far.y = 1 - (y0 + y1);
   }
   /** out: 0 is through the snake's eyes, 1 is the whole room from outside. */
-  function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 } } = {}) {
+  function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 }, orbit = CORNER } = {}) {
     updateBits(dt);
     // a head that hit the wall is drawn with its nose against it, not sticking through
     const whole = out > 0.07; // by then the camera has risen clear of the neck
@@ -345,9 +421,9 @@ export function createView(canvas) {
     if (g.dead) eye.addScaledVector(fwd, -0.35); // just outside what you hit
     if (out > 0) {
       const k = out * out * (3 - 2 * out);
-      outside(free);
+      outside(free, orbit);
       // straight back into the room first, then out, watching the crash the whole way
-      const via = V().copy(pos).addScaledVector(fwd, -6);
+      const via = V().copy(pos).addScaledVector(fwd, -5);
       camera.position.copy(eye).multiplyScalar((1 - k) ** 2).addScaledVector(via, 2 * k * (1 - k)).addScaledVector(farP, k * k)
         .addScaledVector(up, 1.6 * Math.min(1, out * 9) * (1 - k));
       if (k < 1) {
@@ -368,16 +444,10 @@ export function createView(canvas) {
     mark.visible = out > 0 && g.dead === "wall";
     tail.uHit.value.set(...g.pos, g.dead === "tail" ? 1 : 0);
     egg.position.fromArray(g.egg);
+    renderer.clear();
+    drawMirrors(g.s + 0.45 - (whole ? back : 0));
+    renderer.clearDepth();
     renderer.render(scene, camera);
-  }
-
-  /** Where the egg is on screen: { x, y } in -1..1 when you can see it, or the angle to turn toward it. */
-  function findEgg(g) {
-    camera.updateMatrixWorld();
-    const p = V().fromArray(g.egg).applyMatrix4(camera.matrixWorldInverse);
-    const ty = Math.tan((camera.fov * Math.PI) / 360), tx = ty * camera.aspect;
-    if (p.z < -0.1 && Math.abs(p.x / p.z) < tx * 0.97 && Math.abs(p.y / p.z) < ty * 0.97) return { seen: true };
-    return { seen: false, angle: Math.atan2(p.y, p.x) };
   }
 
   /** The painted skin: x goes around the body (the edges meet on the belly), y along it, head at the top. */
@@ -396,5 +466,5 @@ export function createView(canvas) {
     if (bumpUrl) load(bumpUrl, false).then((tex) => { tail.uBump.value = tex; tail.uHasBump.value = 1; }, () => {});
   }
 
-  return { render, resize, setQuality, burst, findEgg, setSkin, get quality() { return quality; }, renderer };
+  return { render, resize, setQuality, burst, setSkin, get quality() { return quality; }, renderer };
 }

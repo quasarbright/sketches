@@ -45,15 +45,16 @@ test("turning straight back runs into the tail", () => {
   assert.equal(g.dead, "tail");
 });
 
-test("an egg makes the tail longer by GROW without the end jumping", () => {
-  const g = G.newGame(seeded(3)); g.egg = [2, 0, 2];
+test("an egg makes the tail longer by GROW while its end keeps moving", () => {
+  const g = G.newGame(seeded(3)); g.egg = [0.5, 0, 0.5];
   let end = G.endOf(g), ate = false;
-  for (let i = 0; i < 100 && !g.dead; i++) {
+  for (let i = 0; i < 180 && !g.dead; i++) {
+    if (ate) G.turn(g, 0.04, 0.004); // around in a circle, with room to grow
     if (G.advance(g, 0.1, 1) === "egg") { ate = true; g.egg = [8, 8, 8]; }
-    assert.ok(G.endOf(g) >= end - 1e-9 && G.endOf(g) - end < 0.11);
+    assert.ok(G.endOf(g) > end + 0.03 && G.endOf(g) - end < 0.11);
     end = G.endOf(g);
   }
-  assert.ok(ate);
+  assert.ok(ate && !g.dead);
   assert.ok(Math.abs(g.length - G.START_LENGTH - G.GROW) < 0.01);
 });
 
@@ -72,8 +73,8 @@ test("eggs land clear of walls, the tail and you; the autopilot plays real games
     for (let i = 0; i < 60 * 240 && !g.dead; i++) {
       G.autopilot(g, 1 / 60);
       if (G.advance(g, 1 / 60) === "egg") {
-        assert.ok(g.egg.every((c) => Math.abs(c) <= G.HALF - 1.8));
-        assert.ok(Math.hypot(...G.vec.sub(g.egg, g.pos)) >= 5);
+        assert.ok(g.egg.every((c) => Math.abs(c) <= G.HALF - 1.5));
+        assert.ok(Math.hypot(...G.vec.sub(g.egg, g.pos)) >= 4);
         assert.ok(!G.insideTail(g, g.egg, 0.5));
       }
       assert.ok(Math.abs(G.vec.dot(g.fwd, g.up)) < 1e-9);
@@ -81,5 +82,5 @@ test("eggs land clear of walls, the tail and you; the autopilot plays real games
     scores.push(g.score + (g.dead ? ":" + g.dead : ""));
   }
   console.log("autopilot scores", scores.join(" "));
-  assert.ok(scores.every((x) => parseInt(x) >= 5));
+  assert.ok(scores.every((x) => parseInt(x) >= 4));
 });

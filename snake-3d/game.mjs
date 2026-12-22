@@ -2,11 +2,12 @@
 // a thick tail along the path it took. You die when that point (the center of the screen) goes
 // into a wall or into the tail, so a near miss that only clips the edge of your view is fine.
 
-export const HALF = 9;            // the room is a cube from -HALF to HALF
+export const HALF = 6.5;           // the room is a cube from -HALF to HALF
 export const RADIUS = 0.45;       // tail thickness
 export const SPEED = 5.5;         // units a second
-export const START_LENGTH = 7;
+export const START_LENGTH = 5;
 export const GROW = 7;            // how much longer each egg makes you
+const GROW_RATE = 0.6;              // while growing, the end of the tail still moves, at 1 minus this of your speed
 export const EAT_DISTANCE = 1.1;  // how close the center has to pass to an egg
 export const WALL_MARGIN = 0.12;  // how close the eye gets before it counts as hitting the wall
 export const STEP = 0.16;         // the path is stored as points this far apart
@@ -28,7 +29,7 @@ export const vec = { add, sub, dot, cross, unit };
 export function newGame(rng = Math.random) {
   const g = {
     // from one corner toward the opposite one, the longest way across
-    pos: [3, 0, 3], fwd: unit([-1, 0, -1]), up: [0, 1, 0],
+    pos: [1.8, 0, 1.8], fwd: unit([-1, 0, -1]), up: [0, 1, 0],
     s: 0,                 // distance traveled, counting the tail laid down before the start
     length: START_LENGTH, pending: 0,
     raw: [], base: 0,     // raw[k] is where you were (and which way was up) at distance (base + k) * STEP
@@ -37,7 +38,7 @@ export function newGame(rng = Math.random) {
   const n = Math.ceil((START_LENGTH + GAP) / STEP);
   for (let i = 0; i <= n; i++) g.raw.push({ p: add(g.pos, g.fwd, -(n - i) * STEP), up: [0, 1, 0] });
   g.s = n * STEP;
-  g.egg = add(add(g.pos, g.fwd, 7.5), [1.2, 0.9, -1.2]);
+  g.egg = add(add(g.pos, g.fwd, 6), [0.9, 0.8, -0.9]);
   return g;
 }
 
@@ -76,12 +77,16 @@ export const RADIUS_GLSL = `
     float f = clamp((uFront - arc) / ${FRONT_ROUND.toFixed(3)}, 0., 1.);
     return ${RADIUS.toFixed(3)} * sqrt(max(0., 1. - (1. - f) * (1. - f))) * narrow(arc - uEnd);
   }
-  // Where on the skin a ring is, counted from the tip, so the pattern travels with the snake. It
-  // advances faster where the tail is thin, so the scales shrink with it and don't stretch.
-  float skinAt(float s) {
+  // Where on the skin a ring is, counted back from the head, so the whole pattern always moves at
+  // the snake's own speed (new length comes out at the tip). It advances faster where the tail is
+  // thin, so the scales shrink with it and don't stretch.
+  float skinFromTip(float s) {
     float sum = 0., d = clamp(s, 0., ${TAPER.toFixed(3)}) / 12.;
     for (int i = 0; i < 12; i++) sum += d / max(narrow((float(i) + .5) * d), .45);
     return sum + min(s, 0.) + max(s - ${TAPER.toFixed(3)}, 0.);
+  }
+  float skinAt(float arc) {
+    return uEnd - uHead + ${TAPER.toFixed(3)} - skinFromTip(${TAPER.toFixed(3)}) + skinFromTip(arc - uEnd);
   }`;
 
 function tailRange(g) {
@@ -145,7 +150,7 @@ export function advance(g, dt, speed = SPEED) {
     left -= d;
     g.pos = add(g.pos, g.fwd, d);
     g.s += d;
-    const grown = Math.min(g.pending, d);
+    const grown = Math.min(g.pending, d * GROW_RATE);
     g.pending -= grown;
     g.length += grown;
     if (next - g.s < 1e-6) { g.s = next; g.raw.push({ p: g.pos, up: g.up }); }
@@ -165,12 +170,12 @@ export function advance(g, dt, speed = SPEED) {
 
 /** Put the egg somewhere random with no wall or tail around it, and not right in front of you. */
 export function placeEgg(g) {
-  const reach = HALF - 1.8;
+  const reach = HALF - 1.5;
   let best = null, room = 1.6;
   for (let i = 0; i < 400; i++) {
     const q = [0, 1, 2].map(() => (g.rng() * 2 - 1) * reach);
     if (i % 40 === 39) room *= 0.8; // a very full room: settle for less space
-    if (Math.hypot(...sub(q, g.pos)) < 5 || insideTail(g, q, room)) continue;
+    if (Math.hypot(...sub(q, g.pos)) < 4 || insideTail(g, q, room)) continue;
     best = q;
     break;
   }
