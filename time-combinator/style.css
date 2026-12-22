@@ -199,7 +199,7 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
 
 .tc-menu svg { display: block; }
 #stage { grid-template-columns: minmax(0, 1fr); }
-@media (max-width: 700px) { body.editing #mute { display: none; } }
+@media (max-width: 1000px) { body.editing #mute { display: none; } }
 
 /* narrow touch screens in portrait (a folded Duo): the board takes the full width, and the d-pad
    sits to the right of the timeline and undo/restart instead of over the board */
@@ -226,6 +226,8 @@ body.editing.touch .tc-acts, body.editing.touch .tc-pad { display: none; }
 body.editing .tc-edbar { display: flex; }
 .tc-edbar .btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; flex: none; }
 .tc-edbar .tc-reset { width: auto; padding: 0 12px; display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); white-space: nowrap; }
+.tc-reset b { font: inherit; }
+@media (max-width: 700px) { .tc-reset b { display: none; } }
 .tc-edbar .btn:disabled { opacity: .35; }
 .tc-edbar i { width: 1px; height: 24px; margin: 0 6px; background: var(--border); }
 @media (min-width: 701px) { body.editing .tc-edbar { margin-right: 280px; } }
@@ -237,3 +239,4 @@ body.editing .tc-edbar { display: flex; }
   .tc-edbar i { flex-basis: 100%; height: 0; margin: 0; } .tc-edbar i ~ i, .tc-edbar [data-ed="cut"], .tc-edbar [data-ed="duplicate"] { display: none; }
   .tc-edbar .btn { width: 44px; } .tc-edbar .tc-reset { width: auto; }
 }
+.tc-ed-acts #clear { grid-column: 1 / -1; }

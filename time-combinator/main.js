@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797912135";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797912135";
-import { LEVELS } from "./levels.js?v=1797912135";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797912446";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797912446";
+import { LEVELS } from "./levels.js?v=1797912446";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -108,7 +108,8 @@ function loadLevel(id, text, name) {
   S.sel = null; showEditButtons();
 }
 function playLevel(lv) {
-  setEditing(false, true);
+  if (S.editing) setEditing(false, true);
+  hashSeq++; // drop a link that's still being packed
   history.replaceState(null, "", location.pathname + location.search);
   loadLevel(lv.id, mapOf(lv), lv.name);
   showScreen(null);
@@ -523,10 +524,10 @@ function setHintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
     const how = document.body.classList.contains("touch") ? "Paint with a tool. Use the arrow to select, move, or set a battery's charge." : "Click a tool and paint. Right click erases, Shift-drag fills a box, Alt-click picks a piece. Scroll over a battery to set its charge.";
-    h.innerHTML = missing.length ? `${how} This level still needs ${missing.join(", ")}.` : `${how} Press <b>play it</b> to try it.`;
+    h.innerHTML = missing.length ? `${how} This level still needs ${missing.join(", ")}.` : `${how} Press <b>play</b> to try it.`;
     return;
   }
-  if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press <b>edit</b> to add ${m.length > 1 ? "them" : "it"}.`; } return; }
+  if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; } return; }
   const g = S.game;
   if (S.replay && S.replay.holding && S.settle) {
     const last = S.settle.sim.copies.filter((c) => c.gone >= 0).sort((a, b) => b.gone - a.gone)[0];
@@ -1345,23 +1346,24 @@ function setEditing(on, leaving = false) {
   S.editing = on; S.sel = S.marq = null;
   document.body.classList.toggle("editing", on);
   $("rail").hidden = !on;
-  // the editor's panel stays while you play your own level, so you can go back to painting
-  $("editor-panel").hidden = leaving;
+  // painting shows the panel; playing shows the header's pencil, which comes back here
+  $("editor-panel").hidden = !on;
+  // a refresh in the editor comes back to it (your own level is in the link already)
+  if (on && builtIn()) sessionStorage.setItem("tc:editing", S.levelId); else sessionStorage.removeItem("tc:editing");
   showEditButtons();
-  $("edit").textContent = on ? "play it" : "edit";
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
 }
-// the header's edit button (built-in levels, while the editor's panel is away) and the panel's reset
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
 function packLink() {
   const L = S.L;
   packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}`; }).catch(() => {});
 }
+// the header's pencil (while playing) and the editor's reset (built-in levels)
 function showEditButtons() {
   packLink();
-  $("edit-level").hidden = !builtIn() || !$("editor-panel").hidden;
+  $("edit-level").hidden = S.editing;
   $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
   showEditBar();
 }
@@ -1547,6 +1549,7 @@ function timeTravel(from, to) {
 function putLevel(text) {
   if (builtIn()) storeEdit(S.levelId, text);
   else { localStorage.setItem("tc:custom", text); setLevelHash(text); }
+  if (!builtIn() && S.name !== "Your level") { S.name = "Your level"; $("level-name").textContent = S.name; document.title = `${S.name} · Time Combinator`; }
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
@@ -1702,7 +1705,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
 });
 // no hover on touch screens, so no tooltips on the play buttons there
 if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
-$("edit").onclick = () => setEditing(!S.editing);
+$("play-it").onclick = () => setEditing(false);
 $("edit-level").onclick = () => setEditing(true);
 $("reset").onclick = () => { step(); saveLevel(original(builtIn())); };
 $("clear").onclick = () => { step(); clearLevel(); };
@@ -1733,8 +1736,12 @@ addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
 const fromHash = await levelFromHash();
-// a shared link opens that level, ready to play; otherwise the title screen
-if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Their level"); $("editor-panel").hidden = false; $("edit").textContent = "edit"; showEditButtons(); }
+// your own level's link goes back to editing it; someone else's opens ready to play, and doesn't
+// replace yours unless you edit it; a refresh while editing a built-in level goes back to that
+const wasEditing = builtIn(sessionStorage.getItem("tc:editing"));
+if (fromHash && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
+else if (fromHash) loadLevel("custom", fromHash, "Their level");
+else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
