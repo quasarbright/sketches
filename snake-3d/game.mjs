@@ -68,14 +68,22 @@ export function radiusAt(arc, front, end) {
   const t = Math.min(1, Math.max(0, (arc - end) / TAPER));
   return RADIUS * Math.sqrt(1 - (1 - f) ** 2) * (t > 0 ? 0.05 + 0.95 * Math.sin((t * Math.PI) / 2) : 0);
 }
-// the same thickness, for the vertex shader
+// the same thickness, for the vertex shader, plus lumps and dents that are only for show
 export const RADIUS_GLSL = `
   float narrow(float s) {
     return s <= 0. ? 0. : .05 + .95 * sin(min(1., s / ${TAPER.toFixed(3)}) * 1.5707963);
   }
+  // x: where the bite is, y: whether there is one, z: how hard it's squeezed
+  uniform vec3 uBite;
+  uniform vec2 uGulp[3]; // eggs on their way down: where each is, and how big a lump it makes
+  float lump(float arc) {
+    float k = 1. - uBite.z * exp(-pow((arc - uBite.x) / .4, 2.));
+    for (int i = 0; i < 3; i++) k += uGulp[i].y * exp(-pow((arc - uGulp[i].x) / .5, 2.));
+    return k;
+  }
   float radiusAt(float arc) {
     float f = clamp((uFront - arc) / ${FRONT_ROUND.toFixed(3)}, 0., 1.);
-    return ${RADIUS.toFixed(3)} * sqrt(max(0., 1. - (1. - f) * (1. - f))) * narrow(arc - uEnd);
+    return ${RADIUS.toFixed(3)} * sqrt(max(0., 1. - (1. - f) * (1. - f))) * narrow(arc - uEnd) * lump(arc);
   }
   // Where on the skin a ring is, counted back from the head, so the whole pattern always moves at
   // the snake's own speed (new length comes out at the tip). It advances faster where the tail is
@@ -105,6 +113,17 @@ export function insideTail(g, q, extra = 0) {
     if (thick > 0 && Math.hypot(...sub(q, add(a, d, t))) < thick + extra) return true;
   }
   return false;
+}
+
+/** The spot on the tail nearest to a point, as a distance along the path. */
+export function nearestOnTail(g, q) {
+  const [lo, hi] = tailRange(g);
+  let best = Infinity, arc = lo * STEP;
+  for (let i = lo; i <= hi; i++) {
+    const d = Math.hypot(...sub(tailPoint(g, i).p, q));
+    if (d < best) { best = d; arc = i * STEP; }
+  }
+  return arc;
 }
 
 /** How far ahead the crosshair's line runs into the tail, up to `far` (Infinity if it doesn't). */

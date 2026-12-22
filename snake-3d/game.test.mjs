@@ -84,3 +84,17 @@ test("eggs land clear of walls, the tail and you; the autopilot plays real games
   console.log("autopilot scores", scores.join(" "));
   assert.ok(scores.every((x) => parseInt(x) >= 4));
 });
+
+test("a bent neck stays joined to the body and puts the head where it's told", async () => {
+  const { bendNeck } = await import("./neck.mjs");
+  const g = G.newGame(() => 0.5);
+  g.egg = [6, 6, 6];
+  for (let i = 0; i < 60; i++) { G.turn(g, 0.05, 0); G.advance(g, 1 / 60); }
+  const tip = G.vec.add(g.pos, g.fwd, -0.8), bent = bendNeck(g, G.endOf(g))(tip, g.fwd, g.up, 240);
+  const line = [G.tailPoint(g, bent.from - 1).p, ...bent.points.map((q) => q.p), bent.tip.p];
+  for (let i = 1; i < line.length; i++) {
+    const gap = Math.hypot(...G.vec.sub(line[i], line[i - 1]));
+    assert.ok(gap < G.STEP * 1.6, `joint ${i} is ${gap} from the one before`);
+  }
+  assert.deepEqual(bent.tip.p, tip);
+});
