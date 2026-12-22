@@ -1,0 +1,894 @@
+import * as THREE from "three";
+import { Design, Sim, KINDS, EAST, opposite, flightBeats } from "./engine.js";
+import { EXAMPLES } from "./examples.js";
+import * as E from "./edit.js";
+import { World, Rig, anchor } from "./world.js";
+import { PARTS, PART } from "./parts.js";
+import { beatSounds, isMuted, setMuted } from "./sound.js";
+import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
+
+const $ = (s) => document.querySelector(s);
+const canvas = $("#view"), over = $("#over");
+const mac = /Mac|iPhone|iPad/.test(navigator.platform), CMD = mac ? "⌘" : "Ctrl ";
+const store = { get: (k) => { try { return localStorage.getItem("marble-computer:" + k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem("marble-computer:" + k, v); } catch {} } };
+
+// ---------- icons ----------
+const svg = (d, cls = "") => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidden="true">${d}</svg>`;
+const ICON = {
+  select: svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'),
+  frame: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>'),
+  cord: svg('<circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M6 8c2 9 10 9 12 0"/>'),
+  erase: svg('<path d="M7 21l-4.3-4.3a1.5 1.5 0 0 1 0-2.1L13 4.3a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L10.5 21H21"/><path d="M8 9.5l7 7"/>'),
+  undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redo: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'),
+  fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
+  share: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
+  sound: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'), mute: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>'),
+  up: svg('<path d="M6 15l6-6 6 6"/>'), down: svg('<path d="M6 9l6 6 6-6"/>'),
+  play: svg('<path d="M7 4l13 8-13 8z"/>', "solid"), pause: svg('<path d="M8 4v16M16 4v16" stroke-width="4"/>'), step: svg('<path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/>'),
+  slower: svg('<path d="M11 19l-9-7 9-7zM22 19l-9-7 9-7z"/>'), faster: svg('<path d="M13 19l9-7-9-7zM2 19l9-7-9-7z"/>'), restart: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
+  about: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
+  turn: svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'), mirror: svg('<path d="M12 3v18" stroke-dasharray="3 3"/><path d="M8 7l-5 10h5zM16 7l5 10h-5z"/>'),
+  copy: svg('<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>'),
+  dupe: svg('<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M14.500 11.500v6M11.500 14.500h6M4 16a2 2 0 0 1-1-2V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 1"/>'),
+  trash: svg('<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'), minus: svg('<path d="M5 12h14"/>'),
+};
+const TOOLS = [
+  { id: "select", name: "Box Select", key: "V", tip: "drag a box around parts in 3D, then move, turn or copy them" },
+  { id: "frame", name: "Screen Select", key: "G", tip: "drag a frame and select every part you see inside it" },
+  { id: "cord", name: "Cord", key: "C", tip: "drag from one part to another so they act together" },
+  { id: "erase", name: "Erase", key: "X", tip: "drag over parts or cords to remove them" },
+];
+
+// ---------- what's on screen ----------
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor("#161a22");
+const rig = new Rig();
+
+let design, sim, history, world;
+let shown = null;              // while a drag or a hover previews a change: { design, ids, replaced, look }
+let tool = "select", kind = "track", turnBy = 0, level = null;
+let selected = new Set(), region = null, hoverId = null;
+let clip = null, pasting = null;        // copied parts; what's being placed now
+let drag = null, mouse = { x: 0, y: 0, over: false, alt: false, cmd: false, shift: false };
+let playing = true, speed = 8, t = 0, stepping = false, dirty = true;
+
+const viewDesign = () => shown?.design ?? design;
+function refresh() {
+  const look = { selected, level };
+  if (shown) {
+    if (shown.look === "ghost") look.ghost = new Set(shown.ids); else look.selected = new Set(shown.ids);
+  } else if (tool === "erase" && hoverId) look.bad = new Set([hoverId]);
+  world.setDesign(viewDesign(), look);
+  dirty = true;
+}
+function use(d) {
+  design = d; sim.design = d;
+  selected = new Set([...selected].filter((id) => d.parts.has(id)));
+  if (!selected.size) region = null;
+}
+// make a change for good: it's saved, and undo goes back to before it
+function commit(d, sel) {
+  shown = null;
+  if (sel) selected = new Set(sel);
+  use(d);
+  history.push(JSON.stringify(d));
+  store.set("design", history.now);
+  refresh(); showButtons(); inspect();
+}
+function goto(state) {
+  if (!state) return;
+  shown = null; pasting = null; drag = null; region = null;
+  use(Design.from(JSON.parse(state)));
+  store.set("design", state);
+  refresh(); showButtons(); inspect();
+}
+
+// ---------- camera ----------
+const view = () => ({ w: innerWidth, h: innerHeight, left: 206, right: 100, top: 120, bottom: 100 });
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight, false);
+  rig.camera.aspect = innerWidth / innerHeight; rig.camera.updateProjectionMatrix();
+  dirty = true;
+}
+const EMPTY = { min: [-4, 0, -3], max: [4, 2, 3] };
+let glide = null;
+// move the camera there instead of jumping
+function glideTo(set) {
+  const from = { yaw: rig.yaw, pitch: rig.pitch, dist: rig.dist, target: rig.target.clone() };
+  set();
+  const to = { yaw: rig.yaw, pitch: rig.pitch, dist: rig.dist, target: rig.target.clone() };
+  Object.assign(rig, { yaw: from.yaw, pitch: from.pitch, dist: from.dist }); rig.target.copy(from.target);
+  glide = { from, to, start: performance.now() };
+}
+const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view());
+function orbit(dx, dy) { glide = null; rig.yaw -= dx * 0.006; rig.pitch = Math.min(1.5707, Math.max(-0.05, rig.pitch + dy * 0.006)); dirty = true; }
+function pan(dx, dy) {
+  glide = null;
+  const k = (2 * rig.dist * Math.tan((rig.camera.fov * Math.PI) / 360)) / innerHeight, m = rig.camera.matrixWorld;
+  rig.target.addScaledVector(new THREE.Vector3().setFromMatrixColumn(m, 0), -dx * k).addScaledVector(new THREE.Vector3().setFromMatrixColumn(m, 1), dy * k);
+  dirty = true;
+}
+function zoom(f) {
+  glide = null;
+  // toward whatever is under the pointer
+  const d = Math.min(600, Math.max(3, rig.dist * f)), { v } = ray(mouse), k = d / rig.dist;
+  const n = new THREE.Vector3(); rig.camera.getWorldDirection(n);
+  const at = new THREE.Vector3(...v).multiplyScalar(rig.dist / new THREE.Vector3(...v).dot(n)).add(rig.camera.position);
+  rig.target.lerp(at, 1 - k); rig.dist = d; dirty = true;
+}
+function ray(e) {
+  rig.place();
+  const v = new THREE.Vector3((e.x / innerWidth) * 2 - 1, 1 - (e.y / innerHeight) * 2, 0.5).unproject(rig.camera).sub(rig.camera.position).normalize();
+  return { o: rig.camera.position.toArray(), v: v.toArray() };
+}
+const hit = (e, d = design) => { const { o, v } = ray(e); return E.pick(d, o, v, level); };
+// the cell on level y the pointer is over
+const cellOn = (e, y, h = 0) => { const { o, v } = ray(e); return E.onLevel(o, v, y, h)?.cell ?? null; };
+const screen = (x, y, z) => { const p = new THREE.Vector3(x, y, z).project(rig.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight, behind: p.z > 1 }; };
+// how far along an axis (0, 1, 2) through point c the pointer is
+function along(e, c, axis) {
+  const { o, v } = ray(e), w = c.map((q, i) => q - o[i]), b = v[axis], d = w.reduce((s, q, i) => s + q * v[i], 0), den = 1 - b * b;
+  return den < 1e-4 ? 0 : (b * d - w[axis]) / den;
+}
+
+// ---------- tools ----------
+function setTool(id, k) {
+  if (drag) cancelDrag();
+  tool = id; if (k) kind = k;
+  shown = null; pasting = null; turnBy = 0; hoverId = null;
+  if (id !== "select" && id !== "frame") { selected = new Set(); region = null; }
+  buttons(); hint(); refresh(); inspect(); hover();
+}
+function setLevel(l) {
+  level = l === null ? null : Math.max(0, l);
+  $("#level .num").textContent = level === null ? "all" : level;
+  $("#level .all").classList.toggle("is-active", level === null);
+  refresh(); hover();
+}
+const topLevel = () => Math.max(0, ...[...design.parts.values()].map((p) => p.y));
+
+function placeDir(cell) { return (E.autoDir(design, kind, ...cell, EAST) + turnBy) % 4; }
+function placeAt(h, replace) { return replace && h.part ? h.cell : h.next; }
+let lastEvery = "once";
+const newProps = () => (kind === "source" ? { every: lastEvery } : kind === "pad" ? { tx: 0, ty: 4, tz: 0 } : {});
+
+function paint(cells, replace) {
+  const c = cells[0], dir = KINDS[kind].turns ? placeDir(c) : 0;
+  return E.paint(design, kind, cells, { dir, props: newProps(), replace });
+}
+// show what a click would do
+function hover() {
+  if (drag) return;
+  const before = shown, hadHover = hoverId;
+  shown = null; hoverId = null;
+  if (mouse.over && !glide) {
+    const h = hit(mouse);
+    if (pasting && h) shown = { ...pasteAt(h), look: "ghost" };
+    else if (tool === "place" && h && !mouse.alt) {
+      const c = placeAt(h, mouse.cmd);
+      if (c[1] >= 0) shown = { ...paint([c], mouse.cmd), replaced: mouse.cmd && h.part ? [h.part] : [], look: "ghost" };
+    } else hoverId = h?.part?.id ?? null;
+  }
+  if (before || shown || hadHover !== hoverId) refresh();
+  const g = !pasting && tool !== "place" && gizmoAt(mouse);
+  canvas.style.cursor = g ? "grab" : pasting || tool === "place" ? "copy" : tool === "cord" ? (design.canCord(hoverId) ? "pointer" : "default")
+    : tool === "erase" ? "crosshair" : hoverId ? (selected.has(hoverId) ? "move" : "pointer") : "crosshair";
+}
+function pasteAt(h) {
+  const b = E.boundsOf(pasting.clip, pasting.clip.parts.keys()), pivot = E.pivotOf(b);
+  return E.paste(design, pasting.clip, { dx: h.next[0] - pivot[0], dy: h.next[1] - b.min[1], dz: h.next[2] - pivot[1], turns: pasting.turns, mirror: pasting.mirror, pivot });
+}
+
+// each drag is { move(e), up(e) }; `cancel` puts things back
+function cancelDrag() { drag?.cancel?.(); drag = null; shown = null; refresh(); hint(); }
+
+function startPlace(e) {
+  const h = hit(e);
+  if (!h) return;
+  if (e.altKey) {   // pick up the kind you clicked on
+    if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; setTool("place", h.part.kind); }
+    return;
+  }
+  const replace = e.metaKey || e.ctrlKey, first = placeAt(h, replace);
+  let cells = [first];
+  // the stroke stays on the level it began on, so it never climbs over what it just laid
+  drag = {
+    move(ev) {
+      const c = cellOn(ev, first[1], 0.25);
+      if (!c || Math.hypot(c[0] - first[0], c[2] - first[2]) > 200) return;
+      cells = E.walk(cells, c, ev.shiftKey);
+      shown = { ...paint(cells, replace), replaced: [], look: "sel" };
+      refresh();
+    },
+    up() {
+      const r = paint(cells, replace);
+      const one = r.ids.length === 1 && (kind === "label" || kind === "pad");
+      commit(r.design);
+      if (one) { setTool("select"); selected = new Set(r.ids); refresh(); inspect(); $("#inspect input")?.focus(); }
+    },
+  };
+  drag.move(e);
+}
+
+function startSelect(e) {
+  const g = gizmoAt(e);
+  if (g) return g.start(e);
+  const h = hit(e);
+  if (!h) return;
+  const add = e.shiftKey && !e.altKey, sub = e.shiftKey && e.altKey;
+  if (h.part && selected.has(h.part.id) && !e.shiftKey) return startMove(e, h);
+  const base = add || sub ? new Set(selected) : new Set(), a = h.cell;
+  let moved = false, box = null;
+  const keep = { selected, region };
+  drag = {
+    move(ev) {
+      const c = cellOn(ev, a[1], h.part ? 0.25 : 0);
+      if (!c) return;
+      if (!moved && c[0] === a[0] && c[2] === a[2] && Math.hypot(ev.x - e.x, ev.y - e.y) < 6) return;
+      moved = true;
+      box = E.boxFrom(design, a, c, level);
+      choose(E.idsInBox(design, box, level), base, sub);
+      region = { ...box, base, sub };
+      refresh();
+    },
+    up() {
+      if (!moved) {
+        region = null;
+        const id = h.part?.id;
+        if (add || sub) { if (id) { selected = new Set(selected); if (!selected.delete(id) && add) selected.add(id); } }
+        else selected = new Set(id ? [id] : []);
+      } else if (!selected.size) region = null;
+      refresh(); inspect();
+    },
+    cancel() { ({ selected, region } = keep); },
+  };
+}
+function choose(ids, base, sub) {
+  selected = new Set(base);
+  for (const id of ids) if (sub) selected.delete(id); else selected.add(id);
+}
+
+function startFrame(e) {
+  const g = gizmoAt(e);
+  if (g) return g.start(e);
+  const h = hit(e);
+  if (h?.part && selected.has(h.part.id) && !e.shiftKey) return startMove(e, h);
+  const add = e.shiftKey && !e.altKey, sub = e.shiftKey && e.altKey, base = add || sub ? new Set(selected) : new Set(), keep = selected;
+  const spots = [...design.parts.values()].filter((p) => level === null || p.y <= level).map((p) => [p.id, screen(p.x + 0.5, p.y + (E.HEIGHT[p.kind] ?? 1) / 2, p.z + 0.5)]);
+  let moved = false;
+  region = null;
+  drag = {
+    move(ev) {
+      if (!moved && Math.hypot(ev.x - e.x, ev.y - e.y) < 5) return;
+      moved = true;
+      const x0 = Math.min(e.x, ev.x), x1 = Math.max(e.x, ev.x), y0 = Math.min(e.y, ev.y), y1 = Math.max(e.y, ev.y);
+      drag.frame = { x0, y0, x1, y1 };
+      choose(spots.filter(([, s]) => !s.behind && s.x >= x0 && s.x <= x1 && s.y >= y0 && s.y <= y1).map(([id]) => id), base, sub);
+      refresh();
+    },
+    up() {
+      if (!moved) choose(h?.part ? [h.part.id] : [], base, sub);
+      refresh(); inspect();
+    },
+    cancel() { selected = keep; },
+  };
+}
+
+// preview a move, turn or mirror of the selection, and keep it on release
+function shifting(e, offset, copyable = true) {
+  const ids = [...selected], keep = region, b = E.boundsOf(design, ids), pivot = E.pivotOf(b);
+  let T = null, copy = false;
+  drag = {
+    move(ev) {
+      const o = offset(ev);
+      if (!o) return;
+      T = { dx: 0, dy: 0, dz: 0, turns: 0, ...o, pivot };
+      T.dy = Math.max(T.dy, -b.min[1]);
+      copy = copyable && ev.altKey;
+      const still = !T.dx && !T.dy && !T.dz && !(T.turns % 4);
+      shown = still ? null : { ...E.transform(design, ids, T, copy), look: "sel" };
+      region = still || !keep ? keep : null;
+      drag.box = shown ? E.boundsOf(shown.design, shown.ids) : null;
+      refresh(); hint();
+    },
+    up() { if (shown) { region = null; commit(shown.design, shown.ids); } else { refresh(); inspect(); } hint(); },
+    cancel() { region = keep; },
+    shifting: true,
+  };
+  drag.move(e);
+}
+function startMove(e, h) {
+  const y = h.part.y, { o, v } = ray(e), at = h.t, hy = o[1] + v[1] * at - y;   // slide on the plane you grabbed it at
+  const spot = (ev) => { const r = ray(ev), l = E.onLevel(r.o, r.v, y, hy); return l && [r.o[0] + r.v[0] * l.t, r.o[2] + r.v[2] * l.t]; };
+  const from = spot(e) ?? [h.cell[0], h.cell[2]], id = h.part.id;
+  let moved = false;
+  shifting(e, (ev) => {
+    if (Math.hypot(ev.x - e.x, ev.y - e.y) > 4) moved = true;
+    const p = spot(ev);
+    return p && moved ? { dx: Math.round(p[0] - from[0]), dz: Math.round(p[1] - from[1]) } : {};
+  });
+  const up = drag.up;
+  // a plain click on one of several selected parts picks just that one
+  drag.up = () => { if (!moved && selected.size > 1) { selected = new Set([id]); region = null; } up(); };
+}
+
+function startCord(e) {
+  const a = hit(e)?.part;
+  if (!a || !design.canCord(a.id)) return;
+  drag = {
+    from: a, to: null, at: e,
+    move(ev) { const b = hit(ev)?.part; drag.to = b && b !== a && design.canCord(b.id) ? b : null; drag.at = ev; dirty = true; },
+    up() {
+      const b = drag.to;
+      if (!b) return refresh();
+      const d = E.clone(design);
+      d.toggleCord(a.id, b.id);
+      commit(d);
+    },
+  };
+}
+function cordAt(e) {
+  for (const [k, c] of world.cords) for (let i = 1; i < c.points.length; i++) {
+    const p = screen(...c.points[i - 1].toArray()), q = screen(...c.points[i].toArray());
+    const dx = q.x - p.x, dy = q.y - p.y, u = Math.min(1, Math.max(0, ((e.x - p.x) * dx + (e.y - p.y) * dy) / (dx * dx + dy * dy || 1)));
+    if (Math.hypot(e.x - p.x - dx * u, e.y - p.y - dy * u) < 7) return { k, ...c };
+  }
+  return null;
+}
+function startErase(e) {
+  // parts are looked up in the design as it was, so a stroke never digs into what's behind
+  const gone = new Set(), cut = new Set();
+  const make = () => { const d = E.remove(design, gone); d.cords = d.cords.filter(([a, b]) => !cut.has(a + "-" + b)); return d; };
+  let last = e;
+  drag = {
+    move(ev) {
+      const n = Math.max(1, Math.ceil(Math.hypot(ev.x - last.x, ev.y - last.y) / 8));
+      for (let i = 1; i <= n; i++) {
+        const p = { x: last.x + ((ev.x - last.x) * i) / n, y: last.y + ((ev.y - last.y) * i) / n };
+        const c = cordAt(p), h = hit(p)?.part;
+        if (c) cut.add(c.k); else if (h) gone.add(h.id);
+      }
+      last = ev;
+      shown = { design: make(), ids: [], replaced: [...gone].map((id) => design.parts.get(id)), look: "sel" };
+      refresh();
+    },
+    up() { hoverId = null; if (gone.size || cut.size) commit(make()); },
+  };
+  drag.move(e);
+}
+
+// ---------- handles on the selection ----------
+// Arrows move it along one axis, the curved arrow turns it, and the dots resize the box. They're
+// drawn at a constant size on screen, on the sides facing the camera.
+function gizmo() {
+  if ((tool !== "select" && tool !== "frame") || !selected.size || pasting) return [];
+  const moving = drag?.box, b = moving ?? E.boundsOf(viewDesign(), shown?.ids ?? selected);
+  if (!b || (drag && !drag.shifting && !drag.grip)) return [];
+  const out = [], r = region ?? b, lo = r.min.map((v, i) => Math.min(v, b.min[i])), hi = r.max.map((v, i) => Math.max(v, b.max[i]) + 1);
+  const mid = lo.map((v, i) => (v + hi[i]) / 2), cam = rig.camera.position.toArray(), px = (rig.camera.position.distanceTo(new THREE.Vector3(...mid)) * 2 * Math.tan((rig.camera.fov * Math.PI) / 360)) / innerHeight;
+  [0, 1, 2].forEach((axis) => {
+    const s = axis === 1 || cam[axis] > mid[axis] ? 1 : -1, face = [...mid];
+    face[axis] = s > 0 ? hi[axis] : lo[axis];
+    const a = [...face], z = [...face];
+    a[axis] += s * px * 18; z[axis] += s * px * 58;
+    const from = [...face];
+    out.push({
+      type: "arrow", axis, a: screen(...a), b: screen(...z),
+      start(e) {
+        const u0 = along(e, from, axis);
+        shifting(e, (ev) => ({ [["dx", "dy", "dz"][axis]]: Math.round(along(ev, from, axis) - u0) }));
+        drag.grip = "arrow" + axis;
+      },
+    });
+  });
+  // turning: an arc on the ground at the corner nearest the camera
+  const cx = cam[0] > mid[0] ? hi[0] : lo[0], cz = cam[2] > mid[2] ? hi[2] : lo[2], out2 = px * 34;
+  const corner = [cx + Math.sign(cx - mid[0]) * out2 * 0.7, lo[1], cz + Math.sign(cz - mid[2]) * out2 * 0.7], ang = Math.atan2(corner[2] - mid[2], corner[0] - mid[0]);
+  const rad = Math.hypot(corner[0] - mid[0], corner[2] - mid[2]), w = Math.min(0.6, (px * 34) / rad), pts = [];
+  for (let i = 0; i <= 12; i++) { const q = ang - w + (2 * w * i) / 12; pts.push(screen(mid[0] + rad * Math.cos(q), lo[1], mid[2] + rad * Math.sin(q))); }
+  out.push({
+    type: "spin", pts, at: screen(...corner),
+    start(e) {
+      const angle = (ev) => { const { o, v } = ray(ev), l = E.onLevel(o, v, lo[1]); return l ? Math.atan2(o[2] + v[2] * l.t - mid[2], o[0] + v[0] * l.t - mid[0]) : 0; };
+      const a0 = angle(e);
+      let moved = false;
+      shifting(e, (ev) => {
+        if (Math.hypot(ev.x - e.x, ev.y - e.y) > 5) moved = true;
+        return { turns: moved ? Math.round((angle(ev) - a0) / (Math.PI / 2)) : 0 };
+      });
+      drag.grip = "spin";
+      const up = drag.up;
+      drag.up = () => (moved ? up() : ((drag = null), turnSelection(1)));
+    },
+  });
+  if (region && !moving) for (let axis = 0; axis < 3; axis++) for (const s of [-1, 1]) {
+    const f = [0, 1, 2].map((i) => (region.min[i] + region.max[i] + 1) / 2);
+    f[axis] = s > 0 ? region.max[axis] + 1 : region.min[axis];
+    out.push({
+      type: "grip", id: "grip" + axis + s, at: screen(...f),
+      start(e) {
+        const keep = { selected, region }, box = { min: [...region.min], max: [...region.max] }, u0 = along(e, f, axis), first = s > 0 ? box.max[axis] : box.min[axis];
+        drag = {
+          grip: "grip" + axis + s,
+          move(ev) {
+            const n = first + Math.round(along(ev, f, axis) - u0);
+            const min = [...box.min], max = [...box.max];
+            if (s > 0) max[axis] = Math.max(n, min[axis]); else min[axis] = Math.max(axis === 1 ? 0 : -Infinity, Math.min(n, max[axis]));
+            region = { ...region, min, max };
+            choose(E.idsInBox(design, region, level), region.base, region.sub);
+            refresh();
+          },
+          up() { if (!selected.size) region = null; refresh(); inspect(); },
+          cancel() { ({ selected, region } = keep); },
+        };
+      },
+    });
+  }
+  // a jump pad's landing cell
+  const p = selected.size === 1 && !shown && design.parts.get([...selected][0]);
+  if (p?.kind === "pad" && (!drag || drag.grip === "aim")) out.push(aimHandle(p));
+  return out;
+}
+function aimHandle(p) {
+  const c = [p.x + p.tx, p.y + p.ty, p.z + p.tz], ring = [];
+  for (let i = 0; i < 24; i++) ring.push(screen(c[0] + 0.5 + 0.55 * Math.cos((i / 12) * Math.PI), c[1] + 0.06, c[2] + 0.5 + 0.55 * Math.sin((i / 12) * Math.PI)));
+  return {
+    type: "aim", ring, at: screen(c[0] + 0.5, c[1] + 0.06, c[2] + 0.5),
+    start(e) {
+      const before = design;
+      const aim = (cell) => { const d = E.clone(before), q = d.parts.get(p.id); return cell && d.aim(q, ...cell) ? d : null; };
+      let next = null, moved = false;
+      drag = {
+        grip: "aim",
+        move(ev) {
+          if (!moved && Math.hypot(ev.x - e.x, ev.y - e.y) < 4) return;
+          moved = true;
+          const h = hit(ev, before);
+          // onto a part: land in it. Otherwise stay at this height.
+          const d = aim(h?.part && h.part.id !== p.id ? h.cell : cellOn(ev, c[1]));
+          if (d) { next = d; design = d; refresh(); }
+        },
+        up() { design = before; if (next) commit(next, [p.id]); else refresh(); },
+        cancel() { design = before; },
+      };
+    },
+  };
+}
+const near = (e, p, r) => Math.hypot(e.x - p.x, e.y - p.y) <= r;
+function gizmoAt(e) {
+  const gs = gizmo();
+  const seg = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, u = Math.min(1, Math.max(0, ((e.x - a.x) * dx + (e.y - a.y) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(e.x - a.x - dx * u, e.y - a.y - dy * u); };
+  return gs.find((g) => g.type === "aim" && near(e, g.at, 16)) ?? gs.find((g) => g.type === "grip" && near(e, g.at, 10)) ?? gs.find((g) => g.type === "arrow" && (seg(g.a, g.b) < 9 || near(e, g.b, 13)))
+    ?? gs.find((g) => g.type === "spin" && g.pts.some((p, i) => i && seg(g.pts[i - 1], p) < 10));
+}
+
+// ---------- drawing the handles, boxes and frames ----------
+const pt = (p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+function boxEdges(min, max, cls, pad = 0) {
+  const c = (i) => screen((i & 1 ? max[0] + 1 + pad : min[0] - pad), (i & 2 ? max[1] + 1 + pad : min[1] - pad), (i & 4 ? max[2] + 1 + pad : min[2] - pad));
+  const p = [...Array(8).keys()].map(c);
+  if (p.some((q) => q.behind)) return "";
+  return `<path class="edge ${cls}" d="${[[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]].map(([a, b]) => `M${pt(p[a])}L${pt(p[b])}`).join("")}"/>`;
+}
+function drawOver() {
+  let s = "";
+  const hot = drag?.grip ?? (() => { const g = !drag && mouse.over && gizmoAt(mouse); return g && (g.type === "arrow" ? "arrow" + g.axis : g.id ?? g.type); })();
+  if (region) s += boxEdges(region.min, region.max, "");
+  else if (selected.size && !shown) { const b = E.boundsOf(design, selected); if (b) s += boxEdges(b.min, b.max, ""); }
+  if (shown) {
+    const b = E.boundsOf(shown.design, shown.ids);
+    if (b) s += boxEdges(b.min, b.max, "cell");
+    if (tool !== "erase") for (const p of shown.replaced ?? []) s += boxEdges([p.x, p.y, p.z], [p.x, p.y, p.z], "bad", 0.02);
+  } else if (hoverId && !drag && (tool === "select" || tool === "frame") && !selected.has(hoverId)) {
+    const p = design.parts.get(hoverId);
+    if (p) s += boxEdges([p.x, p.y, p.z], [p.x, p.y, p.z], "cell");
+  }
+  if (drag?.frame) { const f = drag.frame; s += `<rect class="frame" x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}"/>`; }
+  if (tool === "cord") {
+    for (const p of design.parts.values()) if (KINDS[p.kind].cord && (level === null || p.y <= level)) {
+      const a = screen(...anchor(p).toArray()), on = p === drag?.from || p === drag?.to || p.id === hoverId;
+      s += `<circle class="tie" cx="${a.x}" cy="${a.y}" r="${on ? 9 : 5}"/>`;
+    }
+    if (drag?.from) {
+      const a = screen(...anchor(drag.from).toArray()), b = drag.to ? screen(...anchor(drag.to).toArray()) : drag.at;
+      s += `<path class="cord" d="M${pt(a)}Q${(a.x + b.x) / 2},${Math.max(a.y, b.y) + 26} ${pt(b)}"/>`;
+    }
+  }
+  if (tool === "erase" && !drag && mouse.over) { const c = cordAt(mouse); if (c) s += `<path class="cut" d="M${c.points.map((p) => pt(screen(...p.toArray()))).join("L")}"/>`; }
+  for (const g of gizmo()) {
+    if (g.type === "arrow") {
+      const id = "arrow" + g.axis, dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, n = Math.hypot(dx, dy);
+      if (n < 9) continue;   // pointing straight at you
+      const ux = dx / n, uy = dy / n, q = (f, w) => `${(g.b.x + ux * f - uy * w).toFixed(1)},${(g.b.y + uy * f + ux * w).toFixed(1)}`;
+      s += `<g class="ax-${"xyz"[g.axis]} ${hot === id ? "on" : ""}"><line class="shaft" x1="${g.a.x}" y1="${g.a.y}" x2="${g.b.x}" y2="${g.b.y}"/><path d="M${q(13, 0)}L${q(-3, 8)}L${q(-3, -8)}Z" stroke="none"/></g>`;
+    } else if (g.type === "spin") {
+      const a = g.pts.at(-1), b = g.pts.at(-3), n = Math.hypot(a.x - b.x, a.y - b.y) || 1, ux = (a.x - b.x) / n, uy = (a.y - b.y) / n;
+      const q = (f, w) => `${(a.x + ux * f - uy * w).toFixed(1)},${(a.y + uy * f + ux * w).toFixed(1)}`;
+      s += `<g class="${hot === "spin" ? "on" : ""}"><path class="spin" d="M${g.pts.map(pt).join("L")}"/><path class="spin-tip" d="M${q(12, 0)}L${q(-2, 8)}L${q(-2, -8)}Z"/></g>`;
+    } else if (g.type === "grip") s += `<rect class="grip ${hot === g.id ? "on" : ""}" x="${g.at.x - 5}" y="${g.at.y - 5}" width="10" height="10" rx="2"/>`;
+    else if (g.type === "aim") s += `<path class="aim ${hot === "aim" ? "on" : ""}" d="M${g.ring.map(pt).join("L")}Z"/>`;
+  }
+  over.innerHTML = s;
+}
+
+// ---------- commands ----------
+const canEditSel = () => selected.size > 0;
+function apply(T) {
+  if (!canEditSel()) return;
+  const b = E.boundsOf(design, selected);
+  if (T.dy) T.dy = Math.max(T.dy, -b.min[1]);
+  const r = E.transform(design, selected, { pivot: E.pivotOf(b), ...T });
+  region = null;
+  commit(r.design, r.ids);
+}
+// turning again goes around the same cell, so four turns always come back
+let spin = { key: "", pivot: null };
+function turnSelection(n) {
+  const b = E.boundsOf(design, selected), key = JSON.stringify([[...selected], b]);
+  const pivot = spin.key === key ? spin.pivot : E.pivotOf(b);
+  apply({ turns: n, pivot });
+  spin = { key: JSON.stringify([[...selected], E.boundsOf(design, selected)]), pivot };
+}
+function turn(n) {
+  if (pasting) pasting.turns += n;
+  else if (tool === "place") turnBy = (turnBy + n + 4) % 4;
+  else if (selected.size) return turnSelection(n);
+  else if (hoverId) { const id = hoverId; const r = E.transform(design, [id], { turns: n, pivot: E.pivotOf(E.boundsOf(design, [id])) }); return commit(r.design); }
+  hover();
+}
+function mirror() { if (pasting) { pasting.mirror = !pasting.mirror; pasting.turns = -pasting.turns; hover(); } else if (selected.size) apply({ mirror: true }); }
+function copy() {
+  if (!selected.size) return toast("Select some parts to copy");
+  clip = E.copyOut(design, selected);
+  store.set("clip", JSON.stringify(clip));
+  toast(`Copied ${count(selected.size)}`);
+  return true;
+}
+const count = (n) => (n === 1 ? "1 part" : `${n} parts`);
+function cut() { if (selected.size && copy()) { const n = selected.size; erase(); toast(`Cut ${count(n)}`); } }
+function startPaste() {
+  const saved = store.get("clip");
+  if (saved) try { clip = Design.from(JSON.parse(saved)); } catch {}   // copied here or in another tab
+  if (!clip?.parts.size) return toast("Nothing copied yet");
+  setTool("select");
+  selected = new Set(); region = null;
+  pasting = { clip, turns: 0, mirror: false };
+  hint(); inspect(); refresh(); hover();
+}
+function duplicate() { if (selected.size) { copy(); startPaste(); } }
+function erase() { if (selected.size) { const d = E.remove(design, selected); selected = new Set(); region = null; commit(d); } }
+function selectAll() { setTool("select"); selected = new Set(design.parts.keys()); region = null; refresh(); inspect(); }
+function escape() {
+  if (drag) return cancelDrag();
+  if (pasting) { pasting = null; shown = null; hint(); refresh(); return hover(); }
+  if (tool !== "select") return setTool("select");
+  selected = new Set(); region = null; refresh(); inspect();
+}
+function flip(id) {
+  const d = E.clone(design), p = d.parts.get(id);
+  p.dir = opposite(p.dir);
+  commit(d);
+}
+function setProps(id, props) { const d = E.clone(design); Object.assign(d.parts.get(id), props); commit(d); }
+
+let toastTimer = 0;
+function toast(s) { const el = $("#toast"); el.textContent = s; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 1800); }
+
+// ---------- panels ----------
+const thumbs = {};
+const tip = (name, key, does) => `${name}${key ? ` (${key})` : ""}${does ? `: ${does}` : ""}`;
+const ico = (act, icon, label, key, does, cls = "") => `<button class="mc-ico ${cls}" data-act="${act}" data-tooltip="${tip(label, key, does)}" aria-label="${label}">${ICON[icon]}</button>`;
+const shiftZ = mac ? "⇧⌘Z" : "Ctrl Shift Z";
+function build() {
+  $("#examples").innerHTML = EXAMPLES.map((x) => `<button data-example="${x.id}">${x.name}</button>`).join("");
+  $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
+    + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
+  $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
+    + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}</div>`
+    + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
+  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "E", "raise the grid you build on")}<span class="num">all</span>${ico("leveldown", "down", "Level Down", "Q", "lower the grid and hide what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (A)">All</button>`;
+  $("#bar").innerHTML = `<div class="mc-group">${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
+    + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
+    + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put every lever back")}${ico("about", "about", "About", "?")}</div>`;
+  $('#bar [data-act="restart"]').dataset.tooltip = "Restart (N): clear the marbles and put every lever back";
+  $("#about").innerHTML = "";
+}
+function buttons() {
+  for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("is-active", b.dataset.tool === tool);
+  for (const b of document.querySelectorAll("[data-kind]")) b.classList.toggle("is-active", tool === "place" && b.dataset.kind === kind);
+}
+let example = null;
+function showButtons() {
+  $('[data-act="undo"]').disabled = !history.past.length;
+  $('[data-act="redo"]').disabled = !history.future.length;
+  example = EXAMPLES.find((x) => x.json === history.now)?.id ?? null;
+  for (const b of document.querySelectorAll("[data-example]")) b.classList.toggle("is-active", b.dataset.example === example);
+  hint();
+}
+function showPlay() {
+  const b = $('[data-act="play"]'), over = sim.done, on = playing && !over;
+  if (b.dataset.on === String(on)) return;
+  b.dataset.on = on; b.innerHTML = ICON[on ? "pause" : "play"]; b.setAttribute("aria-label", on ? "Pause" : "Play");
+  b.dataset.tooltip = `${on ? "Pause" : "Play"} (Space)`;
+  hint();
+}
+const K = (s) => `<kbd>${s}</kbd>`;
+function hint() {
+  let s;
+  if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
+  else if (pasting) s = `Click to place it, as many times as you like. ${K("R")} turns, ${K("M")} mirrors, ${K("Esc")} finishes.`;
+  else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;
+  else if (tool === "cord") s = `Drag from one part to another to tie them together. Do it again to untie them.<br>When a marble pulls the cord, levers and gates on it flip, sources drop a marble, and tallies go to 0.`;
+  else if (tool === "erase") s = "Click or drag over parts and cords to remove them.";
+  else if (selected.size) s = `Drag to move it, or use the arrows. ${K("R")} turns, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.${region ? " Drag the white dots to resize the box." : ""}`;
+  else if (sim?.done) s = `Finished. ${K("Space")} runs it again.`;
+  else {
+    const x = EXAMPLES.find((q) => q.id === example);
+    s = `${x?.hint ? x.hint + "<br>" : ""}${design?.parts.size ? "Drag to select, or pick a part to build with." : "Start with a source, then lay track for the marbles."} Right-drag to look around, scroll to zoom, ${K("Shift")} right-drag to pan.`;
+  }
+  const el = $("#hint");
+  if (el.innerHTML !== s) el.innerHTML = s;
+}
+function inspect() {
+  const el = $("#inspect");
+  if (!selected.size || pasting) { el.hidden = true; el.dataset.for = ""; return; }
+  const p = selected.size === 1 ? design.parts.get([...selected][0]) : null;
+  const typing = el.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && el.dataset.for === String(p?.id);
+  if (typing) return;   // don't rebuild the box out from under the keyboard
+  let s = p ? `<h2><img src="${thumbs[p.kind]}" alt="">${PART[p.kind].name}</h2><p>${PART[p.kind].does}</p>` : `<h2>${count(selected.size)}</h2>`;
+  if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field"><span>Starts at</span><div class="mc-seg">${[0, 1].map((b) => `<button data-bit="${b}" class="${(p.dir >= 2 ? 1 : 0) === b ? "is-active" : ""}">${b}</button>`).join("")}</div></div>`;
+  if (p?.kind === "source") {
+    const mode = typeof p.every === "number" ? "every" : p.every;
+    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "On repeat"], ["cord", "On cord"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
+    if (mode === "every") s += `<div class="mc-step">Every ${ico("less", "minus", "Fewer", "")}<b>${p.every}</b>${ico("more", "plus", "More", "")} beats</div>`;
+    s += `</div>`;
+    if (mode === "once") s += `<p>One marble at the start. A cord drops more.</p>`;
+    if (mode === "cord") s += `<p>Only when a marble pulls its cord.</p>`;
+  }
+  if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.y + p.ty === p.y ? "same level" : `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}`}</div></div>`;
+  if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
+  s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
+  el.innerHTML = s; el.hidden = false; el.dataset.for = p?.id ?? "many";
+  const input = el.querySelector("input");
+  if (input) {
+    input.value = p.text;
+    input.addEventListener("input", () => { const d = E.clone(design); d.parts.get(p.id).text = input.value; use(d); refresh(); });
+    const done = () => { if (design.parts.get(p.id)) commit(design); };
+    input.addEventListener("change", done);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === "Escape") input.blur(); e.stopPropagation(); });
+  }
+}
+
+const wasTop = { on: false, yaw: 0, pitch: 0 };
+const ACT = {
+  undo: () => goto(history.undo()), redo: () => goto(history.redo()),
+  fit: () => glideTo(() => fit(selected)),
+  top: () => glideTo(() => {
+    if (rig.pitch > 1.5) Object.assign(rig, { yaw: wasTop.on ? wasTop.yaw : -0.42, pitch: wasTop.on ? wasTop.pitch : 0.72 });
+    else { Object.assign(wasTop, { on: true, yaw: rig.yaw, pitch: rig.pitch }); rig.yaw = Math.round(rig.yaw / (Math.PI / 2)) * (Math.PI / 2); rig.pitch = 1.5707; }
+  }),
+  share: async () => {
+    const link = location.href.split("#")[0] + "#m=" + pack(JSON.stringify(design));
+    try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch { history2(link); toast("The link is in the address bar"); }
+  },
+  mute: () => { setMuted(!isMuted()); showMute(); },
+  levelup: () => setLevel(level === null ? topLevel() + 1 : level + 1),
+  leveldown: () => setLevel(level === null ? topLevel() : level - 1),
+  levelall: () => setLevel(null),
+  play: () => { if (sim.done) { restart(); playing = true; } else playing = !playing; dirty = true; },
+  step: () => { if (sim.done) restart(); playing = false; stepping = true; },
+  slower: () => setSpeed(speed / 2), faster: () => setSpeed(speed * 2),
+  restart: () => restart(),
+  about: () => window.cohesion.openModal(ABOUT(thumbs), { className: "cohesion-about" }),
+  turn: () => turn(1), mirror, copy, dupe: duplicate, delete: erase,
+  less: () => bump(-1), more: () => bump(1),
+};
+const history2 = (link) => window.history.replaceState(null, "", link);
+function bump(n) {
+  const p = design.parts.get([...selected][0]);
+  if (p.kind === "source") { lastEvery = Math.max(1, p.every + n); setProps(p.id, { every: lastEvery }); }
+  else { const d = E.clone(design); if (d.aim(d.parts.get(p.id), p.x + p.tx, p.y + p.ty + n, p.z + p.tz)) commit(d); }
+}
+function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
+function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
+function restart() { sim.reset(); sim.step(); t = 0; dirty = true; }
+
+const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
+
+// ---------- mouse and keys ----------
+const point = (e) => ({ x: e.clientX, y: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
+const track = (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, alt: e.altKey, cmd: e.metaKey || (e.ctrlKey && !mac), shift: e.shiftKey });
+let look = null, space = false;
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("pointerdown", (e) => {
+  document.activeElement?.blur?.();
+  track(e); mouse.over = true;
+  canvas.setPointerCapture(e.pointerId);
+  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; canvas.style.cursor = "grabbing"; return; }
+  if (e.button || drag) return;
+  if (pasting) {
+    const h = hit(e = point(e));
+    if (h) { const r = pasteAt(h); commit(r.design, r.ids); selected = new Set(); hint(); refresh(); inspect(); hover(); }
+    return;
+  }
+  glide = null;
+  ({ select: startSelect, frame: startFrame, cord: startCord, erase: startErase, place: startPlace })[tool](point(e));
+  shownNow();
+});
+const shownNow = () => { dirty = true; };
+canvas.addEventListener("pointermove", (e) => {
+  const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
+  track(e); mouse.over = true; dirty = true;
+  if (look) return look.pan ? pan(dx, dy) : orbit(dx, dy);
+  if (drag) drag.move(point(e)); else hoverSoon = true;
+});
+let hoverSoon = false;
+const release = (e) => {
+  if (look) { look = null; hoverSoon = true; return; }
+  if (!drag || e.button) return;
+  const d = drag; d.up(point(e)); if (drag === d) drag = null;
+  hint(); refresh(); hoverSoon = true;
+};
+canvas.addEventListener("pointerup", release);
+canvas.addEventListener("pointercancel", () => { look = null; if (drag) cancelDrag(); });
+canvas.addEventListener("pointerleave", () => { if (!drag && !look) { mouse.over = false; hoverSoon = true; } });
+canvas.addEventListener("dblclick", () => { const p = design.parts.get(hoverId); if (tool === "select" && (p?.kind === "lever" || p?.kind === "gate")) flip(p.id); });
+// a mouse wheel zooms. On a trackpad two fingers look around, with shift they pan, and a pinch zooms.
+canvas.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  track(e);
+  const pad = e.wheelDeltaY ? Math.abs(e.wheelDeltaY + 3 * e.deltaY) < 1 : e.deltaMode === 0 && !Number.isInteger(e.deltaY / 100);
+  if (e.ctrlKey) zoom(Math.exp(e.deltaY * 0.01));
+  else if (pad && e.shiftKey) pan(-e.deltaX, -e.deltaY);
+  else if (pad) orbit(-e.deltaX, -e.deltaY);
+  else zoom(Math.exp(Math.sign(e.deltaY || e.deltaX) * 0.13));
+  hoverSoon = true;
+}, { passive: false });
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.act) ACT[b.dataset.act]?.();
+  else if (b.dataset.tool) setTool(b.dataset.tool);
+  else if (b.dataset.kind) setTool("place", b.dataset.kind);
+  else if (b.dataset.example) open(b.dataset.example);
+  else if (b.dataset.bit) { const id = [...selected][0], p = design.parts.get(id); if ((p.dir >= 2 ? 1 : 0) !== +b.dataset.bit) flip(id); }
+  else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
+  if (!b.closest(".cohesion-modal")) b.blur();
+});
+function open(id) {
+  const x = EXAMPLES.find((q) => q.id === id);
+  selected = new Set(); region = null; pasting = null; tool = "select";
+  if (level !== null) setLevel(null);
+  commit(Design.from(JSON.parse(x.json)));
+  buttons(); restart();
+  glideTo(() => { rig.yaw = -0.42; rig.pitch = 0.72; fit(); });
+}
+const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
+addEventListener("keydown", (e) => {
+  if (modal() || e.target.closest?.("input, textarea")) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, cmd = e.metaKey || e.ctrlKey;
+  const run = (f) => { e.preventDefault(); f(); };
+  if (k === "Shift" || k === "Alt" || k === "Meta" || k === "Control") { modifiers(e); if (k === "Alt") e.preventDefault(); return; }
+  if (cmd) {
+    const f = { z: () => (e.shiftKey ? ACT.redo() : ACT.undo()), y: ACT.redo, c: copy, x: cut, v: startPaste, d: duplicate, a: selectAll }[k];
+    // leave the browser its own copy when there's nothing selected here
+    if (f && !(k === "c" && !selected.size && String(getSelection()))) run(() => { if (!drag) f(); });
+    return;
+  }
+  if (k === "Escape") return run(escape);
+  if (k === " ") { e.preventDefault(); if (!e.repeat) { space = true; spaceUsed = false; } return; }
+  if (drag) return;
+  const t = TOOLS.find((q) => q.key.toLowerCase() === k), p = PARTS.find((q) => q.key === k);
+  if (t) return run(() => setTool(t.id));
+  if (p) return run(() => setTool("place", p.kind));
+  const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+  if (arrows[k]) return run(() => {
+    if (!selected.size) return;
+    if (e.shiftKey) return arrows[k][1] && apply({ dy: -arrows[k][1] });
+    // along the grid, the way it looks from here
+    let [x, z] = arrows[k];
+    for (let i = ((Math.round(rig.yaw / (Math.PI / 2)) % 4) + 4) % 4; i > 0; i--) [x, z] = [z, -x];
+    apply({ dx: x, dz: z });
+  });
+  const f = {
+    r: () => turn(e.shiftKey ? -1 : 1), m: mirror, f: ACT.fit, t: ACT.top, q: ACT.leveldown, e: ACT.levelup, a: ACT.levelall, n: ACT.restart,
+    Delete: erase, Backspace: erase, ".": ACT.step, "-": ACT.slower, "=": ACT.faster, "+": ACT.faster, "?": ACT.about,
+  }[k];
+  if (f) run(f);
+});
+let spaceUsed = false;
+canvas.addEventListener("pointerdown", () => { if (space) spaceUsed = true; }, true);
+function modifiers(e) { mouse.alt = e.altKey; mouse.cmd = e.metaKey || (e.ctrlKey && !mac); mouse.shift = e.shiftKey; if (drag?.shifting) drag.move({ ...mouse, altKey: e.altKey }); else hoverSoon = true; }
+addEventListener("keyup", (e) => {
+  if (e.key === " ") { if (space && !spaceUsed && !modal()) ACT.play(); space = false; return; }
+  if (["Shift", "Alt", "Meta", "Control"].includes(e.key)) modifiers(e);
+});
+addEventListener("blur", () => { space = false; look = null; Object.assign(mouse, { alt: false, cmd: false, shift: false }); });
+addEventListener("resize", resize);
+document.addEventListener("cohesion-modal-open", (e) => { if (e.detail.className?.includes("cohesion-about")) startDiagrams(e.detail.el); });
+document.addEventListener("cohesion-modal-close", (e) => { if (e.detail.className?.includes("cohesion-about")) stopDiagrams(); });
+
+// ---------- go ----------
+function pictures() {
+  const w = new World(renderer, { floor: false }), r = new Rig(26);
+  renderer.setPixelRatio(1); renderer.setSize(120, 120, false); renderer.setClearColor(0, 0);
+  for (const { kind } of PARTS) {
+    const d = new Design();
+    d.add(kind, 0, 0, 0, kind === "label" ? { text: "A" } : kind === "pad" ? { tx: 0, ty: 1, tz: 0 } : {});
+    w.setDesign(d);
+    if (kind === "pad") w.parts.get(1).group.children.find((c) => c.isLine).visible = false;
+    r.camera.aspect = 1; r.camera.updateProjectionMatrix();
+    r.target.set(0.5, kind === "ramp" ? 0.55 : { source: 0.45, tally: 0.45, label: 0.42 }[kind] ?? 0.24, 0.5); r.dist = kind === "ramp" ? 4.6 : kind === "label" ? 2.8 : 3.9; r.yaw = -0.55; r.pitch = 0.55;
+    r.place();
+    w.update(new Sim(d), 0, r.camera);
+    renderer.render(w.scene, r.camera);
+    thumbs[kind] = canvas.toDataURL();
+  }
+  renderer.setClearColor("#161a22", 1);
+}
+
+let last = 0, hz = 60;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000 || 0);
+  last = now;
+  // raw frame times wobble, so a frame near the usual length counts as exactly the usual length
+  if (dt > 0) hz += (1 / dt - hz) * 0.03;
+  const step = Math.abs(dt * hz - 1) < 0.35 ? 1 / hz : dt;
+  if (modal()) return;
+  if (glide) {
+    const u = Math.min(1, (now - glide.start) / 380), k = 1 - (1 - u) ** 3, { from, to } = glide;
+    for (const f of ["yaw", "pitch", "dist"]) rig[f] = from[f] + (to[f] - from[f]) * k;
+    rig.target.lerpVectors(from.target, to.target, k);
+    if (u === 1) { glide = null; hoverSoon = true; }
+    dirty = true;
+  }
+  if (playing || stepping) {
+    if (!sim.done) {
+      t += step * (stepping ? Math.min(speed, 8) : speed);
+      while (t >= 1) {
+        if (stepping) { t = 1; stepping = false; break; }
+        t -= 1; sim.step();
+        if (speed <= 32) beatSounds(sim);
+      }
+      dirty = true;
+    } else stepping = false;
+  }
+  if (hoverSoon) { hoverSoon = false; hover(); }
+  if (!dirty) return;
+  dirty = false;
+  rig.place();
+  world.update(sim, Math.min(t, 1), rig.camera);
+  renderer.render(world.scene, rig.camera);
+  drawOver(); showPlay();
+}
+// stepping by hand: finish this beat, or start the next one if it's finished
+ACT.step = () => { if (sim.done) restart(); else if (!playing && t >= 1) { sim.step(); beatSounds(sim); t = 0; } playing = false; stepping = true; dirty = true; };
+
+await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
+pictures();
+build();
+world = new World(renderer);
+let first = null;
+try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = JSON.stringify(Design.from(JSON.parse(unpack(m[1])))); } catch {}
+if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
+if (!first) try { const s = store.get("design"); if (s) first = JSON.stringify(Design.from(JSON.parse(s))); } catch {}
+if (!first || JSON.parse(first).p.length === 0) first = EXAMPLES[0].json;
+design = Design.from(JSON.parse(first));
+sim = new Sim(design);
+history = new E.History(first);
+resize(); fit(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
+requestAnimationFrame(frame);
+
+// for tests
+window.marble = {
+  get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
+  rig, renderer, world, screen, gizmo, EXAMPLES,
+  freeze(on) { playing = !on; }, showing: () => shown,
+};
