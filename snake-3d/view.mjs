@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import { LUMPS, GAP, HALF, RADIUS, STEP, RADIUS_GLSL, wallAhead, frontOf, endOf, lastIndex, settledIndex, tailPoint, nearestOnTail } from "./game.mjs";
 import { createHead, NOSE } from "./head.mjs";
+import { fitHat } from "./hat.mjs";
 import { bendNeck } from "./neck.mjs";
 import { planWatch, along as curve } from "./watch.mjs";
 
@@ -365,7 +366,9 @@ export function createView(canvas) {
         vertexColors: !!m.material.vertexColors,
         vertexShader: `uniform vec3 uWall; varying vec3 vReal, vShown, vN, vTint; varying float vArc; varying vec2 vSkin;
           void main() { vArc = 0.; vTint = ${m.material.vertexColors ? "color" : "vec3(1.)"}; vec3 at = (modelMatrix * vec4(position, 1.)).xyz, nn = mat3(modelMatrix) * normal; vSkin = uv * vec2(1., .36) + vec2(0., .636); ${mirrorEnd} }`,
-        fragmentShader: mirrorFragment(m.material === scalp ? "mix(uColor, texture2D(uSkin, vSkin, 1.5).rgb, uHasSkin)" : "uColor * vTint"),
+        fragmentShader: mirrorFragment(m.material === scalp ? "mix(uColor, texture2D(uSkin, vSkin, 1.5).rgb, uHasSkin)"
+          : m === rig.hat ? "(vTint + vec3(.11, .13, .2))" // a black hat doesn't show in dark glass, so it's lighter there
+          : "uColor * vTint"),
       }));
       copy.matrixAutoUpdate = false;
       copy.userData.of = m;
@@ -442,7 +445,7 @@ export function createView(canvas) {
     const body = []; // the snake as it will be, for the camera to stay out of
     for (let i = Math.max(g.base, Math.ceil(endOf(g) / STEP)); i < bent.from; i++) body.push(tailPoint(g, i).p);
     const found = { g, arc, at, q, tip, neck: bent, watch: planWatch({
-      body: [...body, ...bent.points.map((p) => p.p)], tail: body, head: V().set(0, 0.1, -0.5).applyQuaternion(q).add(tip).toArray(),
+      body: [...body, ...bent.points.map((p) => p.p)], tail: body, head: V().set(0, 0.3, -0.5).applyQuaternion(q).add(tip).toArray(),
       at: at.toArray(), dir: dir.toArray(), over: over.toArray(), side: along.toArray(), far: farP.toArray(),
     }) };
     return found;
@@ -494,6 +497,7 @@ export function createView(canvas) {
       if (since < 1.2) rig.now.shut = 0; // no blinking up close
     }
     rig.pose(pose || rig.now);
+    fitHat(rig.hat, HALF);
     const eye = V().copy(pos);
     if (g.dead) eye.addScaledVector(fwd, -0.35);
     if (g.dead === "tail") {

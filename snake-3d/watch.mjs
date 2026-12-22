@@ -3,7 +3,7 @@
 import { HALF, RADIUS, vec } from "./game.mjs";
 
 const { add, sub, dot } = vec;
-const HEAD = 0.85;                   // room to leave for the head, which is wider than the body
+const HEAD = 1;                      // room to leave for the head and its hat
 const AWAY = 4;                      // how far off the bite is watched from
 const DIRS = Array.from({ length: 120 }, (_, i) => { // spread evenly over a sphere
   const y = 1 - (2 * i + 1) / 120, r = Math.sqrt(1 - y * y), a = i * 2.39996;

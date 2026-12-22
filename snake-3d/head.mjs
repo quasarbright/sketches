@@ -1,6 +1,7 @@
 // The snake's head: a hinged mouth, eyes that blink, and a forked tongue. It's drawn around the end
 // of the neck, looking down -z. pose() moves the parts; move() decides what they do as time passes.
 import * as THREE from "three";
+import { createHat } from "./hat.mjs";
 
 // Everything is in the game's units. The lips, the jaw and the skull are all cut from one smooth shape:
 // rows from nose to neck, each with a half-width, a height above the lips, a depth below them, and how
@@ -151,6 +152,10 @@ export function createHead() {
   const lids = part(top, join([-1, 1].map((s) => [new THREE.SphereGeometry(EYE.r * 1.07, 32, 18, 0, Math.PI * 2, 0, 1.9).translate(s * EYE.x, 0, 0), "#3fc27a"])), painted);
   lids.position.add(new THREE.Vector3(0, EYE.y, EYE.z));
 
+  const hat = createHat();
+  hat.position.sub(top.position); // like the other parts, it's measured from the end of the neck
+  top.add(hat); parts.push(hat);
+
   // the tongue: a flat strip that splits in two, rebuilt whenever it moves
   const ROWS = TONGUE.rows + 1, tongueGeo = new THREE.BufferGeometry();
   {
@@ -228,5 +233,5 @@ export function createHead() {
   }
 
   pose();
-  return { group, parts, scalp, pose, move, now, gulp() { happy = 0; }, /** start one now: "wag", "double" or "poke" */ stick(is) { act = { is, t: 0, side: 0 }; } };
+  return { group, parts, hat, scalp, pose, move, now, gulp() { happy = 0; }, /** start one now: "wag", "double" or "poke" */ stick(is) { act = { is, t: 0, side: 0 }; } };
 }
