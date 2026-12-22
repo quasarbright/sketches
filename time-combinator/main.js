@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797914718";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797914718";
-import { LEVELS } from "./levels.js?v=1797914718";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797922010";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797922010";
+import { LEVELS } from "./levels.js?v=1797922010";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -45,7 +45,7 @@ const S = {
   mode: "play", // play | paradox | fail | solved
   settle: null, flick: null,
   viewTurn: null, replay: null,
-  editing: false, tool: "wall", lockN: 1,
+  editing: false, tool: "move", lockN: 1,
   anim: null, flashes: [], lastShown: null,
   solved: new Set(JSON.parse(localStorage.getItem("tc:solved") || "[]")),
 };
@@ -1361,6 +1361,7 @@ function setEditing(on, leaving = false) {
   S.editing = on; S.sel = S.marq = null;
   document.body.classList.toggle("editing", on);
   $("rail").hidden = !on;
+  if (on) pickTool("move"); // the editor always opens on select and move (Mike)
   // painting shows the panel; playing shows the header's pencil, which comes back here
   $("editor-panel").hidden = !on;
   // a refresh in the editor comes back to it (your own level is in the link already)
