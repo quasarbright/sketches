@@ -30,7 +30,7 @@ const fingers = new Map(); // where each finger is, for pinching
 let easeIn = 1, wait = 0;
 let startBest = 0;
 let manual = false;
-const HOLD = 0.7, PULL = { wall: calm ? 0.01 : 1.5, tail: calm ? 0.01 : 2.7 }; // after a crash: stay a moment, then back out of the room (past the bite, if it was the tail)
+const HOLD = { wall: 0.7, tail: 0.35 }, PULL = { wall: calm ? 0.01 : 1.5, tail: calm ? 0.01 : 2.7 }; // after a crash: stay a moment, then back out of the room (past the bite, if it was the tail)
 
 function setMode(m) {
   mode = m;
@@ -202,7 +202,7 @@ function go() {
   else if (mode === "paused") resume();
   else if (mode === "over") {
     if (!$("over").hidden) start();
-    else if (diedAt > 0.3) diedAt = HOLD + PULL[game.dead]; // skip to the result
+    else if (diedAt > 0.25) diedAt = HOLD[game.dead] + PULL[game.dead]; // skip to the result
   }
 }
 // anywhere works, not just the button
@@ -296,7 +296,7 @@ function tick(dt) {
     if (over > 3.5) { over = 0; game = G.newGame(); }
   } else if (mode === "over") {
     diedAt += dt;
-    out = Math.min(1, Math.max(0, (diedAt - HOLD) / PULL[game.dead]));
+    out = Math.min(1, Math.max(0, (diedAt - HOLD[game.dead]) / PULL[game.dead]));
     if (out >= 1) {
       if ($("over").hidden) showResult();
       idle += dt; // the room turns by itself, and picks up again a moment after you let go of it

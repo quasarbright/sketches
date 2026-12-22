@@ -98,3 +98,16 @@ test("a bent neck stays joined to the body and puts the head where it's told", a
   }
   assert.deepEqual(bent.tip.p, tip);
 });
+
+test("the camera's way to the bite and out of the room keeps clear of the snake", async () => {
+  const { planWatch, along } = await import("./watch.mjs");
+  const body = Array.from({ length: 60 }, (_, i) => [0, 0, i * G.STEP - 4.8]); // a straight tail, hit from +x
+  const plan = planWatch({
+    body, neck: [], heads: [[1.2, 0, 0]], eye: [0.4, 0, 0], fwd: [-1, 0, 0],
+    at: [0, 0, 0], dir: [-1, 0, 0], over: [0, 1, 0], side: [0, 0, 1], far: [-20, 8, 3],
+  });
+  for (let i = 0; i <= 40; i++) {
+    assert.ok(plan.room(along(plan.start, plan.viaIn, plan.seat, i / 40)) > (i > 2 ? 0.1 : -0.8), "on the way in");
+    assert.ok(plan.room(along(plan.seat, plan.viaOut, [-20, 8, 3], i / 40)) > 0.1, "on the way out");
+  }
+});
