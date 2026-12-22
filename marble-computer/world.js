@@ -108,7 +108,7 @@ const plateGeo = (color) => () => [box(-0.4, -0.03, -0.31, 0.4, 0.03, 0.31, colo
 // ---------- words and numbers ----------
 const texCache = new Map();
 function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, pad = 0 } = {}) {
-  const k = [text, color, bg, pad].join("|");
+  const k = [text, color, bg, pad, size].join("|");
   if (texCache.has(k)) return texCache.get(k);
   const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${weight} ${size * 0.74}px Rubik, system-ui, sans-serif`;
   g.font = font;
@@ -283,7 +283,7 @@ export class World {
       add(shape(p.kind + "-plate", plateGeo(p.kind === "lever" ? "#ffd9c9" : "#cfe0ff")), o.plate);
       turned.add(o.plate);
       // the bit it's showing, turned to face whoever's looking
-      o.digit = new THREE.Mesh(new THREE.PlaneGeometry(0.52, 0.52).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: look === "ghost" ? 0.6 : 1 }));
+      o.digit = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: look === "ghost" ? 0.6 : 1 }));
       o.digit.position.y = 0.034;
       o.plate.add(o.digit);
     }
@@ -354,9 +354,9 @@ export class World {
       if (o.plate) {
         const now = sim.flipped.has(id) ? -1 : 1, was = sim.wasFlipped.has(id) ? -1 : 1;
         const lean = was + (now - was) * smooth(0.4, 0.85, t);
-        o.plate.rotation.z = -lean * 0.3;
+        o.plate.rotation.z = -lean * 0.2;
         const dir = lean >= 0 ? p.dir : (p.dir + 2) % 4, bit = dir >= 2 ? 1 : 0;
-        if (o.bit !== bit) { o.bit = bit; o.digit.material.map = words(String(bit), { color: bit ? "#17130f" : "rgba(23,19,15,.62)" }); o.digit.material.needsUpdate = true; }
+        if (o.bit !== bit) { o.bit = bit; o.digit.material.map = words(String(bit), { color: bit ? "#201400" : "#6d7482", bg: bit ? "#ffcf3f" : "#e9ebf0", size: 160 }); o.digit.material.needsUpdate = true; }
         o.digit.rotation.y = (quarter * Math.PI) / 2 + (p.dir * Math.PI) / 2;
       }
       if (o.spring) o.spring.position.y = 0.2 + (passed.has(id) ? 0.22 * beat : 0);

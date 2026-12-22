@@ -144,8 +144,8 @@ function setTool(id, k) {
 }
 function setLevel(l) {
   level = l === null ? null : Math.max(0, l);
-  $("#level .num").textContent = level === null ? "all" : level;
-  $("#level .all").classList.toggle("is-active", level === null);
+  $("#level .num").textContent = level ?? "All";
+  $("#level .all").disabled = level === null;
   refresh(); hover();
 }
 const topLevel = () => Math.max(0, ...[...design.parts.values()].map((p) => p.y));
@@ -589,7 +589,7 @@ function build() {
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
     + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}</div>`
     + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
-  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "E", "raise the grid you build on")}<span class="num">all</span>${ico("leveldown", "down", "Level Down", "Q", "lower the grid and hide what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (A)">All</button>`;
+  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "E", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Level Down", "Q", "lower the grid and hide what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (A)">Show all</button>`;
   $("#bar").innerHTML = `<div class="mc-group">${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
     + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put every lever back")}${ico("about", "about", "About", "?")}</div>`;
