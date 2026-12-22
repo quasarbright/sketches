@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797911964" />
+  <link rel="stylesheet" href="style.css?v=1797912135" />
 </head>
 <body>
   <div id="stage">
@@ -56,6 +56,7 @@
     <div class="tc-edbar" id="edbar">
       <button class="btn" data-ed="undo" data-tooltip="Undo (Ctrl or Cmd Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
       <button class="btn" data-ed="redo" data-tooltip="Redo (Shift Ctrl or Cmd Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <button class="btn tc-reset" id="reset" data-tooltip="Back to the level as it came with the game. Undo brings your version back" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.6 10a8 8 0 1 1-.6 4"/></svg>reset level</button>
       <i></i>
       <button class="btn" data-ed="cut" data-tooltip="Cut (Ctrl or Cmd X)" aria-label="Cut" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
       <button class="btn" data-ed="copy" data-tooltip="Copy (Ctrl or Cmd C)" aria-label="Copy" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg></button>
@@ -90,7 +91,6 @@
         <button class="btn" id="share" data-tooltip="Copy a link that opens this level">copy link</button>
         <button class="btn" id="copy-text" data-tooltip="Copy the level's name and map as text, to paste in a chat">copy as text</button>
         <button class="btn" id="clear" data-tooltip="Empty the room, keeping the start and the goal. Undo brings it back">clear</button>
-        <button class="btn" id="reset" data-tooltip="Back to the level as it came with the game. Undo brings your version back" hidden>reset to original</button>
       </div>
     </div>
   </control-panel>
@@ -118,6 +118,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797911964"></script>
+  <script type="module" src="main.js?v=1797912135"></script>
 </body>
 </html>

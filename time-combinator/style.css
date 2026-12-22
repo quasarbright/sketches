@@ -195,7 +195,7 @@ body.halted .tc-pad { opacity: .35; pointer-events: none; }
 .tc-rail { max-height: calc(var(--app-h, 100dvh) - 90px); overflow-y: auto; }
 /* while painting, the play controls and timeline go away; on small screens the header leaves room for the editor's panel chip */
 body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
-@media (max-width: 700px) { body.editing .tc-head { padding-right: 96px; } }
+@media (max-width: 1000px) { body.editing .tc-head { padding-right: 96px; } }
 
 .tc-menu svg { display: block; }
 #stage { grid-template-columns: minmax(0, 1fr); }
@@ -222,12 +222,18 @@ body.touch.has-next .tc-acts { display: flex; gap: 6px; }
 .tc-ed-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-ed-acts .btn { padding-inline: 6px; white-space: nowrap; }
 body.editing.touch .tc-acts, body.editing.touch .tc-pad { display: none; }
-.tc-ed-acts #reset { grid-column: 1 / -1; }
 .tc-edbar { display: none; grid-row: 4; grid-column: 1 / -1; justify-content: center; align-items: center; gap: 6px; }
 body.editing .tc-edbar { display: flex; }
 .tc-edbar .btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; flex: none; }
+.tc-edbar .tc-reset { width: auto; padding: 0 12px; display: flex; align-items: center; gap: 7px; font-family: var(--font-mono); white-space: nowrap; }
 .tc-edbar .btn:disabled { opacity: .35; }
 .tc-edbar i { width: 1px; height: 24px; margin: 0 6px; background: var(--border); }
 @media (min-width: 701px) { body.editing .tc-edbar { margin-right: 280px; } }
-/* seven fit on a folded phone: cut and duplicate are copy, paste and delete anyway */
-@media (max-width: 560px) { .tc-edbar { gap: 4px; } .tc-edbar i, .tc-edbar [data-ed="cut"], .tc-edbar [data-ed="duplicate"] { display: none; } .tc-edbar .btn { width: 38px; } }
+@media (max-width: 1000px) { .tc-edbar { gap: 4px; } .tc-edbar i { margin: 0 3px; } .tc-edbar .btn { width: 38px; } .tc-edbar .tc-reset { width: auto; padding: 0 9px; } body.editing .tc-edbar { margin-right: 0; } }
+/* on a folded phone: undo, redo and reset on one row, the rest under them (cut and duplicate are
+   copy, paste and delete anyway) */
+@media (max-width: 560px) {
+  .tc-edbar { flex-wrap: wrap; gap: 6px; }
+  .tc-edbar i { flex-basis: 100%; height: 0; margin: 0; } .tc-edbar i ~ i, .tc-edbar [data-ed="cut"], .tc-edbar [data-ed="duplicate"] { display: none; }
+  .tc-edbar .btn { width: 44px; } .tc-edbar .tc-reset { width: auto; }
+}
