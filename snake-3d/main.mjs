@@ -26,6 +26,7 @@ let out = 1;              // 0 is through the snake's eyes, 1 is the whole room
 let diedAt = 0, over = 0; // seconds since the crash
 let orbit = { ...CORNER }, idle = 0; // the view of the room after a crash
 let drag = null;
+const fingers = new Map(); // where each finger is, for pinching
 let easeIn = 1, wait = 0;
 let startBest = 0;
 let manual = false;
@@ -35,7 +36,7 @@ function setMode(m) {
   mode = m;
   canvas.style.opacity = 1;
   const playing = m === "play";
-  drag = null;
+  drag = null; fingers.clear();
   document.body.classList.toggle("is-playing", playing);
   document.body.classList.toggle("is-over", m === "over");
   $("hud").hidden = m === "menu" || m === "over";
@@ -137,11 +138,21 @@ canvas.addEventListener("pointerdown", (e) => {
   wait = 0;
   grab(e);
 });
+const zoomBy = (k) => { orbit.zoom = Math.min(3, Math.max(0.6, orbit.zoom * k)); };
+const spread = () => { const [a, b] = fingers.values(); return Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); };
 function grab(e) {
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
   try { canvas.setPointerCapture(e.pointerId); } catch {}
 }
 canvas.addEventListener("pointermove", (e) => {
+  if (mode === "over" && fingers.size === 2 && fingers.has(e.pointerId)) { // two fingers zoom, one turns
+    const was = spread();
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    zoomBy(spread() / was);
+    idle = -1;
+    return;
+  }
   if (!drag || drag.id !== e.pointerId || captured()) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (mode === "over") {
@@ -150,12 +161,18 @@ canvas.addEventListener("pointermove", (e) => {
     idle = -1;
   } else steer(dx, dy, 0.0075);
   drag.x = e.clientX; drag.y = e.clientY;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
-for (const t of ["pointerup", "pointercancel"]) canvas.addEventListener(t, (e) => { if (drag?.id === e.pointerId) drag = null; });
+for (const t of ["pointerup", "pointercancel"]) canvas.addEventListener(t, (e) => {
+  if (!fingers.delete(e.pointerId)) return;
+  const [rest] = fingers; // after a pinch, the finger still down goes back to turning
+  if (mode === "over" && rest) drag = { id: rest[0], ...rest[1] };
+  else if (drag?.id === e.pointerId) drag = null;
+});
 
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
-  if (mode === "over") orbit.zoom = Math.min(3, Math.max(0.6, orbit.zoom * Math.exp(-e.deltaY * 0.0012)));
+  if (mode === "over") zoomBy(Math.exp(-e.deltaY * 0.0012));
 }, { passive: false });
 
 // ---------- keys ----------
@@ -237,10 +254,11 @@ function resize() {
 }
 addEventListener("resize", resize);
 
+const bigCard = matchMedia("(min-width: 1900px) and (min-height: 1000px)"); // the same sizes style.css enlarges the card at
 /** The part of the screen the menu or the result card leaves for the room, as fractions. */
 function freeSpace() {
   const w = innerWidth, h = appHeight(), pad = 0.03;
-  if (mode !== "menu") return { x0: pad, x1: 1 - pad, y0: pad, y1: 1 - (w <= 600 ? 225 : 175) / h };
+  if (mode !== "menu") return { x0: pad, x1: 1 - pad, y0: pad, y1: 1 - (w <= 600 ? 225 : bigCard.matches ? 245 : 175) / h };
   const top = $("title").getBoundingClientRect(), low = $("controls").getBoundingClientRect();
   if (getComputedStyle($("menu")).justifyItems === "start") return { x0: (low.right + 24) / w, x1: 1 - pad, y0: 0.06, y1: 0.94 };
   return { x0: pad, x1: 1 - pad, y0: (top.bottom + 14) / h, y1: (low.top - 14) / h };

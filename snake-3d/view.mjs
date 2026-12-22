@@ -65,7 +65,7 @@ export function createView(canvas) {
         wall *= shade;
         wall = mix(wall, wall * 1.9 + .02, line);
         // the patch of wall you're about to reach turns red
-        float near = uWarn * smoothstep(3.6, 1.1, distance(vAt, uEye));
+        float near = uWarn * smoothstep(4.2, 1.9, distance(vAt, uEye));
         wall = mix(wall, vec3(.80, .05, .08), near * (.72 + .28 * line));
         // each panel is a dim mirror: the reflections are already on screen behind the wall, and they
         // show through it, more at a glancing angle. The lines between panels aren't mirrors.
@@ -376,6 +376,9 @@ export function createView(canvas) {
         else c.matrix.copy(c.userData.of.matrixWorld);
       }
     }
+    // three uploads a shape once per frame number, and the shadow pass of the last draw already used this
+    // one up, which left the mirrored tail a draw behind. A new number gets it uploaded now.
+    renderer.info.render.frame++;
     renderer.render(mirrors, camera);
   }
 
