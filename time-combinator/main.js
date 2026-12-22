@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797894589";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797894589";
-import { LEVELS } from "./levels.js?v=1797894589";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797911303";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797911303";
+import { LEVELS } from "./levels.js?v=1797911303";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -84,6 +84,18 @@ const UNLOCK_ALL = ALL_OPEN || new URLSearchParams(location.search).has("all");
 const isOpen = (i) => UNLOCK_ALL || i === 0 || S.solved.has(LEVELS[i - 1].id) || S.solved.has(LEVELS[i].id);
 const firstUnsolved = () => LEVELS.find((l) => !S.solved.has(l.id)) || LEVELS[LEVELS.length - 1];
 
+// Built-in levels can be edited. Your version is kept in this browser (level id -> its text) and is
+// what you play from then on; levels.js still has the original.
+const EDITS = JSON.parse(localStorage.getItem("tc:edits") || "{}");
+const builtIn = (id = S.levelId) => LEVELS.find((l) => l.id === id);
+const original = (lv) => levelToText(parseLevel(lv.map));
+const isEdited = (id = S.levelId) => { const lv = builtIn(id); return !!lv && EDITS[id] != null && EDITS[id] !== original(lv); };
+const mapOf = (lv) => (isEdited(lv.id) ? EDITS[lv.id] : lv.map);
+function storeEdit(id, text) {
+  if (text === original(builtIn(id))) delete EDITS[id]; else EDITS[id] = text;
+  localStorage.setItem("tc:edits", JSON.stringify(EDITS));
+}
+
 function loadLevel(id, text, name) {
   S.levelId = id; S.name = name; S.hintText = "";
   S.L = parseLevel(text);
@@ -93,16 +105,18 @@ function loadLevel(id, text, name) {
   $("level-name").textContent = name;
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
+  resetFrom = null; showEditButtons();
 }
 function playLevel(lv) {
-  if (S.editing) setEditing(false, true);
+  setEditing(false, true);
   history.replaceState(null, "", location.pathname + location.search);
-  loadLevel(lv.id, lv.map, lv.name);
+  loadLevel(lv.id, mapOf(lv), lv.name);
   showScreen(null);
 }
 
 // ---------- menus ----------
 function showScreen(name) {
+  if (name && S.editing) setEditing(false, true);
   S.screen = name;
   $("title-screen").hidden = name !== "title";
   $("levels-screen").hidden = name !== "levels";
@@ -136,10 +150,10 @@ function renderLevelSelect() {
       const open = isOpen(i), solved = S.solved.has(lv.id);
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
-      requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(lv.map)));
+      requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
     });
     box.appendChild(sec);
   });
@@ -233,7 +247,8 @@ function act(a) {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
-      if (S.levelId !== "custom") { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
+      // an edited level might be easier, so solving it doesn't tick the real one
+      if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       showStep(before, shownFrame(), s.sim);
       showSolved(s);
     } else showFailure(s, r.game);
@@ -456,6 +471,10 @@ function showSolved(s) {
   const watch = { label: "watch it", run: () => { fadeCard(); if (!S.replay) { S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } } };
   const levels = { label: "levels", run: () => showScreen("levels") };
   if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
+  if (isEdited()) {
+    const edit = { label: "edit", run: () => setEditing(true) };
+    return card("good", `<h2>Solved</h2>`, next ? [{ label: "next level", primary: true, run: () => playLevel(next) }, watch, edit] : [{ ...watch, primary: true }, edit, levels]);
+  }
   if (!next && allDone) {
     return card("good", `<h2>That's every level</h2><p>Thanks for playing. The level editor on the title screen has every piece in the game, if you want to make your own.</p>`,
       [{ ...watch, primary: true }, levels]);
@@ -1314,10 +1333,25 @@ function setEditing(on, leaving = false) {
   document.body.classList.toggle("editing", on);
   $("rail").hidden = !on;
   // the editor's panel stays while you play your own level, so you can go back to painting
-  $("editor-panel").hidden = leaving || S.levelId !== "custom";
+  $("editor-panel").hidden = leaving;
+  showEditButtons();
   $("edit").textContent = on ? "play it" : "edit";
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
+}
+// the header's edit button (built-in levels, while the editor's panel is away) and the panel's reset
+// the level's link, packed ahead of time: iPhones only allow copying right inside the tap
+let levelLink = "";
+function packLink() {
+  const L = S.L;
+  packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}`; }).catch(() => {});
+}
+let resetFrom = null; // the version "reset" threw away, so it can be put back
+function showEditButtons() {
+  packLink();
+  $("edit-level").hidden = !builtIn() || !$("editor-panel").hidden;
+  $("reset").hidden = !builtIn() || !(isEdited() || resetFrom);
+  $("reset").textContent = resetFrom ? "undo reset" : "reset";
 }
 const BLANK = `##########
 #S.......#
@@ -1368,7 +1402,7 @@ function paint(i, erase = false, toolId = null) {
   const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
   setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : TOOL_CHAR[tool], L.w);
   const text = joinText(T);
-  if (text !== prevText) saveCustom(text);
+  if (text !== prevText) saveLevel(text);
 }
 // scroll over a battery cell, battery or gate: its number goes up or down
 function nudgeNumber(i, d) {
@@ -1378,7 +1412,7 @@ function nudgeNumber(i, d) {
   const k = numIndex(T.grid, i, L.w);
   T.nums[k] = Math.max(1, Math.min(20, T.nums[k] + d));
   const text = joinText(T);
-  if (text !== prevText) saveCustom(text);
+  if (text !== prevText) saveLevel(text);
   return true;
 }
 // the move tool: carry whatever is on one tile to another, number and all
@@ -1390,16 +1424,17 @@ function moveThing(from, to) {
   setChar(T, from, ch === "u" ? "#" : ".", w); // a battery cell leaves its wall behind
   setChar(T, to, ch, w, num);
   const text = joinText(T);
-  if (text !== prevText) saveCustom(text);
+  if (text !== prevText) saveLevel(text);
 }
-function saveCustom(text) {
-  localStorage.setItem("tc:custom", text);
-  setLevelHash(text);
-  if (S.levelId !== "custom") { S.levelId = "custom"; S.name = "Your level"; $("level-num").textContent = ""; $("level-name").textContent = S.name; }
+function saveLevel(text) {
+  resetFrom = null;
+  if (builtIn()) storeEdit(S.levelId, text);
+  else { localStorage.setItem("tc:custom", text); setLevelHash(text); }
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
+  showEditButtons();
 }
 function cellAt(e) {
   const r = board.getBoundingClientRect();
@@ -1443,13 +1478,13 @@ let erasing = false;
 board.addEventListener("pointerleave", () => { S.hover = -1; });
 board.addEventListener("contextmenu", (e) => { if (S.editing) e.preventDefault(); });
 function resize(which) {
-  const rows = levelToText(S.L).split("\n");
-  let out = rows;
-  if (which === "w+" && rows[0].length < 24) out = rows.map((r, y) => r.slice(0, -1) + (y === 0 || y === rows.length - 1 ? "#" : ".") + r.at(-1));
-  if (which === "w-" && rows[0].length > 4) out = rows.map((r) => r.slice(0, -2) + r.at(-1));
-  if (which === "h+" && rows.length < 18) out = [...rows.slice(0, -1), "#" + ".".repeat(rows[0].length - 2) + "#", rows.at(-1)];
-  if (which === "h-" && rows.length > 4) out = [...rows.slice(0, -2), rows.at(-1)];
-  saveCustom(out.join("\n"));
+  // the grid without the "@" numbers; a removed row or column is cleared first, so its numbers go too
+  const T = splitText(levelToText(S.L)), g = T.grid, w = S.L.w, h = S.L.h;
+  if (which === "w+" && w < 24) g.forEach((r, y) => r.splice(w - 1, 0, y === 0 || y === h - 1 ? "#" : "."));
+  if (which === "w-" && w > 4) { for (let y = 0; y < h; y++) setChar(T, y * w + w - 2, ".", w); g.forEach((r) => r.splice(w - 2, 1)); }
+  if (which === "h+" && h < 18) g.splice(h - 1, 0, [..."#" + ".".repeat(w - 2) + "#"]);
+  if (which === "h-" && h > 4) { for (let x = 0; x < w; x++) setChar(T, (h - 2) * w + x, ".", w); g.splice(h - 2, 1); }
+  saveLevel(joinText(T));
 }
 
 // ---------- wiring ----------
@@ -1497,6 +1532,13 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
 // no hover on touch screens, so no tooltips on the play buttons there
 if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("edit").onclick = () => setEditing(!S.editing);
+$("edit-level").onclick = () => { resetFrom = null; setEditing(true); };
+$("reset").onclick = () => {
+  const back = resetFrom, now = levelToText(S.L);
+  saveLevel(back ?? original(builtIn()));
+  resetFrom = back ? null : now;
+  showEditButtons();
+};
 $("to-levels").onclick = () => showScreen("levels");
 const SPEAKER = `<path d="M3 7h3l4-4v14l-4-4H3z" fill="currentColor"/>`;
 const muteLabel = () => { $("mute").innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${SPEAKER}${isMuted() ? `<path d="M13 7l5 6M18 7l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>` : `<path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>`}</svg>`; $("mute").dataset.tooltip = isMuted() ? "Sound off (M)" : "Sound on (M)"; };
@@ -1509,18 +1551,23 @@ $("t-levels").onclick = () => showScreen("levels");
 $("t-editor").onclick = () => openEditor();
 document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
 
+const flash = (id, msg, label) => { $(id).textContent = msg; setTimeout(() => ($(id).textContent = label), 1500); };
 $("share").onclick = async () => {
-  if (checkLevel(S.L).length) { $("share").textContent = "finish it first"; setTimeout(() => ($("share").textContent = "copy link"), 1500); return; }
-  try { await navigator.clipboard.writeText(location.href); $("share").textContent = "copied"; } catch { $("share").textContent = "copy failed"; }
-  setTimeout(() => ($("share").textContent = "copy link"), 1500);
+  if (checkLevel(S.L).length) return flash("share", "finish it first", "copy link");
+  try { await navigator.clipboard.writeText(levelLink); flash("share", "copied", "copy link"); } catch { flash("share", "copy failed", "copy link"); }
+};
+// the level as text, to paste in a chat: which level it is, then its map in a code block
+const levelForChat = () => `Time Combinator level ${builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId})` : "(a new one)"}\n\`\`\`\n${levelToText(S.L)}\n\`\`\``;
+$("copy-text").onclick = async () => {
+  try { await navigator.clipboard.writeText(levelForChat()); flash("copy-text", "copied", "copy as text"); } catch { flash("copy-text", "copy failed", "copy as text"); }
 };
 addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
 const fromHash = await levelFromHash();
 // a shared link opens that level, ready to play; otherwise the title screen
-if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Their level"); $("editor-panel").hidden = false; $("edit").textContent = "edit"; }
+if (fromHash) { localStorage.setItem("tc:custom", fromHash); loadLevel("custom", fromHash, "Their level"); $("editor-panel").hidden = false; $("edit").textContent = "edit"; showEditButtons(); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { S, act, LEVELS, loadLevel, playLevel, showScreen };
+window.__tc = { levelForChat, S, act, LEVELS, loadLevel, playLevel, showScreen };

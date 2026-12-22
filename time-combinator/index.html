@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797894589" />
+  <link rel="stylesheet" href="style.css?v=1797911303" />
 </head>
 <body>
   <div id="stage">
@@ -24,6 +24,9 @@
         <h1 class="tc-title"><span class="tc-num" id="level-num"></span><span id="level-name"></span></h1>
         <p class="tc-hint" id="hint">&nbsp;</p>
       </div>
+      <button class="btn tc-menu" id="edit-level" data-tooltip="Edit this level" aria-label="Edit this level" hidden>
+        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 17l1-4.2L13.6 3.2a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L7.2 16z" fill="currentColor"/></svg>
+      </button>
       <button class="btn tc-menu" id="mute" aria-label="Sound"></button>
     </header>
 
@@ -68,9 +71,11 @@
       </div>
     </div>
     <div class="control">
-      <div class="btn-row">
-        <button class="btn btn-primary" id="edit" data-tooltip="Switch between painting and playing your level">play it</button>
-        <button class="btn" id="share" data-tooltip="Copy a link to this level">copy link</button>
+      <div class="tc-ed-acts">
+        <button class="btn btn-primary" id="edit" data-tooltip="Switch between painting and playing the level">play it</button>
+        <button class="btn" id="share" data-tooltip="Copy a link that opens this level">copy link</button>
+        <button class="btn" id="copy-text" data-tooltip="Copy the level's name and map as text, to paste in a chat">copy as text</button>
+        <button class="btn" id="reset" data-tooltip="Go back to the original level (press again to get your version back)" hidden>reset</button>
       </div>
     </div>
   </control-panel>
@@ -98,6 +103,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797894589"></script>
+  <script type="module" src="main.js?v=1797911303"></script>
 </body>
 </html>
