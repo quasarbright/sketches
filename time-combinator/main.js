@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797911303";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797911303";
-import { LEVELS } from "./levels.js?v=1797911303";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797911964";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797911964";
+import { LEVELS } from "./levels.js?v=1797911964";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -105,7 +105,7 @@ function loadLevel(id, text, name) {
   $("level-name").textContent = name;
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
-  resetFrom = null; showEditButtons();
+  S.sel = null; showEditButtons();
 }
 function playLevel(lv) {
   setEditing(false, true);
@@ -522,7 +522,7 @@ function setHintText() {
   if (!S.L) return;
   if (S.editing) {
     const missing = checkLevel(S.L);
-    const how = document.body.classList.contains("touch") ? "Pick a tool on the left and paint." : "Click a tool to paint with it, or drag one onto the board. Right click erases; scroll over a battery to change its charge.";
+    const how = document.body.classList.contains("touch") ? "Paint with a tool. Use the arrow to select, move, or set a battery's charge." : "Click a tool and paint. Right click erases, Shift-drag fills a box, Alt-click picks a piece. Scroll over a battery to set its charge.";
     h.innerHTML = missing.length ? `${how} This level still needs ${missing.join(", ")}.` : `${how} Press <b>play it</b> to try it.`;
     return;
   }
@@ -1170,9 +1170,10 @@ function render() {
   }
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
-    const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool);
+    const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool), idle = !id && (S.sel || S.marq);
     ctx.save(); ctx.globalAlpha = .5;
     if (id === "floor") { ctx.strokeStyle = C.muted; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
+    else if (idle) { /* the selection box says enough */ }
     else if (!id) { ctx.strokeStyle = C.text; ctx.lineWidth = 2; rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
     else if (id === "key" || id === "crate") drawTile(ctx, id, x, y, s);
     else if (id === "battery") drawTile(ctx, id, x, y, s, { power: POWER });
@@ -1182,6 +1183,14 @@ function render() {
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = C.floor; ctx.fillRect(x, y, s, s); }
       drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
+    ctx.restore();
+  }
+  const box = S.editing && (S.marq || S.sel);
+  if (box) {
+    ctx.save(); ctx.lineWidth = 2;
+    rr(ctx, box.x * s + 1, box.y * s + 1, box.w * s - 2, box.h * s - 2, s * .16);
+    ctx.fillStyle = "rgba(230,232,239,.1)"; ctx.fill();
+    ctx.strokeStyle = C.bg; ctx.stroke(); ctx.strokeStyle = C.text; ctx.setLineDash([6, 5]); ctx.stroke();
     ctx.restore();
   }
   drawTimeline(...tlArgs);
@@ -1275,8 +1284,8 @@ tl.addEventListener("pointermove", (e) => {
 
 // ---------- editor ----------
 const TOOLS = [
-  ["move", "Move: drag anything on the board to another tile"],
-  ["wall", "Wall"], ["floor", "Floor: erase"], ["start", "Start"], ["goal", "Goal"],
+  ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
+  ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
   ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
@@ -1292,7 +1301,7 @@ function buildTools() {
   for (const [id, label] of TOOLS) {
     const b = document.createElement("button");
     b.className = "tool" + (id === S.tool ? " is-active" : "");
-    b.dataset.tooltip = label;
+    b.dataset.tooltip = label; b.dataset.tool = id;
     const cv = document.createElement("canvas");
     cv.width = cv.height = 48;
     const c = cv.getContext("2d");
@@ -1301,13 +1310,11 @@ function buildTools() {
     const base = id.replace(/[BC]$/, "");
     if (id === "move") {
       // four arrows out from the middle
-      c.strokeStyle = C.text; c.lineWidth = 3; c.lineCap = "round"; c.lineJoin = "round";
-      c.beginPath(); c.moveTo(24, 10); c.lineTo(24, 38); c.moveTo(10, 24); c.lineTo(38, 24);
-      for (const [x, y, dx, dy] of [[24, 10, 0, 1], [24, 38, 0, -1], [10, 24, 1, 0], [38, 24, -1, 0]]) { c.moveTo(x + dx * 6 - dy * 5, y + dy * 6 - dx * 5); c.lineTo(x, y); c.lineTo(x + dx * 6 + dy * 5, y + dy * 6 + dx * 5); }
-      c.stroke();
+      c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
+      c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
     } else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
     b.appendChild(cv);
-    const pick = () => { S.tool = id; box.querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t === b)); };
+    const pick = () => pickTool(id);
     // a click picks it as the brush; dragging it onto the board places one and keeps the brush you had
     b.addEventListener("pointerdown", (e) => {
       if (id === "move" || e.button !== 0) { pick(); return; }
@@ -1320,7 +1327,7 @@ function buildTools() {
       };
       const up = (ev) => {
         removeEventListener("pointermove", mv); removeEventListener("pointerup", up);
-        if (dragging) { const i = cellAt(ev); if (S.editing && i >= 0) paint(i, false, id); S.dragTool = null; S.hover = -1; }
+        if (dragging) { const i = cellAt(ev); if (S.editing && i >= 0) { step(); paint(i, false, id); } S.dragTool = null; S.hover = -1; }
         else pick();
       };
       addEventListener("pointermove", mv); addEventListener("pointerup", up);
@@ -1328,8 +1335,14 @@ function buildTools() {
     box.appendChild(b);
   }
 }
+function pickTool(id) {
+  S.tool = id;
+  if (id !== "move") S.sel = null;
+  $("tools").querySelectorAll(".tool").forEach((t) => t.classList.toggle("is-active", t.dataset.tool === id));
+  showEditBar();
+}
 function setEditing(on, leaving = false) {
-  S.editing = on;
+  S.editing = on; S.sel = S.marq = null;
   document.body.classList.toggle("editing", on);
   $("rail").hidden = !on;
   // the editor's panel stays while you play your own level, so you can go back to painting
@@ -1346,12 +1359,11 @@ function packLink() {
   const L = S.L;
   packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}`; }).catch(() => {});
 }
-let resetFrom = null; // the version "reset" threw away, so it can be put back
 function showEditButtons() {
   packLink();
   $("edit-level").hidden = !builtIn() || !$("editor-panel").hidden;
-  $("reset").hidden = !builtIn() || !(isEdited() || resetFrom);
-  $("reset").textContent = resetFrom ? "undo reset" : "reset";
+  $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
+  showEditBar();
 }
 const BLANK = `##########
 #S.......#
@@ -1406,28 +1418,133 @@ function paint(i, erase = false, toolId = null) {
 }
 // scroll over a battery cell, battery or gate: its number goes up or down
 function nudgeNumber(i, d) {
+  if (i < 0) return false;
   const L = S.L, prevText = levelToText(L), T = splitText(prevText);
   const x = i % L.w, y = Math.floor(i / L.w);
   if (NUMBERED[T.grid[y][x]] == null) return false;
   const k = numIndex(T.grid, i, L.w);
   T.nums[k] = Math.max(1, Math.min(20, T.nums[k] + d));
   const text = joinText(T);
-  if (text !== prevText) saveLevel(text);
+  if (text !== prevText) { if (S.sel) S.sel = { x: S.sel.x, y: S.sel.y, w: S.sel.w, h: S.sel.h }; saveLevel(text, true); };
   return true;
 }
-// the move tool: carry whatever is on one tile to another, number and all
-function moveThing(from, to) {
-  const L = S.L, prevText = levelToText(L), T = splitText(prevText), w = L.w;
-  const fx = from % w, fy = Math.floor(from / w), ch = T.grid[fy][fx];
-  if (ch === "." || ch === "#" || from === to) return;
-  const num = NUMBERED[ch] != null ? T.nums[numIndex(T.grid, from, w)] : undefined;
-  setChar(T, from, ch === "u" ? "#" : ".", w); // a battery cell leaves its wall behind
-  setChar(T, to, ch, w, num);
-  const text = joinText(T);
-  if (text !== prevText) saveLevel(text);
+// ---------- selecting ----------
+// A level as rows of { c, n }: each tile's char, and its number if it carries one
+function cellsOf(text) {
+  const T = splitText(text); let k = 0;
+  return T.grid.map((r) => r.map((c) => ({ c, n: NUMBERED[c] != null ? T.nums[k++] : null })));
 }
-function saveLevel(text) {
-  resetFrom = null;
+const textOf = (cells) => joinText({ grid: cells.map((r) => r.map((t) => t.c)), nums: cells.flat().filter((t) => NUMBERED[t.c] != null).map((t) => t.n ?? NUMBERED[t.c]) });
+const copyCells = (cells) => cells.map((r) => r.slice());
+// what's left where a piece was: floor, or wall on the level's edge and where a battery cell was
+const leftBehind = (cells, x, y) => ({ c: x === 0 || y === 0 || y === cells.length - 1 || x === cells[0].length - 1 || cells[y][x].c === "u" ? "#" : ".", n: null });
+const boxOf = (a, b, w) => { const ax = a % w, ay = Math.floor(a / w), bx = b % w, by = Math.floor(b / w); return { x: Math.min(ax, bx), y: Math.min(ay, by), w: Math.abs(ax - bx) + 1, h: Math.abs(ay - by) + 1 }; };
+const regionOf = (cells, b) => cells.slice(b.y, b.y + b.h).map((r) => r.slice(b.x, b.x + b.w));
+// A selection that has been moved or pasted floats: it keeps the level under it, so dragging it
+// around doesn't wipe out what it passes over
+function lift(sel) {
+  if (sel.content) return;
+  const cells = cellsOf(levelToText(S.L));
+  sel.content = regionOf(cells, sel);
+  sel.under = copyCells(cells);
+  for (let y = sel.y; y < sel.y + sel.h; y++) for (let x = sel.x; x < sel.x + sel.w; x++) sel.under[y][x] = leftBehind(cells, x, y);
+}
+function setCell(cells, x, y, t) {
+  // one start and one goal: putting one down takes the other away
+  if (t.c === "S" || t.c === "G") for (const r of cells) for (let j = 0; j < r.length; j++) if (r[j].c === t.c) r[j] = { c: ".", n: null };
+  cells[y][x] = t;
+}
+function placeSel() {
+  const { x, y, content, under } = S.sel, out = copyCells(under);
+  content.forEach((r, j) => r.forEach((t, i) => { if (t && out[y + j]?.[x + i]) setCell(out, x + i, y + j, t); }));
+  saveLevel(textOf(out), true);
+  showEditBar();
+}
+function moveSelTo(x, y) {
+  const sel = S.sel; if (!sel) return;
+  x = Math.max(0, Math.min(S.L.w - sel.w, x)); y = Math.max(0, Math.min(S.L.h - sel.h, y));
+  if (x === sel.x && y === sel.y) return;
+  lift(sel); sel.x = x; sel.y = y; placeSel();
+}
+let clip = null;
+function pasteCells(content, x, y) {
+  const cells = cellsOf(levelToText(S.L)), has = (c) => cells.flat().some((t) => t.c === c);
+  const w = Math.min(content[0].length, S.L.w), h = Math.min(content.length, S.L.h);
+  // a copy doesn't steal the level's start or goal: that tile is left as it was
+  content = content.slice(0, h).map((r) => r.slice(0, w).map((t) => ((t.c === "S" || t.c === "G") && has(t.c) ? null : t)));
+  step(); pickTool("move");
+  S.sel = { x: Math.max(0, Math.min(S.L.w - w, x)), y: Math.max(0, Math.min(S.L.h - h, y)), w, h, content, under: cells };
+  placeSel();
+}
+// the selected battery or battery cell, if that's what is selected
+const selCharge = () => { const b = S.sel; return b && b.w === 1 && b.h === 1 && NUMBERED[splitText(levelToText(S.L)).grid[b.y]?.[b.x]] != null ? b.y * S.L.w + b.x : -1; };
+const ED = {
+  undo: () => timeTravel("undo", "redo"),
+  redo: () => timeTravel("redo", "undo"),
+  copy: () => { if (S.sel) { clip = { cells: regionOf(cellsOf(levelToText(S.L)), S.sel), x: S.sel.x, y: S.sel.y }; showEditBar(); } },
+  cut: () => { if (S.sel) { ED.copy(); ED.delete(); } },
+  delete: () => { if (!S.sel) return; step(); lift(S.sel); saveLevel(textOf(S.sel.under)); S.sel = null; showEditBar(); },
+  // under the pointer if it's on the board, else one tile over from where it was copied
+  paste: () => {
+    if (!clip) return;
+    const w = clip.cells[0].length, h = clip.cells.length;
+    if (S.hover >= 0) pasteCells(clip.cells, S.hover % S.L.w - (w - 1 >> 1), Math.floor(S.hover / S.L.w) - (h - 1 >> 1));
+    else pasteCells(clip.cells, (S.sel?.x ?? clip.x) + 1, (S.sel?.y ?? clip.y) + 1);
+  },
+  duplicate: () => { if (S.sel) pasteCells(regionOf(cellsOf(levelToText(S.L)), S.sel), S.sel.x + 1, S.sel.y + 1); },
+  less: () => { step(); nudgeNumber(selCharge(), -1); },
+  more: () => { step(); nudgeNumber(selCharge(), 1); },
+  all: () => { pickTool("move"); S.sel = { x: 0, y: 0, w: S.L.w, h: S.L.h }; showEditBar(); },
+};
+// the bar under the board while editing: grey out what can't be done right now
+function showEditBar() {
+  if (!S.L || !S.editing) return;
+  const h = levelHistory(), sel = !!S.sel, num = selCharge() >= 0;
+  const can = { undo: h.undo.length, redo: h.redo.length, cut: sel, copy: sel, duplicate: sel, delete: sel, paste: clip, less: num, more: num };
+  document.querySelectorAll("[data-ed]").forEach((b) => (b.disabled = !can[b.dataset.ed]));
+}
+// an empty room the same size: the outer walls, the start and the goal stay
+function clearLevel() {
+  const cells = cellsOf(levelToText(S.L));
+  saveLevel(textOf(cells.map((r, y) => r.map((t, x) => ("SG".includes(t.c) ? t : { c: x === 0 || y === 0 || y === cells.length - 1 || x === r.length - 1 ? "#" : ".", n: null })))));
+}
+// the tool that paints a tile's char (for picking a tile off the board)
+function toolFor(ch) {
+  const hit = Object.entries(TOOL_CHAR).find(([, c]) => c === ch);
+  return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : null;
+}
+const pickTile = (i) => { const t = i >= 0 && toolFor(splitText(levelToText(S.L)).grid[Math.floor(i / S.L.w)][i % S.L.w]); if (t) pickTool(t); };
+
+// ---------- undo ----------
+// Every change to a level goes through saveLevel, which remembers the text it replaced. Changes made
+// under the same step() (one brush stroke, one drag, one run of scrolling) undo together. Each level
+// keeps its own history until the page is closed, so playing it or leaving and coming back is fine.
+const HISTORY = {};
+let stepId = 0;
+const step = () => { stepId++; };
+function levelHistory() {
+  const now = levelToText(S.L);
+  let h = HISTORY[S.levelId];
+  if (!h || h.now !== now) h = HISTORY[S.levelId] = { now, undo: [], redo: [], step: -1 };
+  return h;
+}
+function saveLevel(text, keepSel = false) {
+  const h = levelHistory();
+  if (text === h.now) return;
+  if (h.step !== stepId) { h.undo.push(h.now); if (h.undo.length > 500) h.undo.shift(); }
+  h.step = stepId; h.redo = []; h.now = text;
+  if (!keepSel) S.sel = null;
+  putLevel(text);
+}
+function timeTravel(from, to) {
+  const h = levelHistory();
+  let text;
+  do text = h[from].pop(); while (text === h.now); // a drag that ended where it began
+  if (text == null) return showEditBar();
+  h[to].push(h.now); h.now = text; h.step = -1; S.sel = null;
+  putLevel(text);
+}
+function putLevel(text) {
   if (builtIn()) storeEdit(S.levelId, text);
   else { localStorage.setItem("tc:custom", text); setLevelHash(text); }
   S.L = parseLevel(text);
@@ -1448,31 +1565,65 @@ board.addEventListener("pointerdown", (e) => {
   if (!S.editing && (S.replay || S.viewTurn != null)) { S.replay = null; S.viewTurn = null; S.anim = null; updateHint(); return; }
   if (!S.editing) return;
   board.setPointerCapture(e.pointerId);
+  step();
+  const i = cellAt(e);
+  if (e.altKey && e.button === 0) { pickTile(i); return; }
   // right click (or right drag) erases
   erasing = e.button === 2;
-  const i = cellAt(e);
-  if (S.tool === "move" && !erasing) { moveFrom = i; painting = i; return; }
-  if (i >= 0) { paint(i, erasing); painting = i; }
+  if (S.tool === "move" && !erasing) { grab(i, e.shiftKey); return; }
+  if (i < 0) return;
+  S.sel = null; painting = i;
+  // shift and drag fills a rectangle
+  if (e.shiftKey && (erasing || !SINGLE.includes(S.tool))) { rect = { from: i, base: cellsOf(levelToText(S.L)) }; fillRect(i); }
+  else paint(i, erasing);
 });
-let moveFrom = -1;
-board.addEventListener("pointerup", (e) => {
-  if (!S.editing || moveFrom < 0) return;
-  const to = cellAt(e);
-  if (to >= 0) moveThing(moveFrom, to);
-  moveFrom = -1;
-});
+const SINGLE = ["start", "portal", "goal"]; // placed one at a time, never painted in a stroke
+let rect = null, drag = null;
+function fillRect(to) {
+  const w = S.L.w, b = boxOf(rect.from, to, w), cells = copyCells(rect.base), ch = erasing ? "." : TOOL_CHAR[S.tool];
+  for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) if (cells[y][x].c !== ch) setCell(cells, x, y, { c: ch, n: NUMBERED[ch] ?? null });
+  saveLevel(textOf(cells));
+}
+// the select tool goes down on tile i: drag the selection or a piece, or start a new box
+function grab(i, box) {
+  if (i < 0) { S.sel = null; return showEditBar(); }
+  const w = S.L.w, x = i % w, y = Math.floor(i / w), b = S.sel;
+  const inside = b && x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+  if (!box && !inside) S.sel = "#.".includes(splitText(levelToText(S.L)).grid[y][x]) ? null : { x, y, w: 1, h: 1 };
+  if (!box && S.sel) drag = { dx: x - S.sel.x, dy: y - S.sel.y };
+  else { S.sel = null; S.marq = { x, y, w: 1, h: 1, from: i }; }
+  showEditBar();
+}
+function letGo() {
+  if (S.marq) { const { x, y, w, h } = S.marq; S.sel = w * h > 1 ? { x, y, w, h } : null; S.marq = null; showEditBar(); }
+  drag = rect = null; painting = -2; erasing = false;
+}
+board.addEventListener("pointerup", letGo);
+board.addEventListener("pointercancel", letGo);
 // scrolling over a battery cell or battery changes its charge
+let wheelOn = { i: -1, t: 0 };
 board.addEventListener("wheel", (e) => {
   if (!S.editing) return;
-  const i = cellAt(e);
+  const i = cellAt(e), now = performance.now();
+  // one run of scrolling on a tile is one undo
+  if (i !== wheelOn.i || now - wheelOn.t > 800) step();
+  wheelOn = { i, t: now };
   if (i >= 0 && nudgeNumber(i, e.deltaY < 0 ? 1 : -1)) e.preventDefault();
 }, { passive: false });
 board.addEventListener("pointermove", (e) => {
   if (S.editing && e.pointerType === "mouse") S.hover = cellAt(e);
   if (!S.editing || !board.hasPointerCapture(e.pointerId)) return;
-  const i = cellAt(e);
-  if (S.tool === "move" && !erasing) return;
-  if (i >= 0 && i !== painting && (erasing || !["start", "portal", "goal"].includes(S.tool))) { paint(i, erasing); painting = i; }
+  // off the board's edge counts as the nearest tile, for boxes and drags
+  const i = cellAt(e), w = S.L.w, r = board.getBoundingClientRect();
+  const x = Math.max(0, Math.min(w - 1, Math.floor((e.clientX - r.left) / geo.s))), y = Math.max(0, Math.min(S.L.h - 1, Math.floor((e.clientY - r.top) / geo.s)));
+  if (S.marq) { S.marq = { ...boxOf(S.marq.from, y * w + x, w), from: S.marq.from }; return; }
+  if (drag) return moveSelTo(x - drag.dx, y - drag.dy);
+  if (rect) return fillRect(y * w + x);
+  if (painting < 0 || i < 0 || i === painting || (!erasing && SINGLE.includes(S.tool))) return;
+  // paint every tile the pointer crossed, so a fast stroke has no gaps
+  const px = painting % w, py = Math.floor(painting / w), n = Math.max(Math.abs(x - px), Math.abs(y - py));
+  for (let k = 1; k <= n; k++) paint(Math.round(py + (y - py) * k / n) * w + Math.round(px + (x - px) * k / n), erasing);
+  painting = i;
 });
 let erasing = false;
 board.addEventListener("pointerleave", () => { S.hover = -1; });
@@ -1486,6 +1637,26 @@ function resize(which) {
   if (which === "h-" && h > 4) { for (let x = 0; x < w; x++) setChar(T, (h - 2) * w + x, ".", w); g.splice(h - 2, 1); }
   saveLevel(joinText(T));
 }
+
+// the editor's keys, ahead of the game's own
+document.addEventListener("keydown", (e) => {
+  if (!S.editing || S.screen || e.target.closest("input, textarea, select")) return;
+  const k = e.key.toLowerCase(), mod = e.metaKey || e.ctrlKey;
+  const ARROW = { arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k];
+  let run = null;
+  if (mod && !e.altKey) run = k === "z" ? (e.shiftKey ? ED.redo : ED.undo) : { y: ED.redo, c: ED.copy, x: ED.cut, v: ED.paste, d: ED.duplicate, a: ED.all }[k];
+  else if (!mod && !e.altKey) {
+    if (ARROW && S.sel) run = () => { step(); moveSelTo(S.sel.x + ARROW[0], S.sel.y + ARROW[1]); };
+    else if (k === "escape" && S.sel) run = () => { S.sel = null; showEditBar(); };
+    else if (k === "enter" && !e.target.closest("button")) run = () => setEditing(false);
+    else run = { delete: ED.delete, backspace: ED.delete, z: ED.undo, v: () => pickTool("move"), e: () => pickTool("floor"), w: () => pickTool("wall"), i: () => pickTile(S.hover) }[k];
+  }
+  if (!run) return;
+  e.preventDefault(); e.stopImmediatePropagation(); run();
+}, true);
+
+// a clicked button lets go of the keyboard, so Enter and Space go back to the editor
+for (const id of ["editor-panel", "edbar"]) $(id).addEventListener("click", (e) => { if (e.detail > 0) e.target.closest("button")?.blur(); });
 
 // ---------- wiring ----------
 const HOLD_MS = 240; let lastKeyAct = 0;
@@ -1532,13 +1703,10 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
 // no hover on touch screens, so no tooltips on the play buttons there
 if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("edit").onclick = () => setEditing(!S.editing);
-$("edit-level").onclick = () => { resetFrom = null; setEditing(true); };
-$("reset").onclick = () => {
-  const back = resetFrom, now = levelToText(S.L);
-  saveLevel(back ?? original(builtIn()));
-  resetFrom = back ? null : now;
-  showEditButtons();
-};
+$("edit-level").onclick = () => setEditing(true);
+$("reset").onclick = () => { step(); saveLevel(original(builtIn())); };
+$("clear").onclick = () => { step(); clearLevel(); };
+document.querySelectorAll("[data-ed]").forEach((b) => (b.onclick = () => ED[b.dataset.ed]()));
 $("to-levels").onclick = () => showScreen("levels");
 const SPEAKER = `<path d="M3 7h3l4-4v14l-4-4H3z" fill="currentColor"/>`;
 const muteLabel = () => { $("mute").innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${SPEAKER}${isMuted() ? `<path d="M13 7l5 6M18 7l-5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>` : `<path d="M13 7a4 4 0 0 1 0 6M15.5 4.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>`}</svg>`; $("mute").dataset.tooltip = isMuted() ? "Sound off (M)" : "Sound on (M)"; };
@@ -1549,7 +1717,7 @@ $("l-back").onclick = () => showScreen("title");
 $("t-play").onclick = () => playLevel(firstUnsolved());
 $("t-levels").onclick = () => showScreen("levels");
 $("t-editor").onclick = () => openEditor();
-document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => resize(b.dataset.size)));
+document.querySelectorAll("[data-size]").forEach((b) => (b.onclick = () => { step(); resize(b.dataset.size); }));
 
 const flash = (id, msg, label) => { $(id).textContent = msg; setTimeout(() => ($(id).textContent = label), 1500); };
 $("share").onclick = async () => {

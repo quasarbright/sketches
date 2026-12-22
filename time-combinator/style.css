@@ -222,3 +222,12 @@ body.touch.has-next .tc-acts { display: flex; gap: 6px; }
 .tc-ed-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-ed-acts .btn { padding-inline: 6px; white-space: nowrap; }
 body.editing.touch .tc-acts, body.editing.touch .tc-pad { display: none; }
+.tc-ed-acts #reset { grid-column: 1 / -1; }
+.tc-edbar { display: none; grid-row: 4; grid-column: 1 / -1; justify-content: center; align-items: center; gap: 6px; }
+body.editing .tc-edbar { display: flex; }
+.tc-edbar .btn { width: 44px; height: 44px; padding: 0; display: grid; place-items: center; flex: none; }
+.tc-edbar .btn:disabled { opacity: .35; }
+.tc-edbar i { width: 1px; height: 24px; margin: 0 6px; background: var(--border); }
+@media (min-width: 701px) { body.editing .tc-edbar { margin-right: 280px; } }
+/* seven fit on a folded phone: cut and duplicate are copy, paste and delete anyway */
+@media (max-width: 560px) { .tc-edbar { gap: 4px; } .tc-edbar i, .tc-edbar [data-ed="cut"], .tc-edbar [data-ed="duplicate"] { display: none; } .tc-edbar .btn { width: 38px; } }
