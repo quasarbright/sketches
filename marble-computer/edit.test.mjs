@@ -80,10 +80,29 @@ test("a new part carries on from the track that feeds it", () => {
 });
 
 test("a box reaches up to the tallest thing standing in it", () => {
-  const d = counter(), b = boxFrom(d, [5, 0, 1], [3, 0, -1]);
+  const d = counter(), b = boxFrom(d, [[5, 0, 1], [3, 0, -1]]);
   assert.deepEqual(b, { min: [3, 0, -1], max: [5, 6, 1] });
   assert.equal(idsInBox(d, b).length, 4);
-  assert.equal(boxFrom(d, [5, 0, 1], [3, 0, -1], 4).max[1], 4);
+  assert.equal(boxFrom(d, [[5, 0, 1], [3, 0, -1]], 4).max[1], 4);
+});
+
+test("a box started high up reaches down to what's under it", () => {
+  const d = new Design();
+  const floor = [0, 1, 2].map((x) => d.add("track", x, 0, 0).id), high = d.add("track", 0, 1, 0).id;
+  d.add("track", 4, 0, 0);
+  for (const level of [null, 1]) {
+    const b = boxFrom(d, [[0, 1, 0], [2, 1, 0]], level);
+    assert.deepEqual(b, { min: [0, 0, 0], max: [2, 1, 0] });
+    assert.deepEqual(idsInBox(d, b, level).sort(), [...floor, high].sort());
+  }
+});
+
+test("a raised grid doesn't cover the parts below it for selecting, but does for building", () => {
+  const d = new Design(), p = d.add("track", 0, 0, 0), ray = [[0.5, 9, 0.5], [0, -1, 0], 3];
+  assert.equal(pick(d, ...ray).part, null);
+  assert.equal(pick(d, ...ray, true).part.id, p.id);
+  const q = d.add("track", 0, 3, 0);
+  assert.equal(pick(d, ...ray, true).part.id, q.id);
 });
 
 test("turning four times or mirroring twice changes nothing, and moving there and back", () => {

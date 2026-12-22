@@ -120,6 +120,28 @@ test("a dragged box takes what stands in it, and its dots resize it in 3D", asyn
   await press("Escape"); assert.equal(await selected(), 0);
 });
 
+test("a box started above the floor takes the floor parts that look inside it", async () => {
+  await press("8"); await dragTo(await mid(-3, 0, 0), await mid(1, 0, 0));   // a row on the floor
+  await click(await mid(-3, 1, 0)); await click(await mid(5, 0, 0));        // one on top of it, one off to the side
+  assert.equal((await parts()).length, 7);
+  for (const level of [null, 1]) {
+    if (level) { for (let i = 0; i < 9 && (await page.evaluate(() => window.marble.level)) !== level; i++) await press("e"); }
+    assert.equal(await page.evaluate(() => window.marble.level), level);
+    await press("v"); await press("Escape");
+    await dragTo(await mid(-3, 2, 0), await mid(1, 1, 0));   // from the top one to the end of the row
+    assert.equal(await selected(), 6);
+    assert.deepEqual(await page.evaluate(() => [window.marble.region.min[1], window.marble.region.max[1]]), [0, 1]);
+    // the bottom dot takes the floor back out
+    const g = await handle("grip", "grip1-1"), lo = await at(0, 0, 0), up = await at(0, 1, 0);
+    await dragTo(g, { x: g.x + up.x - lo.x, y: g.y + up.y - lo.y });
+    assert.equal(await selected(), 1);
+    // and a floor part can be clicked through the raised grid
+    await press("Escape"); await click(await mid(5, 0.4, 0));
+    assert.equal(await selected(), 1);
+    await press("Escape");
+  }
+});
+
 test("the arrows move a selection along one axis, up and down too", async () => {
   await wall(); await press("Control+a");
   let g = await handle("arrow", 1), a = await at(0, 0, 0), b = await at(0, 3, 0);

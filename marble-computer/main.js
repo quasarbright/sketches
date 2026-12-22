@@ -130,6 +130,8 @@ function ray(e) {
   return { o: rig.camera.position.toArray(), v: v.toArray() };
 }
 const hit = (e, d = design) => { const { o, v } = ray(e); return E.pick(d, o, v, level); };
+// the same for tools that work on what's there: a raised grid doesn't cover the parts below it
+const see = (e) => { const { o, v } = ray(e); return E.pick(design, o, v, level, true); };
 // Which cell a drag is over, on the level of the cell it started in. It's measured from the exact
 // spot that was grabbed, so nothing jumps to another cell before the mouse has really moved.
 function slider(e, h, first) {
@@ -185,7 +187,7 @@ function hover() {
   const before = shown, hadHover = hoverId;
   shown = null; hoverId = null;
   if (mouse.over && !glide) {
-    const h = hit(mouse);
+    const h = (pasting || (tool === "place" && !mouse.alt) ? hit : see)(mouse);
     if (pasting && h) shown = { ...pasteAt(h), look: "ghost" };
     else if (tool === "place" && h && !mouse.alt) {
       const c = placeAt(h, mouse.cmd);
@@ -206,9 +208,10 @@ function pasteAt(h) {
 function cancelDrag() { drag?.cancel?.(); drag = null; shown = null; refresh(); hint(); }
 
 function startPlace(e) {
-  const h = hit(e);
+  let h = hit(e);
   if (!h) return;
   if (e.altKey) {   // pick up the kind you clicked on
+    h = see(e);
     if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; setTool("place", h.part.kind); }
     return;
   }
@@ -237,7 +240,7 @@ function startPlace(e) {
 function startSelect(e) {
   const g = gizmoAt(e);
   if (g) return g.start(e);
-  const h = hit(e);
+  const h = see(e);
   if (!h) return;
   const add = e.shiftKey && !e.altKey, sub = e.shiftKey && e.altKey;
   if (h.part && selected.has(h.part.id) && !e.shiftKey) return startMove(e, h);
@@ -250,7 +253,9 @@ function startSelect(e) {
       if (!c) return;
       if (!moved && c[0] === a[0] && c[2] === a[2] && Math.hypot(ev.x - e.x, ev.y - e.y) < 6) return;
       moved = true;
-      box = E.boxFrom(design, a, c, level);
+      // over a part lower than where the drag began, the box takes that part in too
+      const low = see(ev)?.part;
+      box = E.boxFrom(design, low && low.y < a[1] ? [a, c, [low.x, low.y, low.z]] : [a, c], level);
       choose(E.idsInBox(design, box, level), base, sub);
       region = { ...box, base, sub };
       refresh();
@@ -275,7 +280,7 @@ function choose(ids, base, sub) {
 function startFrame(e) {
   const g = gizmoAt(e);
   if (g) return g.start(e);
-  const h = hit(e);
+  const h = see(e);
   if (h?.part && selected.has(h.part.id) && !e.shiftKey) return startMove(e, h);
   const add = e.shiftKey && !e.altKey, sub = e.shiftKey && e.altKey, base = add || sub ? new Set(selected) : new Set(), keep = selected;
   const spots = [...design.parts.values()].filter((p) => level === null || p.y <= level).map((p) => [p.id, screen(p.x + 0.5, p.y + (E.HEIGHT[p.kind] ?? 1) / 2, p.z + 0.5)]);
@@ -337,11 +342,11 @@ function startMove(e, h) {
 }
 
 function startCord(e) {
-  const a = hit(e)?.part;
+  const a = see(e)?.part;
   if (!a || !design.canCord(a.id)) return;
   drag = {
     from: a, to: null, at: e,
-    move(ev) { const b = hit(ev)?.part; drag.to = b && b !== a && design.canCord(b.id) ? b : null; drag.at = ev; dirty = true; },
+    move(ev) { const b = see(ev)?.part; drag.to = b && b !== a && design.canCord(b.id) ? b : null; drag.at = ev; dirty = true; },
     up() {
       const b = drag.to;
       if (!b) return refresh();
@@ -369,7 +374,7 @@ function startErase(e) {
       const n = Math.max(1, Math.ceil(Math.hypot(ev.x - last.x, ev.y - last.y) / 8));
       for (let i = 1; i <= n; i++) {
         const p = { x: last.x + ((ev.x - last.x) * i) / n, y: last.y + ((ev.y - last.y) * i) / n };
-        const c = cordAt(p), h = hit(p)?.part;
+        const c = cordAt(p), h = see(p)?.part;
         if (c) cut.add(c.k); else if (h) gone.add(h.id);
       }
       last = ev;
@@ -813,7 +818,7 @@ const release = (e) => {
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", () => { look = null; if (drag) cancelDrag(); });
 canvas.addEventListener("pointerleave", () => { if (!drag && !look) { mouse.over = false; hoverSoon = true; } });
-canvas.addEventListener("dblclick", (e) => { const p = hit(point(e))?.part; if (tool === "select" && (p?.kind === "lever" || p?.kind === "gate")) flip(p.id); });
+canvas.addEventListener("dblclick", (e) => { const p = see(point(e))?.part; if (tool === "select" && (p?.kind === "lever" || p?.kind === "gate")) flip(p.id); });
 // a mouse wheel zooms. On a trackpad two fingers look around, with shift they pan, and a pinch zooms.
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();

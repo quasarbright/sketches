@@ -39,7 +39,8 @@ export function onLevel(o, v, y, height = 0, far = 1e6) {
 //   cell   the part's cell, or the cell above the grid
 //   next   the empty cell against the face it hit, where a new part would go
 // `level` hides everything above it (null shows everything, with the grid on the floor).
-export function pick(design, o, v, level = null) {
+// `through` looks through a raised grid at the parts below it, for pointing at what's there.
+export function pick(design, o, v, level = null, through = false) {
   let best = null;
   for (const p of design.parts.values()) {
     if (level !== null && p.y > level) continue;
@@ -51,6 +52,7 @@ export function pick(design, o, v, level = null) {
     }
   }
   const g = onLevel(o, v, level ?? 0);
+  if (through && best && !(g && g.t < best.t && design.at(...g.cell))) return best;
   if (g && (!best || g.t < best.t)) {
     const there = design.at(...g.cell);
     best = there ? { t: g.t, part: there, cell: g.cell, next: g.cell } : { t: g.t, part: null, cell: g.cell, next: g.cell };
@@ -137,10 +139,14 @@ export const inBox = (p, { min, max }) => p.x >= min[0] && p.x <= max[0] && p.y 
 
 // The box a drag from cell a to cell b selects: their rectangle, from that level up to the top of
 // whatever stands in it
-export function boxFrom(design, a, b, level = null) {
-  const min = [Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2])], max = [Math.max(a[0], b[0]), a[1], Math.max(a[2], b[2])];
+// The box between the cells a drag has reached, as tall as everything standing in it: it goes down
+// to the lowest part under it and up to the tallest (as far as the working level).
+export function boxFrom(design, cells, level = null) {
+  const f = (g, k) => g(...cells.map((c) => c[k]));
+  const min = [f(Math.min, 0), f(Math.min, 1), f(Math.min, 2)], max = [f(Math.max, 0), f(Math.max, 1), f(Math.max, 2)];
   for (const p of design.parts.values()) {
-    if (p.y > max[1] && (level === null || p.y <= level) && inBox(p, { min, max: [max[0], Infinity, max[2]] })) max[1] = p.y;
+    if ((level !== null && p.y > level) || p.x < min[0] || p.x > max[0] || p.z < min[2] || p.z > max[2]) continue;
+    min[1] = Math.min(min[1], p.y); max[1] = Math.max(max[1], p.y);
   }
   return { min, max };
 }
