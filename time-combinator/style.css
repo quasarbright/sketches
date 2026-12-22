@@ -24,7 +24,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
 .tc-head { grid-row: 1; grid-column: 1; } #board-wrap { grid-row: 2; grid-column: 1; } #timeline-wrap { grid-row: 3; grid-column: 1; } .tc-bar { grid-row: 4; grid-column: 1; }
 body.editing #stage { padding-left: 72px; }
 /* in the editor, leave room for its panel on the right so it never sits on the board */
-@media (min-width: 701px) { body.editing #board-wrap, body.editing #timeline-wrap, body.editing .tc-bar { margin-right: 280px; } }
+@media (min-width: 1001px) { body.editing #board-wrap, body.editing #timeline-wrap, body.editing .tc-bar { margin-right: 280px; } }
 
 .tc-head { display: flex; align-items: flex-start; gap: 12px; min-height: 48px; max-width: 760px; width: 100%; margin: 0 auto; }
 .tc-head-text { min-width: 0; flex: 1; }
