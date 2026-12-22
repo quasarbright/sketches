@@ -99,15 +99,16 @@ export const LEVELS = [
     name: "Stand-in",
     map: `
 ##########
-#S..c.p..#
-#........#
-#P......p#
+#S.p..p..#
+#.....c..#
+#P.......#
 ####D#####
 ####G#####`,
-    // two plates and only one trip back: push the crate onto one plate, and your past self holds the other
+    // two plates and only one trip back (Mike's map): push the crate up onto one plate, and your
+    // past self holds the other
     solution: [
-      [...rep("right", 4), "down", "down", ...rep("right", 3), "wait", "wait", ...rep("left", 7)],
-      [...rep("right", 3), ...rep("wait", 6), "down", "down"],
+      ["down", ...rep("right", 4), "down", "right", "up", ...rep("left", 3), "up", "wait", "wait", "down", "down", "left", "left"],
+      [...rep("right", 3), ...rep("wait", 9), "down", "down"],
     ],
   },
   {
