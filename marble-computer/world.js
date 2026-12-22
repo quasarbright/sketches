@@ -107,10 +107,10 @@ const plateGeo = (color) => () => [box(-0.4, -0.03, -0.31, 0.4, 0.03, 0.31, colo
 
 // ---------- words and numbers ----------
 const texCache = new Map();
-function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, pad = 0 } = {}) {
+function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, pad = 0, fill = 0.74 } = {}) {
   const k = [text, color, bg, pad, size].join("|");
   if (texCache.has(k)) return texCache.get(k);
-  const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${weight} ${size * 0.74}px Rubik, system-ui, sans-serif`;
+  const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${weight} ${size * fill}px Rubik, system-ui, sans-serif`;
   g.font = font;
   c.width = Math.max(size, Math.ceil(g.measureText(text).width + pad * 2)); c.height = size;
   if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, c.width, c.height, size * 0.22); g.fill(); }
@@ -357,8 +357,10 @@ export class World {
         const lean = was + (now - was) * smooth(0.4, 0.85, t);
         o.plate.rotation.z = -lean * 0.2;
         const dir = lean >= 0 ? p.dir : (p.dir + 2) % 4, bit = dir >= 2 ? 1 : 0;
-        if (o.bit !== bit) { o.bit = bit; o.digit.material.map = words(String(bit), { color: bit ? "#201400" : "#6d7482", bg: bit ? "#ffcf3f" : "#e9ebf0", size: 160 }); o.digit.material.needsUpdate = true; }
+        if (o.bit !== bit) { o.bit = bit; o.digit.material.map = words(String(bit), { color: bit ? "#201400" : "#6d7482", bg: bit ? "#ffcf3f" : "#e9ebf0", size: 160, fill: 1.02 }); o.digit.material.needsUpdate = true; }
         o.digit.rotation.y = (quarter * Math.PI) / 2 + (p.dir * Math.PI) / 2;
+        // the plate is longer the way it tips; stretch the digit along it, since it's seen at a slant
+        o.digit.scale.z = (quarter + p.dir) % 2 ? 1.3 : 1;
       }
       if (o.spring) o.spring.position.y = 0.2 + (passed.has(id) ? 0.22 * beat : 0);
       if (o.flap) o.flap.position.y = 0.3 - (passed.has(id) ? 0.18 * beat : 0);

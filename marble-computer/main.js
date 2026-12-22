@@ -71,6 +71,7 @@ function use(d) {
 // make a change for good: it's saved, and undo goes back to before it
 function commit(d, sel) {
   shown = null;
+  if (sim.nextId === 1) sim.reset();   // no marble has dropped yet, so this is still the start
   if (sel) selected = new Set(sel);
   use(d);
   history.push(JSON.stringify(d));
@@ -159,7 +160,9 @@ function setTool(id, k) {
   if (id !== "select" && id !== "frame") { selected = new Set(); region = null; }
   buttons(); hint(); refresh(); inspect(); hover();
 }
+let lastLevel = null;
 function setLevel(l) {
+  if (l !== null) lastLevel = Math.max(0, l);
   level = l === null ? null : Math.max(0, l);
   $("#level .num").textContent = level ?? "All";
   $("#level .all").disabled = level === null;
@@ -169,7 +172,7 @@ const topLevel = () => Math.max(0, ...[...design.parts.values()].map((p) => p.y)
 
 function placeDir(cell) { return (E.autoDir(design, kind, ...cell, EAST) + turnBy) % 4; }
 function placeAt(h, replace) { return replace && h.part ? h.cell : h.next; }
-let lastEvery = "once";
+let lastEvery = 8;
 const newProps = () => (kind === "source" ? { every: lastEvery } : kind === "pad" ? { tx: 0, ty: 4, tz: 0 } : {});
 
 function paint(cells, replace) {
@@ -196,7 +199,7 @@ function hover() {
 }
 function pasteAt(h) {
   const b = E.boundsOf(pasting.clip, pasting.clip.parts.keys()), pivot = E.pivotOf(b);
-  return E.paste(design, pasting.clip, { dx: h.next[0] - pivot[0], dy: h.next[1] - b.min[1], dz: h.next[2] - pivot[1], turns: pasting.turns, mirror: pasting.mirror, pivot });
+  return E.paste(design, pasting.clip, { dx: h.next[0] - pivot[0], dy: h.next[1] - b.min[1], dz: h.next[2] - pivot[1], turns: pasting.turns, mirror: pasting.mirror && E.mirrorOf(b, pasting.mirror.axis), pivot });
 }
 
 // each drag is { move(e), up(e) }; `cancel` puts things back
@@ -498,6 +501,7 @@ function drawOver() {
   if (region) s += boxEdges(region.min, region.max, "");
   else if (selected.size && !shown) { const b = E.boundsOf(design, selected); if (b) s += boxEdges(b.min, b.max, ""); }
   if (selected.size && !shown && !drag) { const b = E.boundsOf(design, selected); if (b) s += dropLine(b, { design, ids: selected }); }
+  if (selected.size && !shown) for (const p of covering()) s += boxEdges([p.x, p.y, p.z], [p.x, p.y, p.z], "swap", 0.02);
   if (shown) {
     const b = E.boundsOf(shown.design, shown.ids);
     if (b) s += boxEdges(b.min, b.max, "cell");
@@ -585,7 +589,15 @@ function turn(n) {
   else if (hoverId) { const id = hoverId; const r = E.transform(design, [id], { turns: n, pivot: E.pivotOf(E.boundsOf(design, [id])) }); return commit(r.design); }
   hover();
 }
-function mirror() { if (pasting) { pasting.mirror = !pasting.mirror; pasting.turns = -pasting.turns; hover(); } else if (selected.size) apply({ mirror: true }); }
+// left to right as you're looking at it
+function mirror() {
+  const axis = Math.round(rig.yaw / (Math.PI / 2)) % 2 ? 2 : 0;
+  if (pasting) {
+    // it was turned after mirroring, so mirroring again on screen undoes the turn the other way
+    pasting.turns = -pasting.turns + (axis ? 2 : 0); pasting.mirror = pasting.mirror ? null : { axis: 0 };
+    hover();
+  } else if (selected.size) apply({ mirror: E.mirrorOf(E.boundsOf(design, selected), axis) });
+}
 function copy() {
   if (!selected.size) return toast("Select some parts to copy");
   clip = E.copyOut(design, selected);
@@ -601,15 +613,23 @@ function startPaste() {
   if (!clip?.parts.size) return toast("Nothing copied yet");
   setTool("select");
   selected = new Set(); region = null;
-  pasting = { clip, turns: 0, mirror: false };
+  pasting = { clip, turns: 0, mirror: null, last: null };
   hint(); inspect(); refresh(); hover();
 }
-function duplicate() { if (selected.size) { copy(); startPaste(); } }
+// a copy beside the original, in the first free spot to the right as you're looking at it
+function duplicate() {
+  if (!selected.size) return toast("Select some parts to duplicate");
+  const b = E.boundsOf(design, selected), q = ((Math.round(rig.yaw / (Math.PI / 2)) % 4) + 4) % 4, [x, z] = [[1, 0], [0, -1], [-1, 0], [0, 1]][q];
+  let n = (x ? b.max[0] - b.min[0] : b.max[2] - b.min[2]) + 1, r;
+  do { r = E.transform(design, selected, { dx: x * n, dz: z * n }, true); n++; } while (r.replaced.length);
+  region = null;
+  commit(r.design, r.ids);
+}
 function erase() { if (selected.size) { const d = E.remove(design, selected); selected = new Set(); region = null; commit(d); } }
 function selectAll() { setTool("select"); selected = new Set(design.parts.keys()); region = null; refresh(); inspect(); }
 function escape() {
   if (drag) return cancelDrag();
-  if (pasting) { pasting = null; shown = null; hint(); refresh(); return hover(); }
+  if (pasting) { if (pasting.last) selected = new Set(pasting.last); pasting = null; shown = null; refresh(); inspect(); return hover(); }
   if (tool !== "select") return setTool("select");
   selected = new Set(); region = null; refresh(); inspect();
 }
@@ -631,7 +651,7 @@ const tip = (name, key, does) => `${name}${key ? ` (${key})` : ""}${does ? `: ${
 const ico = (act, icon, label, key, does, cls = "") => `<button class="mc-ico ${cls}" data-act="${act}" data-tooltip="${tip(label, key, does)}" aria-label="${label}">${ICON[icon]}</button>`;
 const shiftZ = mac ? "⇧⌘Z" : "Ctrl Shift Z";
 function build() {
-  $("#examples").innerHTML = EXAMPLES.map((x) => `<button data-example="${x.id}">${x.name}</button>`).join("");
+  $("#examples").innerHTML = EXAMPLES.map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("");
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
@@ -648,11 +668,13 @@ function buttons() {
   for (const b of document.querySelectorAll("[data-tool]")) b.classList.toggle("is-active", b.dataset.tool === tool);
   for (const b of document.querySelectorAll("[data-kind]")) b.classList.toggle("is-active", tool === "place" && b.dataset.kind === kind);
 }
-let example = null;
+let example = null, about = null;   // the machine that's open, and the one its hint is about (it may have been changed a little)
 function showButtons() {
   $('[data-act="undo"]').disabled = !history.past.length;
   $('[data-act="redo"]').disabled = !history.future.length;
   example = EXAMPLES.find((x) => x.json === history.now)?.id ?? null;
+  const have = new Set(design.toJSON().p.map((p) => p.slice(1, 5).join()));
+  about = example ?? EXAMPLES.find((x) => { const p = JSON.parse(x.json).p; return p.length && p.filter((q) => have.has(q.slice(1, 5).join())).length > p.length * 0.7; })?.id ?? null;
   for (const b of document.querySelectorAll("[data-example]")) b.classList.toggle("is-active", b.dataset.example === example);
   hint();
 }
@@ -666,17 +688,19 @@ function showPlay() {
 const K = (s) => `<kbd>${s}</kbd>`;
 function hint() {
   let s;
-  if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
+  if (drag?.grip === "aim") s = `Drag the ring to the cell where marbles should land, or onto a part to land in it. ${K("Esc")} puts it back.`;
+  else if (drag?.grip === "spin") s = `Drag along the arrow to turn it a quarter at a time. ${K("Esc")} puts it back.`;
+  else if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
   else if (pasting) s = `Click to place it, as many times as you like. ${K("R")} turns, ${K("M")} mirrors, ${K("Esc")} finishes.`;
   else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;
   else if (tool === "cord") s = `Drag from one part to another to tie them together. Do it again to untie them.<br>When a marble pulls the cord, levers and gates on it flip, sources drop a marble, and tallies go to 0.`;
   else if (tool === "erase") s = "Click or drag over parts and cords to remove them.";
   else if (covering().length) s = `This covers ${count(covering().length)}. Move it off and they come back; leave it here and they're replaced.`;
-  else if (selected.size) s = `Drag to move it, or use the arrows. ${K("R")} turns, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.<br>${region ? "Drag the white dots to resize the box. " : ""}Arrow keys nudge it, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.`;
+  else if (selected.size) s = `Drag it, or pull an arrow. Arrow keys nudge it too, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.${region ? " The white dots resize the box." : ""}<br>${K("R")} turns, ${K("M")} mirrors, ${K(CMD + "D")} duplicates, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.`;
   else {
-    const x = EXAMPLES.find((q) => q.id === example);
+    const x = EXAMPLES.find((q) => q.id === about);
     s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("E")} raises the grid), then drag track under it.<br>`
-      : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done ? `Finished. ${K("Space")} runs it again. ` : "Drag to select, or pick a part to build with. "}`;
+      : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 ? `Finished. ${K("Space")} runs it again. ` : "Drag to select, or pick a part to build with. "}`;
     s += `Right-drag to look around, scroll to zoom.`;
   }
   const el = $("#hint");
@@ -684,6 +708,8 @@ function hint() {
 }
 function inspect() {
   const el = $("#inspect");
+  // let go of a group that was left on top of other parts
+  if (load?.replaced?.length && load.now === history.now && carried() !== load) { toast(`Replaced ${count(load.replaced.length)}`); load = null; }
   hint();
   if (!selected.size || pasting) { el.hidden = true; el.dataset.for = ""; return; }
   const p = selected.size === 1 ? design.parts.get([...selected][0]) : null;
@@ -693,13 +719,13 @@ function inspect() {
   if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field"><span>Starts at<em></em></span><div class="mc-seg">${[0, 1].map((b) => `<button data-bit="${b}" class="${(p.dir >= 2 ? 1 : 0) === b ? "is-active" : ""}">${b}</button>`).join("")}</div></div>`;
   if (p?.kind === "source") {
     const mode = typeof p.every === "number" ? "every" : p.every;
-    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "On repeat"], ["cord", "On cord"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
+    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ["cord", "On cord"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
     if (mode === "every") s += `<div class="mc-step">Every ${ico("less", "minus", "Fewer", "")}<b>${p.every}</b>${ico("more", "plus", "More", "")} beats</div>`;
     s += `</div>`;
     if (mode === "once") s += `<p>One marble at the start. A cord drops more.</p>`;
     if (mode === "cord") s += `<p>Only when a marble pulls its cord.</p>`;
   }
-  if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `(${Math.abs(p.ty)} ${p.ty > 0 ? "above" : "below"} the pad)` : "(level with the pad)"}</div></div>`;
+  if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
   el.innerHTML = s; el.hidden = false; el.dataset.for = p?.id ?? "many";
@@ -726,8 +752,8 @@ const ACT = {
     try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch { history2(link); toast("The link is in the address bar"); }
   },
   mute: () => { setMuted(!isMuted()); showMute(); },
-  levelup: () => setLevel(level === null ? topLevel() + 1 : level + 1),
-  leveldown: () => setLevel(level === null ? topLevel() : level - 1),
+  levelup: () => setLevel(level === null ? lastLevel ?? 1 : level + 1),
+  leveldown: () => setLevel(level === null ? lastLevel ?? topLevel() : level - 1),
   levelall: () => setLevel(null),
   play: () => { if (sim.done) { restart(); playing = true; } else playing = !playing; dirty = true; },
   step: () => { if (sim.done) restart(); playing = false; stepping = true; },
@@ -745,7 +771,7 @@ function bump(n) {
 }
 function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
 function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
-function restart() { sim.reset(); sim.step(); t = 0; dirty = true; }
+function restart() { if (sim.done) playing = true; sim.reset(); sim.step(); t = 0; dirty = true; }
 
 const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
@@ -763,7 +789,7 @@ canvas.addEventListener("pointerdown", (e) => {
   if (e.button || drag) return;
   if (pasting) {
     const h = hit(e = point(e));
-    if (h) { const r = pasteAt(h); commit(r.design, r.ids); selected = new Set(); hint(); refresh(); inspect(); hover(); }
+    if (h) { const r = pasteAt(h); commit(r.design, r.ids); pasting.last = r.ids; selected = new Set(); hint(); refresh(); inspect(); hover(); }
     return;
   }
   glide = null;
@@ -814,7 +840,7 @@ document.addEventListener("click", (e) => {
 function open(id) {
   const x = EXAMPLES.find((q) => q.id === id);
   selected = new Set(); region = null; pasting = null; tool = "select";
-  if (level !== null) setLevel(null);
+  setLevel(null); lastLevel = null;
   commit(Design.from(JSON.parse(x.json)));
   buttons(); restart();
   glideTo(() => { rig.yaw = -0.42; rig.pitch = 0.72; fit(); });

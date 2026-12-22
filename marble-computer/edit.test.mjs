@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Design, Sim, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { pick, paint, walk, autoDir, boxFrom, idsInBox, transform, copyOut, paste, remove, pivotOf, boundsOf, History, clone } from "./edit.js";
+import { pick, paint, walk, autoDir, boxFrom, idsInBox, transform, copyOut, paste, remove, pivotOf, mirrorOf, boundsOf, History, clone } from "./edit.js";
 import { EXAMPLES, counter, adder } from "./examples.js";
 
 const all = (d) => [...d.parts.keys()], json = (d) => JSON.stringify(d);
@@ -91,7 +91,10 @@ test("turning four times or mirroring twice changes nothing, and moving there an
     const d = e.make(), pivot = pivotOf(boundsOf(d, all(d)));
     let t = d, m = d;
     for (let i = 0; i < 4; i++) t = transform(t, all(t), { turns: 1, pivot }).design;
-    for (let i = 0; i < 2; i++) m = transform(m, all(m), { mirror: true, pivot }).design;
+    for (const axis of [0, 2]) for (let i = 0; i < 2; i++) {
+      m = transform(m, all(m), { mirror: mirrorOf(boundsOf(m, all(m)), axis), pivot }).design;
+      assert.deepEqual(boundsOf(m, all(m)), boundsOf(d, all(d)), "a mirrored group stays in its own box");
+    }
     assert.equal(shape(t), shape(d)); assert.equal(shape(m), shape(d));
     const away = transform(d, all(d), { dx: 3, dy: 2, dz: -5 }).design;
     assert.equal(shape(transform(away, all(away), { dx: -3, dy: -2, dz: 5 }).design), shape(d));
@@ -100,7 +103,7 @@ test("turning four times or mirroring twice changes nothing, and moving there an
 
 test("a machine still works after it's turned, mirrored, and copied", () => {
   const d = adder(6, 7), pivot = pivotOf(boundsOf(d, all(d)));
-  for (const turns of [0, 1, 2, 3]) for (const mirror of [false, true]) {
+  for (const turns of [0, 1, 2, 3]) for (const mirror of [null, ...[0, 2].map((axis) => mirrorOf(boundsOf(d, all(d)), axis))]) {
     const w = paste(d, copyOut(d, all(d)), { dx: 40, turns, mirror, pivot }).design;
     assert.equal(w.parts.size, 2 * d.parts.size);
     const s = new Sim(w);

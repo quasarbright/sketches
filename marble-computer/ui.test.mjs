@@ -158,6 +158,19 @@ test("copy, paste more than once, cut, delete", async () => {
   await press("Control+z"); assert.equal((await parts()).length, 18);
 });
 
+test("mirroring and duplicating never touch the neighbors, and letting go of an overlap says so", async () => {
+  await press("1"); await dragTo(await mid(-2, 0.25, 0), await mid(-2, 0.25, 3));
+  await press("5"); await click(await mid(0, 0, 0)); await press("v");
+  await dragTo(await mid(-3, 0, 4), await mid(-2, 0, 0));
+  await press("m"); await press("m"); await press("Control+d");
+  assert.equal((await parts()).length, 9); assert.equal(await selected(), 4);
+  assert.ok((await cells()).includes("gate 0,0,0"));
+  await press("Escape"); await click(await mid(0, 0.4, 0)); await press("ArrowLeft"); await press("ArrowLeft");
+  assert.equal((await parts()).length, 8);
+  await press("Escape");
+  assert.match(await page.textContent("#toast"), /Replaced 1 part/);
+});
+
 test("Escape puts a drag back", async () => {
   await wall(); await press("Control+a");
   const before = await cells(), g = await handle("arrow", 0);

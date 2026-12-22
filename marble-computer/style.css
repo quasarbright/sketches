@@ -35,8 +35,8 @@ html, body { height: 100%; overflow: hidden; }
 .mc-examples button { font: 500 .88rem var(--font-ui); color: var(--muted); background: none; border: 0; border-radius: 7px; padding: 6px 12px; cursor: pointer; }
 .mc-examples button:hover { color: var(--text); background: var(--panel-2); }
 .mc-examples button.is-active { background: var(--accent); color: var(--on-accent); }
-.mc-hint { position: fixed; left: 16px; top: 60px; margin: 0; max-width: min(760px, calc(100vw - 300px)); color: var(--text); font-size: .9rem; line-height: 1.6; pointer-events: none; text-shadow: 0 1px 3px var(--bg), 0 0 8px var(--bg); }
-kbd { font: 500 .76rem var(--font-mono); padding: 1px 6px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); text-shadow: none; }
+.mc-hint { position: fixed; left: 16px; top: 60px; margin: 0; max-width: min(800px, calc(100vw - 300px)); color: var(--text); font-size: .9rem; line-height: 1.6; pointer-events: none; padding: 1px 10px 2px; margin-left: -10px; border-radius: 9px; background: rgba(22, 26, 34, .84); }
+kbd { font: 500 .76rem var(--font-mono); padding: 1px 6px; border-radius: 5px; background: var(--panel-2); border: 1px solid var(--border); color: var(--text); }
 
 .mc-rail.tool-rail { position: fixed; left: 16px; top: 120px; transform: none; width: 170px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100dvh - 136px); overflow-y: auto; scrollbar-width: none; }
 .mc-group { display: flex; flex-direction: column; gap: 1px; padding: 5px; background: var(--panel); border: 1px solid var(--border); border-radius: 13px; }

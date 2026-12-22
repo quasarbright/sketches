@@ -152,22 +152,26 @@ export function boundsOf(design, ids) {
   const f = (g, k) => g(...ps.map((p) => p[k]));
   return { min: [f(Math.min, "x"), f(Math.min, "y"), f(Math.min, "z")], max: [f(Math.max, "x"), f(Math.max, "y"), f(Math.max, "z")] };
 }
+export const mirrorOf = (b, axis = 0) => ({ axis, sum: b.min[axis] + b.max[axis] });
 // the cell a group turns around
 export const pivotOf = (b) => [Math.floor((b.min[0] + b.max[0]) / 2), Math.floor((b.min[2] + b.max[2]) / 2)];
 
 // ---------- moving, turning, copying ----------
 
-// Turn around the pivot (in quarter turns, clockwise from above), mirror left to right, then shift
-function mover({ dx = 0, dy = 0, dz = 0, turns = 0, mirror = false, pivot = [0, 0] }) {
+// Mirror, turn around the pivot (in quarter turns, clockwise from above), then shift. `mirror` is
+// { axis: 0 for x or 2 for z, sum: the group's lowest plus highest cell }, so a group mirrors within
+// its own box.
+function mover({ dx = 0, dy = 0, dz = 0, turns = 0, mirror = null, pivot = [0, 0] }) {
   const n = ((turns % 4) + 4) % 4;
   return {
     cell([x, y, z]) {
+      if (mirror?.axis === 0) x = mirror.sum - x;
+      if (mirror?.axis === 2) z = mirror.sum - z;
       let a = x - pivot[0], b = z - pivot[1];
-      if (mirror) a = -a;
       for (let i = 0; i < n; i++) [a, b] = [-b, a];
       return [a + pivot[0] + dx, y + dy, b + pivot[1] + dz];
     },
-    dir(d) { return ((mirror && d % 2 === 0 ? (d + 2) % 4 : d) + n) % 4; },
+    dir(d) { return ((mirror && d % 2 === mirror.axis / 2 ? (d + 2) % 4 : d) + n) % 4; },
   };
 }
 
