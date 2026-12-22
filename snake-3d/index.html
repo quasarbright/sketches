@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>3D Snake</title>
+  <meta name="theme-color" content="#0f141c" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+  <meta name="description" content="Snake in first person. Fly around a room, eat eggs, and don't hit the walls or your own tail." />
+  <meta property="og:title" content="3D Snake" />
+  <meta property="og:description" content="Snake in first person. Fly around a room, eat eggs, and don't hit the walls or your own tail." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="https://quasarbright.github.io/sketches/snake-3d/preview.png" />
+  <meta property="og:url" content="https://quasarbright.github.io/sketches/snake-3d/" />
+
+  <link rel="stylesheet" href="../shared/cohesion.css" />
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js" } }</script>
+  <script type="module" src="../shared/cohesion.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="the room, seen from the snake's eyes"></canvas>
+
+  <div class="k-play" id="hud" hidden>
+    <svg class="k-cross" id="cross" viewBox="-12 -12 24 24" aria-hidden="true">
+      <path class="k-cross-edge" d="M0-7V-2.5M0 2.5V7M-7 0H-2.5M2.5 0H7"/><path d="M0-7V-2.5M0 2.5V7M-7 0H-2.5M2.5 0H7"/><circle r="1.3"/>
+    </svg>
+    <div class="k-pill">
+      <div class="k-stat is-main"><span>Eggs</span><b id="score">0</b></div>
+      <div class="k-stat"><span>Best</span><b id="best">0</b></div>
+    </div>
+    <button class="k-btn is-round k-pause" id="pauseBtn" aria-label="pause" title="pause"><svg class="k-ico" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  </div>
+
+  <div class="k-screen" id="menu">
+    <div class="k-menu">
+      <h1 class="k-title" id="title">3D Snake</h1>
+      <div class="k-controls" id="controls">
+      <div class="k-buttons">
+        <button class="k-btn is-green is-big" id="playBtn">Play</button>
+        <button class="k-btn" id="newBtn" hidden>New Game</button>
+      </div>
+      <p class="k-hint" id="hint"></p>
+      <div class="k-row">
+        <label class="k-slider" title="how far you turn when you move the mouse or drag"><span>Turn speed</span><input type="range" id="sens" min="0" max="100" step="1"></label>
+        <button class="k-btn is-round" id="soundBtn" aria-label="sound"><svg class="k-ico" viewBox="0 0 24 24" id="soundIco"></svg></button>
+        <button class="k-btn is-round" id="aboutBtn" aria-label="about" title="how it works"><svg class="k-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4"/><path d="M12 17.6h.01"/></svg></button>
+      </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="k-screen is-over" id="over" hidden>
+    <div class="k-card" id="overCard" role="dialog" aria-labelledby="overTitle">
+      <h2 class="k-title is-danger" id="overTitle">Game Over</h2>
+      <p class="k-why" id="why"></p>
+      <div class="k-results">
+        <div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div>
+        <div class="k-stat"><span id="overBestLabel">Best</span><b id="overBest"></b></div>
+      </div>
+      <button class="k-btn is-green" id="againBtn">New Game</button>
+    </div>
+  </div>
+  <div class="k-hit" id="hit"></div>
+  <div class="k-fade" id="fade"></div>
+
+  <template id="aboutTpl">
+    <h2 class="title">3D Snake</h2>
+    <p class="intro">This is Snake from the snake's point of view. You're always moving forward, and
+      you steer by looking around. Each egg makes your tail longer.</p>
+    <div class="section-label">only the crosshair counts</div>
+    <p>Your tail is thick and you see it from very close up, so it would be hard to judge whether your
+      whole head fits through a gap. I made the head a single point instead: the center of the screen.
+      You always move straight toward the crosshair, so if the crosshair is clear of the tail when you
+      get there, you fly past, even when the tail brushes the edge of your view. The crosshair turns
+      <span class="danger">red</span> when the tail is close ahead.</p>
+    <canvas class="k-dia" id="dia" width="1120" height="400"></canvas>
+    <p class="k-cap">The tail from the end. The dot is the crosshair, and the frame around it is what you see.</p>
+    <div class="section-label">your own neck</div>
+    <p>You can turn as sharply as you like, so with a tail that started right behind your eyes, a
+      quick flick would run you into your own neck. The tail starts a short way back instead. Sharp
+      turns are safe, and turning straight around still isn't.</p>
+  </template>
+
+  <mike-footer overlay></mike-footer>
+  <script type="module" src="main.mjs"></script>
+</body>
+</html>
