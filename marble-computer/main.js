@@ -253,9 +253,9 @@ function startSelect(e) {
       if (!c) return;
       if (!moved && c[0] === a[0] && c[2] === a[2] && Math.hypot(ev.x - e.x, ev.y - e.y) < 6) return;
       moved = true;
-      // over a part lower than where the drag began, the box takes that part in too
+      // over a part lower than where the drag began, the box ends at that part
       const low = see(ev)?.part;
-      box = E.boxFrom(design, low && low.y < a[1] ? [a, c, [low.x, low.y, low.z]] : [a, c], level);
+      box = E.boxFrom(design, [a, low && low.y < a[1] ? [low.x, low.y, low.z] : c], level);
       choose(E.idsInBox(design, box, level), base, sub);
       region = { ...box, base, sub };
       refresh();

@@ -130,7 +130,7 @@ test("a box started above the floor takes the floor parts that look inside it", 
     await press("v"); await press("Escape");
     await dragTo(await mid(-3, 2, 0), await mid(1, 1, 0));   // from the top one to the end of the row
     assert.equal(await selected(), 6);
-    assert.deepEqual(await page.evaluate(() => [window.marble.region.min[1], window.marble.region.max[1]]), [0, 1]);
+    assert.deepEqual(await page.evaluate(() => [window.marble.region.min, window.marble.region.max]), [[-3, 0, 0], [1, 1, 0]]);
     // the bottom dot takes the floor back out
     const g = await handle("grip", "grip1-1"), lo = await at(0, 0, 0), up = await at(0, 1, 0);
     await dragTo(g, { x: g.x + up.x - lo.x, y: g.y + up.y - lo.y });
