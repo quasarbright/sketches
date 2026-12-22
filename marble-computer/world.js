@@ -3,7 +3,8 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { DIRS, flightBeats } from "./engine.js";
+import { DIRS } from "./engine.js";
+import { RADIUS, arc, throwPath, marbleAt } from "./motion.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
@@ -146,42 +147,32 @@ function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, p
   return t;
 }
 
-// ---------- how marbles move between cells ----------
-const RADIUS = 0.2;
-const REST = { ramp: 0.9, lever: 0.5, gate: 0.5, pad: 0.44 };
-const restY = (kind) => REST[kind] ?? 0.38;
-const SOLID = new Set(["track", "ramp", "lever", "gate", "pad"]);
-const isFall = (m) => m && !m[0] && !m[2];
-
-// Velocities (in cells per beat) at a cell, arriving by the move `a` and leaving by the move `b`.
-// A marble that drops onto something solid stops falling at once; everything else is smooth.
-function through(kind, a, b) {
-  const solid = SOLID.has(kind);
-  if (a && solid && isFall(a)) return { arrive: [0, -1.5, 0], leave: b ? [b[0] * 0.5, kind === "ramp" ? -0.5 : 0, b[2] * 0.5] : [0, 0, 0], hit: true };
-  let v;
-  if (a && b) v = a.map((n, i) => (n + b[i]) / 2);
-  else if (b) v = b.map((n) => n * (isFall(b) ? 0 : 0.3));
-  else v = (a ?? [0, 0, 0]).map((n) => n * 0.3);
-  if (kind === "ramp") v = [v[0], -Math.hypot(v[0], v[2]), v[2]];
-  else if (solid) v[1] = 0;
-  else if (a && b && isFall(b) && !isFall(a)) v = [a[0] * 0.5, -0.7, a[2] * 0.5];
-  return { arrive: v, leave: v, hit: false };
-}
-const hermite = (p, u, q, v, t) => {
-  const s = 1 - t;
-  return p * (1 + 2 * t) * s * s + u * t * s * s + q * t * t * (3 - 2 * t) - v * t * t * s;
-};
-const center = ([x, y, z], kind) => [x + 0.5, y + restY(kind), z + 0.5];
-
-// a throw is a real ballistic arc: steady sideways, falling at a constant rate
-export function arc(from, to, toKind, beats, u) {
-  const a = center(from, "pad"), b = center(to, toKind), rise = Math.abs(b[1] - a[1]), n = u;
-  const g = 2 * rise + 5;   // enough to come down onto the landing cell from above
-  const y = a[1] + (b[1] - a[1] + g / 2) * n - (g / 2) * n * n;
-  return [a[0] + (b[0] - a[0]) * n, y, a[2] + (b[2] - a[2]) * n];
-}
-
+// ---------- marbles ----------
 const marbleGeo = new THREE.SphereGeometry(RADIUS, 28, 18);
+const ROLL = new THREE.Vector3(), TURN = new THREE.Quaternion(), WHITE = new THREE.Color("#fff");
+// Glass marbles with swirls through them, in a few colors like a real bag of them: [glass, ribbons].
+// The colors don't mean anything, but they make it easier to follow one.
+const GLASS = [["#1450c8", "#ffffff", "#7fd4ff"], ["#0c8f86", "#ffffff", "#ffe14d"], ["#c81e4a", "#ffffff", "#ffb08a"], ["#6b2fc4", "#ffffff", "#ff8ad8"], ["#e0851a", "#fff6da", "#a3260f"]];
+const glasses = [];
+function glass(id) {
+  const i = id % GLASS.length;
+  if (glasses[i]) return glasses[i];
+  const [base, one, two] = GLASS[i], w = 512, h = 256, c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  // ribbons from pole to pole, twisting on the way. x wraps around.
+  const ribbon = (at, wide, twist, color, alpha) => {
+    g.fillStyle = color; g.globalAlpha = alpha;
+    for (let y = 0; y < h; y += 2) {
+      const v = y / h, x = (((at + twist * v + 0.04 * Math.sin(v * 9 + at * 20)) % 1) + 1) % 1, half = wide * (0.7 + 0.5 * Math.sin(v * 7 + at * 11));
+      for (const k of [-1, 0, 1]) g.fillRect((x + k - half) * w, y, 2 * half * w, 2.5);
+    }
+  };
+  for (const [k, a] of [[0, 1], [1, 1], [2, 1]]) { ribbon(k / 3, 0.085, 0.55, one, 0.35 * a); ribbon(k / 3, 0.055, 0.55, one, a); ribbon(k / 3 + 0.13, 0.03, 0.55, two, a); }
+  g.globalAlpha = 1;
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4;
+  return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 }));
+}
 const envs = new WeakMap();
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -198,7 +189,6 @@ export class World {
     this.matGhost = this.mat.clone(); this.matGhost.transparent = true; this.matGhost.opacity = 0.62;
     this.matFaint = this.mat.clone(); Object.assign(this.matFaint, { transparent: true, opacity: 0.13, depthWrite: false });
     this.matBad = this.mat.clone(); this.matBad.emissive.set("#ff2c3c"); this.matBad.emissiveIntensity = 0.75;
-    this.marbleMat = new THREE.MeshStandardMaterial({ color: "#f3f6fb", roughness: 0.12, metalness: 0.35, envMapIntensity: 1.3 });
 
     this.scene.add(new THREE.HemisphereLight("#dfe8ff", "#4b4038", 0.55));
     this.sun = new THREE.DirectionalLight("#fff1dc", 2.1);
@@ -209,7 +199,7 @@ export class World {
 
     this.parts = new Map();     // id -> { sig, group, part, ... }
     this.cords = new Map();     // "a-b" -> { sig, mesh, a, b, points }
-    this.marbles = [];
+    this.marbles = new Map();   // marble id -> mesh
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.level = null;
     if (floor) this.addFloor();
@@ -277,7 +267,7 @@ export class World {
         open = [0, 1, 2, 3].map((d) => w[(d + p.dir) % 4]);
       }
       const look = level !== null && p.y > level && !ghost.has(p.id) && !selected.has(p.id) ? "faint" : bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
-      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, look, p.kind === "pad" && design.at(p.x + p.tx, p.y + p.ty, p.z + p.tz)?.kind]);
+      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, look, p.kind === "pad" && [throwPath(design, p).g, throwPath(design, p).mouth]]);
       const old = this.parts.get(p.id);
       if (old?.sig === sig) { old.part = p; continue; }
       if (old) this.root.remove(old.group);
@@ -300,7 +290,7 @@ export class World {
       const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), new THREE.MeshBasicMaterial({ color, transparent: faint, opacity: faint ? 0.2 : 1 }));
       mesh.castShadow = !faint;
       this.root.add(mesh);
-      this.cords.set(k, { sig, mesh, a, b, points: curve.getPoints(28) });
+      this.cords.set(k, { sig, mesh, a, b, color, points: curve.getPoints(28) });
     }
     for (const k of [...this.cords.keys()]) if (!live.has(k)) this.dropCord(k);
     this.fitSun();
@@ -333,8 +323,8 @@ export class World {
     }
     if (p.kind === "pad") {
       o.spring = add(shape("pad-plate", () => [box(-0.4, 0, -0.4, 0.4, 0.07, 0.4, "#7fe3ab"), box(-0.22, 0.07, -0.22, 0.22, 0.085, 0.22, "#2f8f5c")]));
-      const from = [p.x, p.y, p.z], to = [p.x + p.tx, p.y + p.ty, p.z + p.tz], kind = this.design.at(...to)?.kind, pts = [];
-      for (let i = 0; i <= 40; i++) { const q = arc(from, to, kind, flightBeats(p), i / 40); pts.push(new THREE.Vector3(q[0] - p.x - 0.5, q[1] - p.y, q[2] - p.z - 0.5)); }
+      const pts = [];
+      for (let i = 0; i <= 60; i++) { const q = arc(this.design, p, i / 60); pts.push(new THREE.Vector3(q[0] - p.x - 0.5, q[1] - p.y, q[2] - p.z - 0.5)); }
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: "#eafff2", dashSize: 0.14, gapSize: 0.16, transparent: true, opacity: look === "faint" ? 0.08 : look ? 1 : 0.6 }));
       line.computeLineDistances();
       group.add(line);
@@ -370,25 +360,6 @@ export class World {
     s.updateProjectionMatrix();
   }
 
-  // where a marble is, `t` of the way through the beat that was just stepped
-  marbleAt(sim, m, t) {
-    const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
-    if (s.kind === "fly" || s.kind === "land" || s.kind === "hover") {
-      const f = s.fly ?? m.fly;
-      const u = s.kind === "hover" || s.late ? 1 : s.kind === "land" ? (f.beats - 1 + t) / f.beats : (f.beats - f.left - 1 + t) / f.beats;
-      return arc(f.from, f.to, kindAt(f.to), f.beats, u);
-    }
-    const a = center(s.from, kindAt(s.from));
-    if (s.kind !== "roll") return a;
-    const b = center(s.to, kindAt(s.to)), move = s.to.map((v, i) => v - s.from[i]);
-    const to = s.to[1] < 0 ? [s.to[0], s.to[1] - 1, s.to[2]] : sim.next(...s.to);
-    const next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
-    const from = through(kindAt(s.from), m.came, move), into = through(kindAt(s.to), move, next);
-    const p = [0, 1, 2].map((i) => hermite(a[i], from.leave[i], b[i], into.arrive[i], t));
-    if (from.hit && t < 0.36) p[1] += 0.3 * (t / 0.36) * (1 - t / 0.36);   // a little bounce
-    return p;
-  }
-
   // `span` is about how far away the camera is, for how much floor to draw
   update(sim, t, camera, span = 30) {
     const quarter = camera ? Math.round(Math.atan2(-camera.matrixWorld.elements[2], camera.matrixWorld.elements[0]) / (Math.PI / 2)) : 0;
@@ -413,18 +384,27 @@ export class World {
         if (o.n !== n) { o.n = n; const tx = words(String(n), { color: "#fff", bg: "#35265c", pad: 24 }); for (const f of o.faces) { f.material.map = tx; f.material.needsUpdate = true; f.scale.y = Math.min(1, 1.43 / tx.userData.ratio); } }
       }
     }
-    for (const c of this.cords.values()) c.mesh.material.emissiveIntensity = 0.12 + (sim.pulled.has(c.a) || sim.pulled.has(c.b) ? 1.3 * Math.sin(Math.PI * t) : 0);
+    for (const c of this.cords.values()) c.mesh.material.color.set(c.color).lerp(WHITE, sim.pulled.has(c.a) || sim.pulled.has(c.b) ? 0.75 * Math.sin(Math.PI * t) : 0);
 
-    let i = 0;
+    const live = new Set();
     for (const m of sim.marbles) {
-      const at = this.marbleAt(sim, m, t);
-      const mesh = (this.marbles[i] ??= (() => { const b = new THREE.Mesh(marbleGeo, this.marbleMat); b.castShadow = true; this.scene.add(b); return b; })());
-      mesh.visible = true;
+      live.add(m.id);
+      const at = marbleAt(sim, m, t);
+      let mesh = this.marbles.get(m.id);
+      if (!mesh) {
+        this.marbles.set(m.id, (mesh = new THREE.Mesh(marbleGeo, glass(m.id))));
+        mesh.castShadow = true; mesh.position.set(...at);
+        mesh.rotation.set(m.id * 1.7, m.id * 2.3, 0.6);
+        this.scene.add(mesh);
+      }
+      // it turns as it rolls
+      ROLL.set(at[2] - mesh.position.z, 0, mesh.position.x - at[0]);
+      const far = ROLL.length();
+      if (far > 1e-5 && far < 2) mesh.quaternion.premultiply(TURN.setFromAxisAngle(ROLL.divideScalar(far), far / RADIUS));
       mesh.position.set(...at);
       mesh.scale.setScalar(m.y < 0 ? Math.max(0.001, 1 - smooth(0.3, 1, t)) : m.seg.kind === "new" ? Math.max(0.001, smooth(0, 0.6, t)) : 1);
-      i++;
     }
-    for (; i < this.marbles.length; i++) this.marbles[i].visible = false;
+    for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 
     if (this.grid && camera) {
       const y = this.level ?? 0, size = Math.max(80, span * 8);

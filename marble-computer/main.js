@@ -4,6 +4,7 @@ import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, PART } from "./parts.js";
+import { Wheel } from "./wheel.js";
 import { beatSounds, isMuted, setMuted } from "./sound.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
@@ -106,6 +107,10 @@ function resize() {
 }
 const EMPTY = { min: [-4, 0, -3], max: [4, 2, 3] };
 let glide = null;
+let trackpad = (store.get("trackpad") ?? (mac ? "1" : "0")) === "1";   // which one the hint talks about; the first scroll settles it
+const looking = () => (trackpad ? "Two fingers look around, a pinch zooms." : "Right-drag to look around, scroll to zoom.");
+// far enough to see the whole machine small, and no farther
+function farthest() { const b = design.bounds() ?? EMPTY; return Math.max(60, 7 * Math.hypot(...b.max.map((v, i) => v + 1 - b.min[i]))); }
 // move the camera there instead of jumping
 function glideTo(set) {
   const from = { yaw: rig.yaw, pitch: rig.pitch, dist: rig.dist, target: rig.target.clone() };
@@ -133,7 +138,7 @@ function pan(dx, dy) {
 function zoom(f) {
   glide = null;
   // toward whatever is under the pointer
-  const d = Math.min(600, Math.max(3, rig.dist * f)), { v } = ray(mouse), k = d / rig.dist;
+  const d = Math.min(Math.max(farthest(), rig.dist), Math.max(3, rig.dist * f)), { v } = ray(mouse), k = d / rig.dist;
   const n = new THREE.Vector3(); rig.camera.getWorldDirection(n);
   const at = new THREE.Vector3(...v).multiplyScalar(rig.far / new THREE.Vector3(...v).dot(n)).add(rig.camera.position);
   rig.target.lerp(at, 1 - k); rig.dist = d; dirty = true;
@@ -749,7 +754,7 @@ function hint() {
     const x = EXAMPLES.find((q) => q.id === about);
     s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("E")} raises the grid), then drag track under it.<br>`
       : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 ? `Finished. ${K("Space")} runs it again. ` : "Drag to select, or pick a part to build with. "}`;
-    s += `Right-drag to look around, scroll to zoom.`;
+    s += looking();
   }
   const el = $("#hint");
   if (el.innerHTML !== s) el.innerHTML = s;
@@ -826,6 +831,7 @@ const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).re
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
 
 // ---------- mouse and keys ----------
+const wheel = new Wheel();
 const point = (e) => ({ x: e.clientX, y: e.clientY, shiftKey: e.shiftKey, altKey: e.altKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey });
 const track = (e) => Object.assign(mouse, { x: e.clientX, y: e.clientY, alt: e.altKey, cmd: e.metaKey || (e.ctrlKey && !mac), shift: e.shiftKey });
 let look = null, space = false;
@@ -867,13 +873,19 @@ canvas.addEventListener("dblclick", (e) => { const p = see(point(e))?.part; if (
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   track(e);
-  const pad = e.wheelDeltaY ? Math.abs(e.wheelDeltaY + 3 * e.deltaY) < 1 : e.deltaMode === 0 && !Number.isInteger(e.deltaY / 100);
-  if (e.ctrlKey) zoom(Math.exp(e.deltaY * 0.01));
-  else if (pad && e.shiftKey) pan(-e.deltaX, -e.deltaY);
-  else if (pad) orbit(-e.deltaX, -e.deltaY);
-  else zoom(Math.exp(Math.sign(e.deltaY || e.deltaX) * 0.13));
+  const r = wheel.read(e, e.timeStamp);
+  if (!r) return;
+  if (r.does === "zoom") zoom(r.by);
+  else if (r.does === "pan") pan(r.x, r.y);
+  else orbit(r.x * 0.5, r.y * 0.4);   // a swipe glides on after the fingers lift, so it needs less than a drag
+  const now = e.ctrlKey || wheel.pad;
+  if (now !== trackpad) { trackpad = now; store.set("trackpad", now ? "1" : "0"); hint(); }
   hoverSoon = true;
 }, { passive: false });
+// Safari sends a pinch as its own kind of event
+let pinch = 1;
+canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; });
+canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); zoom(pinch / e.scale); pinch = e.scale; });
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");

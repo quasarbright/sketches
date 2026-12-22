@@ -73,8 +73,8 @@ ${dia("write", "The bit starts at 0, and the first marble goes through the trigg
 
 <div class="section-label">Shortcuts</div>
 <table class="mc-keys">
-<tr><td>Look around</td><td>Right-drag, or two fingers on a trackpad. <kbd>T</kbd> looks straight down.</td></tr>
-<tr><td>Pan and zoom</td><td><kbd>Shift</kbd> right-drag pans. Scroll or pinch zooms. <kbd>F</kbd> fits the selection or the whole machine.</td></tr>
+<tr><td>Look around</td><td>Right-drag, or swipe with two fingers on a trackpad. <kbd>T</kbd> looks straight down.</td></tr>
+<tr><td>Pan and zoom</td><td><kbd>Shift</kbd> with either one pans. A mouse wheel or a pinch zooms. <kbd>F</kbd> fits the selection or the whole machine.</td></tr>
 <tr><td>Select</td><td>Click a part or drag a box. <kbd>Shift</kbd> adds, <kbd>Shift</kbd> <kbd>Alt</kbd> takes away, <kbd>${mac ? "⌘" : "Ctrl"}</kbd> <kbd>A</kbd> selects everything, <kbd>Esc</kbd> lets go.</td></tr>
 <tr><td>Move</td><td>Drag, or nudge with the arrow keys. <kbd>Shift</kbd> <kbd>↑</kbd> and <kbd>Shift</kbd> <kbd>↓</kbd> raise and lower. Hold <kbd>${mac ? "⌥" : "Alt"}</kbd> while dragging to leave a copy.</td></tr>
 <tr><td>Turn and mirror</td><td><kbd>R</kbd> turns, <kbd>Shift</kbd> <kbd>R</kbd> turns back, <kbd>M</kbd> mirrors.</td></tr>

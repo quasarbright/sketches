@@ -36,7 +36,8 @@ export function counter(bits = 5) {
   // the carry out of the last lever: they're all back at 0, so the tally goes back too
   const x = -2 * bits;
   const t = d.add("trigger", x, 1, 0);
-  back(x, 0, 0);
+  d.add("track", x, 0, 0, { dir: SOUTH });   // out from under the trigger, so the throw has a clear way up
+  back(x, 0, 1);
   d.toggleCord(t.id, tally.id);
   weights(d, levers, -1, 3);
   return d;
@@ -79,7 +80,8 @@ export function multiplier(a = 3, b = 5) {
     d.add("label", lx, y - 1, z + 2, { text: String(1 << i) });
     // counted one off: pull the cord on the adder's sources, and go again
     const t = d.add("trigger", lx, y - 1, z - 1);
-    d.add("pad", lx, 0, z - 1, { tx: x - lx, ty: y + 3, tz: 1 });
+    d.add("track", lx, 0, z - 1, { dir: NORTH });
+    d.add("pad", lx, 0, z - 2, { tx: x - lx, ty: y + 3, tz: 2 });
     d.toggleCord(cord.id, t.id);
     cord = t;
   }

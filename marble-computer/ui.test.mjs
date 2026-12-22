@@ -353,3 +353,12 @@ test("the camera never goes under the grass", async () => {
   await page.mouse.move(700, 300); await page.mouse.down({ button: "right" }); await page.mouse.move(700, 20, { steps: 5 }); await page.mouse.up({ button: "right" }); await settle();
   assert.ok((await page.evaluate(() => window.marble.camera.y)) >= 0.6);
 });
+
+test("a sideways swipe turns the camera and doesn't zoom", async () => {
+  const see = () => page.evaluate(() => { const c = window.marble.camera; return [c.x, c.y, c.z]; });
+  const a = await see();
+  await page.evaluate(() => { for (let i = 0; i < 20; i++) document.querySelector("#view").dispatchEvent(new WheelEvent("wheel", { deltaX: 12, deltaY: 0, bubbles: true, cancelable: true, clientX: 640, clientY: 400 })); });
+  await settle();
+  const b = await see(), size = (v) => Math.hypot(...v);
+  assert.ok(Math.abs(a[1] - b[1]) < 0.01, "same height"); assert.ok(size(a.map((v, i) => v - b[i])) > 1, "it turned"); assert.ok(Math.abs(size(a) - size(b)) < 6);
+});
