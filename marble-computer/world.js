@@ -174,6 +174,7 @@ export class World {
     this.mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, envMapIntensity: 0.55 });
     this.matSel = this.mat.clone(); this.matSel.emissive.set("#ffb347"); this.matSel.emissiveIntensity = 0.28;
     this.matGhost = this.mat.clone(); this.matGhost.transparent = true; this.matGhost.opacity = 0.62;
+    this.matFaint = this.mat.clone(); Object.assign(this.matFaint, { transparent: true, opacity: 0.13, depthWrite: false });
     this.matBad = this.mat.clone(); this.matBad.emissive.set("#ff2c3c"); this.matBad.emissiveIntensity = 0.75;
     this.marbleMat = new THREE.MeshStandardMaterial({ color: "#f3f6fb", roughness: 0.12, metalness: 0.35, envMapIntensity: 1.3 });
 
@@ -208,7 +209,7 @@ export class World {
   }
 
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
-  // parts above `level` are hidden.
+  // parts above `level` are faint.
   setDesign(design, { selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
     this.design = design; this.level = level;
     const groups = design.groups(), seen = new Set();
@@ -219,7 +220,6 @@ export class World {
       return n.kind === "track" || n.kind === "ramp" ? n.dir === back : (n.kind === "lever" || n.kind === "gate") && n.dir % 2 === d % 2;
     };
     for (const p of design.parts.values()) {
-      if (level !== null && p.y > level) continue;
       seen.add(p.id);
       let open = null;
       if (p.kind === "track" || p.kind === "lever" || p.kind === "gate") {
@@ -232,7 +232,7 @@ export class World {
         }
         open = [0, 1, 2, 3].map((d) => w[(d + p.dir) % 4]);
       }
-      const look = bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
+      const look = level !== null && p.y > level && !ghost.has(p.id) && !selected.has(p.id) ? "faint" : bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
       const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, look, p.kind === "pad" && design.at(p.x + p.tx, p.y + p.ty, p.z + p.tz)?.kind]);
       const old = this.parts.get(p.id);
       if (old?.sig === sig) { old.part = p; continue; }
@@ -246,15 +246,15 @@ export class World {
 
     const live = new Set();
     for (const [a, b] of design.cords) {
-      if (!seen.has(a) || !seen.has(b)) continue;
-      const pa = design.parts.get(a), pb = design.parts.get(b), k = a + "-" + b, color = CORDS[groups.get(a) % CORDS.length];
-      const sig = JSON.stringify([pa.x, pa.y, pa.z, pa.kind, pb.x, pb.y, pb.z, pb.kind, color]);
+      const pa = design.parts.get(a), pb = design.parts.get(b), faint = level !== null && Math.max(pa.y, pb.y) > level;
+      const  k = a + "-" + b, color = CORDS[groups.get(a) % CORDS.length];
+      const sig = JSON.stringify([pa.x, pa.y, pa.z, pa.kind, pb.x, pb.y, pb.z, pb.kind, color, faint]);
       live.add(k);
       if (this.cords.get(k)?.sig === sig) continue;
       this.dropCord(k);
       const curve = cordCurve(anchor(pa), anchor(pb));
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: color, emissiveIntensity: 0.12 }));
-      mesh.castShadow = true;
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), new THREE.MeshStandardMaterial({ color, roughness: 0.6, emissive: color, emissiveIntensity: 0.12, transparent: faint, opacity: faint ? 0.2 : 1 }));
+      mesh.castShadow = !faint;
       this.root.add(mesh);
       this.cords.set(k, { sig, mesh, a, b, points: curve.getPoints(28) });
     }
@@ -269,13 +269,13 @@ export class World {
   }
 
   build(p, open, look) {
-    const mat = look === "bad" ? this.matBad : look === "ghost" ? this.matGhost : look === "sel" ? this.matSel : this.mat;
-    const group = new THREE.Group(), o = { group };
+    const mat = look === "faint" ? this.matFaint : look === "bad" ? this.matBad : look === "ghost" ? this.matGhost : look === "sel" ? this.matSel : this.mat;
+    const group = new THREE.Group(), o = { group }, see = { ghost: 0.6, faint: 0.15 }[look] ?? 1;
     group.position.set(p.x + 0.5, p.y, p.z + 0.5);
     const turned = new THREE.Group();
     if (p.dir !== undefined) turned.rotation.y = (-p.dir * Math.PI) / 2;
     group.add(turned);
-    const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; to.add(m); return m; };
+    const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = look !== "faint"; m.receiveShadow = true; to.add(m); return m; };
     add(shape(p.kind + (open ? open.map(Number).join("") : ""), () => SHAPES[p.kind](open)));
     if (p.kind === "lever" || p.kind === "gate") {
       o.plate = new THREE.Group();
@@ -283,7 +283,7 @@ export class World {
       add(shape(p.kind + "-plate", plateGeo(p.kind === "lever" ? "#ffd9c9" : "#cfe0ff")), o.plate);
       turned.add(o.plate);
       // the bit it's showing, turned to face whoever's looking
-      o.digit = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: look === "ghost" ? 0.6 : 1 }));
+      o.digit = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: see }));
       o.digit.position.y = 0.034;
       o.plate.add(o.digit);
     }
@@ -291,7 +291,7 @@ export class World {
       o.spring = add(shape("pad-plate", () => [box(-0.4, 0, -0.4, 0.4, 0.07, 0.4, "#7fe3ab"), box(-0.22, 0.07, -0.22, 0.22, 0.085, 0.22, "#2f8f5c")]));
       const from = [p.x, p.y, p.z], to = [p.x + p.tx, p.y + p.ty, p.z + p.tz], kind = this.design.at(...to)?.kind, pts = [];
       for (let i = 0; i <= 40; i++) { const q = arc(from, to, kind, flightBeats(p), i / 40); pts.push(new THREE.Vector3(q[0] - p.x - 0.5, q[1] - p.y, q[2] - p.z - 0.5)); }
-      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: "#7fe3ab", dashSize: 0.14, gapSize: 0.16, transparent: true, opacity: look ? 0.95 : 0.34 }));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineDashedMaterial({ color: "#7fe3ab", dashSize: 0.14, gapSize: 0.16, transparent: true, opacity: look === "faint" ? 0.08 : look ? 0.95 : 0.34 }));
       line.computeLineDistances();
       group.add(line);
     }
@@ -299,7 +299,7 @@ export class World {
     if (p.kind === "tally") {
       o.faces = [];
       for (let i = 0; i < 4; i++) {
-        const f = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: look === "ghost" ? 0.6 : 1 }));
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: see }));
         f.rotation.y = (i * Math.PI) / 2;
         f.position.set(Math.sin(f.rotation.y) * 0.492, 0.5, Math.cos(f.rotation.y) * 0.492);
         group.add(f); o.faces.push(f);
@@ -307,7 +307,7 @@ export class World {
     }
     if (p.kind === "label") {
       const t = words(p.text || "Label", { color: p.text ? "#f3f5fa" : "#8c95a8", bg: look === "sel" ? "#6b4a1c" : "#2a3140", pad: 30 });
-      o.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true }));
+      o.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: see }));
       o.sign.scale.set(0.56 * t.userData.ratio, 0.56, 1);
       o.sign.position.y = 0.58;
       group.add(o.sign);
@@ -345,8 +345,9 @@ export class World {
     return p;
   }
 
-  update(sim, t, camera) {
-    const quarter = camera ? Math.round(Math.atan2(camera.position.x - this.sun.target.position.x, camera.position.z - this.sun.target.position.z) / (Math.PI / 2)) : 0;
+  // `span` is about how far away the camera is, for how much floor to draw
+  update(sim, t, camera, span = 30) {
+    const quarter = camera ? Math.round(Math.atan2(-camera.matrixWorld.elements[2], camera.matrixWorld.elements[0]) / (Math.PI / 2)) : 0;
     const beat = Math.sin(Math.PI * Math.min(1, t / 0.55));
     const passed = new Set(sim.passed.map((p) => p.id));
     for (const [id, o] of this.parts) {
@@ -371,7 +372,6 @@ export class World {
     let i = 0;
     for (const m of sim.marbles) {
       const at = this.marbleAt(sim, m, t);
-      if (this.level !== null && at[1] > this.level + 1.4) continue;
       const mesh = (this.marbles[i] ??= (() => { const b = new THREE.Mesh(marbleGeo, this.marbleMat); b.castShadow = true; this.scene.add(b); return b; })());
       mesh.visible = true;
       mesh.position.set(...at);
@@ -381,12 +381,14 @@ export class World {
     for (; i < this.marbles.length; i++) this.marbles[i].visible = false;
 
     if (this.grid && camera) {
-      const y = this.level ?? 0, size = Math.max(60, camera.position.distanceTo(this.sun.target.position) * 5);
+      const y = this.level ?? 0, size = Math.max(60, span * 5);
       for (const m of [this.grid, this.shade]) { m.scale.set(size, 1, size); m.position.set(camera.position.x, y - 0.004, camera.position.z); }
       this.shade.position.y -= 0.004;
       this.grid.material.uniforms.eye.value.copy(camera.position);
       this.grid.material.uniforms.reach.value = size / 2;
-      this.grid.material.uniforms.strength.value = this.level === null ? 0.3 : 0.7;
+      // a raised grid is a different color, so it can't be taken for the floor
+      this.grid.material.uniforms.strength.value = y ? 0.45 : 0.3;
+      this.grid.material.uniforms.line.value.set(y ? "#ffb347" : "#8b98b5");
     }
   }
 }
@@ -402,10 +404,15 @@ export function cordCurve(a, b) {
 
 // camera angles as yaw and pitch around a point
 export class Rig {
-  constructor(fov = 22) { this.camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 4000); this.target = new THREE.Vector3(); this.yaw = -0.42; this.pitch = 0.72; this.dist = 20; }
+  constructor(fov = 22) { this.camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 4000); this.target = new THREE.Vector3(); this.yaw = -0.42; this.pitch = 0.72; this.dist = 20; this.fov = fov; }
   place() {
+    // looking straight down, the view flattens (a long lens from far away), so stacked cells line up
+    const flat = smooth(1.4, 1.565, this.pitch), cam = this.camera, half = (f) => Math.tan((f * Math.PI) / 360);
+    cam.fov = this.fov * (1 - flat) + 0.6 * flat;
+    this.far = (this.dist * half(this.fov)) / half(cam.fov);   // how far away it really is
+    cam.near = this.far / 200; cam.far = this.far * 20 + 500; cam.updateProjectionMatrix();
     const c = Math.cos(this.pitch);
-    this.camera.position.set(this.target.x + this.dist * c * Math.sin(this.yaw), this.target.y + this.dist * Math.sin(this.pitch), this.target.z + this.dist * c * Math.cos(this.yaw));
+    cam.position.set(this.target.x + this.far * c * Math.sin(this.yaw), this.target.y + this.far * Math.sin(this.pitch), this.target.z + this.far * c * Math.cos(this.yaw));
     this.camera.lookAt(this.target);
     this.camera.updateMatrixWorld();
   }
@@ -429,7 +436,7 @@ export class Rig {
       const s = spot();
       this.dist *= Math.max(0.3, Math.min(3, Math.max((s.x1 - s.x0) / (R - L), (s.y1 - s.y0) / (T - B))));
       this.dist = Math.max(6, this.dist);
-      const q = spot(), h = this.dist * Math.tan((this.camera.fov * Math.PI) / 360);
+      const q = spot(), h = this.dist * Math.tan((this.fov * Math.PI) / 360);
       const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0), up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
       this.target.addScaledVector(right, ((q.x0 + q.x1) / 2 - (L + R) / 2) * h * this.camera.aspect).addScaledVector(up, ((q.y0 + q.y1) / 2 - (T + B) / 2) * h);
     }

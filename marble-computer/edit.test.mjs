@@ -51,6 +51,25 @@ test("a ramp stroke goes down a level per cell and stops at the floor", () => {
   assert.deepEqual([...d.parts.values()].map((p) => [p.x, p.y, p.z, p.dir]), [0, 1, 2, 3].map((i) => [0, 3 - i, i, SOUTH]));
 });
 
+test("a ramp stroke from the floor goes up, and marbles roll back down it", () => {
+  const d = paint(new Design(), "ramp", walk([[0, 0, 0]], [3, 0, 0])).design;
+  assert.deepEqual([...d.parts.values()].map((p) => [p.x, p.y, p.dir]), [0, 1, 2, 3].map((i) => [i, i, WEST]));
+});
+
+test("going back over a stroke takes its end away", () => {
+  const cells = walk(walk([[0, 0, 0]], [3, 0, 0]), [1, 0, 0]);
+  assert.deepEqual(cells, [[0, 0, 0], [1, 0, 0]]);
+});
+
+test("a group nudged through another part leaves it alone", () => {
+  const d = new Design(), a = d.add("track", 0, 0, 0), b = d.add("lever", 1, 0, 0), g = d.add("gate", 9, 0, 9);
+  d.toggleCord(b.id, g.id);
+  const on = transform(d, [a.id], [{ dx: 1 }]), past = transform(d, [a.id], [{ dx: 1 }, { dx: 1 }]);
+  assert.equal(on.replaced.length, 1);
+  assert.equal(past.replaced.length, 0);
+  assert.equal(past.design.parts.size, 3); assert.ok(past.design.hasCord(b.id, g.id));
+});
+
 test("a new part carries on from the track that feeds it", () => {
   const d = new Design();
   d.add("track", 0, 2, 0, { dir: NORTH });

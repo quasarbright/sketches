@@ -37,6 +37,7 @@ function write() {
   return d;
 }
 const DIAGRAMS = { split: { make: split, speed: 5 }, count: { make: () => counter(3), speed: 7 }, pull: { make: pull, speed: 5 }, write: { make: write, speed: 4 } };
+const mac = /Mac/.test(navigator.platform);
 const dia = (id, cap) => `<canvas class="mc-dia" data-dia="${id}"></canvas><p class="mc-cap">${cap}</p>`;
 
 export const ABOUT = (thumbs) => `
@@ -44,7 +45,7 @@ export const ABOUT = (thumbs) => `
 <p class="intro">A set of marble run parts that can compute. Marbles roll and fall one cell at a time, and the parts they pass remember things, make choices and count.</p>
 
 <div class="section-label">The same every time</div>
-<p>A real marble bounces a little differently on every run. That's fine for a marble run, but a machine that adds wrong once in a hundred tries isn't much use. So here the world is a grid of cells, and on every beat each marble moves to a neighboring cell. The smooth motion you see is drawn between those moves. Build the same machine twice and it does exactly the same thing twice.</p>
+<p>A real marble bounces a little differently on every run. That's fine for a marble run, but a machine that adds wrong once in a hundred tries isn't much use. So here the world is a grid of cells, and on every beat each marble moves to a neighboring cell. Even a throw is planned: it always takes the same number of beats and lands in the cell you chose. The smooth motion you see is drawn between those moves. Build the same machine twice and it does exactly the same thing twice.</p>
 <p>If two marbles want the same cell, one of them waits.</p>
 
 <div class="section-label">A lever remembers</div>
@@ -69,6 +70,18 @@ ${dia("write", "The bit starts at 0, and the first marble goes through the trigg
 <div class="section-label">What you can build</div>
 <p>Follow one marble around a machine and its position works like a place in a program. Gates are the ifs, levers and triggers change the memory, and pads jump back to an earlier step. That's enough to run any program that fits in a fixed number of bits: a calculator, a traffic light, a game of tic-tac-toe, or a small processor if you have the patience.</p>
 <p>What it can't do is get more memory while it runs. You build every lever by hand, so a program that needs more and more room will run out. Real computers have the same limit.</p>
+
+<div class="section-label">Shortcuts</div>
+<table class="mc-keys">
+<tr><td>Look around</td><td>Right-drag, or two fingers on a trackpad. <kbd>T</kbd> looks straight down.</td></tr>
+<tr><td>Pan and zoom</td><td><kbd>Shift</kbd> right-drag pans. Scroll or pinch zooms. <kbd>F</kbd> fits the selection or the whole machine.</td></tr>
+<tr><td>Select</td><td>Click a part or drag a box. <kbd>Shift</kbd> adds, <kbd>Shift</kbd> <kbd>Alt</kbd> takes away, <kbd>${mac ? "⌘" : "Ctrl"}</kbd> <kbd>A</kbd> selects everything, <kbd>Esc</kbd> lets go.</td></tr>
+<tr><td>Move</td><td>Drag, or nudge with the arrow keys. <kbd>Shift</kbd> <kbd>↑</kbd> and <kbd>Shift</kbd> <kbd>↓</kbd> raise and lower. Hold <kbd>${mac ? "⌥" : "Alt"}</kbd> while dragging to leave a copy.</td></tr>
+<tr><td>Turn and mirror</td><td><kbd>R</kbd> turns, <kbd>Shift</kbd> <kbd>R</kbd> turns back, <kbd>M</kbd> mirrors.</td></tr>
+<tr><td>Levels</td><td><kbd>E</kbd> and <kbd>Q</kbd> raise and lower the grid you build on. <kbd>A</kbd> goes back to showing every level.</td></tr>
+<tr><td>Change a bit</td><td>Double-click a lever or gate.</td></tr>
+<tr><td>Run</td><td><kbd>Space</kbd> plays and pauses, <kbd>.</kbd> steps, <kbd>-</kbd> and <kbd>=</kbd> change the speed, <kbd>N</kbd> starts over.</td></tr>
+</table>
 
 <div class="section-label">The parts</div>
 <table>${PARTS.map((p) => `<tr><td><img src="${thumbs[p.kind]}" alt=""></td><td>${p.name}</td><td>${p.does}</td></tr>`).join("")}</table>
@@ -100,7 +113,7 @@ export function startDiagrams(el) {
       for (x.t += dt * x.speed; x.t >= 1; x.t--) x.sim.step();
       renderer.setPixelRatio(1); renderer.setSize(w, h, false);
       x.rig.camera.aspect = w / h; x.rig.camera.updateProjectionMatrix(); x.rig.place();
-      x.world.update(x.sim, x.t, x.rig.camera);
+      x.world.update(x.sim, x.t, x.rig.camera, x.rig.dist);
       renderer.render(x.world.scene, x.rig.camera);
       x.canvas.getContext("2d").drawImage(renderer.domElement, 0, 0);
     }

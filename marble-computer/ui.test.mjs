@@ -70,6 +70,40 @@ test("Ctrl replaces the part you point at, Alt click picks up its kind", async (
   assert.ok(await page.locator('[data-kind="track"].is-active').count());
 });
 
+test("one click places one part, wherever on the face you click", async () => {
+  await press("1");
+  await dragTo(await mid(-2, 0, 0), await mid(2, 0, 0));
+  let n = 5;
+  for (const [x, dx, dz] of [[-2, 0.1, 0.1], [0, 0.9, 0.15], [2, 0.5, 0.9]]) {
+    await press("8"); await click(await at(x + dx, 0.5, dz));
+    assert.equal((await parts()).length, ++n);
+    assert.ok((await cells()).includes(`tally ${x},1,0`));
+  }
+});
+
+test("nudging a part through others leaves them alone, and dragging the turn arrow turns", async () => {
+  await press("8"); await click(await mid(0, 0, 0)); await press("1"); await click(await mid(2, 0, 0));
+  await press("v"); await click(await mid(0, 0.9, 0));
+  const right = async () => press("ArrowRight");
+  await right(); await right();
+  assert.equal((await parts()).length, 1);
+  await right();
+  assert.deepEqual(await cells(), ["tally 3,0,0", "track 2,0,0"]);
+  await press("Escape"); await click(await mid(2, 0.3, 0));
+  const g = await handle("spin");
+  const to = await page.evaluate(() => { const s = window.marble.gizmo().find((h) => h.type === "spin").pts, a = s[0], b = s.at(-1), n = Math.hypot(b.x - a.x, b.y - a.y); return { x: ((b.x - a.x) / n) * 90, y: ((b.y - a.y) / n) * 90 }; });
+  await dragTo(g, { x: g.x + to.x, y: g.y + to.y });
+  assert.equal((await parts()).find((p) => p.kind === "track").dir, 1);
+});
+
+test("double-click changes a bit, and takes a finished machine back to the start", async () => {
+  await press("4"); await click(await mid(0, 0, 0)); await press("v");
+  const p = await mid(0, 0.3, 0), dir = (await parts())[0].dir;
+  await move(p); await page.mouse.dblclick(p.x, p.y); await settle();
+  assert.equal((await parts())[0].dir, (dir + 2) % 4);
+  assert.equal(await page.evaluate(() => window.marble.sim.beat), 0);
+});
+
 async function wall() {   // two tallies high, three wide
   await press("8");
   for (const y of [0, 1]) for (const x of [-1, 0, 1]) await click(await mid(x, y, 0));
@@ -160,7 +194,9 @@ test("levels hide what's above and give a grid to build on in midair", async () 
   await wall();
   await press("q"); await press("q");
   assert.equal(await page.evaluate(() => window.marble.level), 0);
-  assert.equal(await page.evaluate(() => window.marble.world.parts.size), 3);
+  await press("x"); await dragTo(await mid(-1, 1.5, 0), await mid(1, 1.5, 0));
+  assert.equal((await parts()).filter((p) => p.y === 1).length, 3, "faded parts can't be touched");
+  await press("Control+z");
   for (let i = 0; i < 5; i++) await press("e");
   await press("1"); await dragTo(await mid(-2, 5, 3), await mid(1, 5, 3));
   assert.equal((await parts()).filter((p) => p.y === 5 && p.kind === "track").length, 4);

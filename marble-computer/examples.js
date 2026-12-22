@@ -58,7 +58,7 @@ function addingMachine(d, { x, a, b, inBits, outBits, every }) {
 export function adder(a = 5, b = 3) {
   const d = new Design(), m = addingMachine(d, { x: 3, a, b, inBits: 3, outBits: 4, every: "once" });
   d.add("label", 5, 4, 1, { text: "B" });
-  d.add("label", 5, 1, 0, { text: "A" });
+  d.add("label", 5, 1, 0, { text: "A, then A + B" });
   return d;
 }
 
@@ -92,8 +92,8 @@ export function multiplier(a = 3, b = 5) {
 }
 
 export const EXAMPLES = [
-  { id: "counter", name: "Counter", make: () => counter(), hint: "One marble, counting in binary." },
-  { id: "adder", name: "Adder", make: () => adder(), hint: "Adds B to A. The levers end up showing the answer." },
-  { id: "multiplier", name: "Multiplier", make: () => multiplier(), hint: "Counts A down to 0, adding B each time." },
+  { id: "counter", name: "Counter", make: () => counter(), hint: "One marble, counting in binary. Add up the signs in front of the levers that show 1." },
+  { id: "adder", name: "Adder", make: () => adder(), hint: "The red levers start at A and end up at A + B. Double-click a lever or gate to change its bit." },
+  { id: "multiplier", name: "Multiplier", make: () => multiplier(), hint: "Counts A down to 0, adding B each time. The long row ends up at A × B." },
   { id: "blank", name: "Blank", make: () => new Design(), hint: "" },
 ];

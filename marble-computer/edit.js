@@ -26,11 +26,12 @@ function rayBox(o, v, min, max) {
 }
 
 // where a ray crosses a level plane, as a cell on it
-export function onLevel(o, v, y, height = 0, far = 400) {
+export function onLevel(o, v, y, height = 0, far = 1e6) {
   if (Math.abs(v[1]) < 1e-6) return null;
   const t = (y + height - o[1]) / v[1];
   if (t <= 0 || t > far) return null;
-  return { t, cell: [Math.floor(o[0] + v[0] * t), y, Math.floor(o[2] + v[2] * t)] };
+  const x = o[0] + v[0] * t, z = o[2] + v[2] * t;
+  return { t, x, z, cell: [Math.floor(x), y, Math.floor(z)] };
 }
 
 // The first thing a ray hits: a part, or the working level's grid.
@@ -73,7 +74,8 @@ export function autoDir(design, kind, x, y, z, fallback = EAST) {
   return fallback;
 }
 
-// The cells a stroke goes through, one sideways step at a time, so tracks always join up.
+// The cells a stroke goes through, one sideways step at a time, so tracks always join up. Going
+// back over the end of it takes that end away.
 // `straight` keeps it to one line from the first cell.
 export function walk(cells, to, straight = false) {
   let out = cells;
@@ -87,14 +89,16 @@ export function walk(cells, to, straight = false) {
   let [x, y, z] = out.at(-1);
   while (x !== tx || z !== tz) {
     if (Math.abs(tx - x) >= Math.abs(tz - z)) x += Math.sign(tx - x); else z += Math.sign(tz - z);
-    out.push([x, y, z]);
+    const back = out.at(-2);
+    if (back && back[0] === x && back[2] === z) out.pop(); else out.push([x, y, z]);
   }
   return out;
 }
 
 // Paint a stroke of parts through `cells`. It stays on the level it started on and goes around
 // nothing: cells that already hold something are left alone, unless `replace` is on. Tracks point
-// along the stroke. Ramps go down one level per cell, the way the stroke goes, until the floor.
+// along the stroke. Ramps go down one level per cell, the way the stroke goes, until the floor. A
+// ramp stroke that starts on the floor goes up instead, and points back to where it started.
 export function paint(base, kind, cells, { dir = EAST, props = {}, replace = false } = {}) {
   const d = clone(base), ids = [];
   const put = (x, y, z, dr) => {
@@ -111,7 +115,8 @@ export function paint(base, kind, cells, { dir = EAST, props = {}, replace = fal
     const [x, y, z] = cells[0], end = cells.at(-1);
     const along = Math.abs(end[0] - x) >= Math.abs(end[2] - z) ? [end[0], y, z] : [x, y, end[2]];
     const n = Math.abs(along[0] - x) + Math.abs(along[2] - z), w = way(cells[0], along);
-    for (let i = 0; i <= n && y - i >= 0; i++) put(x + DIRS[w][0] * i, y - i, z + DIRS[w][1] * i, w);
+    const up = y === 0 && n > 0;
+    for (let i = 0; i <= n && (up || y - i >= 0); i++) put(x + DIRS[w][0] * i, up ? i : y - i, z + DIRS[w][1] * i, up ? (w + 2) % 4 : w);
     return { design: d, ids };
   }
   const seen = new Set();
@@ -166,24 +171,27 @@ function mover({ dx = 0, dy = 0, dz = 0, turns = 0, mirror = false, pivot = [0, 
   };
 }
 
-// Put parts into d, moved by T. Anything already in their cells is replaced. A pad aimed at a part
-// that isn't coming along keeps aiming at that part; otherwise its aim moves with it.
-function place(d, parts, cords, T, freshIds) {
+// Parts after a move. A pad aimed at a part that isn't coming along (one of `rest`) keeps aiming at
+// that part; otherwise its aim moves with it.
+function moved(rest, parts, T) {
   T = { ...T, dy: Math.max(T.dy ?? 0, -Math.min(...parts.map((p) => p.y))) };
-  const m = mover(T), replaced = [], ids = new Map();
-  const coming = new Set(parts.map((p) => [p.x, p.y, p.z].join()));
-  const made = parts.map((p) => {
+  const m = mover(T), coming = new Set(parts.map((p) => [p.x, p.y, p.z].join()));
+  return parts.map((p) => {
     const [x, y, z] = m.cell([p.x, p.y, p.z]), q = { ...p, x, y, z };
     if (p.dir !== undefined) q.dir = m.dir(p.dir);
     if (p.kind === "pad") {
       const land = [p.x + p.tx, p.y + p.ty, p.z + p.tz];
-      const to = !coming.has(land.join()) && d.at(...land) ? land : m.cell(land);
+      const to = !coming.has(land.join()) && rest.at(...land) ? land : m.cell(land);
       if (to[1] < 0) to[1] = 0;
       if (to[0] !== x || to[1] !== y || to[2] !== z) Object.assign(q, { tx: to[0] - x, ty: to[1] - y, tz: to[2] - z });
     }
     return q;
   });
-  for (const { id, kind, x, y, z, ...props } of made) {
+}
+// Put parts into d. Anything already in their cells is replaced.
+function settle(d, parts, cords, freshIds) {
+  const replaced = [], ids = new Map();
+  for (const { id, kind, x, y, z, ...props } of parts) {
     const old = d.at(x, y, z);
     if (old) replaced.push(old);
     const next = d.nextId;
@@ -199,12 +207,16 @@ function place(d, parts, cords, T, freshIds) {
   return { design: d, ids: [...ids.values()], replaced };
 }
 
-// Move, turn or mirror the parts in `ids`; with `copy`, leave the originals and make new ones
+// Move, turn or mirror the parts in `ids`; with `copy`, leave the originals and make new ones. `T`
+// can be a list of moves made one after another: only where the parts end up matters, so a group
+// can be nudged through other parts without replacing them.
 export function transform(base, ids, T, copy = false) {
-  const d = clone(base), sel = new Set(ids), parts = [...base.parts.values()].filter((p) => sel.has(p.id));
+  const d = clone(base), sel = new Set(ids);
+  let parts = [...base.parts.values()].filter((p) => sel.has(p.id));
   if (!parts.length) return { design: d, ids: [], replaced: [] };
   if (!copy) for (const p of parts) d.remove(p.id);
-  return place(d, parts, base.cords.filter((c) => (copy ? c.every((i) => sel.has(i)) : c.some((i) => sel.has(i)))), T, copy);
+  for (const t of [T].flat()) parts = moved(d, parts, t);
+  return settle(d, parts, base.cords.filter((c) => (copy ? c.every((i) => sel.has(i)) : c.some((i) => sel.has(i)))), copy);
 }
 
 // Copied parts, as text that can go on the clipboard. Cords come along when both ends do.
@@ -213,8 +225,9 @@ export function copyOut(design, ids) {
   for (const id of [...d.parts.keys()]) if (!sel.has(id)) d.remove(id);
   return d;
 }
+const pasteInto = (d, clip, T) => settle(d, moved(d, [...clip.parts.values()], T), clip.cords, true);
 export function paste(base, clip, T) {
-  return clip.parts.size ? place(clone(base), [...clip.parts.values()], clip.cords, T, true) : { design: clone(base), ids: [], replaced: [] };
+  return clip.parts.size ? pasteInto(clone(base), clip, T) : { design: clone(base), ids: [], replaced: [] };
 }
 
 export function remove(base, ids) {
