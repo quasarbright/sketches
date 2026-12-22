@@ -18,6 +18,7 @@ export const DEFAULTS = {
   spareMore: 0.5,     // plus this fraction of the snake's length
   reserve: 12,        // a route has to leave this much length after the egg
   keep: 0.2,          // when crowded, how much a route is charged for each unit of path it gives up
+  most: Infinity,     // the longest the whole loop may get
   settle: 1,          // how rarely the path is reshaped
   apart: 0.9,         // the closest two strands get, center to center (0.9 is touching)
   bend: 0.55,         // the tightest bend, as a radius
@@ -145,7 +146,7 @@ export class LoopAI {
     this.index(F);
     this.stats.ticks++;
     const need = g.length + g.pending + G.GAP;
-    const want = need + o.spare + o.spareMore * g.length;
+    const want = Math.min(o.most, need + o.spare + o.spareMore * g.length);
     const growing = grow && this.around < want;
     // strands spread out while there's room, and pack closer as the loop gets longer
     const soft = Math.min(CELL - 0.02, Math.max(o.apart + 0.06, 0.8 * Math.sqrt(2000 / Math.max(this.around, 1))));
@@ -186,16 +187,19 @@ export class LoopAI {
         fy += kb * ((4 * (a[1] + b[1]) - a2[1] - b2[1]) / 6 - y);
         fz += kb * ((4 * (a[2] + b[2]) - a2[2] - b2[2]) / 6 - z);
       } else { fx += kb * ((a[0] + b[0]) / 2 - x); fy += kb * ((a[1] + b[1]) / 2 - y); fz += kb * ((a[2] + b[2]) / 2 - z); }
-      if (!hard) { // a new route: straighten corners before anything else
-        const t = bendOf(a, p, b) * o.bend;
+      const sharp = bendOf(a, p, b) * o.bend;
+      // a kink or a squeeze gets undone by pulling the path shorter there
+      const bad = hard && (sharp > 1.05 || closest < (o.apart - 0.02) ** 2);
+      if (!hard || sharp > 1) { // straighten corners before anything else
+        const t = sharp;
         if (t > 0.8) { const k = Math.min(0.6, (t - 0.8) * 1.5); fx += k * ((a[0] + b[0]) / 2 - x); fy += k * ((a[1] + b[1]) / 2 - y); fz += k * ((a[2] + b[2]) / 2 - z); }
-        if (i === rigid && bendOf(F[i - 2], a, p) * o.bend > 0.8) for (const [k, c] of [2, 1, 0].entries()) { // carry on the way the head is going
+        if (!hard && i === rigid && bendOf(F[i - 2], a, p) * o.bend > 0.8) for (const [k, c] of [2, 1, 0].entries()) { // carry on the way the head is going
           const go = 0.4 * (2 * a[c] - F[i - 2][c] - p[c]); if (k === 0) fz += go; else if (k === 1) fy += go; else fx += go;
         }
       }
       // springs to the points on both sides; while growing, they push
-      const free = pushed < 0.25;
-      const rest = growing ? (free ? H * 1.3 : H * 1.06) : this.around > want * 1.15 ? H * 0.9 : H;
+      const free = pushed < 0.25 && !bad;
+      const rest = bad ? H * 0.75 : growing ? (free ? H * 1.3 : H * 1.06) : this.around > want * 1.15 ? H * 0.9 : H;
       for (const e of [a, b]) {
         const dx = x - e[0], dy = y - e[1], dz = z - e[2], d = Math.hypot(dx, dy, dz) || 1e-6, k = 0.3 * (rest - d) / d;
         fx += dx * k; fy += dy * k; fz += dz * k;
