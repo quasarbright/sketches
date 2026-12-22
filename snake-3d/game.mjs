@@ -14,6 +14,7 @@ export const STEP = 0.16;         // the path is stored as points this far apart
 export const GAP = 1.4;           // the tail starts this far behind you, so a sharp turn can't hit your own neck
 const SMOOTH = 4;                 // each stored point is averaged with this many on each side
 const FRONT_ROUND = 0.6, TAPER = 4;
+export const LUMPS = 10;           // how many swallowed eggs can show at once
 
 const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -75,10 +76,10 @@ export const RADIUS_GLSL = `
   }
   // x: where the bite is, y: whether there is one, z: how hard it's squeezed
   uniform vec3 uBite;
-  uniform vec2 uGulp[3]; // eggs on their way down: where each is, and how big a lump it makes
+  uniform vec2 uGulp[${LUMPS}]; // eggs on their way down, newest first: where each is, and how big a lump it makes
   float lump(float arc) {
     float k = 1. - uBite.z * exp(-pow((arc - uBite.x) / .4, 2.));
-    for (int i = 0; i < 3; i++) k += uGulp[i].y * exp(-pow((arc - uGulp[i].x) / .5, 2.));
+    for (int i = 0; i < ${LUMPS}; i++) if (uGulp[i].y > 0.) k += uGulp[i].y * exp(-pow((arc - uGulp[i].x) / .5, 2.));
     return k;
   }
   float radiusAt(float arc) {

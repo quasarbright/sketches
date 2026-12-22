@@ -7,13 +7,13 @@ import * as THREE from "three";
 // high the lips sit. The lips rise at the back, which is the smile.
 const SIZE = 1.15;
 const ROWS = [
-  [-1.16, 0.00, 0.00, 0.00, -0.04],
-  [-1.14, 0.17, 0.11, 0.08, -0.042],
-  [-1.05, 0.33, 0.23, 0.14, -0.06],
-  [-0.86, 0.50, 0.36, 0.20, -0.10],
-  [-0.55, 0.655, 0.475, 0.26, -0.135],
-  [-0.25, 0.69, 0.52, 0.30, -0.07],
-  [0.02, 0.635, 0.475, 0.37, 0.07],   // the corners of the mouth, where the jaws hinge
+  [-1.16, 0.000, 0.000, 0.000, -0.050],
+  [-1.15, 0.180, 0.140, 0.075, -0.050],
+  [-1.07, 0.300, 0.245, 0.125, -0.056],  // a blunt, rounded nose
+  [-0.92, 0.375, 0.300, 0.175, -0.075],
+  [-0.68, 0.520, 0.400, 0.230, -0.100],
+  [-0.34, 0.660, 0.495, 0.290, -0.075],  // widest at the back of the jaw
+  [0.02, 0.620, 0.470, 0.355, 0.055],   // the corners of the mouth, where the jaws hinge
   [0.26, 0.49, 0.42, 0.40, 0.01],
   [0.44, 0.38, 0.37, 0.37, 0.00],     // from here it's inside the neck, so a sharp turn doesn't show its edge
   [0.62, 0.20, 0.20, 0.20, 0.00],
@@ -28,6 +28,12 @@ const line = (f) => new THREE.CatmullRomCurve3(ROWS.map(f), false, "centripetal"
 const above = line((r) => new THREE.Vector3(r[0], r[1], r[2])), below = line((r) => new THREE.Vector3(r[3], r[4], 0));
 const rowAt = (t) => { const a = above.getPoint(t), b = below.getPoint(t), up = (x) => Math.max(0, x); return { z: a.x, wide: up(a.y), up: up(a.z), down: up(b.x), lip: b.y }; };
 
+// the first green stretch runs a bit longer on the face, so the eyes sit on green and not on the dark ring
+const alongTop = [0];
+for (let i = 1; i <= 200; i++) { const a = rowAt((i - 1) / 200), b = rowAt(i / 200); alongTop.push(alongTop[i - 1] + Math.hypot(b.z - a.z, 0.7 * (b.up + b.lip - a.up - a.lip))); }
+const at = (t) => { const i = Math.min(199, Math.floor(t * 200)), f = t * 200 - i; return alongTop[i] * (1 - f) + alongTop[i + 1] * f; };
+const ringAt = (t) => { const u = at(t) / alongTop[200]; return u - 0.1 * Math.sin(Math.PI * u); };
+
 /** A sheet from row t0 to row t1, arching from the right lip over to the left one. h(row, k, t) is the
  *  height at angle k * PI; negative goes below the lips. The scales keep the size they have on the body. */
 function sheet(t0, t1, rings, sides, h, facesDown, narrow = 1) {
@@ -37,8 +43,8 @@ function sheet(t0, t1, rings, sides, h, facesDown, narrow = 1) {
     const girth = Math.hypot(r.wide, h(r, 0.5, 1)) / Math.SQRT2 / NECK / 2, belly = h(r, 0.5, 1) < 0;
     for (let j = 0; j <= sides; j++) {
       const k = j / sides;
-      pos.push(Math.cos(k * Math.PI) * r.wide * narrow, r.lip + h(r, k, t) * narrow, r.z);
-      uv.push(belly ? (0.5 - k) * girth : 0.5 + (k - 0.5) * girth, 1 - (r.z + NOSE) / (ROWS[LAST][0] + NOSE));
+      pos.push(Math.cos(k * Math.PI) * r.wide * narrow, r.lip + h(r, k, t) * narrow, r.z + (narrow < 0.96 ? 0.05 * (1 - t / CORNER) : 0)); // the lining sits just inside the lips
+      uv.push(belly ? (0.5 - k) * girth : 0.5 + (k - 0.5) * girth, 1 - ringAt(t));
     }
   }
   for (let i = 0; i < rings; i++) for (let j = 0; j < sides; j++) {
@@ -72,7 +78,7 @@ function join(parts) {
   return g;
 }
 
-const EYE = { x: 0.443, y: 0.173, z: -0.69, r: 0.328, out: 0.8, up: 0.32 }; // set into the skull, looking out and up
+const EYE = { x: 0.452, y: 0.125, z: -0.80, r: 0.165, out: 1.0, up: 0.3 }; // small shiny beads, wide on the sides
 const TONGUE = { long: 0.95, fork: 0.62, rows: 22, sides: 6 };
 
 /** Flatten whatever part of a shape hangs into the mouth. */
@@ -118,15 +124,23 @@ export function createHead() {
   }
   part(group, sheet(CORNER, 1, 16, 36, CHIN, true), scalp); // under the neck: stays put when the mouth opens
   const ball = (x, y, z, r, sx = 1, sy = 1, sz = 1) => new THREE.SphereGeometry(r, 24, 16).scale(sx, sy, sz).translate(x, y, z);
+  // little fangs, whose tips show over the lower lip even when the mouth is shut
+  const fang = (s) => {
+    const g = new THREE.ConeGeometry(0.046, 0.2, 16, 8), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const t = 0.5 + p.getY(i) / 0.2; p.setZ(i, p.getZ(i) + 0.05 * t * t); } // curved back toward the tip
+    g.rotateZ(Math.PI); g.computeVertexNormals();
+    // rooted in the edge of the upper lip, just outside the lower one, so nothing covers the join
+    let t = 0; while (rowAt(t).z < -1.165) t += 0.001;
+    const lip = rowAt(t);
+    return g.translate(s * (lip.wide - 0.026), lip.lip + 0.003 - 0.1, lip.z);
+  };
   const face = [[sheet(0, CORNER, 40, 28, ROOF, true, 0.95), "#ff8fa0"], [ball(0, 0.035, -0.115, 1, 0.575, 0.345, 0.138), "#a8324a"]];
   for (const s of [-1, 1]) {
-    // each eye is caps on one ball: a green rim, then white, gold, the pupil and two shines
-    const cap = (size, angle, right = 0, high = 0) => new THREE.SphereGeometry(EYE.r * size, 36, 16, 0, Math.PI * 2, 0, angle)
+    // each eye is a black bead with one bright shine
+    const cap = (size, angle, right = 0, high = 0) => new THREE.SphereGeometry(EYE.r * size, 28, 14, 0, Math.PI * 2, 0, angle)
       .rotateX(-Math.PI / 2 + high).rotateY(-s * right).rotateX(EYE.up).rotateY(-s * EYE.out).translate(s * EYE.x, EYE.y, EYE.z);
-    face.push([aboveLips(cap(1, 1.62)), "#1c6a45"], [cap(1.006, 1.17), "#fff6d6"], [cap(1.012, 1.02), "#ffd23f"], [cap(1.024, 0.8), "#0d120e"],
-      [cap(1.04, 0.23, -0.28, 0.32), "#ffffff"], [cap(1.04, 0.1, 0.28, -0.24), "#ffffff"],
-      [ball(s * 0.15, 0.144, -1.248, 0.03), "#0d120e"],
-      [ball(s * 0.765, -0.006, -0.39, 1, 0.035, 0.075, 0.115), "#ff8f9c"]);
+    face.push([ball(s * EYE.x, EYE.y, EYE.z, EYE.r), "#0a0d0b"], [cap(1.03, 0.28, -0.3, 0.42), "#ffffff"],
+      [ball(s * 0.12, 0.09, -1.312, 0.03, 1, 0.8, 0.8), "#0a0d0b"], [fang(s), new THREE.Color(2.1, 2.05, 1.9)]);
   }
   part(top, join(face), painted);
 

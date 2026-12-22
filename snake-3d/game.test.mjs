@@ -90,7 +90,7 @@ test("a bent neck stays joined to the body and puts the head where it's told", a
   const g = G.newGame(() => 0.5);
   g.egg = [6, 6, 6];
   for (let i = 0; i < 60; i++) { G.turn(g, 0.05, 0); G.advance(g, 1 / 60); }
-  const tip = G.vec.add(g.pos, g.fwd, -0.8), bent = bendNeck(g, G.endOf(g))(tip, g.fwd, g.up, 240);
+  const tip = G.vec.add(g.pos, g.fwd, -0.8), bent = bendNeck(g, G.endOf(g), tip, g.fwd, g.up);
   const line = [G.tailPoint(g, bent.from - 1).p, ...bent.points.map((q) => q.p), bent.tip.p];
   for (let i = 1; i < line.length; i++) {
     const gap = Math.hypot(...G.vec.sub(line[i], line[i - 1]));
@@ -99,15 +99,9 @@ test("a bent neck stays joined to the body and puts the head where it's told", a
   assert.deepEqual(bent.tip.p, tip);
 });
 
-test("the camera's way to the bite and out of the room keeps clear of the snake", async () => {
+test("the camera's way out of the room keeps clear of the snake", async () => {
   const { planWatch, along } = await import("./watch.mjs");
-  const body = Array.from({ length: 60 }, (_, i) => [0, 0, i * G.STEP - 4.8]); // a straight tail, hit from +x
-  const plan = planWatch({
-    body, neck: [], heads: [[1.2, 0, 0]], eye: [0.4, 0, 0], fwd: [-1, 0, 0],
-    at: [0, 0, 0], dir: [-1, 0, 0], over: [0, 1, 0], side: [0, 0, 1], far: [-20, 8, 3],
-  });
-  for (let i = 0; i <= 40; i++) {
-    assert.ok(plan.room(along(plan.start, plan.viaIn, plan.seat, i / 40)) > (i > 2 ? 0.1 : -0.8), "on the way in");
-    assert.ok(plan.room(along(plan.seat, plan.viaOut, [-20, 8, 3], i / 40)) > 0.1, "on the way out");
-  }
+  const body = Array.from({ length: 60 }, (_, i) => [0, 0, i * G.STEP - 4.8]); // a straight tail, bitten from +x
+  const far = [-20, 8, 3], plan = planWatch({ body, tail: body, head: [1.2, 0, 0], at: [0, 0, 0], dir: [-1, 0, 0], over: [0, 1, 0], side: [0, 0, 1], far });
+  for (let i = 0; i <= 40; i++) assert.ok(plan.room(along(plan.seat, plan.via, far, i / 40)) > 0.1);
 });
