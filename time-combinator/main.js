@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797912954";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797912954";
-import { LEVELS } from "./levels.js?v=1797912954";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797913863";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797913863";
+import { LEVELS } from "./levels.js?v=1797913863";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -465,11 +465,13 @@ function showSolved(s) {
   const i = LEVELS.findIndex((l) => l.id === S.levelId);
   const next = i >= 0 ? LEVELS[i + 1] : null;
   const allDone = LEVELS.every((l) => S.solved.has(l.id));
-  // the loop starts replaying behind the card right away; "watch it" just gets the card out of the way
-  // (once the last step's slide and the goal flash have landed)
+  // the replay carries on behind the card from the turn you finished on; "watch it" just gets the
+  // card out of the way. With turns still to come it follows straight on from your last step; if you
+  // finished on the last one, the goal flash lands before it jumps back to t=0
   const g0 = S.game;
-  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) { S.replay = { t0: performance.now(), laps: 0 }; updateHint(); } }, STEP_MS + 500);
-  const watch = { label: "watch it", run: () => { fadeCard(); if (!S.replay) { S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = null; } } };
+  const more = liveEndTurn(S.settle.sim) < loopEnd(S.settle.sim);
+  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS + (more ? 0 : 500));
+  const watch = { label: "watch it", run: () => { fadeCard(); if (!S.replay) startReplay(); } };
   const levels = { label: "levels", run: () => showScreen("levels") };
   if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
   if (isEdited()) {
@@ -998,6 +1000,23 @@ function drawCopy(ctx, c, px, py, s, o) {
   }
 }
 
+const REPLAY_TURN = 300;
+// The replay's last turn. When the last thing that happens is someone stepping into a portal, the
+// frame after that step (portal sealed, nobody there) is the same moment as t=0 coming round again:
+// skip it so the loop is seamless
+function loopEnd(sim) {
+  const end = sim.frames.length - 1;
+  return end > 0 && sim.copies.some((c) => c.gone === end) ? end - 1 : end;
+}
+// the replay picks up from the turn on screen (Mike), then goes round from t=0
+function startReplay() {
+  // from the skipped frame (someone just went into a portal) the next moment is t=0
+  const sim = S.settle.sim, turn = shownTurn(sim), from = turn > loopEnd(sim) ? 0 : turn;
+  if (from) S.viewTurn = from;
+  S.replay = { t0: performance.now() - from * REPLAY_TURN, laps: 0 };
+  updateHint();
+}
+
 function render() {
   requestAnimationFrame(render);
   if (!S.L) return;
@@ -1005,12 +1024,7 @@ function render() {
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
     const sim = S.settle.sim, looped = true;
-    // when the last thing that happens is someone stepping into a portal, the frame after that step
-    // (portal sealed, nobody there) is the same moment as t=0 coming round again: skip it so the
-    // loop is seamless
-    let end = sim.frames.length - 1;
-    if (end > 0 && sim.copies.some((c) => c.gone === end)) end--;
-    const TURN = 300, PAUSE = 0; // Mike: loop straight back, no hold
+    const end = loopEnd(sim), TURN = REPLAY_TURN, PAUSE = 0; // Mike: loop straight back, no hold
     const wasHolding = S.replay.holding;
     S.replay.holding = false;
     let t = Math.floor((performance.now() - S.replay.t0) / TURN);

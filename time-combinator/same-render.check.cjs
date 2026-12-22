@@ -1,4 +1,4 @@
-// node time-combinator/same-render.check.cjs <page url>
+// node time-combinator/same-render.check.cjs <page url> [level ids]
 // Plays every level's solution live, then watches its replay loop twice, and checks that:
 //  1. live play and the replay draw the same step (every copy's slide, from where to where) for
 //     every turn they share;
@@ -6,7 +6,7 @@
 //     jump back to t=0) slides there instead of skipping.
 const {chromium}=require('playwright');
 const K={up:'ArrowUp',down:'ArrowDown',left:'ArrowLeft',right:'ArrowRight',wait:' '};
-const grab=()=>{const S=__tc.S;return {turn:document.querySelector('#clock svg').getAttribute('aria-label'),moves:(S.anim?S.anim.moves:[]).map(m=>[m.c.k,m.from,m.to,!!m.leaving,!!m.fadeIn]).sort((a,b)=>a[0]-b[0]||+a[3]-+b[3]),vt:S.viewTurn}};
+const grab=()=>{const S=__tc.S;return {turn:'t='+(S.viewTurn??S.game.tapes[S.game.live].length),moves:(S.anim?S.anim.moves:[]).map(m=>[m.c.k,m.from,m.to,!!m.leaving,!!m.fadeIn]).sort((a,b)=>a[0]-b[0]||+a[3]-+b[3]),vt:S.viewTurn}};
 (async()=>{const b=await chromium.launch();const p=await b.newPage({viewport:{width:900,height:700}});const errs=[];p.on('pageerror',e=>errs.push(e.message));
 await p.goto(process.argv[2]+'?v='+Date.now());await p.waitForTimeout(700);
 let bad=0;const ids=await p.evaluate(()=>__tc.LEVELS.filter(l=>l.solution).map(l=>l.id));
@@ -14,7 +14,8 @@ const rep_=(a,n)=>Array(n).fill(a);
 // other ways through, for orders the levels' own solutions don't cover. Two plates with the middle
 // stretch of you the last one into a portal (Mike's bug: it skipped that step in the replay)
 const EXTRA=[['two-plates',[[...rep_('right',5),...rep_('wait',8),'down','down','left'],[...rep_('wait',4),'up','up','left','left',...rep_('wait',6),'down','down','left','left'],['right','right','right',...rep_('wait',5),'down','down']]]];
-const cases=ids.map(id=>[id,null]).concat(EXTRA);
+const only=process.argv.slice(3);
+const cases=ids.map(id=>[id,null]).concat(EXTRA).filter(([id])=>!only.length||only.includes(id));
 for(const [id,given] of cases){
   await p.evaluate(id=>{const L=__tc.LEVELS.find(l=>l.id===id);__tc.playLevel(L)},id);
   const sol=given||await p.evaluate(id=>__tc.LEVELS.find(l=>l.id===id).solution,id);
@@ -34,7 +35,7 @@ for(const [id,given] of cases){
         if(at<bt){sim.copies.forEach(c=>{if(c.gone===bt+1&&B.copies[c.k].here)out.push([c.k,B.copies[c.k].pos])})}
         else A.copies.forEach((c,i)=>{const p=B.copies[i];if(p&&p.here&&!c.here)out.push([c.k,p.pos])});return out},[last??0,r.vt]);
       for(const [k,pos] of last==null?[]:need){n++;if(!r.moves.some(m=>m[1]===pos&&m[1]!==m[2]&&(m[0]===k||m[0]===k+1))){bad++;console.log(id,'SKIP: copy',k,'does not slide on the step to',r.turn);}}
-      if(!rep[r.turn]&&r.vt>(last??-1))rep[r.turn]=r;
+      if(!rep[r.turn]&&last!=null&&r.vt>last)rep[r.turn]=r; // the replay starts on the turn you finished, with no step to compare
       last=r.vt;
     }
     await p.waitForTimeout(10);
