@@ -23,7 +23,7 @@ export function tidy(g) {
 export const PLAYERS = {
   autopilot: (g) => ({ steer: () => G.autopilot(g, DT) }),
   free: (g, o) => new FreeAI(g, o),
-  loop: (g, o) => new LoopAI(g, { routes: false, pregrow: 6000, spare: 5000, ...o }),
+  loop: (g, o) => new LoopAI(g, { routes: false, pregrow: 2000, spare: 5000, most: 1450, ...o }),
   both: (g, o) => new LoopAI(g, o),
 };
 
