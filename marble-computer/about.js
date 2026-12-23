@@ -136,7 +136,7 @@ export function startDiagrams(el) {
       renderer.setPixelRatio(1); renderer.setSize(w, h, false);
       x.rig.camera.aspect = w / h; x.rig.camera.updateProjectionMatrix(); x.rig.place();
       x.world.update(x.sim, x.t, x.rig.camera, x.rig.dist);
-      renderer.render(x.world.scene, x.rig.camera);
+      x.world.render(renderer, x.rig.camera, x.rig.cell(h));
       x.canvas.getContext("2d").drawImage(renderer.domElement, 0, 0);
     }
   };

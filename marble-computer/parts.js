@@ -8,6 +8,7 @@ export const PARTS = [
   { kind: "gate", name: "Gate", key: "5", does: "A seesaw. Marbles that drop on it roll off the low side. One that rolls in from the low side tips it over." },
   { kind: "plate", name: "Plate", key: "6", does: "Track with a plate in it. A marble rolls over the plate and pulls its cord." },
   { kind: "pad", name: "Jump Pad", key: "7", does: "Throws marbles to its landing cell. Drag the green ring to aim it." },
+  { kind: "lift", name: "Lift", key: "", does: "Carries marbles straight up, one per beat. Stack a few: marbles get on at the bottom and roll out the way the top one points." },
   { kind: "stopper", name: "Stopper", key: "8", does: "Track that holds marbles. Each pull on its cord lets one go." },
   { kind: "lamp", name: "Lamp", key: "9", does: "Goes on or off each time its cord is pulled." },
   { kind: "switch", name: "Switch", key: "0", does: "Click it while the machine runs to pull its cord." },

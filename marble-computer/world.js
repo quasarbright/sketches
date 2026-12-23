@@ -6,11 +6,12 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS, ONE_WAY } from "./engine.js";
 import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
+import { bloom } from "./bloom.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
-  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596",
+  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63",
 };
 // mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
 // marbles and dark grid lines all show up on it
@@ -34,7 +35,7 @@ function groundMap() {
   ground = new THREE.CanvasTexture(c); ground.colorSpace = THREE.SRGBColorSpace; ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 8;
   return ground;
 }
-export const CORDS = ["#ff2e7e", "#19c3ff", "#ffe100", "#8a3dff", "#ff7300", "#ffffff"];
+export const CORD = { rest: "#a01228", lit: "#ff5cb0" };
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
 // ---------- shapes ----------
@@ -88,6 +89,17 @@ const SHAPES = {
   stopper: (open) => [...tray(open, COLORS.stopper, true), box(0.34, 0.18, -0.12, 0.47, 0.19, 0.12, "#2c2150")],
   switch: () => { const c = COLORS.switch; return [box(-0.42, 0, -0.32, 0.42, 0.2, 0.32, c), box(-0.34, 0.2, -0.24, 0.34, 0.27, 0.24, dark(c, 0.75)), box(-0.27, 0.27, -0.055, 0.27, 0.275, 0.055, "#10141d")]; },
   lamp: () => { const c = COLORS.lamp; return [box(-0.36, 0, -0.36, 0.36, 0.12, 0.36, c), can(0.24, 0.24, 0.12, 0.2, "#c9a24a"), can(0.2, 0.2, 0.2, 0.3, dark("#c9a24a", 0.8))]; },
+  // four posts, with a floor at the bottom and a lid at the top
+  lift(ends) {
+    const c = COLORS.lift, w = dark(c, 0.8), out = [];
+    for (const x of [-1, 1]) for (const z of [-1, 1]) {
+      out.push(box(Math.min(x * G, x * 0.37), 0, Math.min(z * G, z * 0.37), Math.max(x * G, x * 0.37), 1, Math.max(z * G, z * 0.37), c));
+      out.push(box(Math.min(x * 0.37, x * 0.33), 0, z * 0.42 - 0.02, Math.max(x * 0.37, x * 0.33), 1, z * 0.42 + 0.02, "#3a4152"));   // the chain
+    }
+    if (ends[0]) out.push(box(-G, 0, -G, G, 0.125, G, w));
+    if (ends[1]) out.push(box(-G, 0.8, -G, G, 1, G, w), chevron(dark(c, 0.5)).translate(0, 0.82, 0));
+    return out;
+  },
   // planks with a frame around them
   wall() {
     const c = COLORS.wall, out = [box(-0.44, 0.03, -0.44, 0.44, 0.97, 0.44, dark(c, 0.5))];
@@ -235,18 +247,17 @@ function glass(id) {
   return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.15 }));
 }
 const envs = new WeakMap();
-const bulbGeo = new THREE.SphereGeometry(0.33, 28, 20), beadGeo = new THREE.SphereGeometry(0.1, 14, 10), beadMat = new THREE.MeshBasicMaterial({ color: "#fff" });
-// A cord fills with light from one end to the other: `fill` is how far it has got, from the end `back`
-// says, and `heat` how bright it is.
-function cordMat(color, faint) {
-  const m = new THREE.MeshBasicMaterial({ color, transparent: faint, opacity: faint ? 0.2 : 1 });
-  m.userData = { fill: { value: 0 }, back: { value: 0 }, heat: { value: 0 } };
+const bulbGeo = new THREE.SphereGeometry(0.33, 28, 20);
+// A cord fills up with pink from one end: `fill` is how far it has got, from the end `back` says, and
+// `heat` how pink that part is. While `only` is on, just the glowing part is drawn, for the bloom.
+function cordMat(faint, only) {
+  const m = new THREE.MeshBasicMaterial({ color: CORD.rest, transparent: faint, opacity: faint ? 0.2 : 1 });
+  m.userData = { fill: { value: 0 }, back: { value: 0 }, heat: { value: 0 }, only, pink: { value: new THREE.Color(CORD.lit) } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, m.userData);
-    s.vertexShader = s.vertexShader.replace("void main() {", "varying float along; uniform float fill, back, heat;\nvoid main() {\nalong = back > .5 ? 1. - uv.x : uv.x;")
-      .replace("#include <begin_vertex>", "vec3 transformed = position + normal * .022 * heat * step(along, fill);");
-    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float along; uniform float fill, heat;\nvoid main() {")
-      .replace("#include <opaque_fragment>", "outgoingLight = mix(outgoingLight * (1. - .35 * heat), vec3(1., 1., .93), .88 * heat * step(along, fill));\n#include <opaque_fragment>");
+    s.vertexShader = s.vertexShader.replace("void main() {", "varying float along; uniform float back;\nvoid main() {\nalong = back > .5 ? 1. - uv.x : uv.x;");
+    s.fragmentShader = s.fragmentShader.replace("void main() {", "varying float along; uniform float fill, heat, only; uniform vec3 pink;\nvoid main() {")
+      .replace("#include <opaque_fragment>", "float on = heat * clamp((fill - along) / max(fwidth(along), 1e-5) + .5, 0., 1.);\noutgoingLight = only > .5 ? pink * on : mix(outgoingLight, pink, on);\n#include <opaque_fragment>");
   };
   return m;
 }
@@ -276,6 +287,8 @@ export class World {
     this.matFaint = this.mat.clone(); Object.assign(this.matFaint, { transparent: true, opacity: 0.13, depthWrite: false });
     this.matBad = this.mat.clone(); this.matBad.emissive.set("#ff2c3c"); this.matBad.emissiveIntensity = 0.75;
 
+    this.matFull = this.mat.clone(); this.matFull.color.set("#ff8a80"); this.matFull.emissive.set("#ff1f1f"); this.matFull.emissiveIntensity = 0.5;
+
     this.scene.add(new THREE.HemisphereLight("#dfe8ff", "#4b4038", 0.55));
     this.sun = new THREE.DirectionalLight("#fff1dc", 2.1);
     this.sun.castShadow = true;
@@ -283,6 +296,7 @@ export class World {
     this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.03;
     this.scene.add(this.sun, this.sun.target);
 
+    this.only = { value: 0 };   // see cordMat
     this.parts = new Map();     // id -> { sig, group, part, ... }
     this.cords = new Map();     // "a-b" -> { sig, mesh, a, b, points }
     this.marbles = new Map();   // marble id -> mesh
@@ -344,6 +358,7 @@ export class World {
     for (const p of design.parts.values()) {
       seen.add(p.id);
       let open = null;
+      if (p.kind === "lift") open = [-1, 1].map((k) => design.at(p.x, p.y + k, p.z)?.kind !== "lift");   // is it the bottom, is it the top
       if (["track", "plate", "stopper", "lever", "gate"].includes(p.kind)) {
         // the sides open in the world, then turned into the part's own space
         const w = [0, 1, 2, 3].map((d) => d === p.dir || (!ONE_WAY.has(p.kind) && d % 2 === p.dir % 2) || feeds(p, d));
@@ -369,17 +384,17 @@ export class World {
     const live = new Set();
     for (const [a, b] of design.cords) {
       const pa = design.parts.get(a), pb = design.parts.get(b), faint = level !== null && Math.max(pa.y, pb.y) > level;
-      const  k = a + "-" + b, color = CORDS[groups.get(a) % CORDS.length];
+      const  k = a + "-" + b, color = CORD.rest;
       const sig = JSON.stringify([pa.x, pa.y, pa.z, pa.kind, pb.x, pb.y, pb.z, pb.kind, color, faint]);
       live.add(k);
       if (this.cords.get(k)?.sig === sig) continue;
       this.dropCord(k);
       const curve = cordCurve(anchor(pa), anchor(pb));
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 7), cordMat(color, faint));
+      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.036, 8), cordMat(faint, this.only));
+      mesh.layers.enable(3);
       mesh.castShadow = !faint;
-      const bead = new THREE.Mesh(beadGeo, beadMat); bead.visible = false; mesh.add(bead);
       this.root.add(mesh);
-      this.cords.set(k, { sig, mesh, bead, curve, a, b, color, long: anchor(pa).distanceTo(anchor(pb)), points: curve.getPoints(28) });
+      this.cords.set(k, { sig, mesh, a, b, long: anchor(pa).distanceTo(anchor(pb)), points: curve.getPoints(28) });
     }
     for (const k of [...this.cords.keys()]) if (!live.has(k)) this.dropCord(k);
     this.fitSun();
@@ -398,10 +413,10 @@ export class World {
     const turned = new THREE.Group();
     if (p.dir !== undefined) turned.rotation.y = (-p.dir * Math.PI) / 2;
     group.add(turned);
-    const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = look !== "faint"; m.receiveShadow = true; to.add(m); return m; };
+    const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = look !== "faint"; m.receiveShadow = true; if (look !== "faint") m.layers.enable(1); to.add(m); return m; };
     // on the grass, parts that marbles fall through stand on legs, so there's a way out at the bottom
     const legs = p.y === 0 && this.grid && ["source", "tally", "trigger"].includes(p.kind);
-    add(shape(p.kind + (open ? open.map(Number).join("") : "") + (legs ? "-legs" : ""), () => SHAPES[p.kind](legs || open)));
+    const body = add(shape(p.kind + (open ? open.map(Number).join("") : "") + (legs ? "-legs" : ""), () => SHAPES[p.kind](legs || open)));
     if (p.kind === "lever" || p.kind === "gate") {
       const pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
       if (p.kind === "gate") {
@@ -443,6 +458,23 @@ export class World {
       const ch = () => chevron("#8a5f10").scale(0.8, 1, 0.8).translate(0, 0.05 - 0.144 - 0.036 + 0.001, 0);
       o.plate = add(shape("plate", () => [box(-0.25, 0, -0.25, 0.25, 0.05, 0.25, "#ffd36b"), ch()]));
     }
+    if (p.kind === "source") o.full = (on, shake) => {   // red while its way out is blocked, with a shudder each time it tries
+      if (look !== "faint" && look !== "ghost") body.material = on ? this.matFull : mat;
+      body.position.x = shake;
+    };
+    if (p.kind === "lift") {
+      const cup = () => add(shape("cup", () => [can(0.24, 0.28, -0.055, -0.005, "#efe9da"), can(0.2, 0.2, -0.006, 0, dark("#efe9da", 0.78)), box(-0.03, -0.045, -0.37, 0.03, -0.015, 0.37, "#8c93a3")]));
+      o.cup = cup();
+      if (open[0]) o.next = cup();   // the one coming up from under the floor
+      // `t` is how far the chain has moved, up to a cell
+      o.rise = (t) => {
+        // at the top a cup tips its marble out, and goes on up into the lid
+        o.cup.position.y = 0.18 + (open[1] ? 0.71 * smooth(0.4, 0.95, t) : t);
+        o.cup.rotation.z = open[1] ? -0.45 * (smooth(0, 0.3, t) - smooth(0.4, 0.62, t)) : 0;
+        if (o.next) { o.next.position.y = 0.18 - 1 + t; o.next.visible = t > 0.87; }
+      };
+      o.rise(0);
+    }
     if (p.kind === "stopper") o.peg = add(shape("peg", () => [box(0.35, 0, -0.1, 0.46, 0.24, 0.1, "#fff6e4"), box(0.345, 0.17, -0.105, 0.465, 0.26, 0.105, "#e2412f")]));
     if (p.kind === "switch") {
       o.handle = new THREE.Group(); o.handle.position.y = 0.2; turned.add(o.handle);
@@ -451,7 +483,7 @@ export class World {
     }
     if (p.kind === "lamp") {
       const m = new THREE.MeshStandardMaterial({ color: "#8f8b80", emissive: "#ffab2e", emissiveIntensity: 0, roughness: 0.25, transparent: see < 1, opacity: see });
-      const bulb = new THREE.Mesh(bulbGeo, m); bulb.position.y = 0.56; bulb.castShadow = !look; group.add(bulb);
+      const bulb = new THREE.Mesh(bulbGeo, m); bulb.position.y = 0.56; bulb.castShadow = !look; bulb.layers.enable(1); group.add(bulb);
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap(), color: "#ffb84a", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
       halo.position.y = 0.56; halo.scale.setScalar(2.1); group.add(halo);
       // `k` is how lit it is
@@ -495,7 +527,7 @@ export class World {
     let mesh = this.marbles.get(id);
     if (!mesh) {
       this.marbles.set(id, (mesh = new THREE.Mesh(marbleGeo, glass(id))));
-      mesh.castShadow = true; mesh.position.set(...at);
+      mesh.castShadow = true; mesh.layers.enable(1); mesh.position.set(...at);
       mesh.rotation.set(id * 1.7, id * 2.3, 0.6);
       this.scene.add(mesh);
     }
@@ -505,6 +537,12 @@ export class World {
     if (far > 1e-5 && far < 2) mesh.quaternion.premultiply(TURN.setFromAxisAngle(ROLL.divideScalar(far), far / RADIUS));
     mesh.position.set(...at);
     mesh.scale.setScalar(Math.max(0.001, size));
+  }
+
+  // draw it, with a glow around the cords that are lit
+  render(renderer, camera, cell) {
+    renderer.render(this.scene, camera);
+    if (this.lit) bloom(renderer, this, camera, cell);
   }
 
   faded(p) { return this.level !== null && p.y > this.level; }
@@ -526,12 +564,12 @@ export class World {
       const last = this.pulse?.sim === sim && this.pulse.beat === sim.beat - 1 ? this.pulse.runs : null;
       this.pulse = { sim, beat: sim.beat, of: this.design, runs, last };
     }
+    this.lit = false;
     for (const c of this.cords.values()) {
       const r = this.pulse.runs.get(c), was = this.pulse.last?.has(c), u = r ? Math.min(1, Math.max(0, (t - r.start) / (r.end - r.start))) : 0, { fill, back, heat } = c.mesh.material.userData;
-      c.bead.visible = u > 0 && u < 1 && !c.mesh.material.transparent;
-      if (c.bead.visible) c.bead.position.copy(c.curve.getPoint(r.back ? 1 - u : u));
       // full when the other end acts, and then it goes dark again
       if (r) { fill.value = u; back.value = r.back ? 1 : 0; heat.value = 1; } else { fill.value = was ? 1 : 0; heat.value = was ? 1 - smooth(0.05, 0.6, t) : 0; }
+      this.lit ||= heat.value > 0 && fill.value > 0;
     }
   }
 
@@ -562,6 +600,8 @@ export class World {
         o.pose(was ? -1 : 1, angle, Math.max(m ? 1 - smooth(0.25, 0.5, x) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0));
       }
       if (o.plate) o.plate.position.y = 0.175 - 0.04 * Math.max(m ? 1 - smooth(0.25, 0.5, over(m, marbleAt(sim, m, t))) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0);
+      if (o.full) o.full(sim.blocked.has(id), sim.tried.has(id) ? 0.05 * Math.sin(t * 6 * Math.PI) * (1 - t) : 0);
+      if (o.rise) o.rise(sim.beat && !sim.stuck.has(sim.top(p).id) ? t : 0);
       if (o.peg) {
         // down while it lets one by, and back up behind it
         const down = m ? 1 - smooth(0.75, 0.98, t) : sim.open.has(id) ? smooth(0, 0.5, t) : 0;
@@ -658,6 +698,8 @@ export class Rig {
     this.camera.matrix.makeBasis(...this.axes()); this.camera.quaternion.setFromRotationMatrix(this.camera.matrix);
     this.camera.updateMatrixWorld();
   }
+  // how many pixels tall a cell is where the camera is aimed
+  cell(height) { return height / (2 * this.dist * Math.tan((this.fov * Math.PI) / 360)); }
   // back up until the box fits in the part of the view the page's panels leave free, in pixels:
   // { w, h, left, right, top, bottom }. It never gets closer than `near`.
   fit(b, view, near = 6) {

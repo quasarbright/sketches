@@ -44,6 +44,20 @@ export function counter(bits = 5) {
   return d;
 }
 
+// The counter again, with a track and a lift to bring the marbles back instead of jump pads
+export function liftCounter(bits = 5, every = "once") {
+  const d = new Design(), levers = register(d, { x: 0, y: 1, z: 0, bits }), end = -2 * bits;
+  d.add("source", 3, 5, 0, { every });
+  for (let i = 3; i > 0; i--) d.add("ramp", i, i, 0, { dir: WEST });
+  d.add("track", end, 0, 0, { dir: SOUTH });   // the carry out of the last lever
+  for (let x = end; x < 4; x++) d.add("track", x, 0, 1, { dir: EAST });
+  d.add("track", 4, 0, 1, { dir: NORTH });
+  for (let y = 0; y < 5; y++) d.add("lift", 4, y, 0, { dir: WEST });
+  lamps(d, levers, 3);
+  weights(d, levers, 4);
+  return d;
+}
+
 // The part that adds: one marble per digit of a number falls on that digit's gate. A 1 sends it onto
 // the lever below, a 0 lets it fall past.
 function digits(d, { x, z, n, bits, every = "cord" }) {

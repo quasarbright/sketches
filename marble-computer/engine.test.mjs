@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Design, Sim, KINDS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { counter, adder, multiplier, EXAMPLES } from "./examples.js";
+import { counter, liftCounter, adder, multiplier, EXAMPLES } from "./examples.js";
 
 const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
 const number = (sim, levers) => levers.reduce((n, l, i) => n + (sim.bit(l) << i), 0);
@@ -76,10 +76,10 @@ test("a full ring of marbles keeps turning, and marbles head on don't pass throu
 test("marbles never crowd a cell, none go missing, and a copy does exactly the same, in crowded random machines", () => {
   let seed = 7;
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch"];
+  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch", "lift", "lift", "lift"];
   for (let round = 0; round < 80; round++) {
     const d = new Design();
-    for (let i = 0; i < 110; i++) {
+    for (let i = 0; i < 125; i++) {
       const y = rnd(6), k = kinds[rnd(kinds.length)];
       d.add(k, rnd(6), y, rnd(6), k === "source" ? { every: 1 + rnd(4) } : k === "pad" ? { tx: rnd(7) - 3, ty: 1 + rnd(5), tz: rnd(5) - 2 } : KINDS[k].turns ? { dir: rnd(4) } : {});
     }
@@ -101,7 +101,7 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
       }
       for (const m of s.marbles) if (m.seg.kind === "roll") {
         const [dx, dy, dz] = m.seg.to.map((v, i) => v - m.seg.from[i]);
-        assert.ok(Math.abs(dx) + Math.abs(dz) <= 1 && dy <= 0 && dy >= -1);
+        assert.ok(Math.abs(dx) + Math.abs(dz) <= 1 && dy >= -1 && (dy <= 0 || (dy === 1 && !dx && !dz)));
       }
       assert.equal(snap(s), snap(twin));
     }
@@ -250,4 +250,36 @@ test("a switch pulls its cord a beat after it's clicked, and lamps start the way
   s.step(); assert.deepEqual(now(), [true, false]);
   s.step(); assert.deepEqual(now(), [false, true], "near or far, both at once");
   run(s, 2); assert.ok(s.done);
+});
+
+test("the counter with a lift counts right, and 20 marbles keep its first lever busy", () => {
+  const d = liftCounter(), s = new Sim(d), seen = [];
+  for (let i = 0; i < 2500; i++) { s.step(); if (!s.pulls.length && !s.acted.size && s.marbles[0]?.y === 3 && seen.at(-1) !== shown(s, d)) seen.push(shown(s, d)); }
+  assert.ok(seen.length > 70); seen.forEach((n, i) => assert.equal(n, i % 32));
+  const e = liftCounter(5, 2), u = new Sim(e), src = kind(e, "source")[0], first = kind(e, "lever")[0];
+  let n = 0;
+  for (let i = 0; i < 1500; i++) { if (u.nextId > 20) src.every = "once"; u.step(); if (i >= 500) n += u.marbles.some((m) => m.seg.kind === "roll" && m.seg.from[0] === first.x && m.seg.from[1] === 1 && m.seg.from[2] === 0); }
+  assert.equal(u.marbles.length, 20); assert.ok(n > 850, `${n} of 1000`);
+});
+
+test("you get on a lift at the bottom, and it stops as one when the top can't get off", () => {
+  const d = new Design();
+  d.add("source", -2, 2, 0, { every: 2 }); d.add("track", -2, 0, 0, { dir: EAST }); d.add("track", -1, 0, 0, { dir: EAST });
+  for (let y = 0; y < 4; y++) d.add("lift", 0, y, 0, { dir: EAST });
+  d.add("track", 1, 3, 0, { dir: EAST }); const h = d.add("stopper", 2, 3, 0, { dir: EAST }), sw = d.add("switch", 5, 0, 5);
+  d.toggleCord(h.id, sw.id);
+  const s = new Sim(d); run(s, 60);
+  const up = () => s.marbles.filter((m) => m.x === 0).map((m) => m.y).sort().join();
+  const a = up(); assert.ok(a.endsWith("3")); run(s, 5); assert.equal(up(), a); assert.equal(s.stuck.size, 1);
+  s.press(sw.id); run(s, 3); assert.notEqual(s.marbles.filter((m) => m.x > 2).length, 0);
+  const side = new Design(); side.add("source", -1, 4, 0, once); side.add("track", -1, 2, 0, { dir: EAST });
+  for (let y = 0; y < 4; y++) side.add("lift", 0, y, 0, { dir: EAST });
+  const v = new Sim(side); run(v, 20); assert.equal(v.marbles[0].x, -1, "its sides are shut higher up");
+});
+
+test("a source with no room is blocked, and says so each time it tries", () => {
+  const d = new Design(); d.add("source", 0, 1, 0, { every: 4 }); d.add("stopper", 0, 0, 0, { dir: EAST });
+  const s = new Sim(d); let tries = 0, last = -1; const gaps = new Set();
+  for (let i = 0; i < 60; i++) { s.step(); if (s.tried.size) { if (last >= 0) gaps.add(i - last); last = i; tries++; } }
+  assert.ok(tries > 8); assert.deepEqual([...gaps], [4]); assert.ok(s.blocked.size);
 });

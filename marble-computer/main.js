@@ -1028,6 +1028,7 @@ document.addEventListener("cohesion-modal-open", (e) => { if (e.detail.className
 document.addEventListener("cohesion-modal-close", (e) => { if (e.detail.className?.includes("cohesion-about")) stopDiagrams(); });
 
 // ---------- go ----------
+const show = () => world.render(renderer, rig.camera, rig.cell(canvas.height));
 function pictures() {
   const w = new World(renderer, { floor: false }), r = new Rig(26);
   renderer.setPixelRatio(1); renderer.setSize(120, 120, false); renderer.setClearColor(0, 0);
@@ -1037,7 +1038,7 @@ function pictures() {
     w.setDesign(d);
     if (kind === "pad") w.parts.get(1).group.children.find((c) => c.isLine).visible = false;
     r.camera.aspect = 1;
-    r.target.set(0.5, { ramp: 0.55, source: 0.45, tally: 0.45, label: 0.42, wall: 0.5, bumper: 0.5, lamp: 0.42, switch: 0.32 }[kind] ?? 0.24, 0.5); r.dist = { ramp: 4.6, label: 2.8, wall: 4.4, bumper: 4.4, switch: 3.4 }[kind] ?? 3.9; r.yaw = -0.55; r.pitch = 0.55;
+    r.target.set(0.5, { ramp: 0.55, source: 0.45, tally: 0.45, label: 0.42, wall: 0.5, bumper: 0.5, lift: 0.5, lamp: 0.42, switch: 0.32 }[kind] ?? 0.24, 0.5); r.dist = { ramp: 4.6, label: 2.8, wall: 4.4, bumper: 4.4, lift: 4.4, switch: 3.4 }[kind] ?? 3.9; r.yaw = -0.55; r.pitch = 0.55;
     r.place();
     w.update(new Sim(d), 0, r.camera);
     renderer.render(w.scene, r.camera);
@@ -1079,7 +1080,7 @@ function frame(now) {
   dirty = false;
   rig.place();
   world.update(sim, Math.min(t, 1), rig.camera, rig.dist);
-  renderer.render(world.scene, rig.camera);
+  show();
   drawOver(); showPlay();
   if (world.easing) dirty = true;   // a switch is still moving
 }
@@ -1120,5 +1121,5 @@ window.marble = {
   rig, renderer, world, screen, gizmo, EXAMPLES,
   freeze(on) { playing = !on; },
   // for making clips: move on by `beats` and draw it right away
-  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); renderer.render(world.scene, rig.camera); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
+  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); show(); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
 };
