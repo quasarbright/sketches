@@ -18,7 +18,7 @@ const BRIGHT = {
     cap: "#64748c", capSide: "#46546a", capEdge: "#2a3445", capLight: "#94a5bd", drop: "rgb(173,184,198)",
     mortar: "#77869b", bricks: ["#a3b1c4", "#aebbcc", "#a9b6c8"], foot: "#3a475c", brickShade: "rgba(20,30,46,.28)",
   },
-  future: { soft: .2, line: .85, core: .3 }, // the line of where a past self is going
+  future: { soft: .2, line: .85, core: .3, off: "#e0102f" }, // the line of where a past self is going
   shadow: "rgba(30,42,62,.24)",
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
   door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
@@ -37,7 +37,7 @@ const BRIGHT = {
   robot: { sat: 78, light: 65, metal: "#5d6c81", face: "#0e1624", eyes: "#ffffff", lamp: "#ffab1a", glow: "255,170,30", glowing: .55 },
   cable: { case: "#17202e" },
   lines: ["#00b8a6", "#2b5cff", "#38b016"], // on the timeline, while a color's doors are open
-  sign: { back: "#ffffff", edge: "#8493a8", held: (S) => S.main },
+  sign: { back: "#ffffff", edge: "#8493a8", wait: "#3b485b", held: (S) => S.main },
 };
 // a plate that's up (`well`, `face`, `top`) and the arrows of a belt that's stopped
 for (const s of BRIGHT.sets) Object.assign(s, { well: s.dark, face: s.main, top: s.mid, arrow: s.dark, railOff: s.dark });
@@ -55,7 +55,7 @@ const DARK = {
     cap: "#4d5b74", capSide: "#2d384b", capEdge: "#05080d", capLight: "#7f90ad", drop: "#090c12",
     mortar: "#1b2331", bricks: ["#36435b", "#3f4d68", "#3a4862"], foot: "#111824", brickShade: "rgba(20,30,46,.28)",
   },
-  future: { soft: .2, line: .8, core: .35 },
+  future: { soft: .2, line: .8, core: .35, off: "#ff3b4e" },
   shadow: "rgba(0,0,0,.4)",
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
   door: { ...BRIGHT.door, sill: "#171e2b", way: "#2a3547" },
@@ -66,7 +66,7 @@ const DARK = {
   robot: { ...BRIGHT.robot, lamp: "#ffd98f", glow: "255,186,84", glowing: .5 },
   cable: { ...BRIGHT.cable, case: "#070b12" },
   lines: ["#2ce8cb", "#3f78ff", "#7dea45"],
-  sign: { back: "#0e1624", edge: "#45536b", held: (S) => S.on },
+  sign: { back: "#0e1624", edge: "#45536b", wait: "#cfd8e8", held: (S) => S.on },
 };
 // the look being drawn now: everything reads its colors from here as it draws, so it can change at any time
 export const K = {};

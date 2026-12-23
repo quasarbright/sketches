@@ -1,6 +1,6 @@
 // Little synthesized sounds, made on the fly with WebAudio (only the pickup is a file). One call per thing that
 // happens in a step; main.js works out what happened from the frames before and after.
-let ac = null, master = null;
+let ac = null, master = null; // none until the first tap or key press
 let muted = localStorage.getItem("tc:muted") === "1";
 export const isMuted = () => muted;
 export function setMuted(m) { muted = m; localStorage.setItem("tc:muted", m ? "1" : "0"); if (master) master.gain.value = m ? 0 : 1; }
@@ -14,31 +14,31 @@ function make() {
   return ac;
 }
 function ctx() {
-  if (!ac) make();
   if (ac && ac.state !== "running" && ac.state !== "closed") ac.resume().catch(() => {});
   return ac;
 }
 
-// iPhone (Chrome there is WebKit too): going to the background, a call or another app suspends or
-// interrupts the AudioContext, and it only comes back inside a tap. A context that won't come back
-// is thrown away and made again.
-let wokeAt = 0;
-function unlock() {
-  if (ac && (ac.state === "closed" || ac.state === "interrupted")) { try { ac.close(); } catch {} ac = null; }
-  const a = ctx(); if (!a) return;
+// iPhone (Chrome there is WebKit too): leaving the page, a call or another app stops the AudioContext, and one that
+// comes back can say "running" with its clock standing still. So a context is only ever made inside a tap or a key press, one from
+// before the page was left is never used again, and after every tap its clock is checked: if it isn't moving, the next tap makes another
+let stale = false, watch = 0;
+const drop = () => { if (ac) { try { ac.close(); } catch {} } ac = master = null; stale = false; };
+const GESTURE = (e) => !/^pointer/.test(e.type) || e.pointerType === "mouse"; // on a phone, only lifting the finger counts
+function unlock(e) {
+  if (!GESTURE(e)) return;
+  if (ac && (stale || ac.state === "closed" || ac.state === "interrupted")) drop();
+  if (!ac && !make()) return;
+  const a = ctx();
   // a silent blip inside the tap, which is what actually unlocks output on iOS
   const b = a.createBuffer(1, 1, 22050), src = a.createBufferSource(); src.buffer = b; src.connect(a.destination); src.start(0);
-  // if it still isn't running a moment after a tap, start over with a fresh context on the next one
-  const t = (wokeAt = performance.now());
-  setTimeout(() => { if (wokeAt === t && ac && ac.state !== "running") { try { ac.close(); } catch {} ac = null; } }, 400);
+  clearTimeout(watch); const t0 = a.currentTime;
+  watch = setTimeout(() => { if (ac === a && !document.hidden && (a.state !== "running" || a.currentTime <= t0)) stale = true; }, 500);
 }
 for (const ev of ["pointerdown", "touchend", "click", "keydown"]) window.addEventListener(ev, unlock, { capture: true, passive: true });
-// iOS can hand back a context after the page was in the background that says "running" but makes no
-// sound, so leaving the page throws it away; the next tap makes a fresh one
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden && ac) { try { ac.close(); } catch {} ac = null; }
-});
-window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
+const left = () => { clearTimeout(watch); drop(); };
+document.addEventListener("visibilitychange", () => { if (document.hidden) left(); });
+window.addEventListener("pagehide", left);
+window.addEventListener("pageshow", (e) => { if (e.persisted) left(); });
 // every sound below is scaled by this, to sit about as loud as Minesweeper
 const LOUD = 3.5;
 // the generated sounds in sounds/, decoded once and kept (a buffer outlives any one context)
@@ -208,8 +208,20 @@ Object.assign(themes.glass, {
   // picking something up: one short, dry "chk". Two made by hand sounded wrong to Mike (the second
   // "like a compressed airburst"), so this one is generated and trimmed
   key: () => sample("chk-e", 0.8),
+  step: () => steps[STEP](),
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
+// Steps (Mike: "just a little whoop sound, kinda like Baba Is You"): short, soft and rising. Every other one is a touch
+// lower, like two feet. The others are to compare, on the soundboard
+let foot = 0;
+const whoop = (f0, f1, dur, o) => { const d = (foot ^= 1) ? 1 : .92; tone(f0 * d, f1 * d, dur, { attack: 0.014, ...o }); };
+export const steps = {
+  a: () => whoop(300, 560, 0.085, { vol: 0.07 }),
+  b: () => whoop(420, 760, 0.06, { vol: 0.055 }),
+  c: () => { whoop(260, 430, 0.1, { type: "triangle", vol: 0.075 }); },
+  d: () => { whoop(300, 520, 0.08, { vol: 0.055 }); noise(0.06, { freq: 700, freq1: 1500, q: 1.2, vol: 0.05, attack: 0.02 }); },
+};
+export const STEP = "a";
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
 // the theme: ?theme= wins, then the last one picked on the soundboard
 let theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("tc:theme") || "glass";
