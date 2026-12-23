@@ -14,7 +14,7 @@ const { chromium } = require("playwright");
   for (const id of ids) {
     const out = await p.evaluate((id) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), problems = new Set(); let looked = 0, carried = 0; __tc.playLevel(lv); for (let i = 0; i < 20; i++) tick(16);
-      const look = (when) => { const f = __tc.frame(); for (const c of f?.copies || []) if (c.here) { const o = __tc.looks(c, 0, 0, 40); looked++; for (const [n, k] of [["batts", "battsIn"], ["keys", "keysIn"]]) { if (c[n]) carried++; if (Math.abs(o[k] - (c[n] ? 1 : 0)) > .02) problems.add(`${when}: self ${c.k} holds ${c[n] || 0} ${n}, drawn ${o[k].toFixed(2)}`); } } };
+      const look = (when) => { const f = __tc.frame(); for (const c of f?.copies || []) if (c.here) { const o = __tc.looks(c, 0, 0, 40); looked++; for (const n of ["batts", "keys"]) { if (c[n]) carried++; if (o[n] !== (c[n] || 0)) problems.add(`${when}: self ${c.k} holds ${c[n] || 0} ${n}, drawn ${o[n]}`); } } };
       let n = 0; for (const a of lv.solution.flat()) { __tc.act(a); n++; for (let i = 0; i < 100 && (S.anim || i < 25); i++) tick(16); if (S.mode === "play") look(`after press ${n}`); }
       if (!S.game.solved) problems.add("not solved");
       return { problems: [...problems].slice(0, 4), looked, carried };

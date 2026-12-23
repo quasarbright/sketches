@@ -7,7 +7,8 @@
 //          deadline (Mike), and the locker is open for just as long as it's true
 //   shut   after that turn nothing you put there could reach them, so it closes and everything in it stops
 //   plain  in a replay: a still, open tray in the same frame, with a battery in it or not
-// offer and full go from 0 to 1 (a picture of one, with nothing said, shows offer), and stood is how far someone covers it.
+// offer and full are 0 or 1 (a picture of one, with nothing said, shows offer): a battery is in it or it isn't, never
+// fading (Mike). stood is how far someone covers it, for the words.
 import { K } from "./look.js?v=1798069105";
 import { rings } from "./rings.js?v=1798069105";
 const HALF = .365; // from the middle to a side
@@ -30,11 +31,11 @@ export function lockerArt(c, o, { battery, T, faded, px }) {
   const lick = (off, amp, w, col, k, sp) => { loop(c, (a) => edge(a) + off + amp * live * (Math.sin(a * k + t * .4 * sp) * .6 + Math.sin(a * (k + 4) - t * .56 * sp) * .4)); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
   faded(c, live, () => { lick(.012, .02, .08, P.rim[0], 5, 2.6); lick(.004, .015, .046, P.rim[1], 7, -3.2); lick(-.004, .009, .018, P.rim[2], 6, 3.8); });
   faded(c, clear * (1 - plain) * (1 - Math.max(offer, full)), () => { if (o.when != null) T(c, `t≤${o.when}`, .5, .515, o.when > 9 ? .235 : .27, s > .5 ? P.shut : P.text); });
-  faded(c, clear * full, () => battery(c, .485, .5, .5, 999, 1));
+  faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
   // bent like a reflection in moving water, with a fainter one trailing behind
-  if (clear * offer > 0) {
+  if (offer > 0) {
     const n = Math.max(24, Math.ceil(px(c)));
-    faded(c, clear * offer, () => { faded(c, .1, () => c.drawImage(wobbly(n, battery, t - .55, 1.35), 0, 0, 1, 1)); faded(c, .92, () => c.drawImage(wobbly(n, battery, t, 1), 0, 0, 1, 1)); });
+    faded(c, offer, () => { faded(c, .1, () => c.drawImage(wobbly(n, battery, t - .55, 1.35), 0, 0, 1, 1)); faded(c, .92, () => c.drawImage(wobbly(n, battery, t, 1), 0, 0, 1, 1)); });
   }
   c.restore();
 }
