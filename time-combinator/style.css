@@ -358,3 +358,5 @@ body.editing .tc-edbar { display: flex; }
 
 /* a finger has no hover, so a label would only sit there after a tap */
 body.touch .cohesion-tip { display: none; }
+/* what a sign on the timeline means, over it */
+.tc-sign { position: fixed; z-index: 60; pointer-events: none; padding: 6px 10px; border-radius: 9px; white-space: nowrap; background: var(--panel); border: 1px solid var(--border); box-shadow: var(--shadow); color: var(--text); font: 600 .85rem/1.3 var(--font-ui); }
