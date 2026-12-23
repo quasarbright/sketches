@@ -23,7 +23,7 @@ class Bloom {
       uniforms: { near: { value: null }, wide: { value: null } }, vertexShader: quad, depthTest: false, depthWrite: false, transparent: true,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
       fragmentShader: `varying vec2 at; uniform sampler2D near, wide;
-        void main(){ gl_FragColor = vec4(min(vec3(1.), texture2D(near, at).rgb * 1.1 + texture2D(wide, at).rgb * 2.6), 1.); }`,
+        void main(){ gl_FragColor = vec4(min(vec3(1.), texture2D(near, at).rgb * 0.9 + texture2D(wide, at).rgb * 1.3), 1.); }`,
     });
     this.wide = this.a.clone();
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.blur); this.mesh.frustumCulled = false;
@@ -41,15 +41,16 @@ class Bloom {
     r.getDrawingBufferSize(this.size);
     const w = Math.ceil(this.size.x / SCALE), h = Math.ceil(this.size.y / SCALE);
     for (const t of [this.lit, this.a, this.b, this.wide]) if (t.width !== w || t.height !== h) t.setSize(w, h);
-    const alpha = r.getClearAlpha(), auto = r.autoClear, shadow = r.shadowMap.autoUpdate, layers = camera.layers.mask, env = world.scene.environment;
+    const alpha = r.getClearAlpha(), auto = r.autoClear, shadow = r.shadowMap.autoUpdate, layers = camera.layers.mask, back = world.scene.background;
+    world.scene.background = null;   // it would be painted into the glow, and light up the whole room
     r.getClearColor(this.color); r.setClearColor(0, 1); r.shadowMap.autoUpdate = false;
     r.setRenderTarget(this.lit); r.clear(); r.autoClear = false;
     // everything solid, in black, then the cords
     camera.layers.set(1); world.scene.overrideMaterial = black; r.render(world.scene, camera); world.scene.overrideMaterial = null;
     world.only.value = 1; camera.layers.set(3); r.render(world.scene, camera); world.only.value = 0;
-    camera.layers.mask = layers; r.autoClear = true;
-    const px = Math.min(3, Math.max(0.5, cell * 0.028 / SCALE));
-    this.soften(r, this.lit, this.a, px); this.soften(r, this.a, this.wide, px * 2.6);
+    camera.layers.mask = layers; r.autoClear = true; world.scene.background = back;
+    const px = Math.min(2, Math.max(0.4, cell * 0.018 / SCALE));
+    this.soften(r, this.lit, this.a, px); this.soften(r, this.a, this.wide, px * 2);
     this.lay.uniforms.near.value = this.a.texture; this.lay.uniforms.wide.value = this.wide.texture;
     r.autoClear = false; this.pass(r, this.lay, null);
     r.autoClear = auto; r.shadowMap.autoUpdate = shadow; r.setClearColor(this.color, alpha);

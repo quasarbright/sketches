@@ -332,7 +332,7 @@ export class World {
     this.root = new THREE.Group(); this.scene.add(this.root);
     this.level = null;
     // the nearest few lit lamps really shine on what's around them
-    this.shine = floor ? Array.from({ length: 4 }, () => { const l = new THREE.PointLight("#ffb14a", 0, 5, 1.6); this.scene.add(l); return l; }) : [];
+    this.shine = floor ? Array.from({ length: 4 }, () => { const l = new THREE.PointLight("#ffb14a", 0, 3, 1.6); this.scene.add(l); return l; }) : [];
     if (floor) this.addFloor();
     if (floor && Object.hasOwn(ROOMS, room)) this.setRoom(room);
   }
@@ -561,7 +561,7 @@ export class World {
       const m = new THREE.MeshStandardMaterial({ color: "#8f8b80", emissive: "#ffab2e", emissiveIntensity: 0, roughness: 0.25, transparent: see < 1, opacity: see });
       const bulb = new THREE.Mesh(bulbGeo, m); bulb.position.y = 0.56; bulb.castShadow = !look; bulb.layers.enable(1); group.add(bulb);
       const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowMap(), color: "#ffb84a", transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
-      halo.position.y = 0.56; halo.scale.setScalar(2.1); group.add(halo);
+      halo.position.y = 0.56; halo.scale.setScalar(1.5); group.add(halo);
       // `k` is how lit it is
       o.glow = (k) => { m.emissiveIntensity = 1.5 * k; m.color.copy(OFF).lerp(LIT, k); halo.material.opacity = 0.6 * k * see; halo.visible = k > 0.01; };
       o.glow(p.on ? 1 : 0);
@@ -579,12 +579,12 @@ export class World {
       const ink = "#1b1a18", t = words(noteName(p.pitch), { color: ink, size: 128 }), tall = Math.min(0.4, 0.62 / t.userData.ratio), name = new THREE.Mesh(new THREE.PlaneGeometry(tall * t.userData.ratio, tall), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
       name.rotation.set(-Math.PI / 2, 0, 0); name.position.set(0, 0.184, 0); group.add(name);
       if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.5, 1, 0.62).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.7 }))).children.at(-1).position.x = 0.07;
-      const own = m.emissiveIntensity, rest = m.color.clone(), glow = m.emissive.clone(), hot = rest.clone().lerp(new THREE.Color("#fff"), 0.45);
+      const own = m.emissiveIntensity, rest = m.color.clone(), glow = m.emissive.clone(), hot = rest.clone().lerp(new THREE.Color("#fff"), 0.22);
       // `k` is how hard it's still ringing, `t` how many beats ago it was struck
       o.ring = (k, t) => {
         bar.position.y = -0.012 * k * Math.cos(t * 11); bar.rotation.z = 0.012 * k * Math.sin(t * 9); name.position.y = 0.184 + bar.position.y;
-        m.color.copy(rest).lerp(hot, k); m.emissive.copy(glow).lerp(hot, k); m.emissiveIntensity = own + 0.75 * k;
-        aura.visible = k > 0.01 && look !== "faint"; aura.material.color.copy(hot).multiplyScalar(0.85 * k);
+        m.color.copy(rest).lerp(hot, k); m.emissive.copy(glow).lerp(hot, k); m.emissiveIntensity = own + 0.42 * k;
+        aura.visible = k > 0.01 && look !== "faint"; aura.material.color.copy(hot).multiplyScalar(0.55 * k);
       };
     }
     if (p.kind === "tally") {
