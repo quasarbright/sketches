@@ -4,6 +4,7 @@
 // Each one is a silhouette (for the "this one is you" outline) and a painting, in tile units.
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const O = (c, x, y, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); };
+const P = (c, pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach((p, i) => c[i ? "lineTo" : "moveTo"](...p)); c.closePath(); c.fill(); };
 const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; };
 const DARK = "#2b3444", SKIN = "#f0bf98", FACE = "#141b2c";
 
@@ -13,6 +14,21 @@ export function digits(c, str, x, y, h, on, off) {
   const w = h * .52, gap = h * .27, tw = h * .155, W = str.length * w + (str.length - 1) * gap; c.lineCap = "round"; c.lineWidth = tw;
   const i = tw * .55, at = { a: [i, 0, w - i, 0], b: [w, i, w, h / 2 - i], c: [w, h / 2 + i, w, h - i], d: [i, h, w - i, h], e: [0, h / 2 + i, 0, h - i], f: [0, i, 0, h / 2 - i], g: [i, h / 2, w - i, h / 2] };
   [...str].forEach((ch, n) => { const X = x - W / 2 + n * (w + gap), Y = y - h / 2; if (ch === "=") { c.strokeStyle = on; for (const k of [.36, .68]) { c.beginPath(); c.moveTo(X + i, Y + h * k); c.lineTo(X + w - i, Y + h * k); c.stroke(); } return; } for (const pass of off && !/[t=]/.test(ch) ? [0, 1] : [1]) for (const k of "abcdefg") { const lit = BARS[ch]?.includes(k); if (!!pass !== !!lit) continue; const [p, q, u, v] = at[k]; c.strokeStyle = pass ? on : off; c.beginPath(); c.moveTo(X + p, Y + q); c.lineTo(X + u, Y + v); c.stroke(); } });
+}
+// how you tell which robot is yours: ?you= any of beam, face, lamp, arrow (joined by commas), or outline
+export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam,face").split(","));
+const WARM = "#ffd76a";
+// what the robot you control has on its antenna
+function antenna(c, o) {
+  const t = performance.now() / 1000, y = o.batts > 0 ? -.4 : -.05; if (YOU.has("lamp")) R(c, .475, y, .05, .14, .02, "#3d4a5f");
+  if (YOU.has("lamp")) {
+    const k = .8 + Math.sin(t * 4) * .2, g = c.createRadialGradient(.5, y, .02, .5, y, .46); g.addColorStop(0, WARM); g.addColorStop(1, WARM + "00");
+    c.save(); c.globalAlpha *= .75 * k; c.fillStyle = g; c.fillRect(0, y - .5, 1, 1); c.restore(); O(c, .5, y, .15, .15, "#141b2c"); O(c, .5, y, .115, .115, WARM); O(c, .465, y - .035, .042, .042, "#fff");
+  }
+  if (YOU.has("arrow")) {
+    const b = Math.sin(t * 4.5) * .035, Y = (o.batts > 0 ? -.42 : -.17) + b; c.lineJoin = "round";
+    for (const [w, f] of [[.17, "#141b2c"], [.05, "#fff"]]) { c.strokeStyle = c.fillStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(.34, Y - .16); c.lineTo(.66, Y - .16); c.lineTo(.5, Y + .02); c.closePath(); c.stroke(); c.fill(); }
+  }
 }
 const LIT = "#8df3ff", UNLIT = "#1b2f44";
 
@@ -38,6 +54,16 @@ export const GUYS = {
       if (D[1] < 0) { for (const y of [.155, .215, .275]) R(c, .36, y, .28, .028, .014, col(-18)); return; }
       const dx = D[0] * .045; R(c, .245 + dx, .125, .51, .2, .075, FACE);
       if (o.crushed) { for (const s of [-1, 1]) for (const k of [-1, 1]) { c.strokeStyle = "#eafcff"; c.lineWidth = .03; c.beginPath(); c.moveTo(.5 + s * .11 - .035 * k, .185); c.lineTo(.5 + s * .11 + .035 * k, .265); c.stroke(); } return; }
+      if (YOU.has("face") && o.rec) {
+        // someone you were: a recording, played back on the screen
+        for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .06 - .04, .19, .08, .065, .012, "#b9d3e6");
+        c.save(); c.beginPath(); c.roundRect(.245 + dx, .125, .51, .2, .075); c.clip(); c.fillStyle = "rgba(141,190,220,.28)"; const f = (performance.now() / 1400) % 1; for (let k = -1; k < 5; k++) c.fillRect(.2, .125 + (k + f) * .05, .62, .018);
+        P(c, [[.29 + dx, .15], [.29 + dx, .215], [.345 + dx, .1825]], "#ff8f9d"); c.restore(); return;
+      }
+      if (YOU.has("face") && o.live) {
+        const shut = performance.now() % 3100 < 130, X = .5 + D[0] * .095; for (const s of [-1, 1]) { if (shut) R(c, X + s * .115 - .045, .2, .09, .022, .01, "#fff"); else { R(c, X + s * .115 - .043, .143, .086, .115, .042, "#fff"); } }
+        c.strokeStyle = "#fff"; c.lineWidth = .026; c.lineCap = "round"; c.beginPath(); c.arc(X, .245, .055, .35, Math.PI - .35); c.stroke(); return;
+      }
       const blink = performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .095 - .034, blink ? .215 : .173 + D[1] * .012, .068, blink ? .02 : .105, .03, "#eafcff");
     },
   },
@@ -195,9 +221,9 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   const col = (d, s = 78) => `hsl(${o.hue}, ${s}%, ${65 + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
   crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
-  if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
+  if (o.live && (YOU.has("outline") || !g.screen)) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
   g.paint(c, D, col, o);
-  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); return; }
+  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);

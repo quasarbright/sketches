@@ -1,4 +1,4 @@
-import { GUYS, drawGuy, digits } from "./guys.js";
+import { GUYS, drawGuy, digits, YOU } from "./guys.js";
 // Three proposed worlds for Time Combinator, drawn in code. Each look supplies colors, the world
 // behind the board (floor, walls, whatever is past them), and one drawing per piece.
 // Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
@@ -532,3 +532,24 @@ export const through = LOOK_ID !== "lab" ? null : (ctx, x, y, s, o) => unit(ctx,
   GUY ? drawGuy(c, GUY, p, { meter: K.meter || meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore(); portalEdge(c, performance.now() / 1000);
 });
 export const tagged = LOOK_ID !== "lab"; // the other looks hang the t=0 on the portal as a tag
+
+// your robot's headlight: warm light on the floor ahead of it, stopping at walls and shut doors. (x, y) is where its wheel touches the floor, in tiles
+const beam = { a: null, len: 1, t: 0 };
+export function headlight(ctx, s, x, y, face, len, open, wall) {
+  if (LOOK_ID !== "lab" || !(YOU.has("beam"))) return;
+  unit(ctx, 0, 0, s, (c) => {
+    const now = performance.now(), to = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[face] ?? Math.PI / 2, old = beam.a == null || now - beam.t > 400;
+    const k = old ? 1 : 1 - Math.exp(-(now - beam.t) / 45); beam.t = now; if (old) { beam.a = to; beam.len = len; }
+    let d = (to - beam.a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; beam.a += d * k; beam.len += (len - beam.len) * k;
+    // only on open floor, and on the bricks above it
+    c.beginPath(); for (const [i, j] of open) { c.rect(i, j, 1.002, 1.002); if (wall?.(i, j - 1)) c.rect(i, j - BRICK, 1.002, BRICK + .002); } c.clip();
+    const lit = DARK ? "255,226,150" : "255,196,40", stops = (g, a) => { g.addColorStop(0, `rgba(${lit},${a})`); g.addColorStop(.45, `rgba(${lit},${a * .6})`); g.addColorStop(1, `rgba(${lit},0)`); return g; };
+    // what spills around it, so there's always some light, even nose to a wall
+    c.save(); c.translate(x, y); c.scale(1, .78); c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, .8), DARK ? .5 : .75); c.fillRect(-1, -1, 2, 2); c.restore();
+    if (YOU.has("beam")) {
+      c.translate(x, y); c.rotate(beam.a); const n = beam.len;
+      // a wedge with soft sides: a few wedges, each a little narrower
+      for (const w of [.62, .52, .42]) { c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, n), DARK ? .34 : .42); c.beginPath(); c.moveTo(.05, -.1); c.lineTo(n, -w * n / 1.7); c.arc(0, 0, n, -Math.atan(w / 1.7), Math.atan(w / 1.7)); c.lineTo(.05, .1); c.closePath(); c.fill(); }
+    }
+  });
+}
