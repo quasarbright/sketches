@@ -1,0 +1,56 @@
+/* the proposals' UI: plain type on the world, almost no boxes */
+#world { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+#stage { z-index: 1; }
+body { color: var(--text); --font-ui: var(--font-display); font-family: var(--font-display); }
+.btn { font-family: var(--font-display) !important; font-weight: 600; }
+.tc-menu, .tc-acts .btn:not(.tc-next) { background: none !important; border-color: transparent !important; box-shadow: none !important; color: var(--text) !important; }
+.tc-menu:hover, .tc-acts .btn:not(.tc-next):hover { background: color-mix(in srgb, var(--text) 14%, transparent) !important; }
+.tc-num { font-family: var(--font-display); color: var(--text); opacity: .75; }
+.tc-hint { color: var(--text); }
+.tc-pad .btn { background: color-mix(in srgb, var(--text) 13%, var(--bg)); border-color: transparent; color: var(--text); }
+.tc-pad .btn:hover { background: color-mix(in srgb, var(--text) 22%, var(--bg)); }
+.tc-card { background: var(--bg); border-color: transparent; box-shadow: 0 10px 34px rgba(0,0,0,.28); }
+/* title: the world is the picture, the words sit beside it */
+#title-screen { background: none; backdrop-filter: none; -webkit-backdrop-filter: none; place-items: center start; padding: 0 0 0 max(5vw, 24px); pointer-events: none; }
+#title-screen .tc-title-card { justify-items: start; gap: 40px; pointer-events: auto; }
+.tc-logo { justify-items: start; text-align: left; font-size: clamp(3rem, 7.2vw, 7rem); font-weight: 800; letter-spacing: -.03em; }
+.tc-logo span:last-child { color: var(--text); }
+.tc-menu-list { gap: 2px; width: auto; justify-items: start; }
+.tc-menu-list .btn { width: auto; height: 54px; padding: 0 16px; margin-left: -16px; font-size: 1.6rem; background: none; border-color: transparent; color: var(--text); text-transform: capitalize; }
+.tc-menu-list .btn, .tc-menu-list .btn.btn-primary { background: none; box-shadow: none; }
+.tc-menu-list .btn.btn-primary { color: var(--accent); }
+.tc-menu-list .btn:hover, .tc-menu-list .btn.btn-primary:hover { color: inherit; background: color-mix(in srgb, var(--text) 14%, transparent); }
+body.on-title .tc-head, body.on-title #timeline-wrap, body.on-title .tc-bar { visibility: hidden; }
+@media (min-width: 701px) { body.on-title #stage { padding-left: 47vw; padding-right: 4vw; } body.on-title #board-wrap { grid-row: 1 / -1; } }
+/* levels: small worlds with their names under them */
+#levels-screen { background: var(--scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.tc-levels-card { width: min(980px, 100%); }
+.tc-chapter h3 { font: 700 1.25rem var(--font-display); text-transform: none; letter-spacing: 0; color: var(--text); }
+.tc-chapter h3 b { color: var(--muted); font-weight: 600; }
+.tc-progress { font-family: var(--font-display); }
+.tc-levels-head .btn { background: none; border-color: transparent; padding-left: 0; }
+.tc-lv, .tc-lv.is-next { background: none; border: 0; padding: 0; border-radius: 8px; }
+.tc-grid { gap: 18px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.tc-lv { grid-template-rows: 112px auto; } .tc-lv canvas { height: 112px; }
+.tc-lv-name { font-size: .95rem; justify-content: center; } .tc-lv-name .tc-num { font-size: .95rem; }
+.tc-lv-name .tick { position: static; background: none; color: var(--success); width: auto; height: auto; font-size: .95rem; }
+mike-footer { z-index: 30; }
+@media (max-width: 700px) {
+  #title-screen { place-items: stretch; padding: 24px 24px 44px; }
+  #title-screen .tc-title-card { align-content: space-between; min-height: 100%; gap: 0; }
+  body.on-title #board-wrap { grid-row: 1 / -1; }
+  .tc-logo { font-size: clamp(2.7rem, 13.5vw, 4.4rem); }
+  .tc-menu-list .btn { height: 46px; font-size: 1.35rem; }
+  .tc-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
+}
+/* on a computer: no movement buttons, undo and restart in one row, the rest is board */
+body:not(.touch) .tc-pad { display: none; }
+body:not(.touch) .tc-bar { display: flex; justify-content: center; }
+body:not(.touch) .tc-acts { display: flex; gap: 6px; }
+.tc-head-text { padding-top: 9px; } .tc-acts .btn { text-transform: capitalize; }
+@media (max-width: 700px) { .tc-head-text { padding-top: 11px; } }
+.tc-head, .tc-bar, #timeline-wrap { position: relative; z-index: 2; } .tc-card { z-index: 5; }
+body.touch .tc-bar .tc-pad .btn { background: color-mix(in srgb, var(--text) 13%, transparent); border-color: transparent; color: var(--text); text-shadow: none; }
+body.touch .tc-bar .btn { text-shadow: none; }
+#board { position: absolute; left: 50%; transform: translateX(-50%); }
+@media (max-width: 700px) { body.on-title #stage { padding-top: 70px; } }
