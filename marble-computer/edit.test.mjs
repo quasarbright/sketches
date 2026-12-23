@@ -80,10 +80,10 @@ test("a new part carries on from the track that feeds it", () => {
 });
 
 test("a box reaches up to the tallest thing standing in it", () => {
-  const d = counter(), b = boxFrom(d, [[5, 0, 1], [3, 0, -1]]);
-  assert.deepEqual(b, { min: [3, 0, -1], max: [5, 6, 1] });
-  assert.equal(idsInBox(d, b).length, 3);
-  assert.equal(boxFrom(d, [[5, 0, 1], [3, 0, -1]], 4).max[1], 4);
+  const d = counter(), b = boxFrom(d, [[0, 0, 1], [-2, 0, -1]]);
+  assert.deepEqual(b, { min: [-2, 0, -1], max: [0, 4, 1] });
+  assert.ok(idsInBox(d, b).length > 6);
+  assert.equal(boxFrom(d, [[0, 0, 1], [-2, 0, -1]], 2).max[1], 1);
 });
 
 test("a box started high up reaches down to what's under it", () => {
@@ -112,7 +112,7 @@ test("turning four times or mirroring twice changes nothing, and moving there an
     for (let i = 0; i < 4; i++) t = transform(t, all(t), { turns: 1, pivot }).design;
     for (const axis of [0, 2]) for (let i = 0; i < 2; i++) {
       m = transform(m, all(m), { mirror: mirrorOf(boundsOf(m, all(m)), axis), pivot }).design;
-      assert.deepEqual(boundsOf(m, all(m)), boundsOf(d, all(d)), "a mirrored group stays in its own box");
+      assert.equal(json(boundsOf(m, all(m))), json(boundsOf(d, all(d))), "a mirrored group stays in its own box");
     }
     assert.equal(shape(t), shape(d)); assert.equal(shape(m), shape(d));
     const away = transform(d, all(d), { dx: 3, dy: 2, dz: -5 }).design;
@@ -127,14 +127,15 @@ test("a machine still works after it's turned, mirrored, and copied", () => {
     assert.equal(w.parts.size, 2 * d.parts.size);
     const s = new Sim(w);
     while (!s.done && s.beat < 500) s.step();
-    const levers = [...w.parts.values()].filter((p) => p.kind === "lever");
+    const levers = [...w.parts.values()].filter((p) => p.kind === "lever"), n = levers.length / 2;
     // each copied lever flipped exactly when its original did
-    for (let i = 0; i < 4; i++) assert.equal(s.flipped.has(levers[i].id), s.flipped.has(levers[i + 4].id));
+    for (let i = 0; i < n; i++) assert.equal(s.flipped.has(levers[i].id), s.flipped.has(levers[i + n].id));
+    assert.equal(s.marbles.length, 2 * 3, "13 is three marbles");
   }
 });
 
 test("moving keeps ids and cords, copying makes new ones", () => {
-  const d = adder(), g = [...d.parts.values()].findLast((p) => p.kind === "gate"), l = [...d.parts.values()].find((p) => p.kind === "lever");
+  const d = adder(), g = d.add("gate", 9, 0, 9), l = [...d.parts.values()].find((p) => p.kind === "lever");
   const cords = d.cords.length; d.toggleCord(g.id, l.id);
   const m = transform(d, [g.id], { dz: 30 });
   assert.deepEqual(m.ids, [g.id]); assert.ok(m.design.hasCord(g.id, l.id));

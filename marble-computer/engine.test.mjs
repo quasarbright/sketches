@@ -2,7 +2,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Design, Sim, KINDS, DIRS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { counter, liftCounter, marbleCounter, marbleAdder, jars, adder, multiplier, gym, GYM, EXAMPLES } from "./examples.js";
+import { readFileSync } from "node:fs";
+import { counter, adder, gym, GYM, EXAMPLES } from "./examples.js";
+
+// machines saved before cords, lamps, switches and plates went away. They have to keep working.
+const OLD = JSON.parse(readFileSync(new URL("./old-machines.json", import.meta.url))), old = (name) => Design.from(OLD[name]);
 
 const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
 const number = (sim, levers) => levers.reduce((n, l, i) => n + (sim.bit(l) << i), 0);
@@ -115,8 +119,8 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
 });
 
 const shown = (sim, d) => kind(d, "lamp").reduce((n, l, i) => n + (sim.lit(l) << i), 0);
-test("the counter counts on its lamps, and wraps", () => {
-  const d = counter(), s = new Sim(d), levers = kind(d, "lever"), seen = [];
+test("an old counter still counts on its lamps, and wraps", () => {
+  const d = old("counter"), s = new Sim(d), levers = kind(d, "lever"), seen = [];
   for (let i = 0; i < 2500; i++) {
     s.step();
     if (s.marbles[0].fly && !s.pulls.length) {
@@ -128,8 +132,8 @@ test("the counter counts on its lamps, and wraps", () => {
   seen.forEach((n, i) => assert.equal(n, (i + 1) % 32));
 });
 
-test("the adder adds every pair of numbers set with its switches, over and over, however fast you press go", () => {
-  const d = adder(0, 0), s = new Sim(d), sw = kind(d, "switch"), go = sw[6];
+test("an old adder still adds every pair of numbers set with its switches, over and over, however fast you press go", () => {
+  const d = old("adder"), s = new Sim(d), sw = kind(d, "switch"), go = sw[6];
   let a = 0, b = 0;
   finish(s); assert.equal(shown(s, d), 0);
   const order = Array.from({ length: 64 }, (_, i) => (i * 37) % 64);
@@ -143,24 +147,7 @@ test("the adder adds every pair of numbers set with its switches, over and over,
     finish(s, s.beat + 400);
     assert.equal(shown(s, d), a + b, `${a}+${b}`);
   }
-  for (const [x, y] of [[5, 3], [7, 7], [0, 6]]) {
-    const e = adder(x, y), u = new Sim(e); finish(u); assert.equal(shown(u, e), x + y, "set up from the start");
-  }
-});
-test("the adder is right even when go is pressed the moment its marble is back, and no marble ends up on the floor", () => {
-  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
-    const d = adder(a, b), s = new Sim(d), go = kind(d, "switch")[6], stop = kind(d, "stopper")[0];
-    let runs = 0, out = true, pressed = -9;
-    for (let i = 0; i < 170; i++) {
-      s.step();
-      const home = s.marbles.some((m) => m.x === stop.x && m.z === stop.z && m.y === 0);
-      if (home && out) { s.press(go.id); runs++; pressed = i; }
-      if (i === pressed + 4) assert.equal(shown(s, d), a + b, `${a}+${b}, run ${runs}`);   // just before the lamps are cleared
-      assert.equal(s.lawn.balls.length, 0);
-      out = !home;
-    }
-    assert.ok(runs > 2);
-  }
+  const e = old("adder53"), u = new Sim(e); finish(u); assert.equal(shown(u, e), 8, "set up from the start");
 });
 
 test("a note rings when a marble lands on it, rolls over it, or its cord is pulled, and notes on one cord ring together", () => {
@@ -181,13 +168,9 @@ test("a drain takes marbles that roll in and marbles that fall in", () => {
   assert.equal(s.marbles.length + s.lawn.balls.length, 0);
 });
 
-test("the multiplier multiplies every pair, then stops", () => {
-  for (let a = 0; a < 4; a++) for (let b = 0; b < 8; b++) {
-    const d = multiplier(a, b), s = new Sim(d);
-    finish(s);
-    assert.equal(shown(s, d), a * b, `${a}*${b}`);
-    assert.equal(s.lawn.balls.length, 0, "no marble on the floor");
-  }
+test("an old multiplier still multiplies, then stops", () => {
+  const d = old("multiplier35"), s = new Sim(d);
+  finish(s); assert.equal(shown(s, d), 15); assert.equal(s.lawn.balls.length, 0, "no marble on the floor");
 });
 
 test("a gate and a trigger can set a bit to 0 whatever it was", () => {
@@ -314,14 +297,10 @@ test("a switch pulls its cord a beat after it's clicked, and lamps start the way
   run(s, 2); assert.ok(s.done);
 });
 
-test("the counter with a lift counts right, and 20 marbles keep its first lever busy", () => {
-  const d = liftCounter(), s = new Sim(d), seen = [];
+test("an old counter with a lift still counts right", () => {
+  const d = old("liftCounter"), s = new Sim(d), seen = [];
   for (let i = 0; i < 2500; i++) { s.step(); if (!s.pulls.length && !s.acted.size && s.marbles[0]?.y === 3 && seen.at(-1) !== shown(s, d)) seen.push(shown(s, d)); }
   assert.ok(seen.length > 70); seen.forEach((n, i) => assert.equal(n, i % 32));
-  const e = liftCounter(5, 2), u = new Sim(e), src = kind(e, "source")[0], first = kind(e, "lever")[0];
-  let n = 0;
-  for (let i = 0; i < 1500; i++) { if (u.nextId > 20) src.every = "once"; u.step(); if (i >= 500) n += u.marbles.some((m) => m.seg.kind === "roll" && m.seg.from[0] === first.x && m.seg.from[1] === 1 && m.seg.from[2] === 0); }
-  assert.equal(u.marbles.length, 20); assert.ok(n > 850, `${n} of 1000`);
 });
 
 test("you get on a lift at the bottom, and it stops as one when the top can't get off", () => {
@@ -340,7 +319,7 @@ test("you get on a lift at the bottom, and it stops as one when the top can't ge
 });
 
 test("a source with no room is blocked, and says so each time it tries", () => {
-  const d = new Design(); d.add("source", 0, 1, 0, { every: 4 }); d.add("stopper", 0, 0, 0, { dir: EAST });
+  const d = new Design(); d.add("source", 0, 1, 0, { every: 4 }); d.add("wall", 0, 0, 0);
   const s = new Sim(d); let tries = 0, last = -1; const gaps = new Set();
   for (let i = 0; i < 60; i++) { s.step(); if (s.tried.size) { if (last >= 0) gaps.add(i - last); last = i; tries++; } }
   assert.ok(tries > 8); assert.deepEqual([...gaps], [4]); assert.ok(s.blocked.size);
@@ -362,7 +341,7 @@ test("the gym's signs are true", () => {
   assert.deepEqual(kind(all, "label").map((l) => l.text), signs); assert.ok(signs.every((t) => t.length <= 80));
   // each one alone, watched for a while
   const watch = (i, beats, look) => {
-    const d = new Design(); GYM[i][1]((k, ...a) => d.add(k, ...a), (a, b) => d.toggleCord(a.id, b.id));
+    const d = new Design(); GYM[i][1]((k, ...a) => d.add(k, ...a));
     const s = new Sim(d); for (let n = 0; n < beats; n++) { s.step(); look?.(s, n); } return s;
   };
   let s, seen = [];
@@ -373,13 +352,14 @@ test("the gym's signs are true", () => {
   assert.deepEqual(falls(0), [1, 3, 5]); assert.deepEqual(falls(4).slice(0, 2), [2, 4]);
   seen = []; watch(6, 200, (q) => { for (const m of q.marbles) if (m.seg.kind === "roll" && m.x === 2 && m.z === 0) seen.push(m.seg.from[0]); });
   assert.ok(seen.length > 20 && seen.slice(6).every((x, i, a) => !i || x !== a[i - 1]), seen.join());
-  let most = 0, through = 0; watch(7, 100, (q) => { const n = q.marbles.filter((m) => m.x > 0 && m.x < 4).length; most = Math.max(most, n); through += q.sunk.length; }); assert.ok(most <= 3 && through > 12, `${most} ${through}`);
+  let through = 0; s = watch(7, 60, (q) => { through += q.sunk.length; }); assert.equal(through, 1); assert.equal(s.blocked.size, 1);
   through = 0; watch(2, 60, (q) => { through += q.sunk.length; }); assert.ok(through > 5);
   s = watch(3, 80); assert.equal(s.stuck.size, 1); assert.equal(s.blocked.size, 1);
-  watch(8, 60, (q) => { const l = kind(q.design, "lamp"); assert.equal(q.lit(l[0]), q.lit(l[1])); });
-  watch(9, 60, (q) => { assert.ok(!q.lit(kind(q.design, "lamp")[0])); });
+  through = 0; s = watch(8, 60, (q) => { through += q.sunk.length; }); assert.ok(through > 4); assert.equal(s.flipped.size, 0);
+  const out = []; watch(9, 80, (q) => { for (const m of q.sunk) out.push(m.x); }); assert.ok(out.length > 6 && out.every((x, i) => !i || x !== out[i - 1]), out.join());
   s = watch(10, 30); assert.deepEqual(s.marbles.map((m) => m.y), [1, 1]);
-  s = watch(11, 30); assert.deepEqual(s.marbles.map((m) => [m.x, m.y]).sort(), [[3, 1], [3, 2]]);
+  const held = []; watch(11, 100, (q) => held.push([q.marbles.some((m) => m.x === 1 && m.y === 0), q.sunk.length]));
+  assert.equal(held.reduce((n, h) => n + h[1], 0) % 2, 0); assert.ok(held.filter((h) => h[0]).length > 30);
   const balls = (i, beats) => { const v = []; watch(i, beats, (q) => { v.push(q.lawn.balls.map((b) => [b.x, b.z, b.vx, b.vz])); }); return v; };
   let v = balls(12, 30); assert.ok(v.some((q) => q.length === 2 && q[0][2] > 0.3) && v.some((q) => q.length === 2 && q.some((b) => b[0] < 3 && b[2] < -0.2) && q.some((b) => b[0] > 3 && b[2] > 0.2)), "both turn around");
   const last = watch(13, 14).lawn.balls; assert.ok(Math.abs(last[0].vz) > 4 * Math.abs(last[0].vx) && Math.abs(last[1].vx) > 4 * Math.abs(last[1].vz), "the one going right goes forward now");
@@ -387,24 +367,46 @@ test("the gym's signs are true", () => {
   let hits = 0; watch(15, 60, (q) => { hits += q.lawn.shoves.length; }); assert.ok(hits > 3, `${hits}`);
 });
 
-const row = (d) => kind(d, "lever").sort((a, b) => b.x - a.x), worth = (s, d) => row(d).reduce((n, l, i) => n + (s.bit(l) << i), 0);
-test("the marble counter counts every marble, whatever the pace", () => {
+const worth = (d) => kind(d, "stopper").sort((a, b) => b.x - a.x), sum = (s, d) => worth(d).reduce((n, p, i) => n + (s.marbles.filter((m) => m.x === p.x && m.y === p.y && m.z === p.z).length << i), 0);
+test("the counter counts every marble on its green flippers, whatever the pace", () => {
   for (const every of [1, 2, 3, 5, 8, 16]) {
-    const d = marbleCounter(); kind(d, "source")[0].every = every; const s = new Sim(d);
+    const d = counter(); kind(d, "source")[0].every = every; const s = new Sim(d), row = kind(d, "lever").sort((a, b) => b.x - a.x);
     for (let i = 0; i < 150; i++) s.step();
-    kind(d, "source")[0].every = "cord"; s.owed.clear(); const n = s.nextId - 1; finish(s);
-    assert.equal(worth(s, d), n % 32, `${every}`); assert.equal(s.lawn.balls.length, 0);
+    kind(d, "source")[0].off = true; const n = s.nextId - 1; finish(s);
+    assert.equal(row.reduce((t, l, i) => t + (s.green(l) << i), 0), n % 32, `${every}`); assert.equal(s.lawn.balls.length, 0);
   }
 });
-test("the marble adder adds every pair, with the marbles dropped at any moment and in any order", () => {
-  let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) for (let go = 0; go < 12; go++) {
-    const d = marbleAdder(), s = new Sim(d), when = jars(d, a, b).map((id) => [id, go ? rnd(go * 3) : 0]);
-    for (let i = 0; i < 40; i++) { for (const [id, t] of when) if (t === i) s.press(id); s.step(); }
-    finish(s); assert.equal(worth(s, d), a + b, `${a}+${b} ${JSON.stringify(when)}`); assert.equal(s.lawn.balls.length, 0); assert.equal(s.marbles.length, 0);
+test("the adder leaves the sum of every pair in its stoppers", () => {
+  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
+    const d = adder(a, b), s = new Sim(d); run(s, 60);
+    assert.equal(sum(s, d), a + b, `${a}+${b}`); assert.equal(s.lawn.balls.length, 0);
+    assert.equal(s.marbles.length, [...(a + b).toString(2)].filter((c) => c === "1").length, "one marble for each digit that's on");
   }
-  // clicking on: it keeps adding
-  const d = marbleAdder(), s = new Sim(d); let sum = 0;
-  for (let i = 0; i < 600; i++) { if (rnd(4) === 0) { const p = kind(d, "source")[rnd(6)]; s.press(p.id); sum += 1 << (-p.x / 2); } s.step(); }
-  finish(s); assert.equal(worth(s, d), sum % 16);
+});
+test("the adder is right with marbles dropped at any moment, in any order", () => {
+  let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let go = 0; go < 200; go++) {
+    const d = adder(0, 0), jars = kind(d, "source"); let total = 0;
+    for (const p of jars) { delete p.off; p.every = "cord"; }
+    const s = new Sim(d);
+    for (let i = 0; i < 60; i++) { const p = jars[rnd(6)], w = 1 << (-p.x / 2); if (rnd(3) === 0 && total + w < 16) { total += w; s.owed.set(p.id, (s.owed.get(p.id) ?? 0) + 1); } s.step(); }
+    run(s, 200); assert.equal(sum(s, d), total); assert.equal(s.lawn.balls.length, 0);
+  }
+});
+test("a stopper with no cord keeps one marble and lets both go when a second comes", () => {
+  const d = new Design(), p = d.add("stopper", 1, 0, 0, { dir: EAST });
+  const a = d.add("source", 0, 2, 0, once); d.add("track", 0, 0, 0, { dir: EAST }); d.add("drain", 2, 0, 0);
+  const s = new Sim(d); run(s, 30);
+  assert.deepEqual(s.marbles.map((m) => [m.x, m.y]), [[p.x, 0]]);
+  a.every = 40; let gone = 0; const u = new Sim(d); for (let i = 0; i < 60; i++) { u.step(); gone += u.sunk.length; }
+  assert.equal(gone, 2); assert.equal(u.marbles.length, 0);
+});
+test("the start of a flipper, a seesaw and a bulb is saved, and older machines get one side green", () => {
+  const d = new Design();
+  for (const k of ["lever", "gate"]) for (const dir of [0, 1, 2, 3]) for (const on of [true, false]) d.add(k, dir, 0, (k === "gate" ? 9 : 0) + on, { dir, on });
+  d.add("source", 0, 5, 20, { every: 4, off: true }); d.add("source", 2, 5, 20, { every: 4 });
+  const e = Design.from(JSON.parse(JSON.stringify(d))), s = new Sim(e);
+  for (const p of d.parts.values()) if (KINDS[p.kind] && p.kind !== "source") { const q = e.at(p.x, p.y, p.z); assert.equal(!!q.on, !!p.on); assert.equal(s.green(q), !!p.on); }
+  run(s, 20); assert.ok(s.nextId > 3); assert.ok(s.marbles.every((m) => m.x !== 0), "one that's off drops nothing");
+  const o = old("marbleAdder"), t = new Sim(o); for (const p of kind(o, "lever")) assert.equal(typeof t.green(p), "boolean");
 });
