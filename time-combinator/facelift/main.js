@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, charge, tag, world } from "./skins.js";
+import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
 // earlier hue of you. step = presses before this stretch of your life + presses into it
@@ -1117,18 +1117,22 @@ function render() {
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .8; ctx.lineWidth = Math.max(1.5, s * .05);
-      ctx.setLineDash([s * .06, s * .1]); ctx.beginPath();
-      let started = false, last = null;
+      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
         if (!fc || !fc.here) break;
-        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .5) * s;
-        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
-        last = [X, Y];
+        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .62) * s, q = pts[pts.length - 1];
+        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
       }
-      ctx.stroke(); ctx.setLineDash([]);
-      if (last) { ctx.fillStyle = colorAt(c.k, c.local); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
+      ctx.fillStyle = colorAt(c.k, c.local); ctx.globalAlpha = .5;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.hypot(bx - ax, by - ay) / s, ux = (bx - ax) / s / n, uy = (by - ay) / s / n;
+        for (let j = 1; j <= Math.round(n * 3); j++) {
+          const k = (j - .5) / Math.round(n * 3), side = (i * 3 + j) % 2 ? 1 : -1;
+          ctx.save(); ctx.translate(ax + (bx - ax) * k - uy * side * s * .075, ay + (by - ay) * k + ux * side * s * .075); ctx.rotate(Math.atan2(uy, ux));
+          ctx.beginPath(); ctx.ellipse(s * .025, 0, s * .055, s * .036, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-s * .06, 0, s * .026, s * .028, 0, 0, 7); ctx.fill(); ctx.restore();
+        }
+      }
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time
@@ -1175,6 +1179,7 @@ function render() {
     const x = from % L.w + (to % L.w - from % L.w) * crateK, y = Math.floor(from / L.w) + (Math.floor(to / L.w) - Math.floor(from / L.w)) * crateK;
     drawTile(ctx, "crate", x * s, y * s, s);
   });
+  if (through) for (const c of f.copies) if (c.gone && L.pins[c.via] != null && !(S.anim?.moves || []).some((m) => m.leaving && m.c.k === c.k)) { const p = L.pins[c.via], X = (p % L.w) * s, Y = Math.floor(p / L.w) * s; through(ctx, X, Y, s, { hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: "down" }); tag(ctx, X, Y, s, `t=${L.portalT?.[c.via] ?? 0}`); }
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));

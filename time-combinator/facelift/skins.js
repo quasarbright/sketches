@@ -1,3 +1,4 @@
+import { GUYS, drawGuy } from "./guys.js";
 // Three proposed worlds for Time Combinator, drawn in code. Each look supplies colors, the world
 // behind the board (floor, walls, whatever is past them), and one drawing per piece.
 // Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
@@ -28,6 +29,9 @@ function key(c, x, y, u, ang = .5) {
 }
 const hole = (c, x, y, u, f) => { O(c, x, y - u * .2, u * .3, u * .3, f); P(c, [[x - u * .13, y - u * .1], [x + u * .13, y - u * .1], [x + u * .24, y + u * .5], [x - u * .24, y + u * .5]], f); };
 
+// holding a battery covers the age on your body, so the age moves up beside your head
+const ageBadge = (c, n) => { if (n == null) return; const w = String(n).length > 1 ? .4 : .28; R(c, 1.0 - w, -.04, w, .27, .1, "#111827"); R(c, 1.03 - w, -.01, w - .06, .21, .08, "#fff"); T(c, String(n), 1.0 - w / 2, .1, .2, "#0d1020"); };
+
 // ---------- you: one body for every look, dressed for the place ----------
 function person(c, o, dress) {
   const col = (l, s = 80) => `hsl(${o.hue}, ${s}%, ${l}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
@@ -41,6 +45,7 @@ function person(c, o, dress) {
   dress.head(c, D, col, base, false);
   if (o.age != null && !(o.batts > 0)) T(c, String(o.age), .5, .74, .24, dress.ink);
   if (o.batts > 0) (K.meter ? K.meter(c, .5, .7, .58, o.batts, o.max) : meter(c, .485, .72, .56, o.batts, o.max, dress.green));
+  if (o.batts > 0) ageBadge(c, o.age);
   if (o.keys > 0) key(c, .82, .62, .46, .25);
 }
 const eyes = (c, D, y = .33, col = "#1b1d2b", gap = .085) => { if (D[1] < 0) return; for (const s of [-1, 1]) O(c, .5 + s * gap + D[0] * .06, y + (D[1] > 0 ? .02 : 0), .027, .04, col); };
@@ -134,7 +139,12 @@ const lab = {
       for (const x of [.13, .595]) R(c, x, .16, .275, .24, .04, S.dark); for (const x of [.15, .615]) R(c, x, .18, .235, .2, .03, S.pale);
       c.fillStyle = S.on; c.fillRect(.05, .62, .435, .07); c.fillRect(.515, .62, .435, .07); return;
     }
-    if (type === "lock" || type === "socket") {
+    if (type === "socket") {
+      c.strokeStyle = S.main; c.lineWidth = .045; for (const [x, y, a] of [[.13, .13, 0], [.87, .13, 1], [.87, .87, 2], [.13, .87, 3]]) { c.save(); c.translate(x, y); c.rotate(a * Math.PI / 2); c.lineCap = "round"; c.beginPath(); c.moveTo(0, .15); c.lineTo(0, 0); c.lineTo(.15, 0); c.stroke(); c.restore(); }
+      R(c, .19, .32, .6, .36, .07, o.power ? S.on : S.mid); R(c, .79, .43, .055, .14, .02, o.power ? S.on : S.mid);
+      if (o.power) meter(c, .485, .5, .5, o.power, o.max, lab.green); else { R(c, .225, .355, .53, .29, .05, "#22304a"); R(c, .225, .355, .53, .06, .03, "#111a2b"); } return;
+    }
+    if (type === "lock") {
       R(c, .07, .13, .86, .84, .1, "#8796a9"); R(c, .07, .05, .86, .82, .1, "#dfe5ec"); R(c, .14, .12, .72, .68, .07, S.mid);
       if (type === "socket") { if (o.power) meter(c, .485, .46, .54, o.power, o.max, lab.green); else { R(c, .22, .31, .52, .3, .06, "#101a26"); R(c, .74, .4, .06, .12, .02, "#101a26"); } return; }
       O(c, .5, .46, .26, .25, S.dark); if (o.inside) key(c, .5, .43, .62, 0); else hole(c, .5, .44, .42, "#f3f5f8"); return;
@@ -380,12 +390,26 @@ const LOOKS = { lab, garden, house };
 const pick = new URLSearchParams(location.search).get("look");
 export const LOOK_ID = LOOKS[pick] ? pick : "lab";
 export const K = LOOKS[LOOK_ID];
+const GUY = LOOK_ID === "lab" ? GUYS[new URLSearchParams(location.search).get("guy")] : null;
 K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, paleHi: "#fff" }));
 
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000 }));
-export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; person(c, o, K.dress); });
+export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; GUY ? drawGuy(c, GUY, o, { meter, key, T, ageBadge }) : person(c, o, K.dress); });
 export const charge = (ctx, x, y, s, n, max) => unit(ctx, x, y, s, (c) => (K.meter ? K.meter(c, 0, 0, .54, n, max) : meter(c, 0, 0, .54, n, max, K.green)));
 export const tag = (ctx, x, y, s, str) => unit(ctx, x, y, s, (c) => { R(c, .25, .79, .5, .25, .06, K.light ? "#fff" : "rgba(20,14,34,.9)"); T(c, str, .5, .915, .22, K.cp); });
 // the world: the level's floor and walls, carried on past the board to the edges of `b` (in tiles)
 export function world(ctx, L, s, ox, oy, b) { unit(ctx, ox, oy, s, (c) => build(c, L, b, K.world)); }
+
+// a portal someone went into: open, with that self part way through it, dimmed, and the light
+// closing over their legs
+export const through = LOOK_ID !== "lab" ? null : (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
+  const t = performance.now() / 1000;
+  O(c, .5, .53, .46, .43, "#aab6c5"); O(c, .5, .5, .46, .43, "#dfe5ec"); O(c, .5, .5, .4, .37, "#7c4df0"); O(c, .5, .5, .355, .328, "#4a30a8");
+  // inside the circle, and free to stick out over the top of it
+  c.save(); c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.lineTo(.145, -.3); c.lineTo(.855, -.3); c.lineTo(.855, .5); c.clip();
+  c.save(); c.translate(.09, -.03); c.scale(.82, .82); c.globalAlpha = .72; const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true }; GUY ? drawGuy(c, GUY, p, { meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore();
+  c.beginPath(); c.moveTo(.1, .62); for (let i = 0; i <= 16; i++) c.lineTo(.1 + i * .05, .6 + Math.sin(i * .9 + t * 3) * .018); c.lineTo(.9, 1); c.lineTo(.1, 1); c.closePath(); c.fillStyle = "#7c4df0"; c.fill();
+  c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.clip(); for (const [r, w] of [[.3, 0], [.2, 2]]) ring(c, .5, .7, r, r * .34, .028, "#d8c8ff", t * 1.3 + w, t * 1.3 + w + 3.6); c.restore();
+  ring(c, .5, .5, .378, .35, .045, "#b79cff", 0, Math.PI);
+});
