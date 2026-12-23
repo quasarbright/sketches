@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1797998777" />
+  <link rel="stylesheet" href="style.css?v=1798001469" />
 </head>
 <body>
   <div id="stage">
@@ -24,7 +24,6 @@
         <h1 class="tc-title"><span class="tc-num" id="level-num"></span><span id="level-name"></span></h1>
         <p class="tc-hint" id="hint">&nbsp;</p>
       </div>
-      <div class="tc-clock" id="clock" data-tooltip="Turn: every step or wait is one turn. A portal takes you back to t=0"><i>t=</i><b>0</b></div>
       <button class="btn tc-menu" id="edit-level" data-tooltip="Edit this level" aria-label="Edit this level" hidden>
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 17l1-4.2L13.6 3.2a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L7.2 16z" fill="currentColor"/></svg>
       </button>
@@ -35,15 +34,20 @@
       <canvas id="board"></canvas>
     </div>
 
-    <div id="timeline-wrap" data-tooltip="Timeline: a row for you and one for each past self. Drag to look at any turn; click the board to carry on.">
+    <div id="timeline-wrap" data-tooltip="Timeline: a row for you and one for each past self. Drag to look at any turn. Move from there and you undo back to it first.">
       <canvas id="timeline"></canvas>
     </div>
 
     <div class="tc-bar" id="bar">
       <!-- on a computer: the keys, always on show -->
       <div class="tc-keys"><span><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move</span><span><kbd>Space</kbd> wait a turn</span></div>
+      <!-- the turn: a pocketwatch that ticks once a turn, and spins back when you go into a portal -->
+      <div class="tc-clock" id="clock" data-tooltip="Every step or wait is one turn. A portal takes you back to t=0">
+        <svg viewBox="0 0 64 66" aria-hidden="true"><circle cx="32" cy="7" r="5" fill="none" stroke="#a8781a" stroke-width="3"/><rect x="28" y="9" width="8" height="8" rx="2" fill="#a8781a"/><circle cx="32" cy="38" r="26" fill="#a8781a"/><circle cx="32" cy="38" r="24.5" fill="#ffd166"/><circle class="face" cx="32" cy="38" r="21" fill="#f6f1e2"/><g stroke="#3a3550" stroke-linecap="round"><line x1="32" y1="18" x2="32" y2="23" transform="rotate(0 32 38)" stroke-width="2.6"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(30 32 38)" stroke-width="1.5"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(60 32 38)" stroke-width="1.5"/><line x1="32" y1="18" x2="32" y2="23" transform="rotate(90 32 38)" stroke-width="2.6"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(120 32 38)" stroke-width="1.5"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(150 32 38)" stroke-width="1.5"/><line x1="32" y1="18" x2="32" y2="23" transform="rotate(180 32 38)" stroke-width="2.6"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(210 32 38)" stroke-width="1.5"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(240 32 38)" stroke-width="1.5"/><line x1="32" y1="18" x2="32" y2="23" transform="rotate(270 32 38)" stroke-width="2.6"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(300 32 38)" stroke-width="1.5"/><line x1="32" y1="18.5" x2="32" y2="21" transform="rotate(330 32 38)" stroke-width="1.5"/></g><g id="watch-hand"><path d="M32 44 L28.6 38 L32 20 L35.4 38 Z" fill="#6d3fdc"/></g><circle cx="32" cy="38" r="3" fill="#3a3550"/></svg>
+        <span><i>t=</i><b>0</b></span>
+      </div>
       <div class="tc-acts">
-        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop">&#8630; undo <kbd>Z</kbd></button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop. Ctrl or Cmd Shift Z redoes it">&#8630; undo <kbd>Z</kbd></button>
         <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start">&#8634; restart <kbd>R</kbd></button>
         <button class="btn btn-primary tc-next" data-act="next" data-tooltip="Next level (Enter)">next level &rarr;</button>
       </div>
@@ -121,6 +125,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1797998777"></script>
+  <script type="module" src="main.js?v=1798001469"></script>
 </body>
 </html>

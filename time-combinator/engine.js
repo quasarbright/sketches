@@ -19,6 +19,7 @@
 //   of an older round is a paradox: it would flip between timelines forever.
 
 export const DIRS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+const OPPOSITE = { up: "down", down: "up", left: "right", right: "left" };
 export const ACTIONS = ["up", "down", "left", "right", "wait"];
 
 // Level text: one char per tile.
@@ -29,7 +30,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   D / E  door (A / B)
 //   1 / 2  lock (A / B): holds one key. Once every lock of a color holds a key, its doors open for good
 //   s / t  socket (A / B): stepping on it with a battery uses the battery up and opens its doors
-//          for POWER turns
+//          while it has charge. With several sockets of a color, all of them have to be powered at once
+//   A / B  a socket (A / B) that starts with a battery in it (its charge comes from the "@" line)
 //   F  battery door: open while a battery cell (u) has charge
 //   u  battery cell: a battery built into the wall with N turns of charge (N from the "@" line, in
 //      reading order with the gates). It burns one a turn and keeps battery doors (F) open while it lasts
@@ -47,7 +49,7 @@ export function parseLevel(text, meta = {}) {
   let rows = text.trim().split("\n").map((r) => r.trim());
   // an optional last line "@ 5 8" gives the gates' shut turns, so a level's text says everything
   const at = rows.findIndex((r) => r.startsWith("@"));
-  if (at >= 0) { meta = { ...meta, gates: rows[at].slice(1).trim().split(/\s+/).filter(Boolean).map(Number) }; rows = rows.filter((_, i) => i !== at); }
+  if (at >= 0) { meta = { ...meta, gates: rows[at].slice(1).trim().split(/\s+/).filter(Boolean).map((n) => (n === "∞" ? FOREVER : Number(n))) }; rows = rows.filter((_, i) => i !== at); }
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
   const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
   const BELTS = {};
@@ -69,6 +71,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
     else if (BELTS[c]) { t = "belt"; [belt[i], color[i]] = BELTS[c]; }
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
+    else if (c === "A" || c === "B") { t = "socket"; color[i] = c === "A" ? 0 : 1; gateT[i] = meta.gates?.[gi++] ?? FOREVER; }
     else if (c === "u") { t = "cell"; color[i] = 2; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "L" || c === "M") { t = "lock"; lockN[i] = 1; color[i] = c === "L" ? 0 : 1; keys[i] = 1; } // a lock that starts with a key in it
     else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; }
@@ -95,6 +98,7 @@ export function levelToText(L) {
       const i = y * L.w + x, t = L.tiles[i];
       r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
+        : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
         : L.crates?.includes(i) ? "c" : L.keys[i] ? "k" : L.batts?.[i] ? "b" : ".";
     }
@@ -103,7 +107,7 @@ export function levelToText(L) {
   // the "@" line: each gate's shut turn, battery cell's and battery's charge, in reading order
   const nums = [];
   L.tiles.forEach((t, i) => { if (L.gateT?.[i] >= 0) nums.push(L.gateT[i]); else if (L.batts?.[i] > 0 && t !== "cell") nums.push(L.batts[i]); });
-  if (nums.length) out.push("@ " + nums.join(" "));
+  if (nums.length) out.push("@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" "));
   return out.join("\n");
 }
 
@@ -119,6 +123,8 @@ export function checkLevel(L) {
 
 const MAX_TURNS = 600;
 export const POWER = 4;
+// a battery that never runs out, written ∞ on a level's "@" line
+export const FOREVER = 999;
 const arrival = (a) => (a == null ? null : typeof a === "number" ? { keys: a, batts: 0, via: 0 } : { keys: a.keys, batts: a.batts ?? 0, via: a.via });
 
 // Static facts about a level that every turn needs
@@ -127,7 +133,7 @@ function infoOf(L) {
   let I = statics.get(L);
   if (!I) {
     const idx = (t) => L.tiles.map((x, i) => (x === t ? i : -1)).filter((i) => i >= 0);
-    I = { locks: idx("lock"), plates: idx("plate"), colorOf: (i) => Math.max(0, L.color?.[i] ?? 0), gateT: L.gateT || L.tiles.map(() => -1) };
+    I = { locks: idx("lock"), powered: idx("socket").concat(idx("cell")), plates: idx("plate"), colorOf: (i) => Math.max(0, L.color?.[i] ?? 0), gateT: L.gateT || L.tiles.map(() => -1) };
     statics.set(L, I);
   }
   return I;
@@ -150,7 +156,7 @@ export class World {
       exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, local: 0, nudged: false, failed: false, last: null,
     });
     this.keys = L.keys.slice(); this.batts = (L.batts || L.keys.map(() => 0)).slice();
-    this.power = L.tiles.map((t, i) => (t === "cell" ? L.gateT[i] : 0));
+    this.power = L.tiles.map((t, i) => (t === "cell" || t === "socket" ? Math.max(0, L.gateT?.[i] ?? 0) : 0));
     this.latched = L.lockN.map(() => false);
     this.sealed = L.pins.map(() => false);
     this.crates = (L.crates || []).slice();
@@ -192,14 +198,14 @@ export class World {
     }
   }
   // doors of a color open while every plate of that color is held down (by someone or a crate), or
-  // once every lock of that color has held a key at the same time, or while a socket of that color
-  // is powered
+  // once every lock of that color has held a key at the same time, or while every socket (or battery cell)
+  // of that color is powered
   doorsOpen() {
-    const { plates, locks, colorOf } = infoOf(this.L);
+    const { plates, locks, powered, colorOf } = infoOf(this.L);
     return [0, 1, 2].map((col) => {
-      const ps = plates.filter((i) => colorOf(i) === col);
+      const ps = plates.filter((i) => colorOf(i) === col), cs = powered.filter((i) => colorOf(i) === col);
       const pressed = ps.length > 0 && ps.every((i) => this.crateAt(i) >= 0 || this.occupant(i));
-      return pressed || locks.some((i) => colorOf(i) === col && this.latched[i]) || this.power.some((p, i) => p > 0 && colorOf(i) === col);
+      return pressed || locks.some((i) => colorOf(i) === col && this.latched[i]) || (cs.length > 0 && cs.every((i) => this.power[i] > 0));
     });
   }
   // a gate shuts for good at its turn
@@ -248,10 +254,11 @@ export class World {
   // powered belts go by what was on when the turn started (on), not by a door assumed open
   step(t, actionOf, on = this.open) {
     const L = this.L, copies = this.copies;
-    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.belted = false; c.last = null; }
+    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.belted = false; c.last = null; c.strain = false; c.belt = null; c.walled = false; }
+    const from = copies.map((c) => c.pos);
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
-    for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0) this.power[i]--;
+    for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0 && this.power[i] !== FOREVER) this.power[i]--;
     const inBounds = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h;
     // Everyone moves at once. A move into a tile that someone (or the crate they'd push) is about to
     // leave waits until they've gone, so a line of selves and crates all stepping the same way moves
@@ -265,6 +272,9 @@ export class World {
       c.last = a;
       if (!DIRS[a]) continue;
       c.face = a;
+      // held against a wall by the belt under you, you can't walk off it the other way (Mike). Only
+      // something solid holds you like that: a crate or another self in the way is a jam, and then you can
+      if (c.walled && c.belt === OPPOSITE[a]) { c.strain = true; continue; }
       pending.push(c);
     }
     const tryMove = (c) => {
@@ -321,6 +331,8 @@ export class World {
       }
       if (!progress) { for (const c of pending) c.failed = true; break; }
     }
+    // walking against a belt and getting nowhere
+    for (const c of copies) if (c.belted && c.belt === OPPOSITE[c.last] && c.pos === from[c.k]) c.strain = true;
     this.latch();
   }
   // Belts run first, all at once: each carries whoever or whatever crate is on it one tile its way.
@@ -348,7 +360,7 @@ export class World {
       for (const r of pending.slice()) {
         const to = dest(r);
         let ok = to >= 0;
-        if (ok && r.c) ok = !this.blocked(to, t);
+        if (r.c) { r.c.belt = r.dir; if (!ok || this.blocked(to, t)) { ok = false; r.c.walled = true; } }
         if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
         if (ok && (this.occupant(to) || this.crateAt(to) >= 0)) {
           if (riderAt(to)) continue; // wait for the rider ahead to move on
@@ -383,7 +395,7 @@ export class World {
     return {
       t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
-        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, act: c.last })),
+        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, strain: c.strain, act: c.last })),
     };
   }
 }
@@ -473,49 +485,6 @@ export function newGame(L) {
 // what the live copy sees right now
 export function liveSim(L, g) {
   return simulate(L, g.tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
-}
-
-// Can your past selves still all get into a portal, whatever you press from here? It tries your
-// presses breadth first, with your past selves replaying their tapes. The search can be big, so call
-// run(ms) until it answers: true (they can), false (the loop can't close any more), or null (not
-// known yet). It only asks whether they go in, not what they carry.
-export function loopSearch(L, g) {
-  const tapes = g.tapes.slice(0, g.live + 1), live = g.live;
-  const W0 = new World(L, g.arrivals, tapes.length);
-  let t = 0;
-  for (; t <= MAX_TURNS; t++) {
-    W0.emerge(t);
-    const me = W0.copies[live];
-    if (!me || !W0.present(me) && me.emerged >= 0 || (me.emerged >= 0 && me.local >= tapes[live].length)) break;
-    W0.turn(t, (c) => tapes[c.k][c.local]);
-  }
-  const past = (W) => W.copies.filter((c) => c.k < live);
-  const lastGate = Math.max(-1, ...(L.gateT || []));
-  const keyOf = (W, t) => JSON.stringify([Math.min(t, lastGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0, W.present(c), c.k < live ? Math.min(c.local, tapes[c.k].length) : 0]),
-    W.keys, W.batts, W.power, W.latched, W.sealed, W.crates]);
-  let answer = past(W0).every((c) => c.gone >= 0) ? true : null, i = 0;
-  const seen = new Set([keyOf(W0, t)]), queue = [{ W: W0, t }];
-  const expand = ({ W, t }) => {
-    const me = W.copies[live], moves = me && W.present(me) ? ACTIONS : ["wait"];
-    for (const a of moves) {
-      const w = W.clone();
-      w.turn(t, (c) => (c.k === live ? a : tapes[c.k][c.local]));
-      if (w.copies[live]?.dead >= 0 || past(w).some((c) => c.dead >= 0 || c.goal >= 0)) continue;
-      if (past(w).every((c) => c.gone >= 0)) { answer = true; return; }
-      if (t + 1 >= MAX_TURNS) continue;
-      w.emerge(t + 1);
-      const key = keyOf(w, t + 1);
-      if (!seen.has(key)) { seen.add(key); queue.push({ W: w, t: t + 1 }); }
-    }
-  };
-  return {
-    run(ms = Infinity) {
-      const until = Date.now() + ms;
-      while (answer == null && i < queue.length) { expand(queue[i]); queue[i++] = null; if (Date.now() >= until) break; }
-      if (answer == null && i >= queue.length) answer = false;
-      return answer;
-    },
-  };
 }
 
 // Press a button as the live copy. Returns { game, event } where event is null, or

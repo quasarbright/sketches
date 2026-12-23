@@ -206,6 +206,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "blink",
+    chapter: "Helpers",
+    name: "Blink",
+    map: `
+##########
+#S.c.q..s#
+#........#
+#P###D##E#
+#####G##b#
+##########
+@ 1`,
+    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
+    // your past self powers it. First the crate has to hold the blue door so you can fetch the battery
+    solution: [
+      [...rep("right", 3), "down", ...rep("right", 4), "down", "down", ...rep("up", 3), "down", ...rep("left", 7), "down"],
+      [...rep("wait", 7), "up", ...rep("right", 4), "down", "down"],
+    ],
+  },
+  {
     id: "parcel",
     chapter: "Currents",
     name: "Parcel",
@@ -236,6 +255,22 @@ export const LEVELS = [
     // turn, so the longer way round is faster
     solution: [
       ["down", "down", ...rep("right", 4), "up", "up", "right"],
+    ],
+  },
+  {
+    id: "logjam",
+    chapter: "Currents",
+    name: "Logjam",
+    map: `
+#########
+#S......#
+##cc#####
+#<<<G####
+#########`,
+    // the belt carries you away from the flag unless both tiles behind you are jammed, so both crates have
+    // to go on it. Brake is the same belt with one crate too few
+    solution: [
+      ["right", "right", "down", "up", "left", "down", "wait", "up", "right", "down", "down", "right"],
     ],
   },
   {
@@ -293,47 +328,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "handoff",
-    chapter: "Currents",
-    name: "Handoff",
-    map: `
-##########
-#Sbs..t..#
-#....P...#
-#...#D#..#
-#...#.#..#
-#...#E#..#
-#####G####`,
-    // one battery, two sockets, and the doors only open from the portal. Your past self powers teal
-    // while you step into the first door, takes the battery back out and carries it to blue while
-    // you wait between the doors
-    solution: [
-      ["right", "right", "right", "left", "right", "right", "right", "down", "left"],
-      ["wait", "down", "down", "wait", "wait", "wait", "wait", "down", "down"],
-    ],
-  },
-  {
-    id: "spare",
-    chapter: "Currents",
-    name: "Spare",
-    map: `
-##########
-#Sbs.....#
-#.....tP.#
-#...#D#..#
-#...#E#..#
-#...#.#..#
-#####G####
-@ 6`,
-    // the doors are back to back, so teal and blue must be on at the same time, and there's one
-    // battery. Your past self powers teal, takes the battery back out and carries it into the
-    // portal; you come out holding it and power blue, so the one battery is in both sockets at once
-    solution: [
-      ["right", "right", "down", "up", "right", "right", "right", "right", "down"],
-      ["left", "left", "down", "down", "down", "down"],
-    ],
-  },
-  {
     id: "keepsake",
     chapter: "Heirlooms",
     name: "Keepsake",
@@ -353,22 +347,97 @@ export const LEVELS = [
     ],
   },
   {
+    id: "keepsake-battery",
+    chapter: "Heirlooms",
+    name: "Keepsake ∞",
+    map: `
+###########
+#S......b##
+#.####u####
+#.....Fs.DG
+#P#########
+###########
+@ ∞ 8`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 7), ...rep("left", 7), "down", "down", "down"],
+      ["up", ...rep("right", 9)],
+    ],
+  },
+  {
     id: "loan",
     chapter: "Heirlooms",
     name: "Loan",
     map: `
 ##########
-#S...L...#
-#####u##D#
-#G.E2F.P.#
-######...#
-##########
-@ 4`,
-    // the only key starts in the teal lock, which latches its door open for good: take it back out
-    // and carry it into the portal; you come out at t=0 with it, in time to beat the gate
+#S.L....P#
+#######..#
+#GD1.....#
+##########`,
+    // two locks, one key, and the key is already in one of them. Take it out and carry it back, then put it
+    // in the other lock before your past self gets to the first: it has to wait for you
     solution: [
-      ["right", "right", "right", "right", "right", "right", "right", "down", "down", "left"],
-      ["left", "left", "left", "left", "left", "left"],
+      ["right", ...rep("wait", 7), ...rep("right", 6)],
+      ["down", "down", ...rep("left", 7)],
+    ],
+  },
+  {
+    id: "loan-battery",
+    chapter: "Heirlooms",
+    name: "Loan ∞",
+    map: `
+##########
+#S.A....P#
+#######..#
+#GDs.....#
+##########
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys).
+    // The door is only open while both are in, so your past self also has to wait until you're through
+    solution: [
+      ["right", ...rep("wait", 8), ...rep("right", 6)],
+      ["down", "down", ...rep("left", 7)],
+    ],
+  },
+  {
+    id: "handoff",
+    chapter: "Heirlooms",
+    name: "Handoff",
+    map: `
+##########
+#Sbs..t..#
+#....P...#
+#...#D#..#
+#...#.#..#
+#...#E#..#
+#####G####`,
+    // one battery, two sockets, and the doors only open from the portal. Your past self powers teal
+    // while you step into the first door, takes the battery back out and carries it to blue while
+    // you wait between the doors
+    solution: [
+      ["right", "right", "right", "left", "right", "right", "right", "down", "left"],
+      ["wait", "down", "down", "wait", "wait", "wait", "wait", "down", "down"],
+    ],
+  },
+  {
+    id: "spare",
+    chapter: "Heirlooms",
+    name: "Spare",
+    map: `
+##########
+#Sbs.....#
+#.....tP.#
+#...#D#..#
+#...#E#..#
+#...#.#..#
+#####G####
+@ 6`,
+    // the doors are back to back, so teal and blue must be on at the same time, and there's one
+    // battery. Your past self powers teal, takes the battery back out and carries it into the
+    // portal; you come out holding it and power blue, so the one battery is in both sockets at once
+    solution: [
+      ["right", "right", "down", "up", "right", "right", "right", "right", "down"],
+      ["left", "left", "down", "down", "down", "down"],
     ],
   },
   {
@@ -410,6 +479,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "hold-the-door-battery",
+    chapter: "Heirlooms",
+    name: "Hold the Door ∞",
+    map: `
+#######
+#S.Dbt#
+#P#####
+#pEG###
+#######
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      ["right", "right", "right", "right", "left", "left", "left", "left", "down"],
+      ["down", ...rep("wait", 7), "right", "right"],
+    ],
+  },
+  {
     id: "courier",
     chapter: "Heirlooms",
     name: "Courier",
@@ -428,6 +514,46 @@ export const LEVELS = [
       ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
       ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
       ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "courier-battery",
+    chapter: "Heirlooms",
+    name: "Courier ∞",
+    map: `
+############
+#S.....D..b#
+#.#p####.###
+#P######.u##
+#######P.Ft#
+##########E#
+##########G#
+@ ∞ 4`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "ballast",
+    chapter: "Heirlooms",
+    name: "Ballast",
+    map: `
+#########
+#S..s..P#
+##.####.#
+#<<DG##.#
+#.#####.#
+#b......#
+#########
+@ ∞`,
+    // your past self jams the belt for you, and can only get to the battery after that. So the battery that
+    // opens your door is one it hasn't picked up yet
+    solution: [
+      ["right", "down", "down", ...rep("wait", 8), "down", "down", ...rep("right", 6), ...rep("up", 4)],
+      [...rep("left", 5), "wait", "down", "down", "right", "right"],
     ],
   },
   {
@@ -470,6 +596,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "twin-locks-battery",
+    chapter: "Paradoxes",
+    name: "Twin Locks ∞",
+    map: `
+##########
+#S.......#
+#........#
+#..s.s..b#
+#P.......#
+######D###
+######G###
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 7), "down", "down", "left", "left", "left", "wait", "right", "left", "down", ...rep("left", 4)],
+      ["up", "right", "right", "down", ...rep("right", 3), ...rep("wait", 5), "down", "down"],
+    ],
+  },
+  {
     id: "jinn",
     chapter: "Paradoxes",
     name: "Jinn",
@@ -489,6 +634,25 @@ export const LEVELS = [
     solution: [
       [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
       ["up", "left", "left", "right", "right", "right", "right", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "jinn-battery",
+    chapter: "Paradoxes",
+    name: "Jinn ∞",
+    map: `
+#############
+#S..........#
+###########.#
+####s.b.s...#
+######P#D####
+#######uF####
+########G####
+@ ∞ 11`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
+      ["up", "up", "left", "left", ...rep("right", 4), "down", "down", "down"],
     ],
   },
   {
@@ -512,6 +676,26 @@ export const LEVELS = [
     ],
   },
   {
+    id: "ouroboros-battery",
+    chapter: "Paradoxes",
+    name: "Ouroboros ∞",
+    map: `
+#############
+#S.....b....#
+#...........#
+#..s..s..s..#
+#P.........P#
+######D######
+######G######
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 8), "down", "down", "down", "up", "down", ...rep("left", 8)],
+      ["up", "right", "right", "up", ...rep("wait", 6), "down", "up", ...rep("right", 8), "down", "down"],
+      [...rep("left", 5), "up", "wait", "wait", "down", "down", "down"],
+    ],
+  },
+  {
     id: "low-tide",
     chapter: "Paradoxes",
     name: "Low Tide",
@@ -526,6 +710,27 @@ export const LEVELS = [
     solution: [
       ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
       ["wait", ...rep("right", 5)],
+    ],
+  },
+  {
+    id: "all-hands",
+    chapter: "Paradoxes",
+    name: "All Hands",
+    map: `
+##########
+#P.S...sP#
+##.###t#.#
+#<<DEG##.#
+#.######.#
+#b.......#
+##########
+@ ∞`,
+    // all at once: one of you jams the belt, one keeps teal powered, and you power blue, with the same battery
+    // in both sockets while the first of you hasn't even reached it
+    solution: [
+      ["left", "down", "down", ...rep("wait", 14), "down", "down", ...rep("right", 7), ...rep("up", 4)],
+      ["left", ...rep("wait", 14), "left", "right", ...rep("left", 6)],
+      ["wait", "wait", ...rep("right", 5), "down", "up", ...rep("left", 4), "down", "down", "right", "right", "right"],
     ],
   },
 ];
