@@ -1226,11 +1226,18 @@ function render() {
   const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
   // where the ghosts are headed if you wait
   const lines = [];
+  // the middle of a robot this moment, in squares, and whether it's on its way somewhere
+  const whereNow = (c) => {
+    const at = (i) => [i % L.w + .5, Math.floor(i / L.w) + .52], mv = S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
+    if (!mv || mv.from === mv.to || mv.fadeIn) return [...at(c.pos), false];
+    const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), [a, b] = [at(mv.from), at(mv.to)];
+    return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, true];
+  };
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      const pts = [], mv = NEW && S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
-      if (mv && mv.from !== mv.to && !mv.fadeIn) { const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), at = (i) => [i % L.w, Math.floor(i / L.w)], [a, b] = [at(mv.from), at(mv.to)]; pts.push([(a[0] + (b[0] - a[0]) * e + .5) * s, (a[1] + (b[1] - a[1]) * e + .52) * s, aged(c)]); }
+      const pts = [], from = NEW && whereNow(c);
+      if (from?.[2]) pts.push([from[0] * s, from[1] * s, aged(c)]);
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
         if (!fc || !(fc.here || fc.gone || fc.done)) break;
@@ -1239,7 +1246,7 @@ function render() {
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y, lifeOffset(c.k) + (fc.local ?? 0)]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) lines.push(() => fate(ctx, s, pts.map(([x, y, a]) => [x / s, y / s, a]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor));
+      if (pts.length > 1) lines.push(() => fate(ctx, s, pts.map(([x, y, a]) => [x / s, y / s, a]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor, f.copies.filter((q) => q !== c && q.here).map(whereNow)));
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time

@@ -758,8 +758,8 @@ export function headlight(ctx, s, x, y, face, len, open, wall) {
 
 // where a past self is about to go. Nothing has happened there yet, so it's no mark on the floor: a thin
 // line that wavers like a portal's rim, drifting on ahead of the robot and fading out. `pts` in tiles
-export function fate(ctx, s, pts, color, over = [], colorOf) { // with colorOf, each point is [x, y, age] and is the color the robot will be there
-  if (NEW && colorOf) return rainbow(ctx, s, pts, over, colorOf);
+export function fate(ctx, s, pts, color, over = [], colorOf, others = []) { // with colorOf, each point is [x, y, age] and is the color the robot will be there
+  if (NEW && colorOf) return rainbow(ctx, s, pts, over, colorOf, others);
   const P = [pts[0]]; // the path with its corners rounded, as a fine polyline
   for (let i = 1; i < pts.length - 1; i++) {
     const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, k = Math.min(.3, d / 2) / d; return [b[0] + (q[0] - b[0]) * k, b[1] + (q[1] - b[1]) * k]; }, u = to(a), v = to(c);
@@ -794,7 +794,8 @@ export function fate(ctx, s, pts, color, over = [], colorOf) { // with colorOf, 
 }
 
 // the same line in the colors to come: it starts under the robot and changes color as the robot will
-function rainbow(ctx, s, pts, over, colorOf) {
+// others: where the other robots are. It breaks off around them, so it is never taken for theirs
+function rainbow(ctx, s, pts, over, colorOf, others) {
   const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), P = [pts[0]];
   for (let i = 1; i < pts.length - 1; i++) {
     const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => lerp(b, q, Math.min(.3, Math.hypot(q[0] - b[0], q[1] - b[1]) / 2) / (Math.hypot(q[0] - b[0], q[1] - b[1]) || 1)), u = to(a), v = to(c);
@@ -806,13 +807,14 @@ function rainbow(ctx, s, pts, over, colorOf) {
   // where it goes back over its own way only the first pass shows, and it thins out at both ends of a pass and at the very end
   const seen = new Map(); let run = -1, was = false;
   Q.forEach((q) => { const id = Math.round(q.p[0] * 5) + "," + Math.round(q.p[1] * 5), n = seen.get(id); q.off = n != null && q.d - n > .6; if (!q.off && n == null) seen.set(id, q.d); if (!q.off && (was || run < 0)) run = q.d; was = q.off; q.r = q.d - run; });
+  for (const q of Q) { q.k = 1; for (const [x, y] of others) q.k *= Math.min(1, Math.max(0, (Math.hypot(q.p[0] - x, q.p[1] - y) - .56) / .22)); }
   let stop = far; for (let i = Q.length - 1; i >= 0; i--) { if (Q[i].off) stop = Q[i].d; Q[i].left = stop - Q[i].d; }
   unit(ctx, 0, 0, s, (c) => {
     c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) if (type === "socket" || type === "lock") c.rect(x + .05, y + .05, .9, .9); else { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, .41, 0, 0, 7); } c.clip("evenodd");
     c.lineCap = "butt"; c.lineJoin = "round"; const base = c.globalAlpha;
     const strand = (amp, k, sp, w, a, white) => {
       const at = (q) => { const o = amp * Math.min(1, q.r / .5, q.left / .3 + .1) * (Math.sin(q.d * k - t * sp) * .6 + Math.sin(q.d * (k + 3) - t * sp * 1.4) * .4); return [q.p[0] + q.n[0] * o, q.p[1] + q.n[1] * o]; };
-      c.lineWidth = w; for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off) continue; const end = (1 - .45 * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); c.strokeStyle = white ?? colorOf(q.p[2]); c.globalAlpha = base * a * end; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); }
+      c.lineWidth = w; for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.k) continue; const end = q.k * (1 - .72 * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); c.strokeStyle = white ?? colorOf(q.p[2]); c.globalAlpha = base * a * end; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); }
     };
     strand(.045, 6, 2.6, .12, DARK ? .2 : .2); strand(.05, 6, 2.6, .042, DARK ? .8 : .85); strand(.055, 8, 3.4, .013, DARK ? .35 : .3, DARK ? "#fff" : "#fff");
   });
