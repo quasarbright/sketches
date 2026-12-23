@@ -61,8 +61,8 @@ export function onto(gs, x, z) {
 // A block with grooves carved in its top. `rise(x)` tilts the top for a ramp, and `well` drills a round hole.
 // The hole's dish is part of a ball too, DIP deeper than the groove, and it runs right up to the top of the block
 const ROUND = 0.3, cup = (r) => LOW - DIP + ROUND - Math.sqrt(ROUND ** 2 - r * r), BOWL = Math.sqrt(ROUND ** 2 - (LOW - DIP + ROUND - TOP) ** 2);
-function carve(gs, color, { rise = () => 0, well = 0, bowl = false, wide = G } = {}) {
-  const N = 48, D = (x, z) => Math.min(...gs.map((g) => apart(g, x, z)), 9), inner = dark(color, 0.8), bottom = (d) => LOW + BORE - Math.sqrt(Math.max(0, BORE ** 2 - d * d));
+function carve(gs, color, { rise = () => 0, well = 0, bowl = false, wide = G, lining = color } = {}) {
+  const N = 48, D = (x, z) => Math.min(...gs.map((g) => apart(g, x, z)), 9), inner = dark(lining, 0.8), bottom = (d) => LOW + BORE - Math.sqrt(Math.max(0, BORE ** 2 - d * d));
   const P = [];
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
     let x = -wide + (2 * wide * i) / N, z = -wide + (2 * wide * j) / N; const step = (2 * wide) / N;
@@ -76,9 +76,9 @@ function carve(gs, color, { rise = () => 0, well = 0, bowl = false, wide = G } =
     if (gs.length) pull(D, MOUTH);
     if (well || bowl) pull(Math.hypot, well || BOWL);
     const d = D(x, z), r = Math.hypot(x, z);
-    P.push({ x, z, d, r, y: Math.min(d < MOUTH ? bottom(d) : TOP, bowl && r < BOWL ? cup(r) - 0.004 : 9) + rise(x), up: d < MOUTH });
+    P.push({ x, z, d, r, y: Math.min(d < MOUTH ? bottom(d) : TOP, bowl && r < BOWL ? cup(r) - 0.02 : 9) + rise(x), up: d < MOUTH });
   }
-  const pos = [], nor = [], col = [], C = new THREE.Color(color), I = new THREE.Color(inner), B = new THREE.Color("#07080b"), W = new THREE.Color(dark(color, 0.45)), S = new THREE.Color(dark(color, 0.86));
+  const pos = [], nor = [], col = [], C = new THREE.Color(color), L = new THREE.Color(lining), I = new THREE.Color(inner), B = new THREE.Color("#07080b"), W = new THREE.Color(dark(color, 0.45)), S = new THREE.Color(dark(color, 0.86));
   const normal = (p, groove) => {
     const e = 1e-3, h = (x, z) => (groove ? bottom(Math.min(D(x, z), MOUTH)) : TOP) + rise(x), v = new THREE.Vector3(h(p.x - e, p.z) - h(p.x + e, p.z), 2 * e, h(p.x, p.z - e) - h(p.x, p.z + e));
     return v.normalize().toArray();
@@ -87,7 +87,7 @@ function carve(gs, color, { rise = () => 0, well = 0, bowl = false, wide = G } =
     const mx = (a.x + b.x + c.x) / 3, mz = (a.z + b.z + c.z) / 3;
     if (well && Math.hypot(mx, mz) < well) return;
     const groove = D(mx, mz) < MOUTH;
-    for (const p of [a, b, c]) { pos.push(p.x, p.y, p.z); nor.push(...normal(p, groove)); const k = groove ? I.clone().lerp(C, 0.55 * Math.min(1, p.d / MOUTH) ** 2) : C; col.push(k.r, k.g, k.b); }
+    for (const p of [a, b, c]) { pos.push(p.x, p.y, p.z); nor.push(...normal(p, groove)); const k = groove ? I.clone().lerp(L, 0.55 * Math.min(1, p.d / MOUTH) ** 2) : C; col.push(k.r, k.g, k.b); }
   };
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = P[j * (N + 1) + i], b = P[j * (N + 1) + i + 1], c = P[(j + 1) * (N + 1) + i], d = P[(j + 1) * (N + 1) + i + 1]; if ((i + j) % 2) { tri(a, c, b); tri(b, c, d); } else { tri(a, c, d); tri(a, d, b); } }
   const wall = (p, q, n, col0) => { for (const [v, y] of [[p, p.y], [p, 0], [q, q.y], [q, q.y], [p, 0], [q, 0]]) { pos.push(v.x, y, v.z); nor.push(...n); col.push(col0.r, col0.g, col0.b); } };
@@ -146,7 +146,7 @@ const barGeo = (long) => () => {
 };
 
 export class Grooved extends World {
-  constructor(r, o = {}) { super(r, o); this.today = !!o.today; this.arrowsOn = o.arrowsOn ?? "top"; this.own = new Map(); }
+  constructor(r, o = {}) { super(r, o); this.today = !!o.today; this.arrowsOn = o.arrowsOn ?? "top"; this.lined = !!o.lined; this.own = new Map(); }
   ways(p) { return p.ways ?? this.design.sides(p).flatMap((o, i) => (o ? [i] : [])); }
   lines(p) { return p.kind === "track" || p.kind === "stopper" ? grooves(this.ways(p), p.plain ? (p.ways && p.ways.length === 2 && (p.ways[0] + p.ways[1]) % 2 === 0 ? p.ways[0] : null) : p.dir) : p.kind === "hole" || p.kind === "drain" ? this.ways(p).map(half) : null; }
   build(p, open, look) {
@@ -155,11 +155,12 @@ export class Grooved extends World {
     const group = new THREE.Group(), mat = look === "bad" ? this.matBad : look === "sel" ? this.matSel : look === "ghost" ? this.matGhost : this.mat;
     group.position.set(p.x + 0.5, p.y, p.z + 0.5);
     const put = (g, m = mat, to = group) => { const q = new THREE.Mesh(g, m); q.castShadow = q.receiveShadow = true; q.layers.enable(1); to.add(q); return q; };
-    const key = [p.kind, p.dir, p.plain, p.flat, this.arrowsOn, ...(["track", "stopper", "hole", "drain"].includes(p.kind) ? this.ways(p) : [])].join();
+    const key = [p.kind, p.dir, p.plain, p.flat, this.arrowsOn, this.lined, ...(["track", "stopper", "hole", "drain"].includes(p.kind) ? this.ways(p) : [])].join();
     if (p.kind === "track" || p.kind === "stopper") {
       const c = p.kind === "stopper" ? PAINT.stopper : p.plain ? PAINT.track : PAINT.boosted, o = { group };
-      put(keep(key, () => carve(this.lines(p), c)));
-      if (!p.plain) put(keep(key + "arrows", () => arrows(this.ways(p), p.dir, dark(c, 0.5), this.arrowsOn)));
+      const lined = this.lined && !p.plain && p.kind === "track";   // wood, with only the groove and the arrows in green
+      put(keep(key, () => carve(this.lines(p), lined ? PAINT.track : c, { lining: c })));
+      if (!p.plain) put(keep(key + "arrows", () => arrows(this.ways(p), p.dir, lined ? dark(c, 0.85) : dark(c, 0.5), this.arrowsOn)));
       if (p.kind === "stopper") {   // the peg comes up through the bottom of the groove
         const t = new THREE.Group(); t.rotation.y = (-p.dir * Math.PI) / 2; group.add(t);
         o.peg = put(keep("peg", () => [box(0.35, 0, -0.1, 0.46, 0.24, 0.1, "#fff6e4"), box(0.345, 0.17, -0.105, 0.465, 0.26, 0.105, "#e2412f")]), mat, t); o.peg.position.y = LOW;
@@ -175,7 +176,7 @@ export class Grooved extends World {
     if (p.kind === "floor") { put(keep("floor", () => [box(-0.5, 0, -0.5, 0.5, LOW, 0.5, dark(PAINT.floor, 0.8)), box(-0.488, LOW - 0.01, -0.488, 0.488, LOW + 0.002, 0.488, PAINT.floor)])); return { group }; }
     if (p.kind === "hole") {
       put(keep(key, () => carve(this.lines(p), PAINT.hole, { bowl: true })));
-      put(keep("dish", () => inward(new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => { const r = (BOWL * i) / 24; return new THREE.Vector2(r, cup(r)); }), 56))), look === "bad" ? this.matBad : dish);
+      put(keep("dish", () => inward(new THREE.LatheGeometry(Array.from({ length: 25 }, (_, i) => { const r = (BOWL * i) / 24; return new THREE.Vector2(r, cup(r)); }), 56))), mat);
       return { group };
     }
     if (p.kind === "drain") {
@@ -195,15 +196,10 @@ export class Grooved extends World {
     if (p.kind === "bumper") for (const g of o.group.children[0].children.slice(1, 5)) if (g.children[1]) g.children[1].geometry = keep("panel", () => { const c = COLORS.bumper; return [box(-0.07, 0.34, -0.33, 0, 0.74, 0.33, c), box(-0.09, 0.36, -0.14, -0.07, 0.57, 0.14, dark(c, 0.6)), box(-0.36, 0.4, -0.03, -0.08, 0.46, 0.03, "#dfe4ec")]; });
     return o;
   }
-  // the Flipper and the Seesaw, in the colors the build thread is giving them. `green` is the way it leans for yes.
+  // the live Flipper and Seesaw, with rails in place of the tray
   flips(p, open, look) {
-    const o = super.build(p, open, look), t = o.group.children[0], c = PAINT[p.kind];
-    t.children[0].geometry = this.today ? keep("tray" + p.kind + open, () => [box(-G, 0, -G, G, LOW, G, c), ...[-1, 1].map((k) => box(-G, LOW, Math.min(k * 0.33, k * G), G, 0.5, Math.max(k * 0.33, k * G), dark(c, 0.86))), ...[0, 2].filter((i) => !open[i]).map((i) => { const k = i ? -1 : 1; return box(Math.min(k * 0.33, k * G), LOW, -0.33, Math.max(k * 0.33, k * G), 0.5, 0.33, dark(c, 0.86)); })]) : keep("rails" + p.kind + open, () => rails(open, c));
-    if (p.kind === "lever") {
-      const yes = (p.green ?? p.dir) === p.dir;   // its underside shows while it leans the way it was built
-      t.children[1].children[0].geometry = keep("flap" + yes, () => flap(yes ? PAINT.off : PAINT.on, yes ? PAINT.on : PAINT.off));
-      t.children[3].visible = false;
-    } else t.children[1].children.slice(0, 2).forEach((a, i) => { a.children[0].geometry = keep("arm" + i, () => [box(0, -0.025, -0.29, 0.46, 0.01, 0.29, i ? PAINT.off : PAINT.on)]); });
+    const o = super.build(p, open, look);
+    if (!this.today) o.group.children[0].children[0].geometry = keep("rails" + p.kind + open, () => rails(open, PAINT[p.kind]));
     return o;
   }
   // the real machine's marbles take corners a little differently, so they're put onto the groove
@@ -228,5 +224,8 @@ export class Grooved extends World {
   }
 }
 // a dish's surface faces the middle of the ball it's part of
-function inward(g) { const p = g.attributes.position, n = g.attributes.normal, y = LOW - DIP + ROUND, i = []; for (let k = 0; k < p.count; k++) n.setXYZ(k, -p.getX(k) / ROUND, (y - p.getY(k)) / ROUND, -p.getZ(k) / ROUND); const q = g.index.array; const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let k = 0; k < q.length; k += 3) { a.fromBufferAttribute(p, q[k]); b.fromBufferAttribute(p, q[k + 1]); c.fromBufferAttribute(p, q[k + 2]); v.crossVectors(b.clone().sub(a), c.clone().sub(a)); i.push(q[k], ...(v.y < 0 ? [q[k + 2], q[k + 1]] : [q[k + 1], q[k + 2]])); } g.setIndex(i); const shade = new Float32Array(p.count * 3); for (let k = 0; k < p.count; k++) shade.fill(0.16 + 0.84 * (Math.hypot(p.getX(k), p.getZ(k)) / BOWL) ** 2.2, k * 3, k * 3 + 3); g.setAttribute("color", new THREE.BufferAttribute(shade, 3)); return g; }
-const dish = brass.clone(); Object.assign(dish, { vertexColors: true, roughness: 0.55, metalness: 0.6, envMapIntensity: 0.8 });
+function inward(g) { const p = g.attributes.position, n = g.attributes.normal, y = LOW - DIP + ROUND, i = []; for (let k = 0; k < p.count; k++) n.setXYZ(k, -p.getX(k) / ROUND, (y - p.getY(k)) / ROUND, -p.getZ(k) / ROUND); const q = g.index.array; const v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); for (let k = 0; k < q.length; k += 3) { a.fromBufferAttribute(p, q[k]); b.fromBufferAttribute(p, q[k + 1]); c.fromBufferAttribute(p, q[k + 2]); v.crossVectors(b.clone().sub(a), c.clone().sub(a)); i.push(q[k], ...(v.y < 0 ? [q[k + 2], q[k + 1]] : [q[k + 1], q[k + 2]])); } g.setIndex(i); 
+  // Lit evenly and darker than the block, down to a dark middle. Any light and shade across it makes it look like a ball.
+  const shade = new Float32Array(p.count * 3), wood = new THREE.Color(PAINT.hole), step = (a, b, r) => { const t = Math.min(1, Math.max(0, (r - a) / (b - a))); return t * t * (3 - 2 * t); };
+  for (let k = 0; k < p.count; k++) { const r = Math.hypot(p.getX(k), p.getZ(k)) / BOWL; wood.clone().multiplyScalar(0.1 + 0.2 * step(0.35, 0.5, r) + 0.12 * step(0.5, 1, r)).toArray(shade, k * 3); n.setXYZ(k, 0, 1, 0); }
+  g.setAttribute("color", new THREE.BufferAttribute(shade, 3)); return g; }

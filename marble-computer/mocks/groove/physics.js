@@ -96,7 +96,7 @@ export class Machine {
       for (const o of [k.a, k.b]) if (o.path && !o.then) o.shoved = k.b.path ? o.shoved : !k.a.path || this.holes.length > 0;
       if (hit > 0.15) this.touches.push({ t: this.t, hard: hit, wheels: !k.a.path && !k.b.path });
     }
-    for (const m of this.marbles) if (this.t >= m.start && !m.gone) { m.s += m.v * H; if (m.then && m.s > m.path.long) { m.s = m.path.long; m.v = Math.min(0, m.v); } else if (m.s > m.path.long + (m.past ?? 0)) m.gone = this.t; }
+    for (const m of this.marbles) if (this.t >= m.start && !m.gone) { m.s += m.v * H; if (m.then && m.s > m.path.long) { m.s = m.path.long; m.v = Math.min(0, m.v); } else if (m.path.stop && m.s >= m.path.long) { m.s = m.path.long; m.v = 0; } else if (m.s > m.path.long + (m.past ?? 0)) m.gone = this.t; }
     for (const w of this.wheels) w.a += w.w * H;
     for (const k of c) this.worst = Math.min(this.worst, k.f());
   }
