@@ -1189,16 +1189,6 @@ function rainbow(ctx, sim, k, from, to, X) {
   stop(to);
   return g;
 }
-// what reads best on the line's color at that age, dimmed to `on`: the dark of a robot's face, or near white
-const inks = new Map(), lum = (color) => { const c = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d"); c.fillStyle = color; c.fillRect(0, 0, 1, 1); return c.getImageData(0, 0, 1, 1).data; };
-function inkOn(age, on) {
-  const color = `hsl(${Math.round(hueOf(age))}, ${K.selfInk})`, key = color + on + C.bg;
-  if (!inks.has(key)) {
-    const a = lum(color), b = lum(C.bg), l = [.2126, .7152, .0722].reduce((s, w, i) => s + w * ((a[i] * on + b[i] * (1 - on)) / 255) ** 2.2, 0);
-    inks.set(key, l > .2 ? K.robot.face : K.sign.wait);
-  }
-  return inks.get(key);
-}
 // the signs for what each of you did, bright once it has happened. They sit above the bar, whose
 // colors say who it is and when. Waiting is the one thing in the line itself, since it fills the time between two turns. When there isn't room for them all,
 // pushed crates go first, then things picked up
@@ -1223,7 +1213,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
     const turnW = X(1) - X(0), zw = Math.max(3.5, Math.min(th - 4, turnW - 2.5)), skip = Math.ceil((zw + 1) / turnW);
     for (const d of all[c.k].waits) {
       const to = Math.min(d.to, upTo); if (d.t > to) continue;
-      for (let t = d.t; t <= to; t += skip) { const past = t - .5 <= head; ctx.globalAlpha = past ? 1 : .7; mark(ctx, X(t - .5) - zw / 2, y - zw / 2, zw, "wait", inkOn(lifeOffset(c.k) + (sim.frames[t]?.copies[c.k]?.local ?? 0), past ? 1 : K.later)); }
+      for (let t = d.t; t <= to; t += skip) { const past = t - .5 <= head; ctx.globalAlpha = past ? 1 : .7; mark(ctx, X(t - .5) - zw / 2, y - zw / 2, zw, "wait"); }
       signs.push({ x0: X(d.t - 1), x1: X(to), y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
     }
   });
