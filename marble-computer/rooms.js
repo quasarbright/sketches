@@ -6,6 +6,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 
+import { glass, SHARED } from "./marbles.js";
+
 // ---------- painted surfaces ----------
 function random(seed) { return () => (seed = (seed * 16807) % 2147483647) / 2147483647; }
 function paint(w, h, draw, repeat) {
@@ -105,7 +107,7 @@ class Room {
   wall(w, h, color, x, y, z, ry = 0) { return this.add(new THREE.PlaneGeometry(w, h), typeof color === "string" ? this.lit(color) : color, x, y + h / 2, z, ry); }
   // light coming in: a bright picture that nothing shades
   bright(w, h, map, x, y, z, ry = 0, k = 1) { return this.add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) }), x, y + h / 2, z, ry); }
-  dispose() { this.group.traverse((o) => { o.geometry?.dispose(); if (o.material) { if (o.material.map !== blob) o.material.map?.dispose(); o.material.dispose(); } }); }
+  dispose() { this.group.traverse((o) => { o.geometry?.dispose(); if (o.material && !SHARED.has(o.material)) { if (o.material.map !== blob) o.material.map?.dispose(); o.material.dispose(); } }); }
   look_(camera) { for (const s of this.sides) s.g.visible = s.n[0] * (camera.position.x - this.group.position.x) + s.n[1] * (camera.position.z - this.group.position.z) > s.at - (Math.abs(s.n[0]) * this.more.x + Math.abs(s.n[1]) * this.more.z) / 2; }
 }
 let blob = null;
@@ -126,6 +128,9 @@ function mug(R, x, y, z, color) {
   R.can(1.1, 1.1, 0.1, m, x, y, z); R.can(1.12, 1.12, 0.02, "#2a1509", x, y + 2.05, z);
   R.add(new THREE.TorusGeometry(0.75, 0.16, 12, 24, Math.PI).rotateZ(-Math.PI / 2), m, x + 1.12, y + 1.35, z);
 }
+
+// 300 marbles dropped into the jar until they lay still, less the ones nobody can see: x y z in hundredths
+const PILE = "147 20 -38,146 20 41,-40 20 -147,40 20 -147,-79 20 -130,-135 20 -70,82 20 128,-152 20 7,1 20 -112,-8 20 152,93 20 -70,-113 20 15,112 20 62,-75 20 -88,0 20 -152,6 20 114,46 20 111,-102 20 113,76 20 -131,-67 20 93,-148 20 -33,-112 20 -103,108 20 -107,-145 20 46,152 20 2,108 20 22,83 51 -106,113 20 102,113 20 -18,76 20 85,132 20 -75,133 51 17,32 20 149,61 20 -95,118 46 -48,-39 20 -107,137 51 66,-128 20 83,59 50 140,121 55 -92,-96 47 84,-102 43 -71,-69 20 136,-59 54 -140,-98 55 -116,-110 31 -33,-85 55 126,-113 46 44,34 42 -114,113 86 13,27 55 115,-21 55 -151,-34 20 116,117 79 -26,-62 59 -100,-12 55 119,21 55 -151,39 84 147,146 81 41,0 63 -117,151 55 -19,-113 56 -3,100 84 -72,-150 55 27,62 56 -139,-72 84 92,-151 55 -13,-143 55 -52,64 56 99,67 87 -95,-83 99 127,-139 88 6,109 87 53,-107 70 -40,95 55 74,-132 63 76,-35 82 -120,-51 76 125,-39 45 147,101 57 113,-123 71 -89,11 55 152,138 76 -63,-105 82 27,35 81 -122,8 90 116,-113 105 -23,-20 80 151,-110 79 105,1 102 -114,-109 101 -66,78 84 131,-103 89 67,133 117 29,-148 89 -32,72 95 -134,-19 122 82,79 92 90,103 86 -111,34 111 -148,-150 121 25,26 139 -8,48 104 114,63 134 91,-88 90 -98,-141 121 -56,152 89 2,-51 115 105,8 108 152,96 124 70,-11 123 43,-144 89 48,90 119 -91,123 80 89,-113 119 40,4 126 -82,30 153 30,-80 120 78,-119 137 5,110 113 -47,-71 93 -134,136 112 69,69 141 -24,0 89 -152,109 113 106,48 118 -111,-23 136 -119,42 127 146,148 103 -35,83 133 -128,-35 152 104,-93 131 -45,-60 122 -109,-55 143 -48,-151 125 -15,128 110 -83,-53 127 -12,152 129 -4,107 151 -34,89 162 77,-48 130 55,-5 158 75,-34 111 -148,117 146 4,-108 122 106,18 143 119,141 137 -56,34 150 69,-11 154 -48,-16 122 122,16 141 -117,-80 141 34,-136 169 -68,124 145 87,-9 124 2,78 146 -63,39 158 -45,63 154 -100,-126 151 -33,-47 111 145,79 125 130,-8 174 123,66 145 46,123 149 -90,-114 138 -80,-78 139 130,20 163 -83,-43 151 146,-43 149 20,-55 144 -142,123 179 67,-143 149 52,-105 149 67,49 148 -144,-65 176 123,-85 151 -12,-32 145 -81,-72 158 88,105 154 42,-4 147 152,99 157 116,-132 116 75,-47 166 -16,-104 162 110,-42 169 63,-9 162 34,97 168 -114,-152 160 9,-8 162 -9,0 132 -152,-114 178 -7,-85 170 -48,-100 124 -115,143 148 52,20 183 53,-113 167 32,-50 178 -68,-87 161 -124,-71 178 15,-80 177 53,-128 179 83,80 159 11,48 173 -9,-75 149 -82,150 162 -26,54 184 29,31 166 149,46 167 103,108 177 -65,103 193 98,68 174 136,121 187 27,151 163 16,-43 182 -146,12 187 -52,-7 168 -136,-147 186 38,16 186 13,77 178 -39,-15 178 -95,80 197 -4,36 176 -119,118 183 -12,57 185 69,-51 166 -109";
 
 // A workbench against the back wall, in the late afternoon. The machine stands on a cutting mat.
 function workshop() {
@@ -156,8 +161,12 @@ function workshop() {
   // a jar of marbles
   R.tie(1, -1, () => {
     const jar = [22.6, -9]; R.under(6.4, 6.4, jar[0], y + 0.01, jar[1], 0.55);
-    const r = random(5), tints = ["#1450c8", "#d3152f", "#f59a14", "#8fe31a", "#6a24d8", "#e8f4f1", "#0b0d14"].map((c) => R.mat(c, { roughness: 0.15, envMapIntensity: 0.9 })), ball = new THREE.SphereGeometry(0.22, 14, 10);
-    const some = tints.map((m) => R.add(mergeGeometries(Array.from({ length: 30 }, () => { const a = r() * 7, q = 1.45 * Math.sqrt(r()); return ball.clone().translate(q * Math.cos(a), 0.3 + r() * 2.7, q * Math.sin(a)); })), m, jar[0], y, jar[1]));
+    // the same marbles as in the machine, lying where they came to rest
+    const by = new Map();
+    PILE.split(",").forEach((p, i) => { const [px, py, pz] = p.split(" ").map((n) => n / 100), k = 1 + ((i * 5) % 9), g = new THREE.SphereGeometry(0.2, 20, 14).rotateX(i * 1.7).rotateY(i * 2.3).translate(px, py, pz); by.has(k) ? by.get(k).push(g) : by.set(k, [g]); });
+    for (const [k, list] of by) R.add(mergeGeometries(list), glass(k), jar[0], y + 0.06, jar[1]);
+    R.can(1.71, 1.71, 0.06, R.mat("#cfe6ea", { transparent: true, opacity: 0.35, roughness: 0.05 }), jar[0], y, jar[1]);
+    R.add(new THREE.TorusGeometry(1.75, 0.05, 10, 48).rotateX(Math.PI / 2), R.mat("#dff0f2", { transparent: true, opacity: 0.55, roughness: 0.05, envMapIntensity: 1.2 }), jar[0], y + 4.4, jar[1]);
     R.add(new THREE.CylinderGeometry(1.75, 1.75, 4.4, 40, 1, true), R.mat("#cfe6ea", { transparent: true, opacity: 0.2, roughness: 0.05, envMapIntensity: 1.2, depthWrite: false }), jar[0], y + 2.2, jar[1]);
   });
   // a steel rule along the back

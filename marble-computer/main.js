@@ -751,7 +751,7 @@ const clickable = (p) => p?.kind === "switch" || (p?.kind === "source" && p.ever
 // a machine with something to click is never over: it waits for the next click
 const ended = () => { if (!sim.done) return false; for (const p of design.parts.values()) if (clickable(p)) return false; return true; };
 // some examples start by clicking a few things themselves
-const first = () => { const x = EXAMPLES.find((q) => q.id === doc); if (x?.first && history.now === x.json) for (const id of x.first(design)) sim.press(id); };
+const first = () => { const x = EXAMPLES.find((q) => q.id === doc); if (x?.first) for (const id of x.first(design)) sim.press(id); };
 function flip(id) {
   const d = E.clone(design), p = d.parts.get(id);
   p.dir = opposite(p.dir);
@@ -932,7 +932,7 @@ function bump(n) {
 }
 function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
 function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
-function restart() { if (ended()) playing = true; rewind(); sim.step(); t = 0; dirty = true; }
+function restart() { if (ended()) playing = true; rewind(); first(); sim.step(); t = 0; dirty = true; }
 // Every beat is kept, so you can go back through them one at a time.
 let past = [], backing = false;
 function rewind() { sim.reset(); past = []; backing = false; }
@@ -1048,7 +1048,7 @@ function open(id) {
   selected = new Set(); region = null; pasting = null; shown = null; load = null; tool = "select";
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
-  refresh(); showButtons(); inspect(); buttons(); restart(); first();
+  refresh(); showButtons(); inspect(); buttons(); restart();
   glideTo(start);
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
@@ -1188,7 +1188,7 @@ store.set("open", doc);
 history = historyOf(doc);
 design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); first(); inspect();
+resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
 requestAnimationFrame(frame);
 
 // for tests

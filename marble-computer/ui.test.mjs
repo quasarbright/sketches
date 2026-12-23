@@ -614,14 +614,31 @@ test("a glow stays around what's lit: nothing far from it gets brighter, in any 
   }
 });
 
-test("the marble adder opens adding two numbers, a click on a jar adds one more marble, and Restart clears it", async () => {
+test("the marble adder opens adding two numbers, a click on a jar adds one more marble, and Restart adds them again", async () => {
   await page.locator('[data-example="marble-adder"]').click(); await page.waitForTimeout(300);
   const dropped = () => page.evaluate(() => [...marble.sim.owed.values()].reduce((a, b) => a + b, 0) + marble.sim.nextId - 1);   // or about to be
   assert.equal(await dropped(), 4);
   await page.locator('[data-act="restart"]').click(); await page.waitForTimeout(300);
-  assert.equal(await dropped(), 0);
+  assert.equal(await dropped(), 4);
   await page.waitForTimeout(900);
   const jar = (await parts()).find((p) => p.kind === "source"); await click(await at(jar.x + 0.5, jar.y + 0.5, jar.z + 0.5)); await page.waitForTimeout(600);
-  assert.equal(await dropped(), 1); assert.equal(await selected(), 0);
+  assert.equal(await dropped(), 5); assert.equal(await selected(), 0);
   await page.locator('[data-example="counter"]').click();
+});
+
+test("Restart runs every example again from the start: while it plays, paused, and after it finished", async () => {
+  for (const id of ["counter", "adder", "multiplier", "marble-counter", "marble-adder", "gym"]) {
+    await tab(id);
+    const out = await page.evaluate(async () => {
+      const M = window.marble, look = () => { const s = M.sim; return JSON.stringify([s.beat, [...s.owed], s.marbles.map((m) => [m.x, m.y, m.z]), [...s.flipped], [...s.counts]]); }, out = [];
+      const run = (n) => { for (let i = 0; i < n; i++) M.sim.step(); };
+      const again = () => { document.querySelector('[data-act="restart"]').click(); M.freeze(true); const a = look(); run(25); return a + look(); };
+      M.freeze(true);
+      const first = again();
+      for (const n of [0, 3, 40, 150]) { run(n); out.push(again() === first); }
+      document.querySelector('[data-act="play"]').click(); run(9); out.push(again() === first);
+      return [out, first, M.sim.nextId];
+    });
+    assert.ok(out[0].every(Boolean), `${id}: ${out[0]}`); assert.ok(out[2] > 1, `${id}: marbles drop`);
+  }
 });
