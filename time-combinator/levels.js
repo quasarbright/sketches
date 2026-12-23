@@ -721,7 +721,7 @@ export const LEVELS = [
     // over the portal, so the other one has to be somewhere else as you cross it. One wall is different
     solution: [
       ["up", "left", "left", "down", "down", "up", "right", "right", "up", "down", "down", "left", "right", "right"],
-      ["up", "up", "up", "up", "up", "up", "up", "down", "down", "right", "down", "down", "down", "down"],
+      ["up", "up", "up", "up", "up", "up", "up", "up", "up", "down", "right", "down", "down", "down"],
     ],
   },
   {

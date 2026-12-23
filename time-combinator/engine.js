@@ -6,9 +6,9 @@
 //   comes back out of the same portal at turn 0 (portals move you through time, not space),
 //   carrying whatever copy k-1 carried in. If the tile is occupied it waits inside until it's
 //   clear, so copies never stack.
-// - Portals are single use: once someone goes into one, it's sealed from then on (a wall). So a
-//   level gives you one trip back per portal. Once you've been through one it's your past self's from
-//   turn 0 on: anyone else bumps into it as if it were sealed already (Mike, 2026-12-23).
+// - Portals are single use: a portal is open from turn 0 for anyone, and once someone goes into it it's sealed and
+//   nothing but goo on the floor (Mike, 2026-12-23). So a level gives you one trip back per portal. If you go into the one
+//   your past self still has to use, your past self can't, which is a paradox like any other.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
 //   (walking into a wall) fails quietly.
@@ -185,8 +185,6 @@ export class World {
     // put there could reach them, so nothing goes in (Mike: "it could like close")
     this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = []; this.closed = L.tiles.map(() => false);
     this.sealed = L.pins.map(() => false);
-    // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
-    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - N).findIndex((a) => a.via === p); return k < 0 ? null : k; });
     this.crates = (L.crates || []).slice();
     this.queue = this.copies.slice(N).map((c) => c.k);
     for (const c of this.copies.slice(0, N)) { c.pos = L.starts?.[c.k] ?? L.start; c.emerged = 0; this.pickUp(c); }
@@ -198,7 +196,7 @@ export class World {
     w.L = this.L; w.sides = this.sides; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -251,12 +249,12 @@ export class World {
   }
   // a gate shuts for good at its turn
   shut(i, t) { return this.L.tiles[i] === "gate" && infoOf(this.L).gateT[i] <= t; }
-  // a portal that `c` can't go into: used, or a past self's to use
-  taken(p, c) { return this.sealed[p] || (this.owner[p] != null && this.owner[p] !== c?.k); }
+  // the goo where a used portal was. It's a wall: walking over it would let levels be solved without their point (Hand-Me-Down, Most Hands)
+  goo(i) { return this.L.tiles[i] === "portal" && this.sealed[this.L.pairOf[i]]; }
   // is square i closed to c?
   blocked(i, t, c) {
     const L = this.L, tl = L.tiles[i];
-    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && this.taken(L.pairOf[i], c)) || this.shut(i, t);
+    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || this.goo(i) || this.shut(i, t);
   }
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
@@ -440,7 +438,7 @@ export class World {
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
   }
   // the portal c stands on, if it can go in, or -1
-  portalUnder(c) { const p = this.L.tiles[c.pos] === "portal" ? this.L.pairOf[c.pos] : -1; return p >= 0 && !this.taken(p, c) ? p : -1; }
+  portalUnder(c) { const p = this.L.tiles[c.pos] === "portal" ? this.L.pairOf[c.pos] : -1; return p >= 0 && !this.sealed[p] ? p : -1; }
   goIn(c, p, t) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; this.sealed[p] = true; }
   // two rooms: a portal or the exit takes you once everyone has moved, and only if both of you are on one
   leaveTogether(t) {
@@ -454,7 +452,7 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, life: c.life, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
