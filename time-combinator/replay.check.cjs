@@ -56,7 +56,7 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
   await p.click("#card >> text=hide"); await p.mouse.click(...mid); await expect("click the board while the card fades", true);
   await p.waitForTimeout(400);
   await p.mouse.click(...mid); await expect("click the board, card gone", true);
-  const pause = async () => { await p.mouse.click(line.x + line.width * .4, line.y + line.height * .6); await expect("click the timeline", false); return (await st()).turn; };
+  const pause = async () => { const g = await p.evaluate(() => { const g = window.__tc.timeline(); return (g.lab + 3 / g.last * (g.W - g.lab - g.rightPad)) / g.W; }); await p.mouse.click(line.x + line.width * g, line.y + line.height * .6); await expect("click the timeline", false); return (await st()).turn; };
   for (const [what, go] of [["click the board when paused", () => p.mouse.click(...mid)]]) {
     const t = await pause();
     await go(); await expect(what, true);

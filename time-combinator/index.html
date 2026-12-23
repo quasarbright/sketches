@@ -13,9 +13,16 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1798016131" />
+  <link rel="stylesheet" href="style.css?v=1798017323" />
 </head>
 <body>
+  <!-- the icons for undo, redo and restart, the same everywhere: undo is a circle arrow, redo its mirror image, restart the bar and two
+       triangles of a video player's "back to the start" (Mike) -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+    <symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v5.4h5.4"/><path d="M4.5 9.4A8.2 8.2 0 1 1 3.9 13.6"/></g></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(-1 0 0 1 24 0)"><path d="M4 4v5.4h5.4"/><path d="M4.5 9.4A8.2 8.2 0 1 1 3.9 13.6"/></g></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5v13" fill="none"/><path d="M12.6 6.8v10.4L7.6 12zM20.4 6.8v10.4L15.4 12z" stroke-width="2"/></g></symbol>
+  </defs></svg>
   <canvas id="world" aria-hidden="true"></canvas>
   <div id="stage">
     <header class="tc-head">
@@ -45,8 +52,9 @@
       <!-- on a computer: the keys, always on show -->
       <div class="tc-keys"><span><kbd data-k="ArrowLeft">&larr;</kbd><kbd data-k="ArrowUp">&uarr;</kbd><kbd data-k="ArrowDown">&darr;</kbd><kbd data-k="ArrowRight">&rarr;</kbd> move</span><span><kbd data-k=" ">Space</kbd> or <svg class="tc-draglabel" viewBox="0 0 40 20" width="40" height="20" role="img" aria-label="drag the timeline"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h4" stroke-width="5" opacity=".6"/><path d="M21 10h14M30.5 5.5L35 10l-4.5 4.5" stroke-width="2.2"/></g><circle cx="11" cy="10" r="6.5" fill="currentColor"/></svg> wait</span></div>
       <div class="tc-acts">
-        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop. Ctrl or Cmd Shift Z redoes it">&#8630; undo <kbd data-k="z">Z</kbd></button>
-        <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start">&#8634; restart <kbd data-k="r">R</kbd></button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z): take back one press, or a whole drag of the timeline"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg><span>undo</span><kbd data-k="z">Z</kbd></button>
+        <button class="btn" data-act="redo" data-tooltip="Redo (Shift Z, or Ctrl or Cmd Shift Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg><span>redo</span><kbd data-k="shift+z"><svg class="tc-shift" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Shift"><path d="M8 2.2L2.6 8h2.9v5h5V8h2.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Z</kbd></button>
+        <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-restart"/></svg><span>restart</span><kbd data-k="r">R</kbd></button>
         <button class="btn btn-primary tc-next" data-act="next" data-tooltip="Next level (Enter)">next level <kbd data-k="Enter">Enter</kbd></button>
       </div>
       <div class="tc-pad">
@@ -59,9 +67,9 @@
     </div>
     <!-- the editor's actions, in place of the timeline and controls while painting -->
     <div class="tc-edbar" id="edbar">
-      <button class="btn" data-ed="undo" data-tooltip="Undo (Ctrl or Cmd Z)" aria-label="Undo" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
-      <button class="btn" data-ed="redo" data-tooltip="Redo (Shift Ctrl or Cmd Z)" aria-label="Redo" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
-      <button class="btn tc-reset" id="reset" data-tooltip="Back to the level as it came with the game. Undo brings your version back" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v6h6"/><path d="M4.6 10a8 8 0 1 1-.6 4"/></svg><span>reset<b> level</b></span></button>
+      <button class="btn" data-ed="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z)" aria-label="Undo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button class="btn" data-ed="redo" data-tooltip="Redo (Shift Z, or Ctrl or Cmd Shift Z)" aria-label="Redo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg></button>
+      <button class="btn tc-reset" id="reset" data-tooltip="Back to the level as it came with the game. Undo brings your version back" hidden><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-restart"/></svg><span>reset<b> level</b></span></button>
       <button class="btn btn-primary tc-reset" id="play-it" data-tooltip="Play it (Enter). The pencil brings you back here"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>play</button>
       <i></i>
       <button class="btn" data-ed="cut" data-tooltip="Cut (Ctrl or Cmd X)" aria-label="Cut" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
@@ -123,6 +131,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1798016131"></script>
+  <script type="module" src="main.js?v=1798017323"></script>
 </body>
 </html>

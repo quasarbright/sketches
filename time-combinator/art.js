@@ -1,8 +1,8 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798016131";
-import { digitsOf } from "./turns.js?v=1798016131";
+import { K, STAND } from "./look.js?v=1798017323";
+import { digitsOf } from "./turns.js?v=1798017323";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -266,7 +266,8 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   if (o.small) return;
   R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
   // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
-  const held = (n, side, k, x, y, draw) => { if (!(n > 0) || k <= 0) return; c.save(); c.translate(x, y); c.scale(k, k); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64, .08, .1, .035, col(-18)); };
+  // Near a portal it holds them in front of itself, low enough to read its chest, so they fit through the hole (`tuck`, 0 to 1)
+  const tuck = o.tuck ?? 0, held = (n, side, k, x, y, draw) => { if (!(n > 0) || k <= 0) return; k *= 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
   held(o.batts, 1, o.battsIn ?? 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, o.keysIn ?? 1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
 // A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly.
@@ -276,12 +277,9 @@ const DIM = .45; // how much someone inside a portal is dimmed
 const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0, 7); c.clip(); robot(c, dx, dy, 1, o); c.globalAlpha = DIM; O(c, .5, .5, PR, PR, K.portal.hole); c.restore(); portalEdge(c, performance.now() / 1000); };
 // a portal someone went into, with that self inside it, where they always stand
 export const usedPortal = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { portalHole(c); inHole(c, 0, 0, o); });
-// Someone on their way into a portal, (dx, dy) tiles from its middle. They slide under the rim: what's past it is in the
-// hole and what isn't is still on the floor, so it ends exactly on the picture above. They never change place or size (Mike)
-export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => {
-  c.save(); c.beginPath(); c.rect(dx - 2, dy - 2, 5, 5); c.moveTo(.5 + PR, .5); c.arc(.5, .5, PR, 0, 7); c.clip("evenodd"); robot(c, dx, dy, 1, o); c.restore();
-  inHole(c, dx, dy, o);
-});
+// Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
+// they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
+export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });
 // where someone had to go, when they went another way: a see-through robot with a dashed edge
 export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha });
