@@ -1,5 +1,6 @@
 // The levels, in order. Map key (engine.js parseLevel has the full list):
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
+//   T/U/V portal that needs teal/blue/green power to go in
 //   b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
 //   p/q plate  D/E door  s/t socket (teal/blue: each opens only doors of its own color)
 // Keys and locks (k, 1, 2) are out of the game (Mike, 2026-12-23: batteries that never run out do the same), but the engine
@@ -506,6 +507,104 @@ export const LEVELS = [
     solution: [
       ["right", "down", "down", ...rep("wait", 8), "down", "down", ...rep("right", 6), ...rep("up", 4)],
       [...rep("left", 5), "wait", "down", "down", "right", "right"],
+    ],
+  },
+  {
+    id: "plug-in",
+    chapter: "Live Wires",
+    name: "Plug In",
+    map: `
+###########u##
+#S..b......FG#
+#######.#.####
+#######s#T####
+##############
+@ 8 ∞`,
+    // the first portal that needs power: until the battery is in the socket its hatch is shut. After that it's Closing Time again
+    solution: [
+      "right right right right right right down down up up right right down down".split(" "),
+      "wait wait wait up up right right right".split(" "),
+    ],
+  },
+  {
+    id: "step-aside",
+    chapter: "Live Wires",
+    name: "Step Aside",
+    map: `
+#######
+##.####
+#.c.pG#
+#.T####
+#.#####
+#S#####
+#######`,
+    // the crate that powers your portal is also what blocks the exit. So once you're back, shove it into the nook before your past self
+    // gets to it, and hold the plate for them yourself. They push at nothing and never know the difference
+    solution: [
+      "up up up right right left down".split(" "),
+      "wait wait up wait wait wait right".split(" "),
+    ],
+  },
+  {
+    id: "buzzer",
+    chapter: "Live Wires",
+    name: "Buzzer",
+    map: `
+#########
+#S.p..q.#
+#P......#
+#####T###
+#G..E.###
+#########`,
+    // a portal is a wall to everyone but the one going in, so the only way past this one is through it. Your past self holds the
+    // plate for that, then the other one for the door
+    solution: [
+      "wait wait wait wait wait wait right right down left left".split(" "),
+      "right up right right right right down left down".split(" "),
+      "down wait wait wait wait left left wait wait left left".split(" "),
+    ],
+  },
+  {
+    id: "jump-start",
+    chapter: "Live Wires",
+    name: "Jump Start",
+    map: `
+############
+#####q######
+#####^######
+#Sb..c>p####
+#####.######
+##GE...T.s##
+######^..###
+############
+@ ∞`,
+    // you need the crate for the door, but it's what powered your portal. So the battery you came back with has to do that instead:
+    // the portal your past self carries it into runs on that very battery. Only someone who came out of the portal can reach the socket
+    solution: [
+      "wait wait wait wait wait wait right right right right down down right right".split(" "),
+      "right right left down left left left up up down wait left left left".split(" "),
+    ],
+  },
+  {
+    id: "hand-me-down",
+    chapter: "Live Wires",
+    name: "Hand-Me-Down",
+    map: `
+############
+#####q######
+#####^######
+#Sb..c>p####
+#####.######
+#GFrU..T.s##
+######^..###
+############
+@ ∞`,
+    // Jump Start, but the exit needs the battery too. So the middle one has to get back to the socket, up a belt that only holds still
+    // while your first self is in its way, and come out again with the battery once that self has gone in
+    solution: [
+      "wait right right right right down down right wait wait wait wait wait right".split(" "),
+      "left left up up down wait right down right right up right left right left down left left left left".split(" "),
+      "wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait left left left".split(" "),
     ],
   },
   {

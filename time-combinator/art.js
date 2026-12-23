@@ -129,6 +129,21 @@ const portalEdge = (c, t) => {
   lick(PR + .012, .022, .085, K.portal.rim[0], 5, 2.6); lick(PR + .004, .017, .05, K.portal.rim[1], 7, -3.2); lick(PR - .004, .01, .02, K.portal.rim[2], 6, 3.8);
 };
 const soft = (k) => k * k * (3 - 2 * k);
+// A portal that needs power sits in a square seat of its color, whose corners show round it: they light up like a socket's
+// frame while the color is on. Without power a round hatch is shut over it. It closes in from the edge like a locker's lid,
+// and shut, everything about it is still, so it can't be taken for one that works (`on`: how far open it is, 0 to 1)
+const portalSeat = (c, S, on) => {
+  if (on > 0) bloom(c, S.on, on); framePath(c, .02); c.fillStyle = mix(S.dark, S.main, on * .5); c.fill();
+  frame(c, BAND / 2, BAND, S.dark); frame(c, BAND / 2, BAND - .035, mix(S.dim, S.on, on));
+};
+const portalHatch = (c, on, label) => {
+  const H = K.portal.hatch, r = PR + .03, hole = r * on;
+  c.beginPath(); c.arc(.5, .5, r, 0, 7); if (hole > .004) { c.moveTo(.5 + hole, .5); c.arc(.5, .5, hole, 0, 7, true); } c.fillStyle = H.lid; c.fill("evenodd");
+  // its blades, each with one edge along the hole
+  c.save(); c.beginPath(); c.arc(.5, .5, r, 0, 7); c.clip(); c.strokeStyle = H.seam; c.lineWidth = .022; c.lineCap = "round"; c.beginPath();
+  const inner = Math.max(hole, .17); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3 + on * .7; c.moveTo(.5 + Math.cos(a) * inner, .5 + Math.sin(a) * inner); c.lineTo(.5 + Math.cos(a + .75) * r, .5 + Math.sin(a + .75) * r); } c.stroke(); c.restore();
+  ring(c, .5, .5, r, r, .055, H.rim); if (label && on < .4) T(c, label, .5, .515, .27, H.text);
+};
 // ---- things that are on glow, steadily ----
 const px = (c) => Math.hypot(c.getTransform().a, c.getTransform().b); // a tile, in pixels: a shadow's blur doesn't scale with the drawing
 const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
@@ -145,7 +160,9 @@ const bloom = (c, f, k, cut) => faded(c, k * .72, () => { c.shadowColor = f; c.s
 function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
-    portalHole(c, t ?? 0); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
+    const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > 0) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (on < 1) portalHatch(c, on, o.sealed ? "" : o.tlabel); return;
   }
   if (type === "goal") return exitBack(c);
   if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
@@ -282,7 +299,11 @@ const DIM = .45; // how much someone inside a portal is dimmed
 // parts don't show through each other, and behind the rim
 const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0, 7); c.clip(); robot(c, dx, dy, 1, o); c.globalAlpha = DIM; O(c, .5, .5, PR, PR, K.portal.hole); c.restore(); portalEdge(c, performance.now() / 1000); };
 // a portal someone went into, with that self inside it, where they always stand
-export const usedPortal = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); });
+// (`seat`: { col, on } for one that needs power, with its hatch shut over whoever is inside while it has none)
+export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (c) => {
+  const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
+  if (on > 0) { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); } if (on < 1) portalHatch(c, on, "");
+});
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
 export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });

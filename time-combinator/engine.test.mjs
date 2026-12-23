@@ -800,3 +800,22 @@ test("keys and locks are out of the game's own levels", () => {
   for (const lv of LEVELS) { const L = parseLevel(lv.map); assert.ok(!L.tiles.includes("lock") && !L.keys.some((k) => k > 0), lv.name); assert.ok(!lv.name.includes("∞"), lv.name); }
   assert.equal(new Set(LEVELS.map((l) => l.name)).size, LEVELS.length);
 });
+
+// ---- portals that need power ----
+test("a powered portal works like a door: only while its color is on, and it reads back as itself", () => {
+  for (const [portal, plate, socket] of [["T", "p", "s"], ["U", "q", "t"], ["V", null, "r"]]) {
+    const off = `#####\n#S${portal}G#\n#####`, L = parseLevel(off);
+    assert.equal(levelToText(L), off); assert.deepEqual(L.pins, [L.w + 2]);
+    assert.equal(play(L, [["right", "right"]]).events.length, 0, "without power it's a wall");
+    const s = parseLevel(`#######\n#Sb${socket}.${portal}#\n#######\n@ ∞`);
+    assert.equal(play(s, [rep("right", 4)]).events[0]?.settle.ok, true, "with a battery in the socket you go in");
+    assert.equal(play(s, [["right", "right", "left", ...rep("right", 4)]]).events.length, 0, "and not once it's taken out again");
+    if (plate) assert.equal(play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0]?.settle.ok, true, "straight off the plate, it was on as the turn began");
+  }
+});
+test("you come back out of a powered portal while it's off, and it's a wall to you from then on", () => {
+  const L = parseLevel("########\n#.Sbs.T#\n########\n@ ∞"), { g: game } = play(L, [rep("right", 4)]), s = liveSim(L, game), me = s.copies[1];
+  assert.equal(me.emerged, 0); assert.equal(s.frames[0].open[0], false);
+  let g = press(L, game, "left").game; g = press(L, g, "right").game;
+  assert.equal(liveSim(L, g).frames.at(-1).copies[1].pos, L.pins[0] - 1);
+});
