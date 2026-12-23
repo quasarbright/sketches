@@ -34,7 +34,7 @@ const { chromium } = require("playwright");
   say("the first tap back starts it again", await sound() === "running", await sound());
   // portals, on a clock this script steps
   await p.evaluate(() => { let clk = performance.now(); performance.now = () => clk; const raf = requestAnimationFrame; let f = null; window.requestAnimationFrame = (g) => { f = g; return 0; }; window.tick = (ms) => { clk += ms; f?.(clk); }; return new Promise((r) => raf(() => raf(r))); });
-  for (const id of ["closing-time", "relay", "ballast", "all-hands"]) {
+  for (const id of ["closing-time", "relay", "ballast", "all-hands", "handoff"]) {
     const r = await p.evaluate((id) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), L0 = () => S.L; __tc.playLevel(lv); const out = { jumps: 0, far: 0, t0: 0 };
       const you = () => S.drawn.find((d) => d.k === S.game.live), run = (n) => { for (let i = 0; i < n; i++) tick(16); };
@@ -44,9 +44,11 @@ const { chromium } = require("playwright");
         out.far = Math.max(out.far, Math.hypot(last.x - p0.x, last.y - p0.y)); __tc.act("redo"); run(40); });
       // the replay: a used portal never says t=0
       const c = document.getElementById("board").getContext("2d"), text = c.fillText.bind(c); c.fillText = (t, ...a) => { if (t === "t=0") out.t0++; return text(t, ...a); };
-      if (S.mode !== "solved") out.unsolved = true; S.replay = { t0: performance.now(), laps: 0 }; for (let i = 0; i < 4000 && S.replay.laps < 2; i++) tick(16); delete c.fillText; out.laps = S.replay.laps; return out;
+      if (S.mode !== "solved") out.unsolved = true; S.replay = { t0: performance.now(), laps: 0 }; out.short = 1; out.back = 0; let was = null;
+      for (let i = 0; i < 4000 && S.replay.laps < 2; i++) { tick(16); const g = __tc.timeline(), full = g.end / g.last * (g.W - g.lab - g.rightPad), at = (g.px - g.lab) / full; out.short = Math.min(out.short, 1 - at); if (was != null && at < was - 1e-6) { out.back++; if (at > .001) out.tween = at; } was = at; } delete c.fillText; out.laps = S.replay.laps; return out;
     }, id);
     say(`${id}: undo walks you out of the portal`, !r.unsolved && r.far === 1 && r.jumps < .4, JSON.stringify(r)); say(`${id}: no t=0 in the replay`, r.t0 === 0 && r.laps === 2);
+    say(`${id}: the replay's handle goes to the very end, then cuts back`, r.short < .012 && r.back >= 1 && r.tween == null, JSON.stringify([r.short, r.back, r.tween]));
   }
   // a past self's trail turns red from where you knock it off course, and undo takes that back
   const red = await p.evaluate(() => { const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === "ballast"), at = () => { const t = __tc.derived().live.frames.length - 1, q = __tc.knockedAt(0, t); return q === Infinity ? -1 : q - t; }; __tc.playLevel(lv); for (const a of lv.solution[0]) __tc.act(a); const out = [at()]; for (const a of ["down", "down", "wait", "undo"]) { __tc.act(a); out.push(at()); } return out; });

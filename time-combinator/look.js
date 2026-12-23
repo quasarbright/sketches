@@ -38,7 +38,7 @@ const BRIGHT = {
   robot: { sat: 78, light: 65, metal: "#5d6c81", face: "#0e1624", eyes: "#ffffff", lamp: "#ffab1a", glow: "255,170,30", glowing: .55 },
   cable: { case: "#17202e" },
   lines: ["#00b8a6", "#2b5cff", "#38b016"], // on the timeline, while a color's doors are open
-  sign: { back: "#ffffff", edge: "#8493a8", wait: "#3b485b", held: (S) => S.main },
+  sign: { back: "#ffffff", edge: "#8493a8", wait: "#e6ecf7", held: (S) => S.main },
 };
 // a plate that's up (`well`, `face`, `top`) and the arrows of a belt that's stopped
 for (const s of BRIGHT.sets) Object.assign(s, { well: s.dark, face: s.main, top: s.mid, arrow: s.dark, railOff: s.dark });
@@ -67,7 +67,7 @@ const DARK = {
   robot: { ...BRIGHT.robot, lamp: "#ffd98f", glow: "255,186,84", glowing: .5 },
   cable: { ...BRIGHT.cable, case: "#070b12" },
   lines: ["#2ce8cb", "#3f78ff", "#7dea45"],
-  sign: { back: "#0e1624", edge: "#45536b", wait: "#cfd8e8", held: (S) => S.on },
+  sign: { back: "#0e1624", edge: "#45536b", wait: "#e6ecf7", held: (S) => S.on },
 };
 // the look being drawn now: everything reads its colors from here as it draws, so it can change at any time
 export const K = {};
