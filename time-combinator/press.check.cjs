@@ -8,7 +8,7 @@ const { chromium } = require("playwright");
     const p = await b.newPage({ viewport: { width, height }, hasTouch: true, isMobile: true }); await p.goto(url); await p.waitForFunction(() => window.__tc);
     const at = () => p.evaluate(() => { const r = document.querySelector("#board").getBoundingClientRect(); return [r.left, r.top, r.width].map((v) => v.toFixed(1)).join(); });
     for (const id of only.length ? only : await p.evaluate(() => __tc.LEVELS.map((l) => l.id))) {
-      await p.evaluate((id) => __tc.playLevel(__tc.LEVELS.find((l) => l.id === id), true), id); await p.waitForTimeout(80);
+      await p.evaluate((id) => __tc.playLevel(__tc.LEVELS.find((l) => l.id === id), true), id); for (let q, w; (w = await at()) !== q; q = w) await p.waitForTimeout(80); // a busy machine takes a while to lay a level out
       for (const a of ["up", "right"]) {
         const was = await at(), r = await p.locator(`.tc-pad [data-act=${a}]`).boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(45);
         const now = await at(); await p.mouse.up(); await p.waitForTimeout(30); looked++; if (was !== now) { bad++; console.log(`BAD ${id} ${width}x${height}, ${a} held: board at ${was}, then ${now}`); }
