@@ -8,6 +8,7 @@ Sizes are in cells. `physics.js` is the mock's own physics, `build.js` the model
 - **Track** is the plain wood one: a marble keeps its own direction. **Boosted track** drives marbles. It's green like the lift.
 - **Today's saved track loads as boosted track**, so every saved machine keeps working. Only new pieces can be plain.
 - Track is a block with a groove and no walls. Wall is a raised piece of wood. The stopper stays pink. No arrows on ramps. No bloom.
+- Still Mike's pick: the whole boosted block green (scene "Counter, new look"), or wood with only the groove and arrows green ("Counter, green groove", or add `&lined` to any scene).
 - A drain is a real hole. Nothing passes through anything.
 
 ## Sizes
@@ -56,15 +57,19 @@ So a turnstile only ever stops for a marble, never against a part.
 ## Logic gates
 
 `../gates/gates.js` builds NOT, AND, OR, XOR, NAND, NOR, XNOR, a half adder and a full adder from today's parts.
-Two jars drop onto one Flipper. The first marble goes one way and the second goes the other, so:
-a marble out the first side means OR, out the second side means AND, and the Flipper ending up turned means XOR.
+**A marble in the Stopper is a yes.** The Stopper keeps one marble and lets both go when a second comes, so it's full after 1 or 3 marbles and empty after 0 or 2.
+
+- XOR: both jars roll into the Stopper.
+- OR: a Flipper sends the first marble to the Stopper and the second down a drain. AND is the same Flipper started the other way.
+- NOT, NAND, NOR, XNOR: the same, plus a jar that always sends one marble. A second one takes it away, so yes becomes no.
+- Half adder: the Stopper is the sum. The two marbles it lets go make the carry.
+
 `gates.test.mjs` checks every input in the real engine.
 
-- They're right **once per Restart**. Run again without one, and the Flippers start where the last round left them. Clicking a bulb should restart the machine.
+- They're right **once per Restart**, because the answer stays in the Stopper. Clicking a bulb restarts the machine.
 - A jar that's off drops nothing.
-- With today's parts, NOT is only a color. We found no way to send out a marble for "A was off" that also resets itself.
-- **A hole and a plus turnstile do it** (scene "NOT"): a marble waits every round. If A drops one, the wheel sends it left. If not, the next round's marble bumps it out the back. It never needs a restart. The answer comes out at the start of the next round.
-- Tested for 8 rounds in the mock's physics, not the real engine. AND this way (two holes, two turnstiles) is not tested.
+- **A hole and a plus turnstile make a NOT that never needs a restart** (scene "NOT"): a marble waits every round. If A drops one, the wheel sends it left. If not, the next round's marble bumps it out the back. So the answer comes out one round late.
+- That one is right for 8 rounds in the mock's physics, not yet in the real engine. AND this way (two holes, two turnstiles) is not tested.
 
 ## Checks
 

@@ -1252,8 +1252,8 @@ function drawTimeline(sim, turn, nowT) {
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
-  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, 0, X(end) - nx + rightPad, laneTop + rows * rowH); }
-  drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight });
+  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
+  if (S.mode !== "play") drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight });
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, rowH, th, lab, W, rightPad, end, tight });
   signs.push(...lineSigns);
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, 1, X(end) - x, laneTop - 1 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 1, 3, laneTop - 1 + rows * rowH); }
@@ -1262,7 +1262,7 @@ function drawTimeline(sim, turn, nowT) {
   const hy = laneTop + Math.min(S.game.live, sim.copies.length - 1) * rowH + rowH / 2, hr = tight ? 6 : 8;
   if (sim.copies.length > 1 || linesHeight(S.L)) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 1, 1.5, laneTop - 1 + sim.copies.length * rowH); }
   ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
+  if (S.mode !== "play") { ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke(); }
 }
 
 // What each of you did, for the signs on the timeline: a list for every copy of { t, kind, col, to }. `to` is the
@@ -1345,6 +1345,7 @@ function stepDrag() {
 }
 let waited = !!localStorage.getItem("tct:waited"); // you know you can drag to wait, so the timeline stops saying it
 tl.addEventListener("pointerdown", (e) => {
+  if (S.mode === "play") { if (!S.editing && tgeo) pointAtSign(e, true); return; }
   if (S.editing || !tgeo) return;
   tl.setPointerCapture(e.pointerId);
   // the tooltip would cover the board you're dragging to see: put it away until you let go

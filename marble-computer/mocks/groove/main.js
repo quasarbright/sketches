@@ -14,7 +14,7 @@ let world, scene, at = null, t = 0, machine, sim, playing = !q.has("hold"), stat
 function size() { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); rig.camera.aspect = innerWidth / innerHeight; }
 function go(id, how = {}) {
   at = id; scene = { ...SCENES[id], ...how }; t = 0;
-  world = new Grooved(renderer, { room, today: scene.today, arrowsOn: scene.arrowsOn });
+  world = new Grooved(renderer, { room, today: scene.today, arrowsOn: scene.arrowsOn, lined: scene.lined ?? q.has("lined") });
   const made = scene.make(); scene.made = made;
   world.setDesign(made.d ?? made.sim, { bad: made.bad });
   restart(); size();
@@ -42,7 +42,7 @@ function marbles() {
     for (const h of machine.holes) { const r = Math.hypot(h[0] - x, h[1] - z) / 0.176; if (r < 1) y -= DIP * (1 - r * r); }
     // a drain: over the edge and down into the dark
     const end = b.path.points.at(-1), left = b.path.long - b.s;
-    if (!b.then && !m.machine.ends) {
+    if (!b.then && !m.machine.ends && !b.path.stop) {
       const past = b.gone ? t - b.gone : 0;
       if (b.gone) [x, z] = [0, 1].map((i) => end[i]);
       const fell = Math.max(0, 0.27 - left) + past;
