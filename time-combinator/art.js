@@ -1,7 +1,8 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798012845";
+import { K, STAND } from "./look.js?v=1798013664";
+import { digitsOf } from "./turns.js?v=1798013664";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -102,12 +103,11 @@ export function clockOf(L) {
   }
   clocks.set(L, best); return best;
 }
-export function wallClock(ctx, L, s, t, back) {
+export function wallClock(ctx, L, s, t) {
   const D = K.screen, q = clockOf(L); if (!q) return;
   unit(ctx, 0, 0, s, (c) => {
     const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, K.shadow); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, D.frame); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, D.glass);
-    if (back) { c.fillStyle = D.backGlass; c.beginPath(); c.roundRect(q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055); c.fill(); }
-    const lit = back ? D.backLit : D.lit, str = String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, D.unlit); return; }
+    const lit = D.lit, str = digitsOf(t); if (small) { digits(c, str, q.x, q.y, .27, lit, D.unlit); return; }
     // the "t=" in plain type, the number in lit bars
     const h2 = .3, wide = str.length * h2 * .52 + (str.length - 1) * h2 * .27, all = .47 + wide; T(c, "t=", q.x - all / 2, q.y - .005, .4, lit, "left"); digits(c, str, q.x + all / 2 - wide / 2 + .02, q.y, h2, lit, D.unlit);
   });
@@ -239,7 +239,7 @@ function paintRobot(c, D, col, o) {
   }
   R(c, .105, .45, .13, .2, .055, col(-16)); R(c, .765, .45, .13, .2, .055, col(-16)); R(c, .42, .37, .16, .08, .02, B.metal);
   R(c, .2, .4, .6, .33, .1, col(-14)); R(c, .2, .4, .6, .3, .1, col(0));
-  R(c, .24, .44, .52, .235, .05, K.screen.glass); if (o.show != null) digits(c, String(o.show), .5, .5575, .158, K.screen.lit, K.screen.unlit);
+  R(c, .24, .44, .52, .235, .05, K.screen.glass); if (o.show != null) digits(c, digitsOf(o.show), .5, .5575, .158, K.screen.lit, K.screen.unlit);
   R(c, .475, .01, .05, .09, .02, B.metal); O(c, .5, -.005, .045, .045, col(12));
   R(c, .17, .07, .66, .33, .13, col(-12)); R(c, .17, .07, .66, .295, .13, col(4));
   if (D[1] < 0) { for (const y of [.155, .215, .275]) R(c, .36, y, .28, .028, .014, col(-18)); return; }

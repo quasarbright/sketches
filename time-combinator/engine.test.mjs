@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
+import { hueOf, digitsOf } from "./turns.js";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -731,4 +732,10 @@ test("a battery marked ∞ never runs out, in a socket or carried through a port
   const s = simulate(L, [["right", "right", ...rep("wait", 50)]], []);
   assert.ok(s.frames.at(-1).open[0]);
   assert.equal(s.frames.at(-1).power.find((p) => p > 0), FOREVER);
+});
+
+test("turns are always shown two digits wide and roll over at 100, and so do the colors, with no jump", () => {
+  assert.deepEqual([0, 7, 9, 10, 99, 100, 109, 110, 200].map(digitsOf), [" 0", " 7", " 9", "10", "99", " 0", " 9", "10", " 0"]);
+  assert.equal(hueOf(100), hueOf(0));
+  for (let t = 0; t < 250; t++) { const d = Math.abs(hueOf(t + 1) - hueOf(t)); assert.ok(Math.abs(Math.min(d, 360 - d) - 3.6) < 1e-9); }
 });
