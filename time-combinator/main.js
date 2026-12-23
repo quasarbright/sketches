@@ -1,13 +1,13 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798069105";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798069105";
-import { LEVELS } from "./levels.js?v=1798069105";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798069105";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069105";
-import { cables } from "./cables.js?v=1798069105";
-import { hueOf } from "./turns.js?v=1798069105";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798069105";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798069105";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798069105";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798069633";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798069633";
+import { LEVELS } from "./levels.js?v=1798069633";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798069633";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069633";
+import { cables } from "./cables.js?v=1798069633";
+import { hueOf } from "./turns.js?v=1798069633";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798069633";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798069633";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798069633";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -813,7 +813,7 @@ function lockerLook(i, f, sim) {
   // the deadline is only there while it means something: not on a lid that shut because the battery was put back in time
   // (Pam), nor on a locker that's still open after it, because your past self was held up on the way
   const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t - 1 : null;
-  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
+  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
 }
 const soften = (k) => k * k * (3 - 2 * k);
 // a shut locker rattles when someone comes with a battery it won't take
@@ -843,23 +843,21 @@ function glide(id, want, ms = 110) {
   if (!g || now - g.at > 400) { glides.set(id, { v: want, at: now }); return want; }
   const d = (now - g.at) / ms; g.at = now; return (g.v = want > g.v ? Math.min(want, g.v + d) : Math.max(want, g.v - d));
 }
-// the same for something that's there or not: how much of it to draw, and what it last was
-const lasts = new Map();
-const thing = (id, val) => { if (val > 0) lasts.set(id, val); const k = glide(id, val > 0 ? 1 : 0); return { k: k * k * (3 - 2 * k), val: val > 0 ? val : k > 0 ? lasts.get(id) ?? 0 : 0 }; };
-// at a jump, whatever everyone holds is just there (or not), it doesn't grow in their hands
-const dropHeld = () => { for (const id of glides.keys()) if (/^(batt|key|doze)(in)?\d/.test(id)) glides.delete(id); };
+// batteries and keys don't move that way: one is in a hand, in a socket, in a locker or on the floor, always whole and
+// bright, and it goes from one to the other in a single frame, never fading or shrinking (Mike)
+// at a jump, nobody is falling asleep or waking up
+const dropHeld = () => { for (const id of glides.keys()) if (/^doze(in)?\d/.test(id)) glides.delete(id); };
 // what a robot looks like; `age`, the turns it has lived, sets its color and can be part way between two
 const ageOf = (c) => lifeOffset(c.k) + (c.local ?? 0);
 const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "left" : to < from ? "up" : "down");
 // in a paradox, whoever goes the wrong way turns red as they do
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
-  // on a trip through a portal its younger self is on the board too, so what it holds is its own, not shared by number
-  // (`slot`: the one frozen in a portal is also out walking, before it picked up what it carries in)
-  const own = c.trip, id = c.slot ?? c.k, b = own ? { val: c.batts || 0, k: 1 } : thing("batt" + id, c.batts || 0), k = own ? { val: c.keys || 0, k: 1 } : thing("key" + id, c.keys || 0);
+  // `slot`: the one frozen in a portal is also out walking, so the two can't share a number
+  const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }) });
@@ -999,7 +997,7 @@ function render() {
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
-  // a socket filling or emptying, drawn as the new one coming up over the old; a lock does its own lighting up
+  // a socket is full or empty, nothing between; a lock lights up
   const swapTile = (i, t, x, y, o) => {
     o.stood = glide("stood" + i, onTile.has(i) ? 1 : 0, 170);
     if (t === "lock") {
@@ -1008,9 +1006,8 @@ function render() {
       o.lit = glide("lit" + i, o.inside || o.on ? 1 : 0, 260); o.turn = o.inside ? glide(id, onTile.has(i) && !(glides.get(id)?.v > 0) ? 0 : 1, 380) : 0;
       return drawTile(ctx, t, x, y, s, o);
     }
-    const v = thing(t + i, o.power); if (v.k < 1) glides.delete("level" + i); o.level = glide("level" + i, v.val, 140);
-    if (v.k < 1) drawTile(ctx, t, x, y, s, { ...o, power: 0 });
-    if (v.k > 0) { ctx.save(); ctx.globalAlpha = v.k; drawTile(ctx, t, x, y, s, { ...o, power: v.val }); ctx.restore(); }
+    if (!(o.power > 0)) glides.delete("level" + i); else o.level = glide("level" + i, o.power, 140);
+    drawTile(ctx, t, x, y, s, o);
   };
   const onTile = new Set(g ? g.copies.filter((c) => c.here).map((c) => c.pos) : []);
   const crateOn = new Set(g ? g.crates : L.crates || []);
@@ -1057,11 +1054,9 @@ function render() {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     const bt = g ? g.batts?.[i] : L.batts?.[i];
-    // picked up: it shrinks away on the floor as it grows in the hand
-    const loose = (id, val, draw) => { const v = thing(id + i, val); if (v.k <= 0) return; ctx.save(); ctx.translate((x + .5) * s, (y + .5) * s); ctx.scale(v.k, v.k); ctx.translate(-(x + .5) * s, -(y + .5) * s); draw(v.val); ctx.restore(); };
-    if (t !== "wall") loose("floorbatt", bt || 0, (n) => drawTile(ctx, "battery", x * s, y * s, s, { power: n }));
+    if (t !== "wall" && bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
     const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];
-    if (t !== "wall") loose("floorkey", k || 0, () => drawTile(ctx, "key", x * s, y * s, s));
+    if (t !== "wall" && k > 0) drawTile(ctx, "key", x * s, y * s, s);
     if (k > 0) {
       if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
     }
