@@ -132,8 +132,9 @@ export function build(ctx) {
   const upside = new THREE.Group(); upside.scale.y = -1; scene.add(upside);
   function flipped(surf, opts = {}, lit = true) {
     const m = lensify(new THREE.MeshBasicMaterial({ vertexColors: lit, ...opts }), (sh) => {
+      // what stood below the surface would stick out above it here: press it flat against it
+      sh.vertexShader = sh.vertexShader.replace("mvPosition = modelViewMatrix * mvPosition;", "vHazeW.y = min(vHazeW.y, -0.002); mvPosition = viewMatrix * vec4(vHazeW, 1.0);");
       sh.fragmentShader = sh.fragmentShader.replace("#include <color_fragment>", `#include <color_fragment>
-        if (vHazeW.y > 0.0) discard;
         ${lit ? `{ vec3 wN = normalize(cross(dFdx(vHazeW), dFdy(vHazeW)));
           vec3 p = vec3(vHazeW.x, -vHazeW.y, vHazeW.z), n = vec3(wN.x, -wN.y, wN.z), c = diffuseColor.rgb; ${surf}
           diffuseColor.rgb = c * mix(0.72, 1.0, smoothstep(0.0, 0.7, p.y)) * (mix(${lin(hemi[1], hemi[2])}, ${lin(hemi[0], hemi[2])}, 0.5 + 0.5 * n.y)

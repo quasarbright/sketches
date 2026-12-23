@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798005348";
+import { K, STAND } from "./look.js?v=1798006143";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -159,7 +159,7 @@ function piece(c, type, o) {
     // a plate set flat in the floor with a battery-shaped hollow; with a battery in, the plate lights up
     const on = !!o.power;
     if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
-    R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : S.pale);
+    R(c, .07, .07, .86, .86, .13, on ? S.main : S.rim); R(c, .115, .115, .77, .77, .095, on ? S.on : S.bed);
     for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
     if (on) { battery(c, .465, .5, .56, o.power, o.max); return; }
     const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, K.slot);

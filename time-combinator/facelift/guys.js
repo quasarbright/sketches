@@ -19,16 +19,19 @@ export function digits(c, str, x, y, h, on, off) {
 export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam").split(","));
 const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
-function antenna(c, o) {
-  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09; if (YOU.has("lamp") && !o.noShadow) R(c, .475, y, .05, .14, .02, "#3d4a5f");
-  if (YOU.has("lamp") && o.noShadow) { O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
-  if (YOU.has("lamp")) {
+function antenna(c, o, behind) {
+  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09;
+  if (YOU.has("lamp") && o.noShadow) { if (behind) return; O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
+  if (YOU.has("lamp") && behind) { // the bloom goes behind the head, so the face stays clear
     // a hot little bulb with a tight bloom: bright right at the glass, gone before it reaches the floor
     const k = .92 + Math.sin(t * 3) * .08, bloom = (r, a, f) => { const g = c.createRadialGradient(.5, y, 0, .5, y, r); g.addColorStop(0, `rgba(${f},${a})`); g.addColorStop(.3, `rgba(${f},${a * .62})`); g.addColorStop(.62, `rgba(${f},${a * .18})`); g.addColorStop(1, `rgba(${f},0)`); c.fillStyle = g; c.fillRect(.5 - r, y - r, r * 2, r * 2); };
     c.save(); c.globalAlpha *= k; if (NIGHT) c.globalCompositeOperation = "lighter"; bloom(.52, NIGHT ? .75 : .95, NIGHT ? "255,176,60" : "255,170,20"); bloom(.27, .9, NIGHT ? "255,214,130" : "255,190,50"); c.restore();
+    return;
+  }
+  if (YOU.has("lamp")) {
     O(c, .5, y, .118, .118, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, y, .09, .09, "#ffe9a8"); O(c, .5, y, .055, .055, "#fff");
   }
-  if (YOU.has("arrow")) {
+  if (YOU.has("arrow") && !behind) {
     const b = Math.sin(t * 4.5) * .035, Y = (o.batts > 0 ? -.42 : -.17) + b; c.lineJoin = "round";
     for (const [w, f] of [[.17, "#141b2c"], [.05, "#fff"]]) { c.strokeStyle = c.fillStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(.34, Y - .16); c.lineTo(.66, Y - .16); c.lineTo(.5, Y + .02); c.closePath(); c.stroke(); c.fill(); }
   }
@@ -225,8 +228,9 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live && (YOU.has("outline") || !g.screen)) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
+  if (g.screen && o.live) antenna(c, o, true);
   g.paint(c, D, col, o);
-  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
+  if (g.screen) { if (o.live && YOU.has("lamp") && o.batts > 0) R(c, .47, -.42, .06, .5, .02, "#8fa0b8"); /* a longer antenna, behind the battery */ if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);
