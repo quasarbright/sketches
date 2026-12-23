@@ -214,7 +214,9 @@ vec4 lensOne(vec4 mv, vec3 sph) {
   // screen. Its corners carry different signs, so the blend between them isn't ±1 inside it, and
   // the fragment shader drops it.
   vLensSign = vec2(g.x < 0.0 ? -1.0 : 1.0, sy);
-  if (w < 0.04 || abs(g.x) < 0.04) { vLensSign = vec2(0.0); return vec4(0.0, 0.0, 2.0, 1.0); }
+  // (far off a small g is only a lens like 1/(z + 5) closing in, with nothing crossed)
+  float least = z < 60.0 ? 0.04 : 0.004;
+  if (w < least || abs(g.x) < least) { vLensSign = vec2(0.0); return vec4(0.0, 0.0, 2.0, 1.0); }
   return vec4(mv.x / lensHalf.x * (w / g.x), sy * mv.y / lensHalf.y, zl * w, w);
 }
 // the lens on screen: one kind, or partway between them (see LENS_MIX)
@@ -232,7 +234,7 @@ vec4 lensProject(vec4 mv) {
     return vec4(lensAngle(mv.xyz), 2.0 * vLensDepth - 1.0, 1.0);
   }
   vec2 q = lensReach(mv.xyz, front ? lensHalf * lensG(z) : z * lensHalf * lensFar);
-  vec2 least = 0.04 * lensHalf;
+  vec2 least = (r < 60.0 ? 0.04 : 0.004) * lensHalf;
   vLensDir = vec4(mv.xyz, atan(mv.x, z)); vLensP = fishAngles(mv.xyz);
   vLensDepth = (r - lensRange.x) / (lensRange.y - lensRange.x);
   // too close, or behind you and not in the picture yet
@@ -317,6 +319,11 @@ const state = {
 };
 // what's currently on the GPU, possibly mid-morph between two lenses
 const shown = new Float32Array(LUT.N * 2);
+// How wide the f(z) lens looks at the sky (H·g(z) / z very far out, across and up). While lenses
+// change, the sky slides by angle: 1.1^z reaches so wide out there that even a trace of it in the
+// mix would throw the whole sky away in the first frame.
+const farShown = [0, 0];
+const farOf = (samples, H) => [0, 1].map((k) => H * lutFn(samples, k)(SKY_R) / SKY_R);
 let morph = null; // { from: Float32Array, to: Float32Array, t0, dur }
 
 function axisFn(ax) {
@@ -349,10 +356,11 @@ function applyLens(animate) {
   const t = targetSamples();
   if (!t) return;
   if (animate) {
-    morph = { from: shown.slice(), to: t, fromH: shownH, toH: state.H, t0: performance.now(), dur: MORPH_MS };
+    morph = { from: shown.slice(), to: t, fromH: shownH, toH: state.H, fromFar: farShown.slice(), toFar: farOf(t, state.H), t0: performance.now(), dur: MORPH_MS };
   } else {
     morph = null;
     shown.set(t); shownH = state.H;
+    farShown.splice(0, 2, ...farOf(t, state.H));
     uploadShown();
   }
 }
@@ -367,6 +375,7 @@ function stepMorph(now) {
   const { from, to, fromH, toH } = morph;
   shownH = fromH + (toH - fromH) * k;
   for (let i = 0; i < shown.length; i++) shown[i] = (from[i] * fromH * (1 - k) + to[i] * toH * k) / shownH;
+  for (const i of [0, 1]) farShown[i] = u >= 1 ? morph.toFar[i] : Math.tan(Math.atan(morph.fromFar[i]) * (1 - k) + Math.atan(morph.toFar[i]) * k);
   uploadShown();
   if (u >= 1) morph = null;
   return true;
@@ -406,12 +415,14 @@ function makeWorld(id, look) {
   const groundMat = lens(new THREE.MeshLambertMaterial({ color: 0xffffff }), (sh) => {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
-      .replace("#include <color_fragment>", "diffuseColor.rgb = wGround(vHazeW.xz);")
+      .replace("#include <color_fragment>", "diffuseColor.rgb = wGround(vHazeW.xz);" + (look.water ? "diffuseColor.a = 1.0 - wClear(vHazeW.xz);" : ""))
       .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb += diffuseColor.rgb * wGlow(vHazeW, vec3(0.0, 1.0, 0.0));");
   });
   // Curved lenses (1/z) bend rays so they come up to the ground from below. The point they hit is
   // still the same patch of ground, so both sides look and light the same.
   groundMat.side = THREE.DoubleSide;
+  // a place with water: its ground is see-through by wClear, over reflections built below it
+  groundMat.transparent = !!look.water;
   const ground = new THREE.Mesh(groundGeo, groundMat), sky = makeSky(look.glsl), earth = makeEarth(look.glsl);
   ground.receiveShadow = true;
   group.add(ground, sky, earth);
@@ -529,6 +540,7 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
       vec2 lean = vNdc * lensHalf * earthDG;
       if (lensW.x < 1.0) lean = lensW.x * (lean - vNdc * lensHalf * lensFar) + far.xy / max(-far.z, 0.05);
       vec3 dir = mat3(earthWorld) * vec3(lean, -1.0);
+      wRay = normalize(dir);
       vec3 c = abs(dir.y) < 1e-5 ? wCut(start.xyz) : wPlan(start.xz - dir.xz * (start.y / dir.y));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
@@ -537,9 +549,14 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
 }));
 
 function updateSky() {
-  skyUniforms.skyG.value.set(lutFn(shown, 0)(SKY_R), lutFn(shown, 1)(SKY_R));
+  skyUniforms.skyG.value.set(...farShown.map((f) => THREE.MathUtils.clamp(f * SKY_R / shownH, -1e7, 1e7)));
   const { x: fx, y: fy } = skyUniforms.skyG.value;
-  lensUniforms.lensFar.value.set(fx > 0 ? fx / SKY_R : 0, fy > 0 ? fy / SKY_R : 0);
+  // on the way to or from an angle lens, a very wide one narrows by angle too
+  const wx = lensUniforms.lensW.value.x, calm = (g) => {
+    const f = Math.max(0, g) * shownH / SKY_R, a = Math.atan(f), most = 0.9;
+    return (a > most ? Math.tan(most + (a - most) * wx * wx) : f) / shownH;
+  };
+  lensUniforms.lensFar.value.set(calm(fx), calm(fy));
   skyUniforms.skyRot.value.setFromMatrix4(camera.matrixWorld);
   const ex = lutFn(shown, 0)(NEAR), ey = lutFn(shown, 1)(NEAR);
   earthUniforms.earthG.value.set(Number.isFinite(ex) ? ex : 0, Number.isFinite(ey) ? ey : 0);

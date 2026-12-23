@@ -74,6 +74,22 @@ body.editing #board { cursor: crosshair; }
    board gets the space (Mike) */
 body:not(.touch) .tc-pad { display: none; }
 body:not(.touch) .tc-acts { display: flex; }
+.tc-keys { display: flex; gap: 22px; color: var(--text); font-size: 1rem; font-weight: 600; white-space: nowrap; }
+.tc-keys span { display: flex; align-items: center; gap: 5px; }
+.tc-keys kbd {
+  min-width: 32px; height: 32px; box-sizing: border-box; padding: 0 8px; margin: 0; display: inline-grid; place-items: center;
+  font: 700 .9rem var(--font-mono); color: var(--text); background: var(--panel-2); border: 1px solid #4a5080; border-bottom-width: 3px; border-radius: 7px;
+}
+.tc-keys span kbd:last-of-type { margin-right: 4px; }
+.tc-acts kbd { margin-left: 6px; padding: 1px 6px; font: 600 .75rem var(--font-mono); color: var(--muted); border: 1px solid #4a5080; border-radius: 5px; }
+body.touch :is(.tc-keys, .tc-acts kbd), body.ended .tc-keys { display: none; }
+/* the turn, big, in the header. Room for two digits, so it never shifts the buttons */
+.tc-clock { flex: none; min-width: 4ch; text-align: right; font: 700 1.9rem/44px var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.tc-clock i { font-style: normal; color: var(--accent); }
+.tc-clock.back { animation: tc-back .9s ease-out; }
+@keyframes tc-back { 0% { color: var(--accent); text-shadow: 0 0 18px var(--accent); transform: scale(1.25); } 100% { transform: none; } }
+body.editing .tc-clock { display: none; }
+@media (max-width: 700px) { .tc-clock { font-size: 1.35rem; } }
 .tc-pad {
   display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }
@@ -242,3 +258,23 @@ body.editing .tc-edbar { display: flex; }
 }
 .tc-ed-acts #clear { grid-column: 1 / -1; }
 .tc-hint .tc-warn { color: var(--danger); }
+
+/* big screens: the header, timeline, buttons and menus grow with the board */
+@media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.2; } }
+@media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.6; } }
+@media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 2; } }
+/* a phone held sideways: a result card is one row over the timeline, so the board stays in view */
+@media (max-height: 620px) and (orientation: landscape) {
+  body.touch .tc-card { grid-row: 3 / -1; align-self: center; flex-direction: row; gap: 6px 16px; padding: 8px 14px; max-width: 100%; text-align: left; }
+  body.touch .tc-card :is(h2, p, .btn-row) { margin: 0; }
+  body.touch .tc-card h2 { white-space: nowrap; }
+  body.touch .tc-card .btn-row { flex-wrap: nowrap; }
+  body.touch .tc-card ol { display: none; }
+}
+/* a folded phone: the hint gets the full width under the header's buttons */
+@media (max-width: 560px) {
+  .tc-head { flex-wrap: wrap; row-gap: 2px; }
+  .tc-head-text { display: contents; }
+  .tc-title { flex: 1; min-width: 0; line-height: 44px; }
+  .tc-hint { order: 1; flex: 0 0 100%; margin: 0; }
+}

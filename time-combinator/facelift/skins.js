@@ -82,6 +82,17 @@ const trim = (col, w = .06) => (c, x, y, o) => {
 };
 
 // ================= 1. the test lab =================
+// a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
+const PR = .385;
+const portalHole = (c) => {
+  const g = c.createRadialGradient(.5, .5, PR, .5, .5, .5); g.addColorStop(0, "rgba(124,58,237,.55)"); g.addColorStop(1, "rgba(124,58,237,0)");
+  O(c, .5, .5, .5, .5, g); O(c, .5, .5, PR, PR, "#1e1145");
+};
+const portalEdge = (c, t) => {
+  // tongues that lick around the rim, each layer going its own way
+  const lick = (r, amp, w, col, k, sp) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, q = r + amp * (Math.sin(a * k + t * sp) * .6 + Math.sin(a * (k + 4) - t * sp * 1.4) * .4); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
+  lick(PR + .012, .022, .085, "#6d28d9", 5, 2.6); lick(PR + .004, .017, .05, "#a855f7", 7, -3.2); lick(PR - .004, .01, .02, "#f0dcff", 6, 3.8);
+};
 const lab = {
   name: "Test Lab", light: true, ink: "#17212f", muted: "#3c4858", page: "#c3ccd7", accent: "#5b35c9", scrim: "#d6dde6",
   font: "Outfit", cp: "#6d3fe0", goal: "#12894f", danger: "#c9213f", ringOff: .8,
@@ -115,12 +126,7 @@ const lab = {
   tile(c, type, o) {
     const S = lab.sets[Math.max(0, o.col ?? 0)], t = o.now;
     if (type === "portal") {
-      // a time machine set in the floor
-      O(c, .5, .53, .46, .43, "#aab6c5"); O(c, .5, .5, .46, .43, "#dfe5ec"); O(c, .5, .5, .37, .345, o.sealed ? "#8391a4" : "#2a1a63");
-      if (o.sealed) { for (const a of [0, 1, 2, 3, 4, 5]) line(c, [[.5, .5], [.5 + Math.cos(a * 1.047) * .35, .5 + Math.sin(a * 1.047) * .325]], .025, "#5d6b7f"); }
-      else { [.31, .225, .14].forEach((r, i) => ring(c, .5, .5, r, r * .93, .045, ["#8b5cf6", "#a78bfa", "#ddd6fe"][i], (i % 2 ? -1 : 1) * t * (1 + i * .4), (i % 2 ? -1 : 1) * t * (1 + i * .4) + 4.6)); O(c, .5, .5, .05, .05, "#fff"); }
-      for (let a = 0; a < 8; a++) O(c, .5 + Math.cos(a * .785 + .39) * .415, .5 + Math.sin(a * .785 + .39) * .388, .02, .02, o.sealed ? "#8391a4" : "#6d3fe0");
-      return;
+      portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, "#efe6ff"); portalEdge(c, t); return;
     }
     if (type === "goal") {
       // the way out: a doorway full of daylight, under an exit sign
@@ -134,10 +140,18 @@ const lab = {
       else { O(c, .5, .52, .34, .3, S.dark); O(c, .5, .44, .34, .3, S.mid); O(c, .5, .415, .24, .19, S.on); } return;
     }
     if (type === "door") {
-      if (o.open) { c.fillStyle = S.pale; c.fillRect(0, 0, 1, 1); for (const x of [0, .87]) { R(c, x, 0, .13, 1, .03, S.dark); R(c, x + .02, .02, .09, .9, .02, S.mid); } c.fillStyle = S.main; c.fillRect(.13, .94, .74, .06); return; }
-      R(c, 0, 0, 1, 1, .03, S.dark); R(c, .05, .05, .435, .82, .04, S.mid); R(c, .515, .05, .435, .82, .04, S.mid);
-      for (const x of [.13, .595]) R(c, x, .16, .275, .24, .04, S.dark); for (const x of [.15, .615]) R(c, x, .18, .235, .2, .03, S.pale);
-      c.fillStyle = S.on; c.fillRect(.05, .62, .435, .07); c.fillRect(.515, .62, .435, .07); return;
+      // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
+      const up = o.up ?? (o.open ? 1 : 0), b = .97 - .81 * up;
+      c.fillStyle = "#c2ccd8"; c.fillRect(0, 0, 1.003, 1); c.fillStyle = "#e9eef4"; c.fillRect(.08, .1, .84, .9);
+      c.fillStyle = "rgba(35,50,72,.2)"; c.fillRect(.08, b, .84, Math.min(.12, 1 - b));
+      for (const x of [0, .92]) { c.fillStyle = "#5d6c81"; c.fillRect(x, 0, .083, 1); c.fillStyle = "#8a99ad"; c.fillRect(x + .025, 0, .03, 1); }
+      c.save(); c.beginPath(); c.rect(.08, .04, .84, b - .04); c.clip(); c.fillStyle = S.mid; c.fillRect(.08, 0, .84, 1);
+      for (let y = b - .16; y > -.1; y -= .13) { c.fillStyle = S.dark; c.fillRect(.08, y, .84, .028); c.fillStyle = S.on; c.globalAlpha *= .55; c.fillRect(.08, y + .028, .84, .02); c.globalAlpha /= .55; }
+      c.fillStyle = S.dark; c.fillRect(.08, b - .1, .84, .1); R(c, .4, b - .07, .2, .04, .02, S.pale); c.restore();
+      lab.tile(c, "doortop", o); return;
+    }
+    if (type === "doortop") {
+      R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, S.main); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? "#b8ff9c" : S.mid); return;
     }
     if (type === "socket") {
       c.strokeStyle = S.main; c.lineWidth = .045; for (const [x, y, a] of [[.13, .13, 0], [.87, .13, 1], [.87, .87, 2], [.13, .87, 3]]) { c.save(); c.translate(x, y); c.rotate(a * Math.PI / 2); c.lineCap = "round"; c.beginPath(); c.moveTo(0, .15); c.lineTo(0, 0); c.lineTo(.15, 0); c.stroke(); c.restore(); }
@@ -394,22 +408,36 @@ const GUY = LOOK_ID === "lab" ? GUYS[new URLSearchParams(location.search).get("g
 K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, paleHi: "#fff" }));
 
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
-export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000 }));
+// doors take a moment to roll up or down; one not drawn lately (another level) starts where it should be
+const lifts = new Map();
+const lift = (ctx, x, y, open) => {
+  const id = ctx.canvas.id + "," + Math.round(x) + "," + Math.round(y), t = performance.now(), to = open ? 1 : 0, q = lifts.get(id);
+  if (!q || t - q.t > 400) { lifts.set(id, { up: to, t }); return to; }
+  const d = (t - q.t) / 220; q.up = to > q.up ? Math.min(to, q.up + d) : Math.max(to, q.up - d * 1.6); q.t = t; return q.up;
+};
+export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000, up: type === "door" && ctx.canvas.id === "board" ? lift(ctx, x, y, o.open) : undefined }));
+// the box a door rolls up into, drawn again over anyone standing under it
+export const doorTop = LOOK_ID === "lab" ? (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => K.tile(c, "doortop", o)) : null;
+
+// a pocketwatch: one hand going round once every 12 turns, and the turn in figures below
+export function pocketwatch(c, turn, label) {
+  const TAU = Math.PI * 2, x = .5, y = .56;
+  ring(c, x, .085, .06, .06, .035, "#c98f2b"); R(c, x - .05, .11, .1, .09, .02, "#a87319");
+  O(c, x, y + .015, .415, .415, "#a87319"); O(c, x, y, .41, .41, "#f0bd55"); O(c, x, y, .345, .345, "#fffdf6");
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 3 ? .3 : .275; line(c, [[x + Math.sin(a) * .315, y - Math.cos(a) * .315], [x + Math.sin(a) * r, y - Math.cos(a) * r]], i % 3 ? .016 : .028, "#46536a"); }
+  const a = turn / 12 * TAU; line(c, [[x - Math.sin(a) * .05, y + Math.cos(a) * .05], [x + Math.sin(a) * .26, y - Math.cos(a) * .26]], .038, K.cp); O(c, x, y, .04, .04, K.cp);
+  T(c, label, x, 1.12, .27, K.ink);
+}
 export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; GUY ? drawGuy(c, GUY, o, { meter, key, T, ageBadge }) : person(c, o, K.dress); });
 export const charge = (ctx, x, y, s, n, max) => unit(ctx, x, y, s, (c) => (K.meter ? K.meter(c, 0, 0, .54, n, max) : meter(c, 0, 0, .54, n, max, K.green)));
 export const tag = (ctx, x, y, s, str) => unit(ctx, x, y, s, (c) => { R(c, .25, .79, .5, .25, .06, K.light ? "#fff" : "rgba(20,14,34,.9)"); T(c, str, .5, .915, .22, K.cp); });
 // the world: the level's floor and walls, carried on past the board to the edges of `b` (in tiles)
 export function world(ctx, L, s, ox, oy, b) { unit(ctx, ox, oy, s, (c) => build(c, L, b, K.world)); }
 
-// a portal someone went into: open, with that self part way through it, dimmed, and the light
-// closing over their legs
+// a portal someone went into: the same portal, with that self dimmed inside it, cut off by its edge
 export const through = LOOK_ID !== "lab" ? null : (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  const t = performance.now() / 1000;
-  O(c, .5, .53, .46, .43, "#aab6c5"); O(c, .5, .5, .46, .43, "#dfe5ec"); O(c, .5, .5, .4, .37, "#7c4df0"); O(c, .5, .5, .355, .328, "#4a30a8");
-  // inside the circle, and free to stick out over the top of it
-  c.save(); c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.lineTo(.145, -.3); c.lineTo(.855, -.3); c.lineTo(.855, .5); c.clip();
-  c.save(); c.translate(.09, -.03); c.scale(.82, .82); c.globalAlpha = .72; const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true }; GUY ? drawGuy(c, GUY, p, { meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore();
-  c.beginPath(); c.moveTo(.1, .62); for (let i = 0; i <= 16; i++) c.lineTo(.1 + i * .05, .6 + Math.sin(i * .9 + t * 3) * .018); c.lineTo(.9, 1); c.lineTo(.1, 1); c.closePath(); c.fillStyle = "#7c4df0"; c.fill();
-  c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.clip(); for (const [r, w] of [[.3, 0], [.2, 2]]) ring(c, .5, .7, r, r * .34, .028, "#d8c8ff", t * 1.3 + w, t * 1.3 + w + 3.6); c.restore();
-  ring(c, .5, .5, .378, .35, .045, "#b79cff", 0, Math.PI);
+  portalHole(c); c.save(); c.beginPath(); c.ellipse(.5, .5, PR, PR, 0, 0, 7); c.clip();
+  c.translate(.09, .13); c.scale(.82, .82); c.globalAlpha = .62; const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true };
+  GUY ? drawGuy(c, GUY, p, { meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore(); portalEdge(c, performance.now() / 1000);
 });
+export const tagged = LOOK_ID !== "lab"; // the other looks hang the t=0 on the portal as a tag
