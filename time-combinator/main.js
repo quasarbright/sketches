@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797922322";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797922322";
-import { LEVELS } from "./levels.js?v=1797922322";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991228";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797991228";
+import { LEVELS } from "./levels.js?v=1797991228";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -370,8 +370,9 @@ function showStep(before, after, sim) {
 
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
+  if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
   if (wrap) return sfx.back();
-  const L = S.L, land = (f) => setTimeout(f, STEP_MS * .8);
+  const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies[S.game.live];
   if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
