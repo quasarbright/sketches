@@ -10,7 +10,7 @@ def sub(a, b, n=1):
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", (src / f).read_text()))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, world } from "./skins.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', 'const hueOf = (step) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN); return HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); };\nconst hueColor = (step, a = 1) => {')
@@ -70,6 +70,8 @@ sub('buildTools();\nconst fromHash', '''document.body.classList.add("look-" + LO
 for (const [k, v] of Object.entries({ "--bg": K.page, "--text": K.ink, "--muted": K.muted, "--accent": K.accent, "--accent-hi": K.accent, "--on-accent": K.page, "--success": K.goal, "--danger": K.danger, "--font-display": `"${K.font}", system-ui, sans-serif`, "--scrim": K.scrim, "--panel": K.page, "--panel-2": K.page, "--border": K.muted })) document.documentElement.style.setProperty(k, v);
 buildTools();
 const fromHash''')
+# a used portal keeps the self that went into it, part way through
+sub('  S.drawn = []; //', '  if (through) for (const c of f.copies) if (c.gone && L.pins[c.via] != null && !(S.anim?.moves || []).some((m) => m.leaving && m.c.k === c.k)) { const p = L.pins[c.via], X = (p % L.w) * s, Y = Math.floor(p / L.w) * s; through(ctx, X, Y, s, { hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: "down" }); tag(ctx, X, Y, s, `t=${L.portalT?.[c.via] ?? 0}`); }\n  S.drawn = []; //')
 # the tag stays readable with someone standing on the portal
 sub('  // copies still waiting inside the portal', '  for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);\n  // copies still waiting inside the portal')
 sub('if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel);', 'if (o.tlabel) tag(ctx, x, y, s, o.tlabel);')

@@ -121,6 +121,10 @@ function glideTo(set) {
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
 const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : { yaw: -0.42, pitch: 0.72 });
+// In a room it starts lower and farther back, so the first look shows where the machine is.
+const inRoom = new URLSearchParams(location.search).get("room");
+document.body.classList.toggle("mc-room", !!inRoom);
+const start = () => { home(); fit(); if (inRoom) Object.assign(rig, { pitch: design.bounds() ? 0.42 : 0.34, dist: rig.dist * 1.3 }); };
 // at its closest there are still a few cells around the part
 const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view(), 18);
 // if any of the parts are off screen or behind the panels, back up until they, and `also`, are in view
@@ -990,7 +994,7 @@ function open(id) {
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
   refresh(); showButtons(); inspect(); buttons(); restart();
-  glideTo(() => { home(); fit(); });
+  glideTo(start);
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
 addEventListener("keydown", (e) => {
@@ -1103,7 +1107,7 @@ await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new P
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer, { room: new URLSearchParams(location.search).get("room") });   // the rooms are only being tried out
+world = new World(renderer, { room: inRoom });   // the rooms are only being tried out
 let first = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
@@ -1123,7 +1127,7 @@ store.set("open", doc);
 history = historyOf(doc);
 design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-resize(); home(); fit(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
+resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
 requestAnimationFrame(frame);
 
 // for tests
