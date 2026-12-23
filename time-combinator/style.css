@@ -242,3 +242,13 @@ body.editing .tc-edbar { display: flex; }
 }
 .tc-ed-acts #clear { grid-column: 1 / -1; }
 .tc-hint .tc-warn { color: var(--danger); }
+
+/* big screens: the header, timeline, buttons and menus grow with the board */
+@media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.2; } }
+@media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.6; } }
+@media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 2; } }
+/* a phone held sideways: the Solved card is one row over the timeline, so the flag and the replay stay in view */
+@media (max-height: 620px) and (orientation: landscape) {
+  body.touch .tc-card.good { grid-row: 3 / -1; align-self: center; flex-direction: row; flex-wrap: wrap; gap: 6px 16px; padding: 8px 14px; max-width: 100%; }
+  body.touch .tc-card.good :is(h2, p, .btn-row) { margin: 0; }
+}

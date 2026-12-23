@@ -58,7 +58,7 @@ function renderHud() {
 let changing = false;
 function start() {
   if (changing) return;
-  home.worker?.terminate(); home.worker = null;
+  stopHome();
   audio.unlockAudio();
   capture();
   fadeTo(() => {
@@ -68,14 +68,16 @@ function start() {
     setMode("play");
   });
 }
-/** The start screen, with the AI playing again from its saved game. */
+/** The start screen. The paused or finished game stays up until the AI has something to show there. */
 function toMenu() {
-  if (changing) return;
-  fadeTo(() => {
-    game = G.newGame();
-    out = 1; over = 0; home.simple = false;
-    setMode("menu");
-  }, openHome);
+  if (changing || home.then) return;
+  const show = () => {
+    home.then = null; clearTimeout(late);
+    fadeTo(() => { out = 1; over = 0; setMode("menu"); if (home.simple) game = G.newGame(); playHome(0); });
+  };
+  const late = setTimeout(() => home.then?.(), 3000); // a very slow device goes without waiting
+  home.then = show; home.simple = false;
+  openHome();
 }
 /** Fade out, change what's on screen, and fade back in: the view jumps between the room and the snake's eyes. */
 function fadeTo(change, then) {
@@ -83,7 +85,7 @@ function fadeTo(change, then) {
   $("fade").classList.add("is-on");
   setTimeout(() => { change(); $("fade").classList.remove("is-on"); changing = false; then?.(); }, manual ? 0 : 170);
 }
-function resume() { audio.unlockAudio(); capture(); held.clear(); getSet(); setMode("play"); }
+function resume() { if (changing) return; stopHome(); audio.unlockAudio(); capture(); held.clear(); getSet(); setMode("play"); }
 /** Hold still until the mouse is captured (the browser can take a second), then pick up speed. */
 function getSet() { easeIn = 0.2; wait = touch || manual ? 0 : 1.6; }
 function pause() {
@@ -242,33 +244,43 @@ function resize() {
 }
 addEventListener("resize", resize);
 
-// The start screen looks in from close by, so the snake fills the screen above the title, and drifts
-// around the room to stay on the side the head is on.
-const V = view.THREE.Vector3, seat = { yaw: null, turning: 0, low: 0, from: new V(), at: new V() };
+// The start screen looks in from close by, so the snake fills the screen above the title. It drifts
+// around the room to stay on the side the head is on, and tilts and pans to keep the head in the space above the title.
+const V = view.THREE.Vector3, seat = { yaw: null, turning: 0, tilt: 0, pan: 0, from: new V(13, 6, 13), at: new V() };
+const EYE = 6, HALF_VIEW = Math.tan((20 * Math.PI) / 180); // its height, and half of what it sees up and down
+let titleTop = 0.5; // as a fraction of the screen
+function findTitle() { titleTop = $("title").getBoundingClientRect().top / appHeight(); }
 function follow(dt) {
-  if (seat.yaw === null) { seat.yaw = Math.atan2(game.pos[0], game.pos[2]); seat.turning = 0; seat.low = Math.min(0, game.pos[1]); }
-  const [x, y, z] = game.pos, off = Math.atan2(x, z) - seat.yaw, side = Math.atan2(Math.sin(off), Math.cos(off));
+  const [x, y, z] = game.pos, tall = innerWidth < appHeight(), far = tall ? 19 : 18;
+  const fresh = seat.yaw === null;
+  if (fresh) { seat.yaw = Math.atan2(x, z); seat.turning = 0; findTitle(); }
+  const off = Math.atan2(x, z) - seat.yaw, side = Math.atan2(Math.sin(off), Math.cos(off));
   const want = calm ? 0 : Math.max(-0.4, Math.min(0.4, side / 2)) * Math.min(1, Math.hypot(x, z) / 4); // near the middle it has no side
   seat.turning += (want - seat.turning) * (1 - Math.exp(-dt / 0.8));
   seat.yaw += seat.turning * dt;
-  if (!calm) seat.low += (Math.min(0, y) - seat.low) * (1 - Math.exp(-dt / 2)); // and it looks lower when the head is low, to keep it above the title
-}
-function seatNow() {
-  const tall = innerWidth < appHeight(), far = tall ? 17.5 : 18;
-  seat.from.set(Math.sin(seat.yaw) * far, 6, Math.cos(seat.yaw) * far); seat.at.set(0, (tall ? -5 : -3.4) + seat.low * 0.6, 0);
-  return seat;
+  const sin = Math.sin(seat.yaw), cos = Math.cos(seat.yaw);
+  // how far down it looks: as usual, unless that puts the head off the top or behind the title
+  const head = Math.atan2(y - EYE, far - x * sin - z * cos), up = (at) => Math.atan((1 - 2 * at) * HALF_VIEW); // `at` is down the screen
+  const tilt = Math.min(head - up(titleTop - (tall ? 0.13 : 0.1)), Math.max(head - up(tall ? 0.21 : 0.08), Math.atan2((tall ? -5 : -3.4) - EYE, far)));
+  const across = Math.atan2(x * cos - z * sin, far - x * sin - z * cos), edge = Math.atan(0.6 * HALF_VIEW * (innerWidth / appHeight()));
+  const pan = across - Math.max(-edge, Math.min(edge, across)), ease = fresh ? 1 : calm ? 0 : 1 - Math.exp(-dt / 0.7);
+  seat.tilt += (tilt - seat.tilt) * ease;
+  seat.pan += (pan - seat.pan) * ease;
+  seat.from.set(sin * far, EYE, cos * far);
+  seat.at.set(cos * Math.tan(seat.pan) * far, EYE + Math.tan(seat.tilt) * far, -sin * Math.tan(seat.pan) * far);
 }
 /** How far down the room can go after a crash before it meets the result, as a fraction of the screen. */
 let roomEnd = 1;
 function findRoomEnd() {
   const was = $("over").hidden; $("over").hidden = false;
+  if (mode === "menu") findTitle();
   roomEnd = ($("overCard").getBoundingClientRect().top - 8) / appHeight(); $("over").hidden = was;
 }
 
 function draw(dt) {
   view.render(game, {
     out, dt, since: mode === "over" ? diedAt : over, orbit: mode === "over" ? orbit : CORNER, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0,
-    seat: mode === "menu" ? seatNow() : null, free: { x0: 0.02, x1: 0.98, y0: 0.03, y1: roomEnd },
+    seat: mode === "menu" ? seat : null, free: { x0: 0.02, x1: 0.98, y0: 0.03, y1: roomEnd },
   });
   if (mode !== "play") return;
   $("cross").classList.toggle("is-tail", G.tailAhead(game, 5) < Infinity);
@@ -291,7 +303,6 @@ function tick(dt) {
     if (what === "wall" || what === "tail") crash();
   } else if (mode === "menu") {
     playHome(dt);
-    if (home.ready) follow(dt);
     if (game.dead) over += dt;
     canvas.style.opacity = home.ready && over <= 3 ? 1 : 0;
     if (over > 3.5) { over = 0; openHome(); }
@@ -309,25 +320,26 @@ function tick(dt) {
 // ---------- the start screen's snake ----------
 // The AI plays in a worker, carrying on from a saved game (ai/save.mjs) where the snake is already long
 // and tangled, and this plays back its flight. Without workers, the simple autopilot plays instead.
-const home = { worker: null, film: null, ready: false, told: 0, saved: null };
+const home = { then: null, worker: null, film: null, ready: false, told: 0, saved: null };
 async function openHome() {
   home.film = null; home.ready = false; seat.yaw = null;
   try {
     home.saved ??= await (await fetch("ai/home.json")).json();
-    if (mode !== "menu" || changing) return;
+    if ((mode !== "menu" && !home.then) || changing) return;
     if (!home.worker) {
       home.worker = new Worker(new URL("./ai/worker.mjs", import.meta.url), { type: "module" });
-      home.worker.onmessage = ({ data }) => { if (data.begin) { home.film = new Playback(data.begin); home.told = data.begin.s; } else home.film?.add(data); };
+      home.worker.onmessage = ({ data }) => { if (data.begin) { home.film = new Playback(data.begin); home.told = data.begin.s; } else home.film?.add(data); if (home.film?.points.length > 60) home.then?.(); };
       home.worker.onerror = simpleHome;
     }
     home.worker.postMessage({ seed: 1 + Math.floor(Math.random() * 1e9), from: home.saved });
   } catch { simpleHome(); }
 }
 function simpleHome() {
-  if (mode !== "menu") return;
+  if (mode !== "menu" && !home.then) return;
   home.worker?.terminate(); home.worker = home.film = null; home.simple = home.ready = true;
-  game = G.newGame();
+  if (home.then) home.then(); else game = G.newGame();
 }
+function stopHome() { home.worker?.terminate(); home.worker = home.then = null; }
 function playHome(dt) {
   const { film } = home;
   if (home.simple) {
@@ -339,6 +351,7 @@ function playHome(dt) {
     if (film.g.s - home.told > 30) home.worker.postMessage({ at: (home.told = film.g.s) });
     game = film.g; home.ready = true;
   }
+  if (home.ready) follow(dt);
 }
 
 // if the device can't keep up, draw fewer pixels

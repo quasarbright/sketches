@@ -21,6 +21,8 @@ export function tidy(g) {
   }
   return { overlapping: +(over / P.length).toFixed(3), inWall: +(through / P.length).toFixed(3), closest: +min.toFixed(2) };
 }
+/** How fast it turns, in degrees a second: the middle, the top 10%, the top 1% and the most. */
+const turning = (r) => { r.sort((a, b) => a - b); return [0.5, 0.9, 0.99, 1].map((q) => Math.round(r[Math.floor(q * (r.length - 1))])); };
 export const PLAYERS = {
   autopilot: (g) => ({ steer: () => G.autopilot(g, DT) }),
   free: (g, o) => new FreeAI(g, o),
@@ -34,14 +36,16 @@ export function play(player, seed, options = {}, watch) {
   const { patience = 12000, minutes = 30, ...rest } = options;
   const ai = PLAYERS[player](g, { seed, ...rest });
   const start = g.s; let ate = g.s, why = null, closest = 9;
+  const rates = []; let was = g.fwd;
   while (!g.dead) {
     ai.steer(DT);
+    rates.push(Math.acos(Math.min(1, G.vec.dot(was, g.fwd))) * (180 / Math.PI) / DT); was = g.fwd; // degrees a second
     if (G.advance(g, DT) === "egg") { ate = g.s; if (g.score % 10 === 0) marks.push([g.score, Math.round((g.s - start) / G.SPEED)]); }
     watch?.(g, ai);
     if (g.s - ate > patience) { why = "gave up"; break; }
     if (performance.now() - t0 > minutes * 60000) { why = "out of time"; break; }
   }
-  return { player, seed, eggs: g.score, length: Math.round(g.length), end: g.dead || why, clock: Math.round((g.s - start) / G.SPEED), cpu: Math.round((performance.now() - t0) / 1000), free: ai.free && Math.round(ai.free), pending: Math.round(g.pending), tidy: tidy(g), stats: ai.stats, marks };
+  return { player, seed, eggs: g.score, length: Math.round(g.length), end: g.dead || why, clock: Math.round((g.s - start) / G.SPEED), cpu: Math.round((performance.now() - t0) / 1000), free: ai.free && Math.round(ai.free), pending: Math.round(g.pending), turning: turning(rates), tidy: tidy(g), stats: ai.stats, marks };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

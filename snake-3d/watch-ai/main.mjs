@@ -25,7 +25,7 @@ function begin() {
 }
 
 // ---------- controls ----------
-let first = false, out = 1, paused = false, orbit = { ...CORNER }, idle = 9, pull = 1, manual = false;
+let first = false, out = 1, paused = false, orbit = { ...CORNER }, idle = 9, manual = false;
 const MOST = 10, MOST_INSIDE = 3; // any faster in first person is a blur
 const pace = { first: 1, third: 1 }; // each view keeps its own speed, so speeding one up doesn't change the other
 const PLACE = (x) => (100 * Math.log(x / 0.25)) / Math.log(MOST / 0.25); // slider position for a speed
@@ -126,10 +126,7 @@ function tick(dt) {
     return;
   }
   if (paused) return;
-  // through the snake's eyes it slows down in sharp turns, so you can follow them
-  const want = out < 0.5 && film.points.length > 60 ? film.ease() : 1;
-  pull += (want - pull) * (1 - Math.exp(-dt * speed() * (want < pull ? 14 : 5)));
-  for (const e of film.move(speed() * G.SPEED * dt * pull)) { view.eat(e.at); view.burst(e.at, g.fwd); }
+  for (const e of film.move(speed() * G.SPEED * dt)) { view.eat(e.at); view.burst(e.at, g.fwd); }
   if (Math.abs(g.s - told) > 30) worker.postMessage({ at: (told = g.s) });
   $("score").textContent = g.score;
   $("length").textContent = Math.round(g.length);
@@ -138,21 +135,11 @@ function tick(dt) {
 function draw(dt) {
   if (!film || film.points.length < 60) return;
   const { g } = film;
-  let seen = g;
-  if (!g.dead) {
-    const z = film.look(), k = Math.max(0, 1 - out * 2); // the eyes settle as the view goes in
-    if (k > 0) seen = Object.assign(shown, g, eyes(z, g, k));
-    else seen = Object.assign(shown, g);
-  } else seen = Object.assign(shown, g);
+  // first person is exactly the camera you get when you play
+  const seen = Object.assign(shown, g);
   view.render(seen, { out, dt: paused ? 0 : dt, since: g.dead ? since : Infinity, orbit, free: freeSpace(), warn: 0 });
 }
 let shown = {}; // the view keeps what it has drawn for as long as it gets the same object
-/** Between where the snake points (0) and where the first-person view looks (1). */
-function eyes(z, g, k) {
-  if (k >= 1) return { fwd: z.fwd, up: z.up };
-  const { unit, dot, sub } = G.vec, fwd = unit(g.fwd.map((c, i) => c * (1 - k) + z.fwd[i] * k + 1e-6)), up = g.up.map((c, i) => c * (1 - k) + z.up[i] * k);
-  return { fwd, up: unit(sub(up, fwd.map((c) => c * dot(up, fwd)))) };
-}
 
 let slow = 0; // if the device can't keep up, draw fewer pixels
 function watchSpeed(dt) {
