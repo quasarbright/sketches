@@ -1,11 +1,12 @@
 // What each mock shows. A scene builds a design, and may run some marbles through the mock's own physics.
 import { Design, Sim, EAST as E, SOUTH as S, WEST as W, NORTH as N } from "../../engine.js";
-import { marbleCounter } from "../../examples.js";
+import { marbleCounter, adder as todaysAdder } from "../../examples.js";
+import { DIP } from "./sizes.js";
 import { through } from "./physics.js";
-import { GATES, gate, adds } from "../gates/gates.js";
+import { gate, adder, machine } from "../gates/holes.js";
 
 const cells = (...c) => through(c);
-const rest = (...c) => Object.assign(through(c), { stop: true });   // it ends in a Stopper
+const rest = (...c) => Object.assign(through(c), { stop: true });   // it ends in a hole
 const run = (a, b, z) => { const o = []; for (let x = a; a < b ? x <= b : x >= b; x += Math.sign(b - a)) o.push([x, z]); return o; };
 const down = (x, a, b) => { const o = []; for (let z = a; a < b ? z <= b : z >= b; z += Math.sign(b - a)) o.push([x, z]); return o; };
 const kit = () => {
@@ -34,20 +35,19 @@ export const SCENES = {
     for (const x of [2, 3, 4]) for (const z of [-1, 0, 1]) at("floor", x, z);
     at("wall", 5, 0); at("wall", 5, 1); at("wall", 5, -1);
     d.add("ramp", -1, 0, -4, { dir: E }); d.add("track", -2, 1, -4, { dir: E, ways: [E] }); boost(0, -4, E, W); boost(1, -4, E, W); at("drain", 2, -4, { ways: [W] });
-    at("stopper", -4, 1, { dir: E, ways: [E, W] }); boost(-5, 1, E);
-    return { d, still: [[-4.1, -2], [0, 1.2], [3, 0.4], [-4, 1], [1, -4]], tags: [["Boosted track", -4, 0.35, -1.1], ["Track", -1, 0.35, 0.7], ["Crossing", 0, 0.35, 2.75], ["Floor", 3, 0.2, 1.75], ["Wall", 5, 0.7, 1.8], ["Ramp", -1, 1.5, -4.6], ["Stopper", -4.5, 0.35, 1.8], ["Drain", 2, 0.35, -5.1]] };
+    at("hole", -4, 1); boost(-5, 1, E);
+    return { d, still: [[-4.1, -2], [0, 1.2], [3, 0.4], [-4, 1, -DIP], [1, -4]], tags: [["Boosted track", -4, 0.35, -1.1], ["Track", -1, 0.35, 0.7], ["Crossing", 0, 0.35, 2.75], ["Floor", 3, 0.2, 1.75], ["Wall", 5, 0.7, 1.8], ["Ramp", -1, 1.5, -4.6], ["Hole", -4.2, 0.35, 1.8], ["Drain", 2, 0.35, -5.1]] };
   } },
   arrows: { name: "Arrows on top", title: "Arrows on top, like the lift", says: "Boosted track, a lift and a Flipper side by side. The Flipper's green is brighter, and has a pale stripe.", yaw: -0.5, pitch: 0.8, make: () => greens() },
-  sides: { name: "Arrows on the sides", title: "Arrows on the block's outer sides", says: "The same machine with the arrows on the outer faces. They're hidden wherever two blocks touch, and from above.", yaw: -0.5, pitch: 0.8, arrowsOn: "side", make: () => greens() },
-  holes: { name: "Hole, drain, stopper", title: "Three ways a marble can stop", zoom: 0.95, says: "A hole keeps a marble until something shoves it. A drain swallows it. A stopper holds one until a second arrives.", yaw: 0, pitch: 1.05, make() {
+  holes: { name: "Hole and drain", title: "A hole keeps a marble, a drain swallows it", zoom: 0.95, says: "The hole is a flat piece of floor. A marble sits in it until something shoves it, and leaves the way it was shoved.", yaw: 0, pitch: 1.05, make() {
     const { at, boost, d } = kit(), still = [];
     [-2, 1].forEach((z, i) => {
-      boost(-6, z, E); at("hole", -5, z, { ways: [E, W] }); boost(-4, z, E, W);
-      boost(-1, z, E); at("drain", 0, z, { ways: [W] });
-      boost(3, z, E); at("stopper", 4, z, { dir: E, ways: [E, W] }); boost(5, z, E, W);
-      if (i) still.push([-5, z, -0.04], [0.02, z, -0.3], [4.12, z]);
+      boost(-5, z, E); at("hole", -4, z); boost(-3, z, E, W);
+      for (const x of [-1, 0, 1]) at(x ? "floor" : "hole", x, z);
+      boost(3, z, E); at("drain", 4, z, { ways: [W] });
+      if (i) still.push([-4, z, -DIP], [0, z, -DIP], [4.02, z, -0.3]);
     });
-    return { d, still, tags: [["Hole, empty", -5, 0.3, -1.1], ["Holding a marble", -5, 0.3, 1.9], ["Drain", 0, 0.3, -1.1], ["Swallowing one", 0, 0.3, 1.9], ["Stopper, empty", 4, 0.3, -1.1], ["Holding one", 4, 0.3, 1.9]] };
+    return { d, still, tags: [["Hole, empty", -4, 0.3, -1.1], ["Holding a marble", -4, 0.3, 1.9], ["In a floor", 0, 0.3, -1.1], ["In a floor, full", 0, 0.3, 1.9], ["Drain", 4, 0.3, -1.1], ["Swallowing one", 4, 0.3, 1.9]] };
   } },
   plus: { name: "Plus turnstile", title: "One marble lets another one go", says: "The marble on the right pushes an arm. A quarter turn later, the back arm shoves the waiting marble out of its hole.", yaw: -0.35, pitch: 0.95, long: 15, make() {
     const { d, up, out, wait } = release(4);
@@ -57,20 +57,15 @@ export const SCENES = {
     const { d, up, out, wait } = release(2);
     return { d, machine: { wheels: [{ x: 0, z: 0, arms: 2 }], holes: [[-1, 1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }, { path: cells(...up), drive: 1, start: 7.5 }] } };
   } },
-  chain: { name: "Turnstiles in a row", title: "Turnstiles turn each other", says: "One marble turns the first, and each one knocks the next around the other way.", yaw: -0.3, pitch: 1, long: 13, make() {
-    const { d, boost, at, plus } = kit(), at4 = [[0, 0], [2, -1], [4, 0], [6, -1]];
-    for (let z = 3; z > -3; z--) boost(-1, z, N, S); at("drain", -1, -3, { ways: [S] });
-    at4.forEach(([x, z]) => plus(x, z));
-    return { d, machine: { wheels: at4.map(([x, z]) => ({ x, z })), marbles: [{ path: cells(...down(-1, 3, -3)), drive: 1, start: 0.3 }] } };
-  } },
-  blocked: { name: "What blocks it", title: "It needs the 9 cells around it to be low", says: "Arms pass over track, floor, holes and drains. Anything taller in those 9 cells turns red, and the turnstile can't go there.", yaw: -0.35, pitch: 0.9, make() {
+  blocked: { name: "What blocks it", title: "A turnstile needs its 9 cells to itself", says: "Arms pass over track, floor, holes and drains. Whatever is in the way pulses red, and the turnstile can't go there.", yaw: 0, pitch: 0.95, zoom: 1.03, long: 19.2, make() {
     const { d, at, plain, plus } = kit(), bad = new Set();
-    for (const [i, x] of [-5, 0, 5].entries()) {
-      plus(x, 0); for (const z of [-1, 0, 1]) plain(x + 1, z, N, S); at("hole", x - 1, -1, { ways: [N, W] });
-      if (i === 1) bad.add(at("wall", x - 1, 1).id);
-      if (i === 2) bad.add(at("bumper", x - 1, 1).id);
+    for (const [i, x] of [-9, -4, 1, 6].entries()) {
+      plus(x, 0); for (const z of [-1, 0, 1]) plain(x - 1, z, N, S); at("hole", x + 1, -1);
+      if (i === 1) bad.add(at("wall", x + 1, 1).id);
+      if (i === 2) bad.add(at("bumper", x + 1, 1).id);
+      if (i === 3) bad.add(plus(x + 2, 1).id);
     }
-    return { d, bad, tags: [["Fits", -5, 0.3, 2], ["A wall is in the way", 0, 0.3, 2], ["A pusher is in the way", 5, 0.3, 2]] };
+    return { d, bad, tags: [["Fits", -9, 0.3, 2.2], ["Wall in the way", -4, 0.3, 2.2], ["Pusher in the way", 1, 0.3, 2.2], ["Turnstile in the way", 7.2, 0.3, 3.2]] };
   } },
   floor: { name: "Floor", title: "The floor is exact", says: "Head-on, both bounce straight back. Side by side, a marble keeps its line. The blueprint around it stays wild.", yaw: -0.4, pitch: 0.95, long: 9, make() {
     const { d, at, boost } = kit();
@@ -84,20 +79,22 @@ export const SCENES = {
     for (let z = 4; z > 0; z--) { boost(1, z, N, S); boost(-1, z, N, S); } boost(1, 0, N, S); boost(-1, 0, N, S);
     for (const z of [-1, -2]) boost(1, z, N, S); at("drain", 1, -3, { ways: [S] });
     plus(0, 0); at("hole", -1, -1, { ways: [N, W, S] });
-    for (const x of [-2, -3]) boost(x, -1, W, E); at("stopper", -4, -1, { dir: W, ways: [E] });
-    for (const z of [-2, -3]) boost(-1, z, N, S); at("stopper", -1, -4, { dir: N, ways: [S] });
+    for (const x of [-2, -3]) boost(x, -1, W, E); at("hole", -4, -1);
+    for (const z of [-2, -3]) boost(-1, z, N, S); at("hole", -1, -4);
     const m = [];
     for (let r = 0; r <= turns.length; r++) {
-      m.push({ path: cells(...down(-1, 4, -1)), drive: 1, start: r * T, then: [rest(...run(-1, -3, -1), [-4.12, -1]), rest(...down(-1, -1, -3), [-1, -4.12])] });
+      m.push({ path: cells(...down(-1, 4, -1)), drive: 1, start: r * T, then: [rest(...run(-1, -3, -1), [-4, -1]), rest(...down(-1, -1, -3), [-1, -4])] });
       if (turns[r]) m.push({ path: cells(...down(1, 4, -3)), drive: 1, start: r * T + 3 });
     }
-    return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: m }, tags: [["A", 1, 0.3, 4.8], ["One every round", -1, 0.3, 4.8], ["A was on", -4, 0.3, -0.1], ["NOT A", -1, 0.3, -5.5]] };
+    return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1], [-4, -1], [-1, -4]], marbles: m }, tags: [["A", 1, 0.3, 4.8], ["One every round", -1, 0.3, 4.8], ["A was on", -4, 0.3, -0.1], ["NOT A", -1, 0.3, -5.5]] };
   } },
   counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: count },
-  lined: { name: "Counter, green groove", title: "The Counter with only the groove green", says: "Wood blocks. The groove and the arrows are green, so it still says boosted.", yaw: -0.42, pitch: 0.6, long: 60, lined: true, make: count },
   today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: count },
-  gates: { name: "Logic gates", title: "Logic gates: a marble in the Stopper is a yes", says: "Here A is on and B is off, so OR and XOR say yes. A jar that's on drops one marble.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(0) },
-  more: { name: "More gates", title: "The opposites, and a half adder", says: "A is on and B is off. One more marble, always sent, turns each yes into a no. The half adder counts A and B.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(1) },
+  gates: { name: "NOT, OR, AND", title: "A marble in the hole is a yes", says: "A is on and B is off. A hole keeps the first marble, and a second one bumps it out.", yaw: 0, pitch: 0.75, zoom: 0.9, long: 20, make: () => some([["NOT", -6], ["OR", 0], ["AND", 5]]) },
+  more: { name: "NOR, NAND", title: "NOR and NAND are the opposites", says: "A is on and B is off. A marble that rolls past the back turns the wheel, and the wheel knocks the answer out.", yaw: 0, pitch: 0.75, zoom: 0.9, long: 24, make: () => some([["NOR", -4], ["NAND", 4]]) },
+  xor: { name: "XOR, XNOR", title: "XOR and XNOR", says: "A is on and B is off. The Flipper sends one marble into the hole, and the next one past the back.", yaw: 0, pitch: 0.75, zoom: 0.9, long: 26, make: () => some([["XOR", -4], ["XNOR", 4]]) },
+  adder: { name: "Adder, holes", title: "The Adder with holes: 5 + 3 = 8", says: "One Flipper, hole and turnstile for each digit. The marble that rolls past the back is the carry.", yaw: 0, pitch: 0.75, zoom: 0.9, long: 56, make: () => sum(5, 3) },
+  adderNow: { name: "Adder, today", title: "The Adder today: 5 + 3 = 8", says: "One Stopper and Flipper for each digit.", yaw: 0, pitch: 0.75, zoom: 0.9, long: 50, today: true, make: () => ({ sim: todaysAdder(5, 3) }) },
 };
 // the Counter, with each number standing right behind its own Flipper
 function count() {
@@ -113,12 +110,12 @@ function greens() {
   boost(3, 0, E, W); boost(4, 0, S, W); at("track", 4, 1, { dir: S, ways: [S, N, W] }); at("drain", 4, 2, { ways: [N] });
   return { d, still: [[-3, 0], [-1, -1], [2, 1]], tags: [["Lift", 1, 3, -1], ["Flipper on green", 2.1, 1.0, 0], ["Flipper on red", 3, 0.3, 1.9], ["Boosted track", -3, 0.3, 0.8]] };
 }
-export function fourGates(page, on = [true, false]) {
+export function some(list, on = [true, false]) {
   const d = new Design();
-  [["NOT", "AND", "OR", "XOR"], ["NAND", "NOR", "XNOR", "Half adder"]][page].forEach((n, i) => {
-    const x = [[-10, -4, 1, 6], [-11, -5, 1, 7]][page][i];
-    if (n === "Half adder") return adds(d, x, 0, on);
-    gate(d, n, x, 0, on);
-  });
-  return { sim: d };
+  for (const [name, x] of list) {
+    const out = gate(d, name, x, 0, on), front = d.at(out.x, 0, out.z + 1)?.kind === "drain" ? 2 : 1;
+    d.add("label", out.x, 0, out.z + front, { text: "Answer" }); d.add("label", x + 1, 0, 4, { text: name });
+  }
+  return { d, machine: machine(d) };
 }
+export function sum(a, b) { const { d } = adder(a, b); return { d, machine: machine(d) }; }
