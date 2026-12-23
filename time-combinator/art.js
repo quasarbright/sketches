@@ -1,8 +1,8 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798015209";
-import { digitsOf } from "./turns.js?v=1798015209";
+import { K, STAND } from "./look.js?v=1798016131";
+import { digitsOf } from "./turns.js?v=1798016131";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -147,7 +147,6 @@ function piece(c, type, o) {
     R(c, .04, .03, .92, .94, .06, K.exit.frame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], K.exit.light[0]); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], K.exit.light[1]); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], K.exit.light[2]);
     T(c, "EXIT", .5, .19, .235, K.exit.sign); return;
   }
-  if (type === "goalsign") { R(c, .04, .03, .92, .29, .06, K.exit.frame); T(c, "EXIT", .5, .19, .235, K.exit.sign); return; } // over whoever is in the doorway
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -268,7 +267,7 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
   // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
   const held = (n, side, k, x, y, draw) => { if (!(n > 0) || k <= 0) return; c.save(); c.translate(x, y); c.scale(k, k); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64, .08, .1, .035, col(-18)); };
-  held(o.batts, 1, o.battsIn ?? 1, .87, .69, () => battery(c, 0, 0, .4, o.batts, o.max)); held(o.keys, -1, o.keysIn ?? 1, .11, .64, () => key(c, 0, 0, .52, -.12));
+  held(o.batts, 1, o.battsIn ?? 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, o.keysIn ?? 1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
 // A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly.
 const DIM = .45; // how much someone inside a portal is dimmed
@@ -330,19 +329,19 @@ export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
     if (what === "batt") { R(c, -.5, -.32, .92, .64, .14, K.slot); R(c, .4, -.15, .14, .3, .05, K.slot); R(c, -.38, -.2, .68, .4, .06, K.battery.charge); }
     else {
       c.lineCap = c.lineJoin = "round";
-      for (const [w, col] of [[.36, K.slot], [.17, K.key.face]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(-.24, 0, .17, 0, 7); c.moveTo(-.07, 0); c.lineTo(.42, 0); c.lineTo(.42, .2); c.moveTo(.2, 0); c.lineTo(.2, .16); c.stroke(); }
+      for (const [w, col] of [[.3, K.slot], [.17, K.key.face]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(-.24, 0, .17, 0, 7); c.moveTo(-.07, 0); c.lineTo(.42, 0); c.lineTo(.42, .2); c.moveTo(.2, 0); c.lineTo(.2, .16); c.stroke(); }
     }
     c.restore();
   };
-  if (kind === "plate") { O(c, .5, .56, .5, .4, K.slot); O(c, .5, .56, .42, .32, S.main); O(c, .5, .47, .32, .22, S.on); }
+  if (kind === "plate") { O(c, .5, .56, .5, .4, K.slot); O(c, .5, .56, .45, .35, S.main); O(c, .5, .47, .32, .22, S.on); }
   else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
   else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
   else if (kind === what) thing(.5, .5, .95);
   else {
     // the item, then an arrow and the slot it goes into or comes out of
-    R(c, -.02, -.02, 1.64, 1.04, .24, K.slot); thing(.46, .5, .8);
-    const up = kind.endsWith("Out"), tip = up ? .12 : .64, tail = up ? .64 : .12, d = up ? .2 : -.2;
-    c.strokeStyle = S.on; c.lineWidth = .13; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(1.22, tail); c.lineTo(1.22, tip); c.moveTo(1.02, tip + d); c.lineTo(1.22, tip); c.lineTo(1.42, tip + d); c.stroke();
-    R(c, .96, .78, .52, .15, .05, S.on);
+    R(c, 0, 0, 1.6, 1, .24, K.sign.edge); R(c, .065, .065, 1.47, .87, .18, K.sign.back); thing(.48, .5, .74);
+    const up = kind.endsWith("Out"), tip = up ? .17 : .63, tail = up ? .63 : .17, d = up ? .2 : -.2;
+    c.strokeStyle = K.sign.held(S); c.lineWidth = .13; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(1.22, tail); c.lineTo(1.22, tip); c.moveTo(1.02, tip + d); c.lineTo(1.22, tip); c.lineTo(1.42, tip + d); c.stroke();
+    R(c, .97, .75, .5, .14, .05, K.sign.held(S));
   }
 });

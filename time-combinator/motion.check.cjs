@@ -16,10 +16,10 @@ const { chromium } = require("playwright");
       const seen = new Map(); let turn = null, was = null, most = 0;
       const look = (where) => {
         tick(DT);
-        const cut = !S.anim || S.anim.moves.some((m) => m.vanish || m.appear || m.trip);
+        const cut = !S.anim || S.anim.moves.some((m) => m.appear || m.trip);
         const now = new Map((S.drawn || []).map((d) => [d.k, d]));
-        for (const [k, d] of now) { const o = seen.get(k), m = S.anim?.moves.find((m) => m.c.k === k); if (!o || m?.appear || m?.vanish || m?.out || m?.fadeIn) continue; const far = Math.hypot(d.x - o.x, d.y - o.y); if (cut && far > 1.5) continue; most = Math.max(most, far); if (far > .56) problems.push(`${where}: robot ${k} jumps ${far.toFixed(2)}`); }
-        seen.clear(); for (const [k, d] of now) if (!S.anim?.moves.some((m) => m.c.k === k && m.vanish)) seen.set(k, d);
+        for (const [k, d] of now) { const o = seen.get(k), m = S.anim?.moves.find((m) => m.c.k === k); if (!o || m?.appear || m?.fadeIn) continue; const far = Math.hypot(d.x - o.x, d.y - o.y); if (cut && far > 1.5) continue; most = Math.max(most, far); if (far > .56) problems.push(`${where}: robot ${k} jumps ${far.toFixed(2)}`); }
+        seen.clear(); for (const [k, d] of now) if (!d.leaving || S.anim?.moves.some((m) => m.c.k === k && m.from !== m.to)) seen.set(k, d); // out already: the next lap cuts them back to the start
       };
       for (let i = 0; i < 20; i++) look("start");
       for (const a of lv.solution.flat()) { __tc.act(a); for (let t = 0; t < gap; t += DT) look("play"); }
