@@ -35,7 +35,7 @@ export const SCENES = {
   } },
   arrows: { name: "Arrows on top", title: "Arrows on top, like the lift", says: "Boosted track, a lift and a Flipper side by side. The Flipper's green is brighter, and has a pale stripe.", yaw: -0.5, pitch: 0.8, make: () => greens() },
   sides: { name: "Arrows on the sides", title: "Arrows on the block's outer sides", says: "The same machine with the arrows on the outer faces. They're hidden wherever two blocks touch, and from above.", yaw: -0.5, pitch: 0.8, arrowsOn: "side", make: () => greens() },
-  holes: { name: "Hole, drain, stopper", title: "Three ways a marble can stop", says: "A hole keeps a marble until something shoves it. A drain swallows it. A stopper holds one until a second arrives.", yaw: 0, pitch: 1.05, make() {
+  holes: { name: "Hole, drain, stopper", title: "Three ways a marble can stop", zoom: 0.95, says: "A hole keeps a marble until something shoves it. A drain swallows it. A stopper holds one until a second arrives.", yaw: 0, pitch: 1.05, make() {
     const { at, boost, d } = kit(), still = [];
     [-2, 1].forEach((z, i) => {
       boost(-6, z, E); at("hole", -5, z, { ways: [E, W] }); boost(-4, z, E, W);
@@ -91,7 +91,7 @@ export const SCENES = {
   } },
   counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: () => ({ sim: marbleCounter() }) },
   today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: () => ({ sim: marbleCounter() }) },
-  gates: { name: "Logic gates", title: "Every logic gate from today's parts", says: "Each jar that's on drops one marble. The answer is the Flipper in front: green is yes, red is no.", yaw: 0, pitch: 0.75, zoom: 0.82, long: 14, today: true, make: () => allGates() },
+  gates: { name: "Logic gates", title: "Every logic gate from today's parts", says: "Each jar that's on drops one marble. The answer is the Flipper in front: green is yes, red is no.", yaw: 0, pitch: 0.75, zoom: 0.95, long: 14, today: true, make: () => allGates() },
 };
 function greens() {
   const { d, at, boost } = kit();
