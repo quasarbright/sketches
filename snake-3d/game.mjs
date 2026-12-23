@@ -127,13 +127,16 @@ export function nearestOnTail(g, q) {
   return arc;
 }
 
-/** How far it is to the skin of the tail, from where the eyes are. The neck doesn't count: that's the
- *  part right behind you, which is close all the time. */
-export function besideTail(g, neck = 4) {
-  const hi = Math.floor((g.s - neck) / STEP);
-  let best = Infinity;
-  for (let i = Math.max(g.base, Math.ceil(endOf(g) / STEP)); i <= hi; i += 2) best = Math.min(best, Math.hypot(...sub(tailPoint(g, i).p, g.pos)));
-  return Math.max(0, best - RADIUS);
+/** The nearest the tail comes to your eyes: how far its skin is, and which way it is, from -1 (left) to
+ *  1 (right). The last stretch you flew doesn't count, so turning tightly isn't a near miss. */
+export function besideTail(g, recent = 9) {
+  const hi = Math.floor((g.s - recent) / STEP);
+  let best = Infinity, way = null;
+  for (let i = Math.max(g.base, Math.ceil(endOf(g) / STEP)); i <= hi; i += 2) {
+    const d = sub(tailPoint(g, i).p, g.pos), l = Math.hypot(...d);
+    if (l < best) { best = l; way = d; }
+  }
+  return { far: Math.max(0, best - RADIUS), side: way ? dot(way, cross(g.fwd, g.up)) / (best || 1) : 0 };
 }
 
 /** How far ahead the crosshair's line runs into the tail, up to `far` (Infinity if it doesn't). */

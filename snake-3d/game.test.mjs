@@ -122,13 +122,18 @@ test("the camera's way out of the room keeps clear of the snake", async () => {
   for (let i = 0; i <= 40; i++) assert.ok(plan.room(along(plan.seat, plan.via, far, i / 40)) > 0.1);
 });
 
-test("riding along the tail counts as beside it, and your own neck doesn't", () => {
+test("passing the far-back tail is a near miss, and your own neck never is", () => {
   const g = G.newGame(() => 0.5);
-  g.egg = [6, 6, 6]; g.length = 12;
-  g.pos = [-6, 0, 0]; g.fwd = [1, 0, 0]; g.up = [0, 1, 0]; g.raw = []; g.s = 0; g.base = 0;
-  for (let i = 0; i <= 80; i++) g.raw.push({ p: [-6 + i * G.STEP - 80 * G.STEP, 0, 0], up: [0, 1, 0] });
-  g.s = 80 * G.STEP;
-  assert.ok(G.besideTail(g) > 3, "flying straight, nothing is near");
-  g.pos = [-6 - 7, 1, 0]; // alongside the middle of it
-  assert.ok(Math.abs(G.besideTail(g) - (1 - G.RADIUS)) < 0.2, `one unit over: ${G.besideTail(g)}`);
+  g.egg = [6, 6, 6]; g.length = 20; g.raw = []; g.base = 0; g.fwd = [1, 0, 0]; g.up = [0, 1, 0];
+  const n = Math.round(20 / G.STEP);
+  for (let i = 0; i <= n; i++) g.raw.push({ p: [(i - n) * G.STEP, 0, 0], up: [0, 1, 0] });
+  g.s = n * G.STEP;
+  g.pos = [0, 0, 0];
+  assert.ok(G.besideTail(g).far > 3, "flying straight, nothing is near");
+  g.pos = [-3, 0, 1];
+  assert.ok(G.besideTail(g).far > 3, "beside the neck doesn't count");
+  g.pos = [-14, 0, -1]; // alongside the far end of it, which is on the right
+  const { far, side } = G.besideTail(g);
+  assert.ok(Math.abs(far - (1 - G.RADIUS)) < 0.2, `one unit over: ${far}`);
+  assert.ok(side > 0.8, `on the right: ${side}`);
 });

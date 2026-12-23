@@ -346,12 +346,10 @@ function watchSpeed(dt) {
   if (slow > 40 && view.quality > 0.45) { view.setQuality(view.quality * 0.8); slow = 0; }
 }
 
-let faced = [0, 0, -1];
+/** You hear the scales slide past when you nearly hit your tail. */
 function rustle(dt) {
-  const turn = Math.acos(Math.min(1, G.vec.dot(faced, game.fwd))) / Math.max(dt, 1e-3);
-  faced = game.fwd;
-  const on = mode === "play" && wait <= 0;
-  audio.slither(on, turn, on ? 1 - G.besideTail(game) / 1.2 : 0, dt); // louder within 1.2 of the tail
+  const { far, side } = mode === "play" && wait <= 0 ? G.besideTail(game) : { far: Infinity, side: 0 };
+  audio.slither(Math.max(0, 1 - far / 1.1), side, dt);
 }
 view.head.onTongue = (is) => { if (mode === "play") audio.play(is === "poke" ? "poke" : "wag"); };
 
