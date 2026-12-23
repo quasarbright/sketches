@@ -15,7 +15,7 @@ sounds = lambda t: t
 (here / "sounds").mkdir(exist_ok=True)
 for f in subprocess.check_output(["git", "ls-tree", "--full-tree", "-r", "--name-only", f"{REV}:time-combinator/sounds"], cwd=here, text=True).split(): (here / "sounds" / f).write_bytes(subprocess.check_output(["git", "show", f"{REV}:time-combinator/sounds/{f}"], cwd=here))
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, docks, NEW } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, NEW } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -227,8 +227,29 @@ sub('L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(', 'L.tiles[c.pos] 
 sub('  if (doorTop) L.tiles.forEach(', '  if (doorTop && !up3) L.tiles.forEach(')
 sub('  // the editor: a see-through ghost of the tool', '  if (up3) view3.draw({ L, wires: wiresOf(L), ...up3, pressed: (i) => onTile.has(i) || crateOn.has(i), lift: (i) => lifts.v[i]?.k ?? 0, clock: Math.round(watch.shown), back: $("clock").classList.contains("back") });\n  // the editor: a see-through ghost of the tool')
 # what slid to a socket's corner, and the exit's sign, over whatever is next to them
-sub('  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s', '  docks(ctx, false);\n  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s')
-sub("  // whoever a door crushed stays there", "  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });\n  docks(ctx, true);\n  // whoever a door crushed stays there")
+sub("  // whoever a door crushed stays there", "  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });\n  // whoever a door crushed stays there")
+# the line of what's to come: from where the robot is this moment, each part in the color it will have there
+sub('      const pts = [];\n      for (let t = turn; t < d.forecast', """      const pts = [], mv = NEW && S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
+      if (mv && mv.from !== mv.to && !mv.fadeIn) { const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), at = (i) => [i % L.w, Math.floor(i / L.w)], [a, b] = [at(mv.from), at(mv.to)]; pts.push([(a[0] + (b[0] - a[0]) * e + .5) * s, (a[1] + (b[1] - a[1]) * e + .52) * s, aged(c)]); }
+      for (let t = turn; t < d.forecast""")
+sub('(Math.floor(fc.pos / L.w) + STAND.track) * s; const q', '(Math.floor(fc.pos / L.w) + (NEW ? .52 : STAND.track)) * s; const q')
+sub('pts.push([X, Y]);\n        if (!fc.here) break;', 'pts.push([X, Y, lifeOffset(c.k) + (fc.local ?? 0)]);\n        if (!fc.here) break;')
+sub('fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])));', 'fate(ctx, s, pts.map(([x, y, a]) => [x / s, y / s, a]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])), hueColor);')
+# over the cables, under the robots. Its own robot's tile doesn't cut it, so it runs all the way in
+sub("      if (pts.length > 1) fate(ctx, s, pts.map(", "      if (pts.length > 1) lines.push(() => fate(ctx, s, pts.map(")
+sub('.includes(q[2])), hueColor);', '.includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor));')
+sub("  // where the ghosts are headed if you wait\n", "  // where the ghosts are headed if you wait\n  const lines = [];\n")
+sub("  drawWires(ctx, L, s, g);\n", "  drawWires(ctx, L, s, g);\n  for (const line of lines) line();\n")
+# no rings pulsing on the exit
+sub("  if (S.levelId === LEVELS[0].id && S.mode", "  if (!NEW && S.levelId === LEVELS[0].id && S.mode")
+# once round the rainbow every 100 turns, like the two digits on the screens
+sub("const hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));", "const hueOf = (step) => NEW ? 200 + step * 3.6 : 200 + 200 * (1 - Math.exp(-step / 20));")
+# the clock cuts to the turn, both ways
+sub("  watch.shown = watch.from + (watch.to - watch.from) * ease;", "  watch.shown = NEW ? watch.to : watch.from + (watch.to - watch.from) * ease;")
+# the timeline: the color of every turn, not only this one
+sub('      ctx.fillStyle = col; ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);', """      if (NEW) { const g = ctx.createLinearGradient(x0, 0, x1, 0), n = Math.max(1, Math.min(60, to - from)); for (let i = 0; i <= n; i++) g.addColorStop(i / n, hueColor(lifeOffset(c.k) + (to - from) * i / n)); ctx.fillStyle = g; } else ctx.fillStyle = col;
+      ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);""")
+sub('ctx.globalAlpha = K.light ? .28 : .6; ctx.fillRect(xm', 'ctx.globalAlpha = K.light ? .28 : NEW ? .42 : .6; ctx.fillRect(xm')
 # ?level=<id> opens that level
 m += '\n{ const lv = LEVELS.find((l) => l.id === new URLSearchParams(location.search).get("level")); if (lv) playLevel(lv); }\n'
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
