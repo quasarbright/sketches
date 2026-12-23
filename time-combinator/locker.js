@@ -8,8 +8,8 @@
 //   shut   after that turn nothing you put there could reach them, so it closes and everything in it stops
 //   plain  in a replay: a still, open tray in the same frame, with a battery in it or not
 // offer and full go from 0 to 1 (a picture of one, with nothing said, shows offer), and stood is how far someone covers it.
-import { K } from "./look.js?v=1798066890";
-import { rings } from "./rings.js?v=1798066890";
+import { K } from "./look.js?v=1798067333";
+import { rings } from "./rings.js?v=1798067333";
 const HALF = .365; // from the middle to a side
 // round the square, with soft corners: how far out the edge is at angle a
 const edge = (a) => HALF / Math.pow(Math.pow(Math.abs(Math.cos(a)), 6) + Math.pow(Math.abs(Math.sin(a)), 6), 1 / 6);
