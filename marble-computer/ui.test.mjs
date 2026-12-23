@@ -126,7 +126,7 @@ test("a box started above the floor takes the floor parts that look inside it", 
   await click(await mid(-3, 1, 0)); await click(await mid(5, 0, 0));        // one on top of it, one off to the side
   assert.equal((await parts()).length, 7);
   for (const level of [null, 1]) {
-    if (level) { for (let i = 0; i < 9 && (await page.evaluate(() => window.marble.level)) !== level; i++) await press("e"); }
+    if (level) { for (let i = 0; i < 9 && (await page.evaluate(() => window.marble.level)) !== level; i++) await press("]"); }
     assert.equal(await page.evaluate(() => window.marble.level), level);
     await press("v"); await press("Escape");
     await dragTo(await mid(-3, 2, 0), await mid(1, 1, 0));   // from the top one to the end of the row
@@ -232,15 +232,15 @@ test("erasing in one drag doesn't dig into what's behind", async () => {
 
 test("levels hide what's above and give a grid to build on in midair", async () => {
   await wall();
-  await press("q"); await press("q");
+  await press("["); await press("[");
   assert.equal(await page.evaluate(() => window.marble.level), 0);
   await press("x"); await dragTo(await mid(-1, 1.5, 0), await mid(1, 1.5, 0));
   assert.equal((await parts()).filter((p) => p.y === 1).length, 3, "faded parts can't be touched");
   await press("Control+z");
-  for (let i = 0; i < 5; i++) await press("e");
+  for (let i = 0; i < 5; i++) await press("]");
   await press("1"); await dragTo(await mid(-2, 5, 3), await mid(1, 5, 3));
   assert.equal((await parts()).filter((p) => p.y === 5 && p.kind === "track").length, 4);
-  await press("a");
+  await press("\\");
 });
 
 test("a jump pad's ring aims it", async () => {
@@ -275,9 +275,9 @@ test("the floor's grid and shadows are easy to see", async () => {
   console.log("grid contrast", ratio.toFixed(2));
   assert.ok(ratio > 1.5, "grid " + ratio);
   // a part five levels up still darkens the ground under it
-  for (let i = 0; i < 5; i++) await press("e");
+  for (let i = 0; i < 5; i++) await press("]");
   await press("8"); await dragTo(await mid(-1, 5, 0), await mid(1, 5, 0));
-  await press("v"); await press("Escape"); await press("a"); await page.mouse.move(640, 790);
+  await press("v"); await press("Escape"); await press("\\"); await page.mouse.move(640, 790);
   await settle(); await page.waitForTimeout(300);
   const box = await page.evaluate(() => { const p = [-1, 0, 1].map((x) => window.marble.screen(x + 0.5, 0, 0.5)); return p; });
   const s = await lum({ x: Math.min(...box.map((p) => p.x)) - 150, y: Math.min(...box.map((p) => p.y)) - 60, width: 300, height: 160 });
@@ -365,4 +365,58 @@ test("a sideways swipe turns the camera and doesn't zoom", async () => {
   await settle();
   const b = await see(), size = (v) => Math.hypot(...v);
   assert.ok(Math.abs(a[1] - b[1]) < 0.01, "same height"); assert.ok(size(a.map((v, i) => v - b[i])) > 1, "it turned"); assert.ok(Math.abs(size(a) - size(b)) < 6);
+});
+
+const swipe = (p, n, o) => page.evaluate(([p, n, o]) => { for (let i = 0; i < n; i++) document.querySelector("#view").dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y, ...o })); }, [p, n, o]).then(settle);
+const pause = () => page.waitForTimeout(260);   // long enough to be a new gesture
+const eye = () => page.evaluate(() => window.marble.rig.camera.position.toArray());
+
+test("turning, panning and zooming hold on to the spot under the pointer", async () => {
+  await tab("multiplier"); await page.waitForTimeout(600);
+  const spot = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].find((q) => q.kind === "tally" || q.kind === "gate"); return [p.x + 0.5, p.y + 0.62, p.z + 0.5]; });
+  const off = async (p) => { const q = await at(...spot); return Math.hypot(q.x - p.x, q.y - p.y); };
+  for (const [name, n, o] of [["turn", 20, { deltaX: 9, deltaY: 4 }], ["tilt", 14, { deltaX: 0.5, deltaY: -9.5 }], ["zoom in", 12, { deltaY: -9.5, ctrlKey: true }], ["zoom out", 20, { deltaY: 9.5, ctrlKey: true }]]) {
+    await pause();
+    const p = await at(...spot), a = await eye();
+    await swipe(p, n, o);
+    assert.ok((await off(p)) < 14, `${name}: ${await off(p)}`);
+    assert.ok(Math.hypot(...(await eye()).map((v, i) => v - a[i])) > 1, name + " moved");
+  }
+  await pause();
+  const p = await at(...spot);
+  await swipe(p, 10, { deltaX: -9, deltaY: -5, shiftKey: true });
+  assert.ok((await off({ x: p.x + 90, y: p.y + 50 })) < 14, "it moves with the fingers");
+});
+
+test("picking a new spot to turn around never makes the view jump", async () => {
+  await tab("multiplier"); await page.waitForTimeout(600);
+  for (const p of [{ x: 400, y: 500 }, { x: 900, y: 300 }, { x: 640, y: 200 }, { x: 700, y: 640 }]) {
+    await pause();
+    const a = await at(0, 1, 0);
+    await swipe(p, 1, { deltaX: 0.01, deltaY: 0.011 });
+    const b = await at(0, 1, 0);
+    assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.5);
+    await swipe(p, 8, { deltaX: 7, deltaY: 3 });
+  }
+});
+
+test("one double-click or one pinch gets from one end of a big machine to a part at the other", async () => {
+  await tab("multiplier"); await page.waitForTimeout(600);
+  const goal = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].filter((q) => q.kind === "track").sort((a, b) => a.x - b.x)[0]; return [p.x + 0.5, p.y + 0.4, p.z + 0.5]; });
+  const far = async () => { const e = await eye(); return Math.hypot(...goal.map((v, i) => v - e[i])); };
+  const p = await at(...goal);
+  await pause(); await swipe(p, 24, { deltaY: -9.5, ctrlKey: true });
+  assert.ok((await far()) < 8, "pinched in: " + (await far()));
+  await press("f"); await page.waitForTimeout(600);
+  const q = await at(...goal);
+  await page.mouse.dblclick(q.x, q.y); await page.waitForTimeout(700); await settle();
+  const c = await at(...goal);
+  assert.ok(Math.hypot(c.x - 640, c.y - 400) < 25 && (await far()) < 20);
+});
+
+test("WASD fly the way the camera faces, and Q and E go down and up", async () => {
+  await tab("adder"); await page.waitForTimeout(600);
+  const go = async (k) => { const a = await eye(); await page.keyboard.down(k); await page.waitForTimeout(500); await page.keyboard.up(k); await settle(); const b = await eye(); await page.waitForTimeout(100); const c = await eye(); assert.deepEqual(b, c, "it stops"); return b.map((v, i) => v - a[i]); };
+  const w = await go("w"), s = await go("s"), d = await go("d"), e = await go("e");
+  assert.ok(w[2] < -1 && Math.abs(w[1]) < 1e-6); assert.ok(s[2] > 1); assert.ok(d[0] > 1); assert.ok(e[1] > 1);
 });

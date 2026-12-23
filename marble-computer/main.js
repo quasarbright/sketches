@@ -108,7 +108,7 @@ function resize() {
 const EMPTY = { min: [-4, 0, -3], max: [4, 2, 3] };
 let glide = null;
 let trackpad = (store.get("trackpad") ?? (mac ? "1" : "0")) === "1";   // which one the hint talks about; the first scroll settles it
-const looking = () => (trackpad ? "Two fingers look around, a pinch zooms." : "Right-drag to look around, scroll to zoom.");
+const looking = () => (trackpad ? `Two fingers look around, a pinch zooms, ${K("W")} ${K("A")} ${K("S")} ${K("D")} fly.` : `Right-drag to look around, scroll to zoom, ${K("W")} ${K("A")} ${K("S")} ${K("D")} fly.`);
 // far enough to see the whole machine small, and no farther
 function farthest() { const b = design.bounds() ?? EMPTY; return Math.max(60, 7 * Math.hypot(...b.max.map((v, i) => v + 1 - b.min[i]))); }
 // move the camera there instead of jumping
@@ -128,21 +128,47 @@ function reveal(ids, also) {
     .some((p) => p.behind || p.x < v.left - give || p.x > v.w - v.right + give || p.y < v.top - give || p.y > v.h - v.bottom + give);
   if (out) glideTo(() => rig.fit(E.boundsOf(design, [...ids, ...also]), v, rig.dist));
 }
-function orbit(dx, dy) { glide = null; rig.yaw -= dx * 0.006; rig.pitch = Math.min(1.5707, Math.max(-0.05, rig.pitch + dy * 0.006)); dirty = true; }
-function pan(dx, dy) {
+// Looking around, panning and zooming all work on the spot under the pointer: it's what you turn
+// around, what stays in your fingers, and what you get closer to. It's picked when a gesture starts.
+let grabbed = null;   // { at, x, y, time }
+function grab(e, now, keep = 200) {
+  // the same gesture still going, or the slide at the end of one
+  if (grabbed && now - grabbed.time < keep && Math.hypot(e.x - grabbed.x, e.y - grabbed.y) < 24) { grabbed.time = now; return; }
   glide = null;
+  const { o, v } = ray(e), h = see(e), on = h?.part ? h : E.onLevel(o, v, 0, 0), b = selected.size && E.boundsOf(design, selected);
+  let at = null;
+  if (on && on.t < Math.max(3 * rig.dist, 60)) at = new THREE.Vector3(...v).multiplyScalar(on.t).add(rig.camera.position);
+  else if (b) at = new THREE.Vector3(...b.min.map((n, i) => (n + b.max[i] + 1) / 2));   // nothing there: around the selection
+  if (at && !rig.focus(at)) at = null;
+  // or the middle of the view
+  grabbed = { at: at ?? rig.target.clone(), x: e.x, y: e.y, time: now };
+}
+function orbit(dx, dy) { rig.orbit(grabbed.at, -dx * 0.006, dy * 0.006); dirty = true; }
+function pan(dx, dy) {
   const k = (2 * rig.dist * Math.tan((rig.fov * Math.PI) / 360)) / innerHeight, m = rig.camera.matrixWorld;
+  rig.place();
   rig.target.addScaledVector(new THREE.Vector3().setFromMatrixColumn(m, 0), -dx * k).addScaledVector(new THREE.Vector3().setFromMatrixColumn(m, 1), dy * k);
   dirty = true;
 }
 function zoom(f) {
-  glide = null;
-  // toward whatever is under the pointer
-  const d = Math.min(Math.max(farthest(), rig.dist), Math.max(3, rig.dist * f)), { v } = ray(mouse), k = d / rig.dist;
-  const n = new THREE.Vector3(); rig.camera.getWorldDirection(n);
-  const at = new THREE.Vector3(...v).multiplyScalar(rig.far / new THREE.Vector3(...v).dot(n)).add(rig.camera.position);
-  rig.target.lerp(at, 1 - k); rig.dist = d; dirty = true;
+  const d = Math.min(Math.max(farthest(), rig.dist), Math.max(Math.min(2.5, rig.dist), rig.dist * f)), k = d / rig.dist;
+  rig.target.sub(grabbed.at).multiplyScalar(k).add(grabbed.at); rig.dist = d; dirty = true;
 }
+// WASD fly over the machine, the way the camera faces, and E and Q go up and down
+const flying = new Set(), FLY = { w: [0, 0, -1], s: [0, 0, 1], a: [-1, 0, 0], d: [1, 0, 0], e: [0, 1, 0], q: [0, -1, 0] };
+let pace = 0;
+function fly(sec) {
+  const v = new THREE.Vector3();
+  for (const k of flying) v.add(new THREE.Vector3(...FLY[k]));
+  if (!v.lengthSq()) { pace = 0; return; }
+  pace = Math.min(1, pace + sec * 5);
+  glide = grabbed = null;
+  rig.target.add(v.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), rig.yaw).multiplyScalar(sec * pace * Math.max(4, rig.dist * 0.75) * (mouse.shift ? 2.5 : 1)));
+  rig.target.y = Math.max(0, rig.target.y);
+  dirty = true; hoverSoon = true;
+}
+// bring a spot to the middle of the view, close enough to see it well
+function center(at) { glideTo(() => { rig.focus(at); rig.target.copy(at); rig.dist = Math.min(rig.dist, 16); }); }
 function ray(e) {
   rig.place();
   const v = new THREE.Vector3((e.x / innerWidth) * 2 - 1, 1 - (e.y / innerHeight) * 2, 0.5).unproject(rig.camera).sub(rig.camera.position).normalize();
@@ -701,7 +727,7 @@ function build() {
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
     + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}</div>`
     + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
-  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "E", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Level Down", "Q", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (A)">Show all</button>`;
+  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (\\)">Show all</button>`;
   $("#bar").innerHTML = `<div class="mc-group">${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
     + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put every lever back")}${ico("about", "about", "About", "?")}</div>`;
@@ -755,7 +781,7 @@ function hint() {
   else if (selected.size) s = `Drag it, or pull an arrow. Arrow keys nudge it too, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.${region ? " The white dots resize the box." : ""}<br>${K("R")} turns, ${K("M")} mirrors, ${K(CMD + "D")} duplicates, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.`;
   else {
     const x = EXAMPLES.find((q) => q.id === about);
-    s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("E")} raises the grid), then drag track under it.<br>`
+    s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("]")} raises the grid), then drag track under it.<br>`
       : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 ? `Finished. ${K("Space")} runs it again. ` : "Drag to select, or pick a part to build with. "}`;
     s += looking();
   }
@@ -843,7 +869,7 @@ canvas.addEventListener("pointerdown", (e) => {
   document.activeElement?.blur?.();
   track(e); mouse.over = true;
   canvas.setPointerCapture(e.pointerId);
-  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; canvas.style.cursor = "grabbing"; return; }
+  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; grabbed = null; grab(point(e), e.timeStamp); canvas.style.cursor = "grabbing"; return; }
   if (e.button || drag) return;
   if (pasting) {
     const h = hit(e = point(e));
@@ -858,12 +884,12 @@ const shownNow = () => { dirty = true; };
 canvas.addEventListener("pointermove", (e) => {
   const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
   track(e); mouse.over = true; dirty = true;
-  if (look) return look.pan ? pan(dx, dy) : orbit(dx, dy);
+  if (look) { if (!grabbed) grab(point(e), e.timeStamp); return look.pan ? pan(dx, dy) : orbit(dx, dy); }
   if (drag) drag.move(point(e)); else hoverSoon = true;
 });
 let hoverSoon = false;
 const release = (e) => {
-  if (look) { look = null; hoverSoon = true; return; }
+  if (look) { look = grabbed = null; hoverSoon = true; return; }
   if (!drag || e.button) return;
   const d = drag; d.up(point(e)); if (drag === d) drag = null;
   hint(); refresh(); hoverSoon = true;
@@ -871,13 +897,21 @@ const release = (e) => {
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", () => { look = null; if (drag) cancelDrag(); });
 canvas.addEventListener("pointerleave", () => { if (!drag && !look) { mouse.over = false; hoverSoon = true; } });
-canvas.addEventListener("dblclick", (e) => { const p = see(point(e))?.part; if (tool === "select" && (p?.kind === "lever" || p?.kind === "gate")) flip(p.id); });
+// a double-click changes a bit, or brings anything else to the middle
+canvas.addEventListener("dblclick", (e) => {
+  if (tool !== "select" && tool !== "frame") return;
+  const at = point(e), p = see(at)?.part, { o, v } = ray(at), g = p ? null : E.onLevel(o, v, 0, 0);
+  if (p?.kind === "lever" || p?.kind === "gate") flip(p.id);
+  else if (p) center(new THREE.Vector3(p.x + 0.5, p.y + 0.4, p.z + 0.5));
+  else if (g && g.t < farthest() * 2) center(new THREE.Vector3(g.x, 0, g.z));
+});
 // a mouse wheel zooms. On a trackpad two fingers look around, with shift they pan, and a pinch zooms.
 canvas.addEventListener("wheel", (e) => {
   e.preventDefault();
   track(e);
   const r = wheel.read(e, e.timeStamp);
   if (!r) return;
+  grab(point(e), e.timeStamp);
   if (r.does === "zoom") zoom(r.by);
   else if (r.does === "pan") pan(r.x, r.y);
   else orbit(r.x * 0.5, r.y * 0.4);   // a swipe glides on after the fingers lift, so it needs less than a drag
@@ -887,8 +921,8 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 // Safari sends a pinch as its own kind of event
 let pinch = 1;
-canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; });
-canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); zoom(pinch / e.scale); pinch = e.scale; });
+canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; grabbed = null; });
+canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); grab(mouse, e.timeStamp, 1e9); zoom(pinch / e.scale); pinch = e.scale; });
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
@@ -924,6 +958,7 @@ addEventListener("keydown", (e) => {
   if (k === "Escape") return run(escape);
   if (k === " ") { e.preventDefault(); if (!e.repeat) { space = true; spaceUsed = false; } return; }
   if (drag) return;
+  if (FLY[k]) { e.preventDefault(); flying.add(k); dirty = true; return; }
   const t = TOOLS.find((q) => q.key.toLowerCase() === k), p = PARTS.find((q) => q.key === k);
   if (t) return run(() => setTool(t.id));
   if (p) return run(() => setTool("place", p.kind));
@@ -937,7 +972,7 @@ addEventListener("keydown", (e) => {
     apply({ dx: x, dz: z });
   });
   const f = {
-    r: () => turn(e.shiftKey ? -1 : 1), m: mirror, f: ACT.fit, t: ACT.top, q: ACT.leveldown, e: ACT.levelup, a: ACT.levelall, n: ACT.restart,
+    r: () => turn(e.shiftKey ? -1 : 1), m: mirror, f: ACT.fit, t: ACT.top, "[": ACT.leveldown, "]": ACT.levelup, "\\": ACT.levelall, n: ACT.restart,
     Delete: erase, Backspace: erase, ".": ACT.step, "-": ACT.slower, "=": ACT.faster, "+": ACT.faster, "?": ACT.about,
   }[k];
   if (f) run(f);
@@ -947,9 +982,10 @@ canvas.addEventListener("pointerdown", () => { if (space) spaceUsed = true; }, t
 function modifiers(e) { mouse.alt = e.altKey; mouse.cmd = e.metaKey || (e.ctrlKey && !mac); mouse.shift = e.shiftKey; if (drag?.shifting) drag.move({ ...mouse, altKey: e.altKey }); else hoverSoon = true; }
 addEventListener("keyup", (e) => {
   if (e.key === " ") { if (space && !spaceUsed && !modal()) ACT.play(); space = false; return; }
-  if (["Shift", "Alt", "Meta", "Control"].includes(e.key)) modifiers(e);
+  flying.delete(e.key.toLowerCase());
+  if (["Shift", "Alt", "Meta", "Control"].includes(e.key)) { modifiers(e); if (e.key !== "Shift") flying.clear(); }
 });
-addEventListener("blur", () => { space = false; look = null; Object.assign(mouse, { alt: false, cmd: false, shift: false }); });
+addEventListener("blur", () => { space = false; look = null; flying.clear(); Object.assign(mouse, { alt: false, cmd: false, shift: false }); });
 addEventListener("resize", resize);
 document.addEventListener("cohesion-modal-open", (e) => { if (e.detail.className?.includes("cohesion-about")) startDiagrams(e.detail.el); });
 document.addEventListener("cohesion-modal-close", (e) => { if (e.detail.className?.includes("cohesion-about")) stopDiagrams(); });
@@ -982,6 +1018,7 @@ function frame(now) {
   if (dt > 0) hz += (1 / dt - hz) * 0.03;
   const step = Math.abs(dt * hz - 1) < 0.35 ? 1 / hz : dt;
   if (modal()) return;
+  fly(Math.min(0.05, step));
   if (glide) {
     const u = Math.min(1, (now - glide.start) / 380), k = 1 - (1 - u) ** 3, { from, to } = glide;
     for (const f of ["yaw", "pitch", "dist"]) rig[f] = from[f] + (to[f] - from[f]) * k;

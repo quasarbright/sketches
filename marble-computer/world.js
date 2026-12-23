@@ -161,9 +161,13 @@ const W = 512, H = 256;
 function ribbons(g, twist, list, wavy = 0.04) {
   for (const [at, wide, color] of list) {
     g.fillStyle = color;
-    for (let y = 0; y < H; y += 2) {
-      const v = y / H, x = (((at + twist * v + wavy * Math.sin(v * 9 + at * 20)) % 1) + 1) % 1, half = wide * (0.7 + 0.5 * wavy * 25 * Math.sin(v * 7 + at * 11) * 0.9);
-      for (const k of [-1, 0, 1]) g.fillRect((x + k - half) * W, y, 2 * half * W, 2.5);
+    const edge = (side) => Array.from({ length: H / 4 + 1 }, (_, i) => {
+      const v = (i * 4) / H, x = at + twist * v + wavy * Math.sin(v * 9 + at * 20), half = wide * (0.7 + 22.5 * wavy * 0.5 * Math.sin(v * 7 + at * 11));
+      return [(x + side * half) * W, i * 4];
+    });
+    const shape = [...edge(-1), ...edge(1).reverse()], xs = shape.map((p) => p[0]);
+    for (let k = -Math.ceil(Math.max(...xs) / W); k <= Math.ceil(-Math.min(...xs) / W) + 1; k++) {   // wrapped around
+      g.beginPath(); for (const [x, y] of shape) g.lineTo(x + k * W, y); g.fill();
     }
   }
 }
@@ -511,7 +515,33 @@ export function cordCurve(a, b) {
 // camera angles as yaw and pitch around a point
 export class Rig {
   constructor(fov = 22) { this.camera = new THREE.PerspectiveCamera(fov, 1, 0.1, 4000); this.target = new THREE.Vector3(); this.yaw = -0.42; this.pitch = 0.72; this.dist = 20; this.fov = fov; }
+  // the camera's own directions: right, up, and back toward the viewer
+  axes(yaw = this.yaw, pitch = this.pitch) {
+    const s = Math.sin(yaw), c = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
+    return [new THREE.Vector3(c, 0, -s), new THREE.Vector3(-sp * s, cp, -sp * c), new THREE.Vector3(cp * s, sp, cp * c)];
+  }
+  // aim at something without moving: the target slides along the line of sight until it's as far away
+  // as `at` is. Turning, panning and zooming then happen at the right distance for it.
+  focus(at) {
+    this.place();
+    const back = this.axes()[2], deep = this.camera.position.clone().sub(at).dot(back);
+    if (deep < 0.5) return false;
+    this.dist *= deep / this.far;
+    this.target.copy(this.camera.position).addScaledVector(back, -deep);
+    this.place();
+    return true;
+  }
+  // turn around a point, which stays where it is on the screen
+  orbit(at, yaw, pitch) {
+    const was = this.axes(), off = this.target.clone().sub(at), from = this.target.clone(), p0 = this.pitch;
+    const turn = () => { this.target.copy(at); this.axes().forEach((a, i) => this.target.addScaledVector(a, off.dot(was[i]))); };
+    this.yaw += yaw; this.pitch = Math.min(1.5707, Math.max(-0.6, p0 + pitch));
+    turn();
+    if (pitch < 0 && this.low() < 0) { this.pitch = p0; this.target.copy(from); turn(); }   // it's down at the ground
+  }
+  low() { return this.target.y + this.dist * Math.sin(this.pitch) - 0.6; }
   place() {
+    if (this.low() < 0) this.target.y -= this.low();   // never under the ground
     // looking straight down, the view flattens (a long lens from far away), so stacked cells line up
     const flat = smooth(1.4, 1.565, this.pitch), cam = this.camera, half = (f) => Math.tan((f * Math.PI) / 360);
     cam.fov = this.fov * (1 - flat) + 0.6 * flat;
@@ -519,8 +549,8 @@ export class Rig {
     cam.near = this.far / 200; cam.far = this.far * 20 + 500; cam.updateProjectionMatrix();
     const c = Math.cos(this.pitch);
     cam.position.set(this.target.x + this.far * c * Math.sin(this.yaw), this.target.y + this.far * Math.sin(this.pitch), this.target.z + this.far * c * Math.cos(this.yaw));
-    cam.position.y = Math.max(cam.position.y, 0.6);   // never under the grass
-    this.camera.lookAt(this.target);
+    // turned by the same numbers everything else uses; looking straight down has no "up" to go by
+    this.camera.matrix.makeBasis(...this.axes()); this.camera.quaternion.setFromRotationMatrix(this.camera.matrix);
     this.camera.updateMatrixWorld();
   }
   // back up until the box fits in the part of the view the page's panels leave free, in pixels:
