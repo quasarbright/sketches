@@ -169,12 +169,12 @@ export function multiplier(a = 3, b = 5) {
 const E = { dir: EAST }, W = { dir: WEST }, S = { dir: SOUTH }, N = { dir: NORTH }, every = (n) => ({ every: n });
 const road = (put, from, to, y, z, dir, kind = "track") => { for (let x = from; x <= to; x++) put(kind, x, y, z, { dir }); };
 export const GYM = [
-  ["Dropped: 1, 3, 5 a beat. Off an edge: 2, 4", (put) => { put("source", 0, 9, 0, every(12)); put("drain", 0, 0, 0); put("source", 3, 9, 0, every(12)); put("track", 3, 7, 0, E); put("drain", 4, 0, 0); }],
+  ["Marbles speed up as they fall", (put) => { put("source", 0, 9, 0, every(12)); put("drain", 0, 0, 0); put("source", 3, 9, 0, every(12)); put("track", 3, 7, 0, E); put("drain", 4, 0, 0); }],
   ["The V is full. The next ones wait on top", (put) => { put("source", 1, 3, 0, every(4)); put("ramp", 1, 0, 0, E); put("ramp", 2, 0, 0, W); }],
   ["The panel pushes it out", (put) => { put("source", 0, 2, 0, every(6)); put("track", 0, 0, 0, E); for (let y = 0; y < 4; y++) put("lift", 1, y, 0, E); put("track", 2, 3, 0, E); put("drain", 3, 0, 0); }],
   ["No way out, so the whole lift stops", (put) => { put("source", 0, 2, 0, every(6)); put("track", 0, 0, 0, E); for (let y = 0; y < 4; y++) put("lift", 1, y, 0, E); road(put, 2, 3, 3, 0, EAST); put("wall", 4, 3, 0); for (let y = 0; y < 3; y++) put("wall", 4, y, 0); }],
 
-  ["Shoved back one cell, then the arrows win", (put) => { put("source", 0, 2, 0, every("once")); road(put, 0, 3, 0, 0, EAST); put("bumper", 4, 0, 0); }],
+  ["Pushed back one cell, then it rolls on again", (put) => { put("source", 0, 2, 0, every("once")); road(put, 0, 3, 0, 0, EAST); put("bumper", 4, 0, 0); }],
   ["Full, so the source turns red", (put) => { put("source", 0, 2, 0, every(4)); road(put, 0, 3, 0, 0, EAST); put("wall", 4, 0, 0); }],
   ["The longest wait goes first", (put) => { put("source", 0, 2, 0, every(3)); road(put, 0, 1, 0, 0, EAST); put("source", 4, 2, 0, every(3)); road(put, 3, 4, 0, 0, WEST); put("track", 2, 0, 0, S); put("drain", 2, 0, 1); }],
   ["It tips shut. The plate opens it again", (put, tie) => { put("source", 0, 2, 0, every(5)); put("track", 0, 0, 0, E); const g = put("gate", 1, 0, 0, W); put("track", 2, 0, 0, E); tie(put("plate", 3, 0, 0, E), g); put("drain", 4, 0, 0); }],

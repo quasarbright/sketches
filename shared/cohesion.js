@@ -335,7 +335,7 @@ customElements.define("control-panel", ControlPanel);
  * pointer is over it (the native title tip waits about a second). The name is bold, each key
  * becomes a <kbd> chip ("[ and ]" makes two), and the text after the colon goes underneath.
  * "(key)" and ": …" are both optional. Tips sit to the right of .tool-rail buttons and above
- * everything else (below if there's no room). Mouse and keyboard focus only; touch has no hover.
+ * everything else (below if there's no room, or inside data-tips="below"). Mouse and keyboard focus only; touch has no hover.
  * ------------------------------------------------------------------ */
 let tipEl = null, tipTarget = null;
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -372,7 +372,7 @@ function showTip(el) {
     x = r.right + 10; y = r.top + r.height / 2 - t.height / 2;
   } else {
     x = r.left + r.width / 2 - t.width / 2;
-    y = r.top - t.height - 8 >= 8 ? r.top - t.height - 8 : r.bottom + 8;
+    y = r.top - t.height - 8 >= 8 && !el.closest('[data-tips="below"]') ? r.top - t.height - 8 : r.bottom + 8;
   }
   tipEl.style.left = Math.max(8, Math.min(vw - t.width - 8, x)) + "px";
   tipEl.style.top = Math.max(8, Math.min(vh - t.height - 8, y)) + "px";

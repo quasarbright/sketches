@@ -1,4 +1,4 @@
-import { K, STAND } from "./look.js?v=1798005348";
+import { K, STAND } from "./look.js?v=1798006615";
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
@@ -102,7 +102,7 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
     const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "round";
     if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = K.cable.case; c.lineWidth = .17; c.stroke(); }
     if (pass === 1) {
-      trace(c, r, 0, r.long); c.strokeStyle = S.dark; c.lineWidth = .1; c.stroke();
+      trace(c, r, 0, r.long); c.strokeStyle = S.cable; c.lineWidth = .1; c.stroke();
       if (v > 0 && a > 0) {
         trace(c, r, 0, r.long * v); c.strokeStyle = S.on; c.globalAlpha = .28 * a; c.lineWidth = .34; c.stroke(); c.globalAlpha = .3 * a; c.lineWidth = .25; c.stroke();
         c.globalAlpha = a; c.lineWidth = .115; c.stroke(); c.strokeStyle = K.cable.core; c.globalAlpha = .85 * a; c.lineWidth = .035; c.stroke();

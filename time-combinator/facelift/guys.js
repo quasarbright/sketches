@@ -19,17 +19,20 @@ export function digits(c, str, x, y, h, on, off) {
 export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam").split(","));
 const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
-function antenna(c, o) {
-  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09;
-  if (YOU.has("lamp") && o.noShadow) { O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
-  if (YOU.has("lamp")) {
-    // a hot little bulb with a tight bloom: bright right at the glass, gone before it reaches the floor
-    const k = .92 + Math.sin(t * 3) * .08, bloom = (r, a, f) => { const g = c.createRadialGradient(.5, y, 0, .5, y, r); g.addColorStop(0, `rgba(${f},${a})`); g.addColorStop(.3, `rgba(${f},${a * .62})`); g.addColorStop(.62, `rgba(${f},${a * .18})`); g.addColorStop(1, `rgba(${f},0)`); c.fillStyle = g; c.fillRect(.5 - r, y - r, r * 2, r * 2); };
-    c.save(); c.globalAlpha *= k; if (NIGHT) c.globalCompositeOperation = "lighter"; bloom(.52, NIGHT ? .75 : .95, NIGHT ? "255,176,60" : "255,170,20"); bloom(.27, .9, NIGHT ? "255,214,130" : "255,190,50"); c.restore();
-    O(c, .5, y, .118, .118, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, y, .09, .09, "#ffe9a8"); O(c, .5, y, .055, .055, "#fff");
+function antenna(c, o, behind) {
+  const t = performance.now() / 1000, y = -.035;
+  if (YOU.has("lamp") && o.noShadow) { if (behind) return; O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
+  if (YOU.has("lamp") && behind) { // the bloom goes behind the head, so the face stays clear
+    // a small warm bulb with just a breath of bloom around it
+    const k = .92 + Math.sin(t * 3) * .08, r = .27, a = NIGHT ? .42 : .5, f = NIGHT ? "255,186,84" : "255,170,30", w = c.createRadialGradient(.5, y, 0, .5, y, r);
+    w.addColorStop(0, `rgba(${f},${a})`); w.addColorStop(.45, `rgba(${f},${a * .5})`); w.addColorStop(1, `rgba(${f},0)`); c.save(); c.globalAlpha *= k; c.fillStyle = w; c.fillRect(.5 - r, y - r, r * 2, r * 2); c.restore();
+    return;
   }
-  if (YOU.has("arrow")) {
-    const b = Math.sin(t * 4.5) * .035, Y = (o.batts > 0 ? -.42 : -.17) + b; c.lineJoin = "round";
+  if (YOU.has("lamp")) {
+    O(c, .5, y, .088, .088, NIGHT ? "#d99a35" : "#e08e0b"); O(c, .5, y, .064, .064, NIGHT ? "#ffd486" : "#ffd98a");
+  }
+  if (YOU.has("arrow") && !behind) {
+    const b = Math.sin(t * 4.5) * .035, Y = -.17 + b; c.lineJoin = "round";
     for (const [w, f] of [[.17, "#141b2c"], [.05, "#fff"]]) { c.strokeStyle = c.fillStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(.34, Y - .16); c.lineTo(.66, Y - .16); c.lineTo(.5, Y + .02); c.closePath(); c.stroke(); c.fill(); }
   }
 }
@@ -225,8 +228,18 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live && (YOU.has("outline") || !g.screen)) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
+  if (g.screen && o.live) antenna(c, o, true);
   g.paint(c, D, col, o);
-  if (g.screen) { if (o.live && YOU.has("lamp") && o.batts > 0) R(c, .47, -.42, .06, .5, .02, "#8fa0b8"); /* a longer antenna, behind the battery */ if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
+  if (g.screen) {
+    // what it carries is in its hand, out at the side it faces: battery in the front hand, a key too, or in the
+    // other hand when it has both. Facing away it's held on the right, where you can still see it
+    const hand = (side, hold) => { const x = .5 + side * .33; R(c, Math.min(x, x + side * .13), .5, .13, .11, .03, col(-22)); hold(x + side * .1); };
+    const grip = (x, y0, y1) => { R(c, x - .035, y0 - .035, .07, .085, .025, "#8fa0b8"); R(c, x - .035, y1 - .05, .07, .085, .025, "#8fa0b8"); };
+    const front = D[0] < 0 ? -1 : 1;
+    if (o.batts > 0) hand(front, (x) => { const X = x + front * .2; meter(c, X, .555, .46, o.batts, o.max); grip(x + front * .045, .555 - .124, .555 + .124); });
+    if (o.keys > 0) hand(o.batts > 0 ? -front : front, (x) => { const sd = o.batts > 0 ? -front : front; key(c, x + sd * .04, .52, .46, .25 * sd); R(c, x + sd * .04 - .05, .525, .1, .07, .025, "#8fa0b8"); });
+    if (o.live) antenna(c, o); return;
+  }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);

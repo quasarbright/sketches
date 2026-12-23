@@ -1,9 +1,9 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798005348";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798005348";
-import { LEVELS } from "./levels.js?v=1798005348";
-import { K, STAND, CHEST } from "./look.js?v=1798005348";
-import { room, tile, robot, usedPortal, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798005348";
-import { cables } from "./cables.js?v=1798005348";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798006615";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798006615";
+import { LEVELS } from "./levels.js?v=1798006615";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798006615";
+import { room, tile, robot, usedPortal, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798006615";
+import { cables } from "./cables.js?v=1798006615";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -12,10 +12,13 @@ import { cables } from "./cables.js?v=1798005348";
 const hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));
 const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
 const colorAt = (k, local = 0) => `hsl(${hueOf(lifeOffset(k) + local)}, ${K.selfInk})`;
-const css = getComputedStyle(document.documentElement);
-const C = Object.fromEntries(["bg", "text", "muted", "danger", "goal", "portal", "key", "nudge"].map((n) => [n, css.getPropertyValue("--" + n).trim()]));
-// the colors of things that open doors: a plate, lock or socket opens only doors of its own color
-const PAL = K.sets;
+// the page's colors, from style.css, for the few things drawn in them on a canvas
+const C = {};
+function readColors() {
+  const css = getComputedStyle(document.documentElement);
+  for (const n of ["bg", "text", "muted", "danger", "goal", "portal", "key", "nudge"]) C[n] = css.getPropertyValue("--" + n).trim();
+}
+readColors();
 
 // ---------- state ----------
 const $ = (id) => document.getElementById(id);
@@ -178,7 +181,7 @@ function drawThumb(cv, L) {
     if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
-    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true });
+    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true, tiny: true });
   }
   for (const i of L.crates || []) drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s);
 }
@@ -570,7 +573,7 @@ function setHintText() {
   const g = S.game;
   if (S.mode === "paradox") {
     const b = theBreak(), t = S.viewTurn ?? 0;
-    h.innerHTML = S.viewTurn != null && t >= b.turn ? `<b style="color:${C.danger}">The timeline breaks at t=${b.turn}.</b>` : `<b style="color:${C.danger}">Paradox.</b>`;
+    h.innerHTML = S.viewTurn != null && t >= b.turn ? `<b class="tc-warn">The timeline breaks at t=${b.turn}.</b>` : `<b class="tc-warn">Paradox.</b>`;
     return;
   }
   if (S.replay) { h.innerHTML = watchHint(); return; }
@@ -596,33 +599,36 @@ let fitCache = { key: "", s: 0 };
 function fitUnderButtons(wrap, r, L, s0) {
   const btns = [...document.querySelectorAll("#bar .btn")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
   const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
-  if (fitCache.key === key) return fitCache.s;
-  let best = 12;
-  for (let s = s0; s >= 12; s--) {
-    const E = extentOf(L), ox = r.left + (r.width - s * (E.x0 + E.x1)) / 2, oy = r.top + (r.height - s * (E.y0 + E.y1)) / 2;
-    const clash = L.tiles.some((t, i) => {
-      if (t === "wall") return false;
-      const x = ox + (i % L.w) * s, y = oy + Math.floor(i / L.w) * s;
-      return btns.some((b) => x < b.right && x + s > b.left && y < b.bottom && y + s > b.top);
-    });
-    if (!clash) { best = s; break; }
+  if (fitCache.key === key) return fitCache;
+  // the room is its open tiles with walls round them; the biggest size, nearest the middle, where no button touches it
+  const E = extentOf(L), W = E.x1 - E.x0, H = E.y1 - E.y0, gap = 6;
+  const open = L.tiles.flatMap((t, i) => (t === "wall" ? [] : [[i % L.w, Math.floor(i / L.w)]]));
+  const spots = [];
+  for (let a = -10; a <= 10; a++) for (let b = -4; b <= 4; b++) spots.push([a / 10, b / 4]);
+  spots.sort((p, q) => Math.hypot(...p) - Math.hypot(...q));
+  let best = { s: 12, dx: 0, dy: 0 };
+  search: for (let s = s0; s >= 12; s--) for (const [a, b] of spots) {
+    const dx = a * (r.width - s * W) / 2, dy = b * (r.height - s * H) / 2;
+    const ox = r.left + (r.width - s * (E.x0 + E.x1)) / 2 + dx, oy = r.top + (r.height - s * (E.y0 + E.y1)) / 2 + dy;
+    const clash = open.some(([x, y]) => btns.some((q) => ox + (x - .4) * s < q.right + gap && ox + (x + 1.5) * s > q.left - gap && oy + (y - 1) * s < q.bottom + gap && oy + (y + 1.7) * s > q.top - gap));
+    if (!clash) { best = { s, dx, dy }; break search; }
   }
-  fitCache = { key, s: best };
-  return best;
+  return (fitCache = { key, ...best });
 }
 function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
   const E = extentOf(L);
   let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))));
-  // with the see-through buttons over the board, shrink it until no open tile sits under a button
-  if (document.body.classList.contains("touch") && !STACKED.matches) s = fitUnderButtons(wrap, r, L, s);
+  // with the buttons over the board, shrink and shift it until they stand clear of the room
+  let dx = 0, dy = 0;
+  if (document.body.classList.contains("touch") && !STACKED.matches && S.screen !== "title") ({ s, dx, dy } = fitUnderButtons(wrap, r, L, s));
   const w = s * L.w, h = s * L.h;
   if (board.width !== Math.round(w * dpr) || board.height !== Math.round(h * dpr)) {
     board.width = Math.round(w * dpr); board.height = Math.round(h * dpr);
     board.style.width = w + "px"; board.style.height = h + "px";
   }
-  board.style.bottom = (r.height - h) / 2 - (S.editing ? -.35 : (L.h - E.y0 - E.y1) / 2) * s + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + "px";
+  board.style.bottom = (r.height - h) / 2 - (S.editing ? -.35 : (L.h - E.y0 - E.y1) / 2) * s - dy + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + dx + "px";
   geo = { s, dpr };
   bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -684,7 +690,7 @@ function drawWires(ctx, L, s, f) {
   if (!segs.length) return;
   const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
   const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
-  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col], S.beat.fill);
+  cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
 // one tile's art; also used for the editor's tool icons
@@ -701,7 +707,7 @@ const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b 
 const chest = (c) => (CHEST === "turn" ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size;
-  robot(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.fresh ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+  robot(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.fresh ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, tiny: o.tiny, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
 }
 
 // where the paradox on screen breaks
@@ -921,7 +927,7 @@ function render() {
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   upTo(Infinity);
-  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
+  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, K.sets[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
@@ -1038,14 +1044,14 @@ function drawTimeline(sim, turn, nowT) {
       const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
       ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
       ctx.fillStyle = col; ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
-      ctx.globalAlpha = .28; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
+      ctx.globalAlpha = K.later; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
     }
     // crushed by a door
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
-  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + "8c"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
+  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
   // the playhead: a round handle on your lane, like a video player's, with a thin line through the
   // rest of the lanes. The screen on the wall says which turn it is
@@ -1090,7 +1096,7 @@ const TOOLS = [
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"],
 ];
 function buildTools() {
-  const box = $("tools");
+  const box = $("tools"); box.replaceChildren();
   for (const [id, label] of TOOLS) {
     const b = document.createElement("button");
     b.className = "tool" + (id === S.tool ? " is-active" : "");
@@ -1105,7 +1111,9 @@ function buildTools() {
       // four arrows out from the middle
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
-    } else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    } else if (id === "start") robot(c, 3, 3.5, 42, { hue: hueOf(0), face: "down", keys: 0, batts: 0, noShadow: true });
+    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);
     const pick = () => pickTool(id);
     // a click picks it as the brush; dragging it onto the board places one and keeps the brush you had
@@ -1146,6 +1154,7 @@ function setEditing(on, leaving = false) {
   showEditButtons();
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
+  Object.assign(watch, { shown: 0, from: 0, to: 0, back: false }); // straight to t=0: nobody went through a portal
 }
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
@@ -1533,6 +1542,25 @@ const muteLabel = () => { $("mute").innerHTML = `<svg viewBox="0 0 20 20" width=
 $("mute").onclick = () => { setMuted(!isMuted()); muteLabel(); };
 muteLabel();
 document.addEventListener("keydown", (e) => { if (e.key === "m" && !e.metaKey && !e.ctrlKey && !e.target.closest("input, textarea")) $("mute").click(); });
+// dark or bright, remembered. (The head of index.html sets it before anything is drawn)
+const root = document.documentElement;
+const lookLabel = () => {
+  const bright = root.dataset.look === "bright";
+  $("look").innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${bright ? `<path d="M16.5 12.4A7 7 0 0 1 7.6 3.5a7 7 0 1 0 8.9 8.9z" fill="currentColor"/>` : `<circle cx="10" cy="10" r="3.6" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/></g>`}</svg>`;
+  $("look").dataset.tooltip = bright ? "Lights off" : "Lights on"; $("look").setAttribute("aria-label", $("look").dataset.tooltip);
+  document.querySelector("meta[name=theme-color]").content = C.bg;
+};
+$("look").onclick = () => {
+  root.dataset.look = root.dataset.look === "bright" ? "dark" : "bright";
+  try { localStorage.setItem("tc:look", root.dataset.look); } catch {}
+  setLook(root.dataset.look); readColors(); worldKey = null; buildTools(); lookLabel(); updateHint();
+};
+lookLabel();
+// a key drawn on screen goes down with the real one
+const drawn = (e) => document.querySelectorAll(`kbd[data-k="${CSS.escape(e.key.length === 1 ? e.key.toLowerCase() : e.key)}"]`);
+document.addEventListener("keydown", (e) => drawn(e).forEach((k) => k.classList.add("down")), true);
+document.addEventListener("keyup", (e) => drawn(e).forEach((k) => k.classList.remove("down")), true);
+addEventListener("blur", () => document.querySelectorAll("kbd.down").forEach((k) => k.classList.remove("down")));
 $("l-back").onclick = () => showScreen("title");
 $("t-play").onclick = () => playLevel(firstUnsolved());
 $("t-levels").onclick = () => showScreen("levels");

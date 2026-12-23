@@ -92,39 +92,59 @@ export async function wake() { muted = false; if (!ac) plug(new AudioContext());
 export const KINDS = Object.keys(LOUD);
 
 // ---------- rolling ----------
-// Glass on wood: a low rumble with a lot of tiny bumps in it. It plays all the time, and `rolling` sets
-// how much of it there is: about how many marbles are rolling, how fast, and how near they are.
-let loop = null;
-function grain() {
-  return buffer(4, (d, n) => {
-    let a = 0, b = 0, c = 0;
-    for (let i = 0; i < n; i++) {   // the rumble, coming and going a little as the marble turns
-      const w = rnd() * 2 - 1; a += (w - a) * 0.085; b += (a - b) * 0.085; c += (b - c) * 0.012;
-      d[i] = (b - c) * 2.1 * (0.75 + 0.25 * Math.sin((2 * Math.PI * 44 * i) / n) * Math.sin((2 * Math.PI * 7 * i) / n));
-    }
-    for (let k = 0; k < 520; k++) {   // the grain of the wood
-      const s = Math.floor(rnd() * n), f = 700 + rnd() * 1900, v = 0.05 + 0.2 * rnd() ** 4, die = 0.0025 + rnd() * 0.004;
-      for (let i = 0; i < die * 6 * RATE; i++) d[(s + i) % n] += v * Math.sin((2 * Math.PI * f * i) / RATE) * Math.exp(-i / RATE / die);
-    }
-    // the end runs into the start
-    for (let i = 0; i < 4000; i++) { const u = i / 4000; d[i] = d[i] * u + d[n - 4000 + i] * (1 - u); }
-  });
+// A rolling marble is a stream of tiny, uneven knocks. Each one rings what it rolls on, always at the
+// same few pitches, so going faster packs the knocks closer together and hits harder, and the wood
+// doesn't change its note. It plays all the time, and `rolling` sets how much of it there is.
+// Three to pick from until Mike has chosen: 1 is made here, 2 and 3 came from a sound model.
+export const ROLLS = 3;
+let loop = null, roll = Math.min(ROLLS, +localStorage.getItem("marble-computer:roll") || 1);
+export const rollNow = () => roll;
+export function setRoll(n) { roll = n; localStorage.setItem("marble-computer:roll", n); if (loop) { const l = loop; loop = null; l.g.gain.setTargetAtTime(0, ac.currentTime, 0.02); l.s.stop(ac.currentTime + 0.15); } }
+const RINGS = [[430, 6, 0.8], [790, 8, 0.8], [1240, 9, 0.72], [1880, 9, 0.6], [2680, 9, 0.62], [3550, 8, 0.6], [4700, 6, 0.3]];   // what a strip of hard wood rings at: pitch, how long, how loud
+// the end runs into the start
+const seam = (d, n, w) => { for (let i = 0; i < w; i++) { const u = i / w; d[i] = d[i] * Math.sqrt(u) + d[n - w + i] * Math.sqrt(1 - u); } };
+const even = (b) => { const d = b.getChannelData(0); let q = 0; for (const v of d) q += v * v; const k = 0.05 / Math.sqrt(q / d.length); for (let i = 0; i < d.length; i++) d[i] *= k; return b; };
+function knocks() {
+  const n = 7 * RATE, b = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = b.getChannelData(0);
+  let sway = 1, aim = 1;
+  for (let t = 0; t < n - 40;) {
+    if (rnd() < 0.02) aim = 0.55 + 0.9 * rnd();   // smoother and rougher bits of the wood
+    sway += (aim - sway) * 0.03;
+    const v = sway * (0.12 + 0.3 * rnd() + (rnd() < 0.09 ? 0.9 * rnd() : 0)) * (rnd() < 0.5 ? -1 : 1), w = 5 + Math.floor(rnd() * 6);
+    for (let i = 0; i < w; i++) d[t + i] += v * Math.sin((Math.PI * (i + 0.5)) / w) ** 2;
+    t += Math.ceil(-Math.log(1 - rnd() * 0.999) * (RATE / 210));
+  }
+  return even(b);
 }
-let rollBuf = null;
+const rolls = {};
+function rollSound(k) {
+  if (rolls[k]) return rolls[k] === "coming" ? null : rolls[k];
+  if (k === 1) return (rolls[1] = knocks());
+  rolls[k] = "coming";
+  fetch(new URL(`./sounds/roll-${k}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((a) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(a)).then((b) => {
+    const n = Math.floor(3.3 * RATE), c = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = c.getChannelData(0);
+    d.set(b.getChannelData(0).subarray(4000, 4000 + n)); seam(d, n, 9000); rolls[k] = even(c);
+  }).catch(() => { delete rolls[k]; });
+  return null;
+}
 export function rolling(amount, pace = 1, at = 0) {
   if (!ac || (!loop && (!amount || !ready()))) return;
   if (!loop) {
-    rollBuf ??= grain();
-    const s = ac.createBufferSource(), low = ac.createBiquadFilter(), g = ac.createGain();
-    s.buffer = rollBuf; s.loop = true; s.loopEnd = 4 - 4000 / RATE; low.type = "lowpass"; low.Q.value = 0.4; g.gain.value = 0;
-    s.connect(low); low.connect(g); g.connect(out); s.start();
-    loop = { s, low, g };
+    const b = rollSound(roll); if (!b) return;
+    const s = ac.createBufferSource(), g = ac.createGain(), soft = ac.createBiquadFilter();
+    s.buffer = b; s.loop = true; if (roll > 1) s.loopEnd = b.duration - 9000 / RATE;
+    soft.type = "lowpass"; soft.Q.value = 0.3; g.gain.value = 0;
+    if (roll === 1) for (const [f, q, vol] of RINGS) { const r = ac.createBiquadFilter(), v = ac.createGain(); r.type = "bandpass"; r.frequency.value = f; r.Q.value = q; v.gain.value = vol * 3; s.connect(r); r.connect(v); v.connect(soft); }
+    else s.connect(soft);
+    soft.connect(g); g.connect(out); s.start();
+    loop = { s, soft, g };
   }
-  const t = ac.currentTime + at;
-  loop.g.gain.setTargetAtTime(muted ? 0 : 0.42 * Math.min(1.6, amount), t, 0.035);
-  loop.s.playbackRate.setTargetAtTime(0.8 + 0.3 * Math.min(2, pace), t, 0.06);
-  loop.low.frequency.setTargetAtTime(700 + 1500 * Math.min(2, pace), t, 0.06);
+  const t = ac.currentTime + at, v = Math.min(3, pace);
+  loop.g.gain.setTargetAtTime(muted ? 0 : LEVEL[roll] * Math.min(1.6, amount) * (0.55 + 0.45 * Math.min(2, v)), t, 0.035);
+  loop.s.playbackRate.setTargetAtTime(roll === 1 ? 0.3 + 0.7 * v : 0.8 + 0.2 * v, t, 0.06);
+  loop.soft.frequency.setTargetAtTime(2200 + 3300 * v, t, 0.06);
 }
+const LEVEL = [0, 0.5, 0.5, 0.5];
 // how much is rolling in this beat
 export const rollers = (sim) => Math.sqrt(sim.marbles.filter((m) => m.seg.kind === "roll" && m.seg.to[1] <= m.seg.from[1]).length * 0.32 + sim.lawn.balls.reduce((n, b) => n + (b.y || b.fade ? 0 : 0.25 * Math.min(1, Math.hypot(b.vx, b.vz))), 0));
 

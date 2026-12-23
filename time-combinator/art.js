@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798005348";
+import { K, STAND } from "./look.js?v=1798006615";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -159,7 +159,7 @@ function piece(c, type, o) {
     // a plate set flat in the floor with a battery-shaped hollow; with a battery in, the plate lights up
     const on = !!o.power;
     if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
-    R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : S.pale);
+    R(c, .07, .07, .86, .86, .13, on ? S.main : S.rim); R(c, .115, .115, .77, .77, .095, on ? S.on : S.bed);
     for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
     if (on) { battery(c, .465, .5, .56, o.power, o.max); return; }
     const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, K.slot);
@@ -208,12 +208,17 @@ export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => pi
 // one robot on one wheel; only its paint takes the color of the moment. Its chest and back are screens
 const outline = (() => { const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; }; const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; })();
 // o: hue, face, live (the one you're moving gets an outline), show (the number on its screens), roll (how
-// far the wheel has turned), keys, batts, max, alpha, crushed, noShadow
+// far the wheel has turned), keys, batts, max, alpha, crushed, noShadow, tiny (for a level card)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
   c.globalAlpha = o.alpha ?? 1;
   if (!o.noShadow) O(c, .5, .91, .3, .055, K.shadow);
   if (o.live) for (const [w, f] of [[.16, B.outline], [.07, B.halo]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(outline); }
+  if (o.tiny) {
+    // on a level card it's a few pixels tall, so it's one solid shape with a small face
+    c.fillStyle = col(0); c.fill(outline); R(c, .35, .69, .3, .26, .1, B.tire); R(c, .28, .16, .44, .15, .06, B.face);
+    for (const s of [-1, 1]) R(c, .5 + s * .1 - .045, .185, .09, .1, .03, B.eyes); return;
+  }
   paintRobot(c, D, col, o);
   // a battery rides on its head, a key at its side
   if (o.batts > 0) battery(c, .485, -.055, .56, o.batts, o.max);

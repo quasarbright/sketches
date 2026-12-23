@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight } from "./skins.js";
+import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";
 import { cables } from "./wires.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -1224,15 +1224,10 @@ function render() {
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) {
-        ctx.beginPath(); ctx.moveTo(...pts[0]);
-        for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
-        ctx.lineTo(...pts[pts.length - 1]);
-        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .27;
-        ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
-      }
+      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local));
       ctx.globalAlpha = 1;
     }
+    if (LOOK_ID === "lab") L.tiles.forEach((_, i) => { const n = g ? g.batts?.[i] : L.batts?.[i]; if (n > 0) drawTile(ctx, "battery", (i % L.w) * s, Math.floor(i / L.w) * s, s, { power: n }); });
     // knocked off course: a dashed outline where it was last time
     if (d.expected) for (const c of f.copies) {
       if (c.k >= S.game.live) continue;
