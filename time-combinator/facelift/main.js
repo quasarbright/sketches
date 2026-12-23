@@ -1117,18 +1117,22 @@ function render() {
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .8; ctx.lineWidth = Math.max(1.5, s * .05);
-      ctx.setLineDash([s * .06, s * .1]); ctx.beginPath();
-      let started = false, last = null;
+      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
         if (!fc || !fc.here) break;
-        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .5) * s;
-        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
-        last = [X, Y];
+        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .62) * s, q = pts[pts.length - 1];
+        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
       }
-      ctx.stroke(); ctx.setLineDash([]);
-      if (last) { ctx.fillStyle = colorAt(c.k, c.local); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
+      ctx.fillStyle = colorAt(c.k, c.local); ctx.globalAlpha = .5;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.hypot(bx - ax, by - ay) / s, ux = (bx - ax) / s / n, uy = (by - ay) / s / n;
+        for (let j = 1; j <= Math.round(n * 3); j++) {
+          const k = (j - .5) / Math.round(n * 3), side = (i * 3 + j) % 2 ? 1 : -1;
+          ctx.save(); ctx.translate(ax + (bx - ax) * k - uy * side * s * .075, ay + (by - ay) * k + ux * side * s * .075); ctx.rotate(Math.atan2(uy, ux));
+          ctx.beginPath(); ctx.ellipse(s * .025, 0, s * .055, s * .036, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-s * .06, 0, s * .026, s * .028, 0, 0, 7); ctx.fill(); ctx.restore();
+        }
+      }
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time
