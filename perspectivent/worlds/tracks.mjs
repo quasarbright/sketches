@@ -3,6 +3,7 @@
 // The water is a mirror: below the horizon the sky is itself upside down, everything standing in the
 // water is drawn a second time upside down, and the see-through water lies on top (wClear).
 import { NOISE, kit } from "./kit.mjs";
+import { things } from "./things.mjs";
 
 const RAIL_H = 0.17;          // how far the rails stand above the ties you walk on
 const Z0 = 260, Z1 = -186;    // where the causeway starts, behind you, and ends, inside the terminus
@@ -314,12 +315,7 @@ export function build(ctx) {
       F.push(box(2.6, 3.7, 0.12, COL.white, x, 0.41, zb + 0.3), box(2.2, 3.4, 0.12, COL.teal, x, 0.41, zb + 0.34), box(0.05, 3.4, 0.04, 0x1d565c, x, 0.41, zb + 0.41));
       for (const s of [-0.54, 0.54]) { P.push(box(0.74, 1.35, 0.04, 0xffe9b8, x + s, 2.2, zb + 0.4, 0.3)); F.push(box(0.05, 1.35, 0.05, 0x1d565c, x + s, 2.2, zb + 0.42), box(0.74, 0.05, 0.05, 0x1d565c, x + s, 2.85, zb + 0.42), box(0.74, 1.1, 0.06, 0x3a949b, x + s, 0.75, zb + 0.39, 0.3)); }
     }
-    // a clock 8 cm wide on the doors at eye height: reverse blows up whatever is at the far end
-    const zc = zb + 0.44, disc = (r, d, c, z) => cyl(r, r, d, c, 0, 0, 0, 48, 0.1).rotateX(Math.PI / 2).translate(0, 2.06, z);
-    F.push(disc(0.042, 0.02, 0xd9a63f, zc), disc(0.036, 0.004, 0xfffaf0, zc + 0.02), disc(0.003, 0.004, 0x23262c, zc + 0.026));
-    for (let i = 0; i < 12; i++) F.push(box(0.0022, i % 3 ? 0.004 : 0.008, 0.002, 0x23262c, 0, i % 3 ? 0.028 : 0.024, 0, 0.05).rotateZ(-i * Math.PI / 6).translate(0, 2.06, zc + 0.025));
-    for (const [a, l, w] of [[-5.1, 0.017, 0.0034], [-0.9, 0.026, 0.0022]]) F.push(box(w, l, 0.002, 0x23262c, 0, 0, 0, 0.05).rotateZ(a).translate(0, 2.06, zc + 0.027));
-    // and a big one on the front
+    // a clock on the front
     const big = (r, d, c, z) => cyl(r, r, d, c, 0, 0, 0, 56, 0.4).rotateX(Math.PI / 2).translate(cx, 14.9, z);
     T.push(big(1.75, 0.3, 0xf2c14e, zf), big(1.5, 0.1, 0xfffaf0, zf + 0.26), big(0.12, 0.08, 0x23262c, zf + 0.4));
     for (let i = 0; i < 12; i++) T.push(box(0.1, i % 3 ? 0.2 : 0.36, 0.05, 0x23262c, 0, i % 3 ? 1.14 : 0.98, 0).rotateZ(-i * Math.PI / 6).translate(cx, 14.9, zf + 0.37));
@@ -434,8 +430,15 @@ export function build(ctx) {
     solid(x - w / 2, x + w / 2, 0, top - 0.5, z - w / 2, z + w / 2); solid(x - deckW / 2, x + deckW / 2, top - 0.5, top, z - deckW / 2, z + deckW / 2);
   }
 
+  // the thing to look at, on the rails in front of the terminus
+  const T = things(ctx, K), pick = new URLSearchParams(location.search).get("thing") ?? "a", tz = HALL + 8;
+  const show = pick === "a" ? T.place(T.engine, { z: tz, from: start[2], size: 3, floor: 0.41 + RAIL_H, eye: 2.06, near: 1.15 })
+    : T.place(T.gull, { z: tz, from: start[2], size: 2.1, floor: 0.41 + RAIL_H, eye: 2.06, near: 1.15 });
+  solid(-1.1, 1.1, 0.4, pick === "a" ? 3.2 : 2.4, tz - (pick === "a" ? 3.2 : 0.6), tz + (pick === "a" ? 1.2 : 0.6));
+
   // called every frame: the fine piece of track comes along with you, centered on a tie
-  return (p) => {
+  return (p, width) => {
+    show(p, width);
     const i = Math.min(TIES - 31, Math.max(30, Math.round((TIE0 - p.z) / TIE_GAP)));
     nearZ.value = nearTrack.position.z = TIE0 - i * TIE_GAP;
   };
