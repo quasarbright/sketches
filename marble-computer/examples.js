@@ -26,6 +26,8 @@ export function counter(bits = 5) {
   return d;
 }
 
+export const marbleCounter = counter;   // (its name in the grooved track mocks)
+
 // A marble is a digit that's on, and no marble is one that's off. Each column has a stopper for its digit
 // of the sum. It keeps one marble. When a second one comes it lets both go, and the flipper behind it sends
 // one on to the next column, worth twice as much, and the other down the drain. It doesn't matter in what
