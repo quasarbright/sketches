@@ -192,7 +192,7 @@ addEventListener("keydown", (e) => {
   if (e.target.matches?.("input")) return;
   if (e.code === "KeyP" && mode === "paused" && !e.repeat) return resume();
   if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) return;
-  if (e.target.matches?.("button, a") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
+  if (e.target.matches?.("button") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
   e.preventDefault();
   go();
 });
@@ -209,8 +209,9 @@ function go() {
   }
 }
 // anywhere works, not just the button
-$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn, a")) go(); });
+$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn, #watchBtn")) go(); });
 $("newBtn").addEventListener("click", start);
+$("watchBtn").addEventListener("click", () => { location.href = "watch-ai/"; });
 $("againBtn").addEventListener("click", start);
 $("pauseBtn").addEventListener("click", pause);
 

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as G from "../game.mjs";
 import { LoopAI } from "./loop.mjs";
 import { seeded } from "./seeded.mjs";
-import { Playback, MOST, LOOK } from "./playback.mjs";
+import { Playback, LOOK, TURN } from "./playback.mjs";
 
 /** The AI's game, and the same flight the way the worker sends it. */
 function flight(eggs) {
@@ -32,18 +32,21 @@ test("playback shows the same snake, at any speed, and stops where the flight is
   }
 });
 
-test("the first-person view never swings around quickly", () => {
+test("the first-person view looks where the snake is going, and slows down enough to follow", () => {
   const { film } = flight(20); film.move(0);
-  let was = film.look(0).fwd, turns = [], off = [];
+  let was = film.look().fwd, pull = 1;
+  const turns = [], off = [], pulls = [];
   while (film.g.s < film.known - 0.2) {
-    film.move(G.SPEED / 60);
-    const { fwd, up } = film.look(1 / 60);
+    const want = film.ease(); // the same as watch-ai/main.mjs
+    pull += (want - pull) * (1 - Math.exp(-(want < pull ? 14 : 5) / 60));
+    film.move((G.SPEED / 60) * pull); pulls.push(pull);
+    const { fwd, up } = film.look();
     turns.push(Math.acos(Math.min(1, G.vec.dot(was, fwd))) * 60); was = fwd;
     off.push(Math.acos(Math.min(1, G.vec.dot(film.g.fwd, fwd))));
     assert.ok(Math.abs(G.vec.dot(fwd, up)) < 1e-6);
   }
-  turns.sort((a, b) => a - b); off.sort((a, b) => a - b);
-  const deg = (l, q) => Math.round(l[Math.floor(q * (l.length - 1))] * 57.3);
-  console.log(`turning, degrees a second: median ${deg(turns, 0.5)}, most ${deg(turns, 1)}; off the flight: median ${deg(off, 0.5)}, 90% ${deg(off, 0.9)}`);
-  assert.ok(turns.at(-1) <= MOST + 0.01);
+  for (const l of [turns, off, pulls]) l.sort((a, b) => a - b);
+  const at = (l, q) => l[Math.floor(q * (l.length - 1))], deg = (v) => Math.round(v * 57.3);
+  console.log(`turning, degrees a second: median ${deg(at(turns, 0.5))}, 95% ${deg(at(turns, 0.95))}, most ${deg(at(turns, 1))}; off the flight: median ${deg(at(off, 0.5))}, 95% ${deg(at(off, 0.95))}, most ${deg(at(off, 1))}; speed: median ${at(pulls, 0.5).toFixed(2)}, least ${at(pulls, 0).toFixed(2)}`);
+  assert.ok(deg(at(off, 0.95)) < 20 && deg(at(turns, 0.95)) < 160);
 });

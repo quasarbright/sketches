@@ -19,10 +19,10 @@
 <body>
   <canvas id="scene" aria-label="the AI playing"></canvas>
   <div class="k-play">
-    <a class="k-btn is-round w-back" href="../" aria-label="back to the game" title="back to the game"><svg class="k-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <button class="k-btn is-round w-back" id="backBtn" aria-label="back to the game" title="back to the game"><svg class="k-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="k-pill">
       <div class="k-stat is-main"><span>Eggs</span><b id="score">0</b></div>
-      <div class="k-stat"><span>Room filled</span><b id="full">0%</b></div>
+      <div class="k-stat"><span>Length</span><b id="length">5</b></div>
     </div>
   </div>
   <p class="k-hint w-note" id="note" hidden></p>
@@ -33,14 +33,15 @@
     </div>
     <div class="w-row">
       <button class="k-btn is-round" id="pauseBtn"><svg class="k-ico" viewBox="0 0 24 24" id="pauseIco"></svg></button>
+      <button class="k-btn is-round" id="newBtn" aria-label="new game" title="start a new game"><svg class="k-ico" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 3v5h-5"/></svg></button>
       <label class="k-slider" title="how fast the game plays"><span>Speed</span><input type="range" id="speed" min="0" max="100" step="1"><output id="times"></output></label>
     </div>
   </div>
   <div class="k-screen is-over" id="over" hidden>
     <div class="k-card">
-      <h2 class="k-title" id="overTitle">Out of Room</h2>
+      <h2 class="k-title is-danger">Game Over</h2>
       <p class="k-why" id="why"></p>
-      <div class="k-results"><div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div></div>
+      <div class="k-results"><div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div><div class="k-stat"><span>Length</span><b id="overLength"></b></div></div>
       <button class="k-btn is-green" id="againBtn">Watch Another</button>
     </div>
   </div>

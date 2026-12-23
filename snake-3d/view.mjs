@@ -344,7 +344,10 @@ export function createView(canvas) {
       gl_FragColor = vec4(mix(c, vec3(.005, .007, .012), .6 * smoothstep(0., ${(2 * HALF).toFixed(1)}, deep)), 1.);
       #include <colorspace_fragment>
     }`;
-  const mirrorEnd = `vN = nn; vReal = at; vShown = at + uWall * 2. * (${HALF.toFixed(2)} - dot(at, uWall));
+  // a snake right against the glass is a bit thicker than the gap, so what would go through it is squashed flat instead
+  const mirrorEnd = `float past = dot(at, uWall) - ${(HALF - 0.12).toFixed(2)};
+      if (past > 0.) at -= uWall * (past - .11 * (1. - exp(-past / .11)));
+      vN = nn; vReal = at; vShown = at + uWall * 2. * (${HALF.toFixed(2)} - dot(at, uWall));
       gl_Position = projectionMatrix * viewMatrix * vec4(vShown, 1.);`;
   const walls6 = [];
   const solids = [egg, meal, ...rig.parts];

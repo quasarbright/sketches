@@ -2,7 +2,7 @@
 #scene { cursor: grab; }
 #scene:active { cursor: grabbing; }
 .is-first #scene { cursor: default; }
-.is-first mike-footer { display: none !important; } /* the snake passes right behind it */
+:is(.is-first, .is-close) mike-footer { display: none !important; } /* the snake passes right behind it */
 .w-back { position: absolute; left: 16px; top: max(16px, env(safe-area-inset-top)); pointer-events: auto; }
 .w-note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 80vw; }
 .w-bar {
@@ -19,4 +19,4 @@
 .k-stat b { white-space: nowrap; }
 @media (max-width: 640px) { .w-bar { flex-direction: column; } }
 @media (min-width: 1900px) and (min-height: 1000px) { .w-bar { zoom: 1.4; top: calc(var(--app-h, 100dvh) / 1.4 - 48px); } }
-body.is-done .w-bar { display: none; }
+.is-crashed .w-bar { display: none; }

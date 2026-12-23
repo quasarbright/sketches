@@ -2,8 +2,7 @@
 import * as G from "../game.mjs";
 const { dot, cross, unit, sub, add } = G.vec;
 const K = 7;
-export const VIEW = { ahead: 1.5, over: 2.5, gain: 2.5 }; // it averages the stretch around this far ahead, this wide
-export const LOOK = 6;  // how far past the snake the flight has to be known, for the first-person view
+export const LOOK = 3; // how far past the snake the flight has to be known, for the first-person view
 
 export class Playback {
   constructor({ egg, s, base = 0, score = 0 }) {
@@ -50,31 +49,41 @@ export class Playback {
     if (old > 2000) { this.points.splice(0, old); this.first += old; }
     return eaten;
   }
-  /** Where to look in first person. The AI turns far too sharply to watch through its eyes, so this
-   *  looks along the general direction of the next stretch, and never swings around quickly. */
-  look(dt) {
-    const { g } = this;
-    if (!this.gaze || dt === 0) this.gaze ??= { fwd: g.fwd, up: g.up, turn: [0, 0, 0] };
-    const z = this.gaze;
-    let to = [0, 0, 0], sum = 0;
-    for (let u = -2; u <= LOOK - 0.2; u += 0.35) {
-      const w = Math.exp(-(((u - VIEW.ahead) / VIEW.over) ** 2)), h = this.heading(g.s + u), l = Math.hypot(...h) || 1;
-      to = add(to, h, w / l); sum += w;
+  /** The first-person view: the way the snake is heading, with the wobble of a short stretch evened out. */
+  gazeAt(s) {
+    let to = [0, 0, 0];
+    for (let u = -1.2; u <= 1.21; u += 0.2) {
+      const h = this.heading(s + AHEAD + u), l = Math.hypot(...h) || 1;
+      to = add(to, h, Math.exp(-((u / EVEN) ** 2)) / l);
     }
-    const sure = Math.hypot(...to) / sum, aim = unit(to); // near a hairpin the stretch has no one direction, so it waits
-    const axis = cross(z.fwd, aim), l = Math.hypot(...axis), off = Math.atan2(l, dot(z.fwd, aim));
-    const rate = l < 1e-6 ? 0 : Math.min(MOST, off * VIEW.gain) * Math.min(1, sure * 1.6);
-    const k = 1 - Math.exp(-dt * 7);
-    z.turn = z.turn.map((v, i) => v + ((l < 1e-6 ? 0 : (axis[i] / l) * rate) - v) * k);
-    const a = Math.hypot(...z.turn) * dt;
-    if (a > 1e-7) {
-      const n = unit(z.turn), c = Math.cos(a), s = Math.sin(a);
-      const spin = (v) => { const w = cross(n, v), d = dot(n, v) * (1 - c); return v.map((q, i) => q * c + w[i] * s + n[i] * d); };
-      z.fwd = unit(spin(z.fwd));
-      const up = spin(z.up); z.up = unit(sub(up, z.fwd.map((q) => q * dot(up, z.fwd))));
+    return unit(to);
+  }
+  /** Turn the view to where the snake is now. It never rolls, however it turns. */
+  look() {
+    const { g } = this, z = (this.gaze ??= { fwd: this.gazeAt(g.s), up: g.up, s: g.s });
+    while (z.s < g.s) { // in small steps, so a quick jump forward ends up the same way around
+      z.s = Math.min(g.s, z.s + 0.1);
+      const fwd = this.gazeAt(z.s), axis = cross(z.fwd, fwd), l = Math.hypot(...axis);
+      if (l > 1e-9) {
+        const c = dot(z.fwd, fwd), n = axis.map((v) => v / l), w = cross(n, z.up), d = dot(n, z.up) * (1 - c);
+        z.up = z.up.map((v, i) => v * c + w[i] * l + n[i] * d);
+      }
+      z.fwd = fwd; z.up = unit(sub(z.up, fwd.map((v) => v * dot(z.up, fwd))));
     }
     return z;
   }
+  /** How much to slow down here (1 is not at all) so sharp turns can be followed by eye. It looks a
+   *  little way ahead, so it slows down before the turn. */
+  ease() {
+    const { g } = this;
+    let sharpest = 0, was = this.gazeAt(g.s - 0.3);
+    for (let u = -0.15; u <= 1.21; u += 0.15) {
+      const now = this.gazeAt(g.s + u), turn = Math.atan2(Math.hypot(...cross(was, now)), dot(was, now)) / 0.15;
+      sharpest = Math.max(sharpest, turn * (u < 0.3 ? 1 : 1 - (u - 0.3) * 0.7)); was = now;
+    }
+    return Math.min(1, TURN / Math.max(sharpest, 1e-6));
+  }
 }
-/** The fastest the first-person view turns, in radians a second. */
-export const MOST = 1.3;
+const AHEAD = 0.15, EVEN = 0.55;
+/** In first person, the view turns at most about this much for each unit flown at full speed, in radians. */
+export const TURN = 0.38;
