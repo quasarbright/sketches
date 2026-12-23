@@ -372,6 +372,27 @@ export const LEVELS = [
     ],
   },
   {
+    id: "overcast",
+    chapter: "Heirlooms",
+    name: "Overcast",
+    map: `
+#######
+#....##
+#.#Sq##
+#Pc.###
+##Dp###
+##E####
+#uF####
+##G####
+#######
+@ 7`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["wait", "down", "up", "right", "wait", "up", ...rep("left", 3), "down", "down"],
+      ["right", "wait", "down", "wait", "down", "down", "down"],
+    ],
+  },
+  {
     id: "hold-the-door",
     chapter: "Heirlooms",
     name: "Hold the Door",
@@ -492,7 +513,7 @@ export const LEVELS = [
   },
   {
     id: "low-tide",
-    chapter: "Tangles",
+    chapter: "Paradoxes",
     name: "Low Tide",
     map: `
 ########
@@ -505,27 +526,6 @@ export const LEVELS = [
     solution: [
       ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
       ["wait", ...rep("right", 5)],
-    ],
-  },
-  {
-    id: "overcast",
-    chapter: "Tangles",
-    name: "Overcast",
-    map: `
-#######
-#....##
-#.#Sq##
-#Pc.###
-##Dp###
-##E####
-#uF####
-##G####
-#######
-@ 7`,
-    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
-    solution: [
-      ["wait", "down", "up", "right", "wait", "up", ...rep("left", 3), "down", "down"],
-      ["right", "wait", "down", "wait", "down", "down", "down"],
     ],
   },
 ];

@@ -74,6 +74,22 @@ body.editing #board { cursor: crosshair; }
    board gets the space (Mike) */
 body:not(.touch) .tc-pad { display: none; }
 body:not(.touch) .tc-acts { display: flex; }
+.tc-keys { display: flex; gap: 22px; color: var(--text); font-size: 1rem; font-weight: 600; white-space: nowrap; }
+.tc-keys span { display: flex; align-items: center; gap: 5px; }
+.tc-keys kbd {
+  min-width: 32px; height: 32px; box-sizing: border-box; padding: 0 8px; margin: 0; display: inline-grid; place-items: center;
+  font: 700 .9rem var(--font-mono); color: var(--text); background: var(--panel-2); border: 1px solid #4a5080; border-bottom-width: 3px; border-radius: 7px;
+}
+.tc-keys span kbd:last-of-type { margin-right: 4px; }
+.tc-acts kbd { margin-left: 6px; padding: 1px 6px; font: 600 .75rem var(--font-mono); color: var(--muted); border: 1px solid #4a5080; border-radius: 5px; }
+body.touch :is(.tc-keys, .tc-acts kbd), body.ended .tc-keys { display: none; }
+/* the turn, big, in the header. Room for two digits, so it never shifts the buttons */
+.tc-clock { flex: none; min-width: 4ch; text-align: right; font: 700 1.9rem/44px var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.tc-clock i { font-style: normal; color: var(--accent); }
+.tc-clock.back { animation: tc-back .9s ease-out; }
+@keyframes tc-back { 0% { color: var(--accent); text-shadow: 0 0 18px var(--accent); transform: scale(1.25); } 100% { transform: none; } }
+body.editing .tc-clock { display: none; }
+@media (max-width: 700px) { .tc-clock { font-size: 1.35rem; } }
 .tc-pad {
   display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }
