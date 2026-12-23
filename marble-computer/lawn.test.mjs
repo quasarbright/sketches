@@ -45,7 +45,7 @@ test("marbles go from the machine to the grass without a jump, in every example 
       const all = [...s.marbles.map((m) => [m.id, (t) => marbleAt(s, m, t)]), ...s.lawn.balls.map((b) => [b.id, (t) => ballAt(b, t)])], now = new Map();
       for (const [id, at] of all) {
         if (last.has(id)) assert.ok(Math.hypot(...at(0).map((v, i) => v - last.get(id)[i])) < 1e-3);
-        for (const t of [0, 0.3, 0.6, 1]) assert.ok(at(t)[1] >= R - 1e-6, "above the grass");
+        for (const t of [0, 0.3, 0.6, 1]) { const [x, y, z] = at(t); assert.ok(y >= R - 1e-6 || d.at(Math.floor(x), 0, Math.floor(z))?.kind === "drain", "above the grass"); }
         now.set(id, at(1));
       }
       last = now;

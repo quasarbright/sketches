@@ -85,6 +85,8 @@ kbd { font: 500 .76rem var(--font-mono); padding: 1px 6px; border-radius: 5px; b
 .mc-seg { display: flex; gap: 2px; padding: 3px; background: var(--bg); border-radius: 9px; }
 .mc-seg button { flex: 1; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 500 .82rem var(--font-ui); cursor: pointer; }
 .mc-seg button:hover { color: var(--text); }
+.mc-seg button.mc-red.is-active { background: #b3231f; color: #fff; } .mc-seg button.mc-green.is-active { background: #86cf3c; color: #16240a; }
+.mc-seg + .mc-seg { margin-top: 6px; }
 .mc-seg button.is-active { background: var(--accent); color: var(--on-accent); }
 .mc-inspect.is-note { width: 268px; }
 .mc-piano { position: relative; height: 112px; border-radius: 7px; overflow: hidden; background: #10141d; }

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS, SHOVES } from "./engine.js";
-import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut, ejected, EJECT } from "./motion.js";
+import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut, ejected, EJECT, HOLE } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
 import { noteName } from "./sound.js";
 import { bloom } from "./bloom.js";
@@ -13,7 +13,7 @@ import { glass, marbleGeo } from "./marbles.js";
 import { addJar, INSIDE, UP } from "./jar.js";
 
 export const COLORS = {
-  track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
+  track: "#d9a566", ramp: "#d9a566", lever: "#d8c9ae", gate: "#8fa6bf", trigger: "#f4c63d", pad: "#46b97b",
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
   plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", note: "#6b4630", drain: "#4a5468",
 };
@@ -61,6 +61,20 @@ function slab(points, z0, z1, color) {
   return paintGeo(new THREE.ExtrudeGeometry(s, { depth: z1 - z0, bevelEnabled: false }).translate(0, 0, z0), color);
 }
 const can = (r0, r1, y0, y1, color) => paintGeo(new THREE.CylinderGeometry(r1, r0, y1 - y0, 24).translate(0, (y0 + y1) / 2, 0), color);
+// a square block with a round hole through it, and a ring
+function holed(h) {
+  const s = new THREE.Shape([[-G, -G], [G, -G], [G, G], [-G, G]].map((p) => new THREE.Vector2(...p)));
+  s.holes.push(new THREE.Path().absarc(0, 0, HOLE, 0, 2 * Math.PI, true));
+  return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2);
+}
+// the floor of a lift, open in the middle for a cup and the bar that carries it
+function shaft(h) {
+  const s = new THREE.Shape([[-G, -G], [G, -G], [G, G], [-G, G]].map((p) => new THREE.Vector2(...p))), r = 0.225, w = 0.05, a = Math.asin(w / r), hole = new THREE.Path();
+  hole.moveTo(w, -0.38).lineTo(-w, -0.38).absarc(0, 0, r, -Math.PI / 2 - a, Math.PI / 2 + a, true).lineTo(-w, 0.38).lineTo(w, 0.38).absarc(0, 0, r, Math.PI / 2 - a, -Math.PI / 2 + a, true);
+  s.holes.push(hole);
+  return new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 16 }).rotateX(-Math.PI / 2);
+}
+const ringGeo = (r0, r1, y, color) => paintGeo(new THREE.LatheGeometry([[r0, 0.1], [r1, 0.1], [r1, y], [r0, y], [r0, 0.1]].map((p) => new THREE.Vector2(...p)), 40), color);
 // a square with round corners, from y0 to y1
 function round(half, r, y0, y1, color) {
   const pts = [];
@@ -88,6 +102,9 @@ function chevron(color) {
   const g = slab([[0.2, 0], [0, 0.17], [-0.12, 0.17], [0.08, 0], [-0.12, -0.17], [0, -0.17]], 0, 0.012, color);
   return g.rotateX(-Math.PI / 2).translate(0, 0.18, 0);
 }
+// the painted side of a flipper or a seesaw. Green has a pale stripe, so it's more than a color.
+const GREEN = "#86cf3c", RED = "#b3231f", ARM = "#efe6d2";
+const face = (on, x0, x1, y0, y1) => { const m = (x0 + x1) / 2, e = y1 > 0 ? [0, 0.003] : [-0.003, 0]; return [box(x0, y0, -0.29, x1, y1, 0.29, on ? GREEN : RED), ...(on ? [box(m - 0.045, y0 + e[0], -0.19, m + 0.045, y1 + e[1], 0.19, "#fbf6e6")] : [])]; };
 const feet = (s, top, color) => [-1, 1].map((k) => box(Math.min(s * 0.36, s * G), 0, Math.min(k * 0.36, k * G), Math.max(s * 0.36, s * G), top, Math.max(k * 0.36, k * G), color));
 const SHAPES = {
   track: (open) => tray(open, COLORS.track, true),
@@ -97,7 +114,7 @@ const SHAPES = {
   lamp: () => { const c = COLORS.lamp; return [box(-0.36, 0, -0.36, 0.36, 0.12, 0.36, c), can(0.24, 0.24, 0.12, 0.2, "#c9a24a"), can(0.2, 0.2, 0.2, 0.3, dark("#c9a24a", 0.8))]; },
   // a hollow wooden box for a bar to lie across
   note: () => { const c = COLORS.note; return [box(-G, 0, -G, G, 0.1, G, c)]; },
-  drain: () => { const c = COLORS.drain; return [box(-G, 0, -G, G, 0.17, G, c), can(0.33, 0.33, 0.1, 0.186, "#c9a24a"), can(0.28, 0.28, 0.1, 0.19, "#07090d")]; },
+  drain: () => { const c = COLORS.drain; return [paintGeo(holed(0.17), c), ringGeo(HOLE, 0.36, 0.186, "#c9a24a")]; },
   // four posts, with a floor at the bottom and a lid at the top
   lift(ends) {
     const c = COLORS.lift, w = dark(c, 0.8), out = [];
@@ -105,7 +122,7 @@ const SHAPES = {
       out.push(box(Math.min(x * G, x * 0.37), 0, Math.min(z * G, z * 0.37), Math.max(x * G, x * 0.37), 1, Math.max(z * G, z * 0.37), c));
       out.push(box(Math.min(x * 0.37, x * 0.33), 0, z * 0.42 - 0.02, Math.max(x * 0.37, x * 0.33), 1, z * 0.42 + 0.02, "#3a4152"));   // the chain
     }
-    if (ends[0]) out.push(box(-G, 0, -G, G, 0.125, G, w));
+    if (ends[0]) out.push(paintGeo(shaft(0.125), w), paintGeo(new THREE.PlaneGeometry(0.76, 0.8).rotateX(-Math.PI / 2).translate(0, 0.012, 0), "#101713"));
     if (ends[1]) out.push(box(-G, 0.8, -G, G, 1, G, w), chevron(dark(c, 0.5)).translate(0, 0.82, 0));
     return out;
   },
@@ -204,6 +221,26 @@ function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, p
 
 const ROLL = new THREE.Vector3(), TURN = new THREE.Quaternion(), WHITE = new THREE.Color("#fff");
 const envs = new WeakMap();
+// The inside of a drain. It's as deep as it looks, whatever is under it: a disc over the hole pushes back
+// everything that's been drawn there, and then the inside goes in, and the marbles falling down it.
+const well = { disc: new THREE.CircleGeometry(HOLE + 0.004, 40).rotateX(-Math.PI / 2), wall: (() => {
+  const g = new THREE.CylinderGeometry(HOLE, HOLE, 1.7, 40, 6, true), p = g.attributes.position, c = new Float32Array(p.count * 3), top = new THREE.Color("#8a6a34"), low = new THREE.Color("#040506");
+  for (let i = 0; i < p.count; i++) top.clone().lerp(low, Math.min(1, (Math.max(0, 0.85 - p.getY(i)) / 0.75) ** 0.6)).toArray(c, i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  return g.translate(0, -0.85, 0);
+})(),
+  // first mark where the hole can be seen, then, only there, push everything back
+  mark: new THREE.MeshBasicMaterial({ transparent: true, colorWrite: false, depthWrite: false, stencilWrite: true, stencilRef: 1, stencilZPass: THREE.ReplaceStencilOp }),
+  clear: new THREE.ShaderMaterial({ transparent: true, depthFunc: THREE.AlwaysDepth, stencilWrite: true, stencilRef: 1, stencilFunc: THREE.EqualStencilFunc, stencilZPass: THREE.ZeroStencilOp, vertexShader: "void main(){ gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "void main(){ gl_FragColor = vec4(.004, .005, .006, 1.); gl_FragDepth = 1.; }" }),
+  inside: new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, transparent: true }) };
+// a shallow bowl a marble sits in, with its bottom at 0
+function cupGeo() {
+  const pts = [], n = 8, a = 0.82;
+  for (let i = 0; i <= n; i++) { const q = (i / n) * a; pts.push(new THREE.Vector2(0.228 * Math.sin(q), 0.22 - 0.228 * Math.cos(q))); }
+  for (let i = n; i >= 0; i--) { const q = (i / n) * a; pts.push(new THREE.Vector2(0.258 * Math.sin(q), 0.22 - 0.258 * Math.cos(q))); }
+  return new THREE.LatheGeometry(pts.reverse(), 28);
+}
+const LEAN = 0.95;   // how far back a card on the floor leans
 const bulbGeo = new THREE.SphereGeometry(0.33, 28, 20);
 // A cord fills up with pink from one end: `fill` is how far it has got, from the end `back` says, and
 // `heat` how pink that part is. While `only` is on, just the glowing part is drawn, for the bloom.
@@ -365,7 +402,7 @@ export class World {
         open = [0, 1, 2, 3].map((d) => w[(d + p.dir) % 4]);
       }
       const look = level !== null && p.y > level && !ghost.has(p.id) && !selected.has(p.id) ? "faint" : bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
-      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, p.on, p.pitch, look, p.kind === "pad" && [throwPath(design, p).g, throwPath(design, p).mouth]]);
+      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.off, p.tx, p.ty, p.tz, p.on, p.pitch, look, p.kind === "pad" && [throwPath(design, p).g, throwPath(design, p).mouth]]);
       const old = this.parts.get(p.id);
       if (old?.sig === sig) { old.part = p; continue; }
       if (old) this.root.remove(old.group);
@@ -413,13 +450,12 @@ export class World {
     const legs = p.y === 0 && this.grid && ["source", "tally", "trigger"].includes(p.kind);
     const body = add(shape(p.kind + (open ? open.map(Number).join("") : "") + (legs ? "-legs" : ""), () => SHAPES[p.kind](legs || open)));
     if (p.kind === "lever" || p.kind === "gate") {
-      const pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
       if (p.kind === "gate") {
         // a V on a pivot: one arm flat, one standing
         const v = new THREE.Group(), axle = "#26437c"; v.position.y = PIVOT; turned.add(v);
         const arms = [1, -1].map((side) => {
-          const lift = new THREE.Group(); v.add(lift);
-          add(shape("gate-arm", () => [box(0, THICK - 0.035, -0.29, 0.46, THICK, 0.29, pale)]), lift).rotation.y = side < 0 ? Math.PI : 0;
+          const lift = new THREE.Group(), on = side > 0 === !!p.on; v.add(lift);
+          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.012, 0.29, ARM), ...face(on, 0, 0.46, THICK - 0.012, THICK)]), lift).rotation.y = side < 0 ? Math.PI : 0;
           return lift;
         });
         add(shape("gate-axle", () => [box(-0.045, -0.045, -0.49, 0.045, 0.03, -0.29, axle), box(-0.045, -0.045, 0.29, 0.045, 0.03, 0.49, axle)]), v);
@@ -432,17 +468,12 @@ export class World {
       }
       // the flap turns around the middle on two arms, so a marble can sit between them
       const r = new THREE.Group(); r.position.y = 0.21; turned.add(r);
-      add(shape("lever-flap", () => [box(0.13, -0.02, -0.3, 0.475, 0.02, 0.3, pale), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
+      // One side is green and the other is red. It lies on the way that's shut, so one of them is always up.
+      add(shape("lever-flap" + !!p.on, () => [box(0.13, -0.012, -0.3, 0.475, 0.012, 0.3, ARM), ...face(!p.on, 0.13, 0.475, 0.012, 0.022), ...face(!!p.on, 0.13, 0.475, -0.022, -0.012), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
       // the plate in the middle that a marble presses
       const plate = add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
-      // A flag on the wall that the flap stands up when the lever leans back or left, painted on the side you
-      // see from the front. Down, it lies along the wall with its plain side up.
-      const back = p.dir >= 2, front = back ? -1 : 1, flag = new THREE.Group(); flag.position.set(front * -0.16, 0.53, front * -0.44); turned.add(flag);
-      add(shape("lever-flag" + front, () => [box(front > 0 ? 0 : -0.03, 0, -0.2, front > 0 ? 0.03 : 0, 0.5, 0.2, "#a83f28"), box(front > 0 ? 0.03 : -0.045, 0.035, -0.17, front > 0 ? 0.045 : -0.03, 0.465, 0.17, "#43f08c")]), flag);
       // `angle` is measured from the side it was lying on when it leaned `side`
       o.pose = (side, angle, press) => {
-        const gone = angle / Math.PI, up = (side > 0) === back ? 1 - gone : gone;
-        flag.rotation.z = -front * (1 - up) * (Math.PI / 2);
         r.rotation.z = side > 0 ? Math.PI - angle : angle;
         plate.position.y = 0.175 - 0.035 * press;
       };
@@ -462,18 +493,22 @@ export class World {
     if (p.kind === "source") {
       body.visible = false;
       const turn = new THREE.Group(); turned.add(turn);
-      const red = addJar(turn, { legs, glassOf: glass, look });
+      const red = addJar(turn, { legs, glassOf: glass, look, on: !p.off });
       o.full = (on, shake) => { red(on && look !== "faint" && look !== "ghost"); turn.position.x = shake; };   // red while its way out is blocked, with a shudder each time it tries
     }
+    if (p.kind === "drain" && look !== "faint" && look !== "ghost") {
+      for (const [geo, m, order] of [[well.disc, well.mark, 10], [well.disc, well.clear, 10.5], [well.wall, well.inside, 11]]) { const q = new THREE.Mesh(geo, m); q.position.y = 0.176; q.renderOrder = order; group.add(q); }
+    }
     if (p.kind === "lift") {
-      const cup = () => add(shape("cup", () => [can(0.24, 0.28, -0.055, -0.005, "#efe9da"), can(0.2, 0.2, -0.006, 0, dark("#efe9da", 0.78)), box(-0.03, -0.045, -0.37, 0.03, -0.015, 0.37, "#8c93a3")]));
+      const cup = () => add(shape("cup", () => [paintGeo(cupGeo(), "#efe9da"), box(-0.03, -0.06, -0.37, 0.03, -0.03, 0.37, "#8c93a3")]));
       o.cup = cup();
       if (open[0]) o.next = cup();   // the one coming up from under the floor
       // `t` is how far the chain has moved, up to a cell
-      o.rise = (t) => {
+      o.rise = (t, out) => {
         // at the top a cup waits for its marble to be pushed out, and goes on up into the lid
         o.cup.position.y = 0.18 + (open[1] ? 0.71 * smooth(0.55, 0.97, t) : t);
-        if (o.next) { o.next.position.y = 0.18 - 1 + t; o.next.visible = t > 0.87; }
+        if (out) o.cup.position.y -= 0.09 * smooth(0, 0.12, t) * (1 - smooth(0.6, 0.97, t));   // it ducks, so the marble can roll out
+        if (o.next) { o.next.position.y = 0.18 - 1 + t; o.next.visible = t > 0.8; }
       };
       o.rise(0);
       // at the top a panel like a pusher's shoves the marble out
@@ -545,10 +580,17 @@ export class World {
     }
     if (p.kind === "label") {
       const t = words(p.text || "Label", { color: p.text ? "#f3f5fa" : "#8c95a8", bg: look === "sel" ? "#6b4a1c" : "#2a3140", pad: 30 });
-      o.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: see }));
-      const tall = 0.56 * t.userData.tall;
-      o.sign.scale.set(tall * t.userData.ratio, tall, 1);
-      o.sign.position.y = 0.3 + tall / 2;
+      const tall = 0.56 * t.userData.tall, wide = tall * t.userData.ratio;
+      if (p.y === 0 && this.grid) {
+        // on the floor it's a card that leans back, low enough not to hide what's behind it
+        body.visible = false; o.sign = new THREE.Group(); o.long = wide > 1.6;
+        const card = new THREE.Mesh(new THREE.PlaneGeometry(wide, tall), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, side: THREE.DoubleSide }));
+        card.rotation.x = -LEAN; card.position.y = 0.02 + (tall / 2) * Math.cos(LEAN); o.sign.add(card);
+      } else {
+        o.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: see }));
+        o.sign.scale.set(wide, tall, 1);
+        o.sign.position.y = 0.3 + tall / 2;
+      }
       group.add(o.sign);
     }
     return o;
@@ -580,6 +622,15 @@ export class World {
     if (far > 1e-5 && far < 2) mesh.quaternion.premultiply(TURN.setFromAxisAngle(ROLL.divideScalar(far), far / RADIUS));
     mesh.position.set(...at);
     mesh.scale.setScalar(Math.max(0.001, size));
+    if (mesh.renderOrder) { mesh.material.dispose(); mesh.material = glass(id); mesh.renderOrder = 0; mesh.castShadow = true; mesh.layers.enable(1); }
+    return mesh;
+  }
+  // it's `deep` down a drain: drawn after the inside of the hole, and darker the deeper it is
+  sink(mesh, deep) {
+    mesh.material = mesh.material.clone(); mesh.material.transparent = true; mesh.renderOrder = 12;
+    const k = Math.max(0, 1 - Math.max(0, deep) / 0.95);
+    mesh.material.color.setScalar(k); mesh.material.envMapIntensity *= k * k; mesh.material.clearcoat = k; mesh.material.specularIntensity = k;
+    mesh.castShadow = deep < -0.1; mesh.layers.disable(1); mesh.visible = k > 0;
   }
 
   // draw it, with a glow around the cords that are lit
@@ -632,8 +683,10 @@ export class World {
       else if (m.seg.kind === "land" || m.seg.kind === "fall") { if (to) coming.add(to.id); }
       else if (!m.fly && from) on.add(from.id);
     }
+    const right = camera?.matrixWorld.elements, yaw = right ? Math.atan2(-right[2], right[0]) : 0;
     for (const [id, o] of this.parts) {
       const p = o.part;
+      if (o.long !== undefined) o.sign.rotation.y = o.long ? (Math.cos(yaw) < 0 ? Math.PI : 0) : yaw;   // a card on the floor turns to you
       const now = sim.flipped.has(id), was = sim.wasFlipped.has(id), m = leaving.get(id);
       if (o.tip) {
         const k = m?.seg.tip ? tipped(over(m, marbleAt(sim, m, t))) * (now === was ? 1 - cordTip(t) : 1) : now === was ? 0 : cordTip(t);
@@ -646,11 +699,11 @@ export class World {
       }
       if (o.plate) o.plate.position.y = 0.175 - 0.04 * Math.max(m ? 1 - smooth(0.25, 0.5, over(m, marbleAt(sim, m, t))) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0);
       if (o.full) o.full(sim.blocked.has(id), sim.tried.has(id) ? 0.05 * Math.sin(t * 6 * Math.PI) * (1 - t) : 0);
-      if (o.rise) o.rise(sim.beat && !sim.stuck.has(sim.top(p).id) ? t : 0);
+      if (o.rise) o.rise(sim.beat && !sim.stuck.has(sim.top(p).id) ? t : 0, !!m && m.seg.to[1] === m.seg.from[1]);
       if (o.eject) o.eject(m && m.seg.to[1] === m.seg.from[1] ? ejected(gone(m, marbleAt(sim, m, t))) : EJECT);
       if (o.peg) {
         // down while it lets one by, and back up behind it
-        const down = m ? 1 - smooth(0.75, 0.98, t) : sim.open.has(id) ? smooth(0, 0.5, t) : 0;
+        const down = m ? (sim.open.has(id) ? 1 : 1 - smooth(0.75, 0.98, t)) : sim.open.has(id) ? smooth(0, 0.5, t) : 0;
         o.peg.position.y = 0.18 - 0.25 * down;
       }
       if (o.handle) {
@@ -692,7 +745,7 @@ export class World {
       const at = marbleAt(sim, m, t), k = m.seg.kind === "new" ? smooth(0.45, 1, t) : 1;
       at[1] += UP * (1 - k); this.marble(m.id, at, k ? INSIDE + (1 - INSIDE) * k : 0, live);
     }
-    for (const m of sim.sunk) this.marble(m.id, marbleAt(sim, m, t), 1 - smooth(0.25, 0.6, t), live);
+    for (const m of sim.sunk) { const at = marbleAt(sim, m, t), mesh = this.marble(m.id, at, 1, live); this.sink(mesh, m.y + 0.18 - at[1]); }
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 
