@@ -47,13 +47,12 @@
       <div class="k-buttons">
         <button class="k-btn is-green is-big" id="playBtn">Play</button>
         <button class="k-btn" id="newBtn" hidden>New Game</button>
+        <button class="k-btn" id="menuBtn" hidden>Main Menu</button>
         <button class="k-btn" id="watchBtn" title="see an AI fill the room with its tail">Watch the AI</button>
       </div>
       <p class="k-hint" id="hint"></p>
       <div class="k-row">
-        <label class="k-slider" title="how far you turn when you move the mouse or drag"><span>Turn speed</span><input type="range" id="sens" min="0" max="100" step="1"></label>
         <button class="k-btn is-round" id="soundBtn" aria-label="sound"><svg class="k-ico" viewBox="0 0 24 24" id="soundIco"></svg></button>
-        <button class="k-btn is-round" id="aboutBtn" aria-label="about" title="how it works"><svg class="k-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.4 1c0 1.9-2.7 2.4-2.7 4"/><path d="M12 17.6h.01"/></svg></button>
       </div>
       </div>
     </div>
@@ -67,29 +66,14 @@
         <div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div>
         <div class="k-stat"><span id="overBestLabel">Best</span><b id="overBest"></b></div>
       </div>
-      <button class="k-btn is-green" id="againBtn">New Game</button>
+      <div class="k-buttons">
+        <button class="k-btn is-green" id="againBtn">New Game</button>
+        <button class="k-btn" id="overMenuBtn">Main Menu</button>
+      </div>
     </div>
   </div>
   <div class="k-hit" id="hit"></div>
   <div class="k-fade" id="fade"></div>
-
-  <template id="aboutTpl">
-    <h2 class="title">3D Snake</h2>
-    <p class="intro">This is Snake from the snake's point of view. You're always moving forward, and
-      you steer by looking around. Each egg makes your tail longer.</p>
-    <div class="section-label">only the crosshair counts</div>
-    <p>Your tail is thick and you see it from very close up, so it would be hard to judge whether your
-      whole head fits through a gap. I made the head a single point instead: the center of the screen.
-      You always move straight toward the crosshair, so if the crosshair is clear of the tail when you
-      get there, you fly past, even when the tail brushes the edge of your view. The crosshair turns
-      <span class="danger">red</span> when the tail is close ahead.</p>
-    <canvas class="k-dia" id="dia" width="1120" height="400"></canvas>
-    <p class="k-cap">The tail from the end. The dot is the crosshair, and the frame around it is what you see.</p>
-    <div class="section-label">your own neck</div>
-    <p>You can turn as sharply as you like, so with a tail that started right behind your eyes, a
-      quick flick would run you into your own neck. The tail starts a short way back instead. Sharp
-      turns are safe, and turning straight around still isn't.</p>
-  </template>
 
   <mike-footer overlay></mike-footer>
   <script type="module" src="main.mjs"></script>
