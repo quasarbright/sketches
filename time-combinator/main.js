@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991595";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797991595";
-import { LEVELS } from "./levels.js?v=1797991595";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797992173";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797992173";
+import { LEVELS } from "./levels.js?v=1797992173";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -92,9 +92,30 @@ const original = (lv) => levelToText(parseLevel(lv.map));
 const isEdited = (id = S.levelId) => { const lv = builtIn(id); return !!lv && EDITS[id] != null && EDITS[id] !== original(lv); };
 const mapOf = (lv) => (isEdited(lv.id) ? EDITS[lv.id] : lv.map);
 function storeEdit(id, text) {
-  if (text === original(builtIn(id))) delete EDITS[id]; else EDITS[id] = text;
-  localStorage.setItem("tc:edits", JSON.stringify(EDITS));
+  if (text === original(builtIn(id))) { delete EDITS[id]; delete EDIT_BASE[id]; } else { EDITS[id] = text; EDIT_BASE[id] = original(builtIn(id)); }
+  saveEdits();
 }
+function saveEdits() {
+  localStorage.setItem("tc:edits", JSON.stringify(EDITS));
+  localStorage.setItem("tc:edit-base", JSON.stringify(EDIT_BASE));
+}
+// When the game's own version of a level changes, a version you made from the old one mustn't hide it:
+// it's set aside in tc:edits-old. EDIT_BASE is what each edit was made from. Edits older than that
+// record have none; Paperweight and Stand-in are the levels that had changed by then.
+const EDIT_BASE = JSON.parse(localStorage.getItem("tc:edit-base") || "{}");
+function setAsideOldEdits() {
+  const old = JSON.parse(localStorage.getItem("tc:edits-old") || "{}");
+  for (const id of Object.keys(EDITS)) {
+    const lv = builtIn(id);
+    if (!lv) continue;
+    if (EDIT_BASE[id] ? EDIT_BASE[id] !== original(lv) : ["paperweight", "stand-in"].includes(id)) {
+      old[id] = EDITS[id]; delete EDITS[id]; delete EDIT_BASE[id];
+    } else EDIT_BASE[id] = original(lv);
+  }
+  localStorage.setItem("tc:edits-old", JSON.stringify(old));
+  saveEdits();
+}
+if (Object.keys(EDITS).length) setAsideOldEdits();
 
 function loadLevel(id, text, name) {
   S.levelId = id; S.name = name; S.hintText = "";
@@ -373,7 +394,8 @@ function showStep(before, after, sim) {
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
   if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
-  if (wrap) return sfx.back();
+  // a lap of the replay: heard only if someone really comes out of a portal at t=0
+  if (wrap) { if (after.copies.some((c, i) => i > 0 && c.here)) sfx.back(); return; }
   const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies[S.game.live];
   if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
@@ -511,7 +533,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const texts = [startHint(), BACK_HINT, SOLVED_HINT, watchHint(88, 8), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
+    const texts = [startHint(), BACK_HINT, SOLVED_HINT, watchHint(), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -523,7 +545,7 @@ const SOLVED_HINT = `<b>Solved.</b>`;
 const touch = () => document.body.classList.contains("touch");
 // a computer has no move buttons on screen, so the keys are named until your first move
 const startHint = () => touch() ? "&nbsp;" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move, <kbd>Space</kbd> to wait a turn";
-const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board to stop." : "Press any key to stop."}`;
+const watchHint = () => `<b>Watching the loop.</b>`;
 function setHintText() {
   const h = $("hint");
   if (!S.L) return;
@@ -1583,11 +1605,16 @@ function cellAt(e) {
   if (x < 0 || y < 0 || x >= S.L.w || y >= S.L.h) return -1;
   return y * S.L.w + x;
 }
+// you dragged the timeline to look at another turn, then clicked the board or pressed a move key: back
+// to playing. In a solved level that means the replay carries on from there; one already running is
+// never stopped by a stray click or key (Mike)
+function comeBack() {
+  if (S.mode === "solved") { if (!S.replay && S.viewTurn != null) startReplay(); return; }
+  if (S.viewTurn != null) { S.viewTurn = null; S.anim = null; updateHint(); }
+}
 let painting = -2;
 board.addEventListener("pointerdown", (e) => {
-  // a tap stops the replay, like a key does
-  if (!S.editing && (S.replay || S.viewTurn != null)) { S.replay = null; S.viewTurn = null; S.anim = null; updateHint(); return; }
-  if (!S.editing) return;
+  if (!S.editing) return comeBack();
   board.setPointerCapture(e.pointerId);
   step();
   const i = cellAt(e);
@@ -1715,7 +1742,7 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat && now - lastKeyAct < HOLD_MS) return;
   lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
-  if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
+  if (PAD.includes(a)) comeBack();
   act(a);
 });
 document.addEventListener("keydown", (e) => {

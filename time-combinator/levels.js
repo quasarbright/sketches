@@ -47,15 +47,16 @@ export const LEVELS = [
     chapter: "Echoes",
     name: "Paperweight",
     map: `
-########
-#S.p.DG#
-#..c..##
-#.....##
-########`,
-    // no portal (Mike's map): walk over the plate and see the door open, then shut. Go round
-    // below the crate and push it up onto the plate to keep the door open
+##########
+#S.pc....#
+#........#
+#........#
+####D#####
+####G#####`,
+    // the room of the next three levels, with no portal yet (Mike): the plate only opens the door
+    // while something's on it, so go round the crate and push it left onto the plate
     solution: [
-      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
+      ["down", ...rep("right", 4), "up", "left", ...rep("down", 4)],
     ],
   },
   {
@@ -82,16 +83,16 @@ export const LEVELS = [
     name: "Stand-in",
     map: `
 ##########
-#S.p..p..#
-#.....c..#
+#S.pc.p..#
+#........#
 #P.......#
 ####D#####
 ####G#####`,
-    // two plates and only one trip back (Mike's map): push the crate up onto one plate, and your
-    // past self holds the other
+    // two plates and only one trip back, with the crate where Paperweight has it (Mike): it holds one
+    // plate, your past self holds the other
     solution: [
-      ["down", ...rep("right", 4), "down", "right", "up", ...rep("left", 3), "up", "wait", "wait", "down", "down", "left", "left"],
-      [...rep("right", 3), ...rep("wait", 9), "down", "down"],
+      [...rep("right", 4), "left", "left", "wait", "wait", "down", "down", "left", "left"],
+      [...rep("right", 3), ...rep("wait", 3), "down", "down"],
     ],
   },
   {

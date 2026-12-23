@@ -21,17 +21,22 @@ export const DEFAULTS = {
   most: Infinity,     // the longest the whole loop may get
   settle: 1,          // how rarely the path is reshaped
   apart: 0.9,         // the closest two strands get, center to center (0.9 is touching)
-  bend: 0.55,         // the tightest bend, as a radius
+  bend: 2.2,          // the tightest bend, as a radius
+  look: 0.7,          // how far along the path it aims
+  hand: 0.05,         // how quickly it can change how fast it's turning, in seconds
   seed: 1,
 };
 
-const H = 0.32;                         // spacing of points on the path (every second stored tail point)
+const EVERY = 6, H = EVERY * G.STEP;       // spacing of points on the path, in stored tail points and in units
 const EDGE = G.HALF - G.RADIUS - 0.03;  // keep the whole tube inside the room, not only its center
 const CELL = 1.5, N = 11, LOW = -(CELL * N) / 2;
 const cellOf = (v) => Math.min(N - 1, Math.max(0, ((v - LOW) / CELL) | 0));
 const VOX = 0.42, M = 2 * Math.floor(EDGE / VOX) + 1, ORIGIN = -((M - 1) / 2) * VOX; // grid for finding routes
 const voxAt = (v) => Math.min(M - 1, Math.max(0, Math.round((v - ORIGIN) / VOX)));
 const WAVE = 8;                         // growth favors waves about twice this many points long
+const GIVE = 1.5, NEAR = 6;             // how much too sharp the path may be far away, and how near the head that has to end
+const TOUCH = 0.8, STRAY = 1.5;         // a flight fails if it comes this close to a strand, or gets this far off the path
+const SURE = 40;                        // how far ahead it makes sure it can really fly the path
 const voxOf = (p) => (voxAt(p[0]) * M + voxAt(p[1])) * M + voxAt(p[2]);
 const MAXP = 24000;
 
@@ -47,7 +52,7 @@ export class LoopAI {
     let s = this.o.seed >>> 0 || 1;
     this.rng = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2 ** 32; };
     this.F = [];                        // the path: points from the head to the tail tip
-    this.body = []; this.from = 0;      // body[k] is tail point (from + k) * 2
+    this.body = []; this.from = 0;      // body[k] is tail point (from + k) * EVERY
     this.X = new Float64Array(MAXP); this.Y = new Float64Array(MAXP); this.Z = new Float64Array(MAXP);
     this.U = new Float64Array(MAXP);    // where each point is around the loop; the head is 0, the body is behind it
     this.next = new Int32Array(MAXP); this.cells = new Int32Array(N ** 3);
@@ -60,13 +65,13 @@ export class LoopAI {
 
   // ---------- keeping up with the snake ----------
   syncBody() {
-    const { g, body } = this, first = Math.ceil(G.endOf(g) / (2 * G.STEP)), last = Math.floor(G.lastIndex(g) / 2);
+    const { g, body } = this, first = Math.ceil(G.endOf(g) / H), last = Math.floor(G.lastIndex(g) / EVERY);
     if (!body.length) this.from = first;
     const released = [];
     while (body.length && this.from < first) { released.push(body.shift()); this.from++; }
     // the newest points still move a little as they're smoothed
-    while (body.length && (this.from + body.length - 1) * 2 > G.settledIndex(g) - 3) body.pop();
-    for (let i = this.from + body.length; i <= last; i++) body.push(G.tailPoint(g, i * 2).p);
+    while (body.length && (this.from + body.length - 1) * EVERY > G.settledIndex(g) - 3) body.pop();
+    for (let i = this.from + body.length; i <= last; i++) body.push(G.tailPoint(g, i * EVERY).p);
     return released;
   }
   tip() {
@@ -91,8 +96,7 @@ export class LoopAI {
     for (const p of this.syncBody()) F.splice(F.length - 1, 0, p);
     F[F.length - 1] = this.tip();
     while (F.length > 3) { // passed the next point yet?
-      const d = G.vec.sub(F[1], g.pos), along = G.vec.sub(F[2], F[1]);
-      if (G.vec.dot(d, along) > 0 && G.vec.dot(d, d) > 0.0064) break;
+      if (!passed(g.pos, F[1], F[2])) break;
       F.splice(1, 1);
     }
     F[0] = [...g.pos];
@@ -113,7 +117,7 @@ export class LoopAI {
     this.free = u;
     for (let k = 0; k < body.length; k++) {
       const p = body[k], i = n + k;
-      X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; U[i] = (this.from + k) * 2 * G.STEP - g.s;
+      X[i] = p[0]; Y[i] = p[1]; Z[i] = p[2]; U[i] = (this.from + k) * H - g.s;
     }
     this.count = n + body.length;
     this.around = u + g.length + G.GAP;
@@ -187,9 +191,9 @@ export class LoopAI {
         fy += kb * ((4 * (a[1] + b[1]) - a2[1] - b2[1]) / 6 - y);
         fz += kb * ((4 * (a[2] + b[2]) - a2[2] - b2[2]) / 6 - z);
       } else { fx += kb * ((a[0] + b[0]) / 2 - x); fy += kb * ((a[1] + b[1]) / 2 - y); fz += kb * ((a[2] + b[2]) / 2 - z); }
-      const sharp = bendOf(a, p, b) * o.bend;
+      const give = this.stuck && u < this.plan.to - g.s + 10 ? 1 : giveAt(u), sharp = (bendOf(a, p, b) * o.bend) / give;
       // a kink or a squeeze gets undone by pulling the path shorter there
-      const bad = hard && (sharp > 1.05 || closest < (o.apart - 0.02) ** 2);
+      const bad = hard && this.free > 14 && (sharp > 1.05 || closest < (o.apart - 0.02) ** 2);
       if (!hard || sharp > 1) { // straighten corners before anything else
         const t = sharp;
         if (t > 0.8) { const k = Math.min(0.6, (t - 0.8) * 1.5); fx += k * ((a[0] + b[0]) / 2 - x); fy += k * ((a[1] + b[1]) / 2 - y); fz += k * ((a[2] + b[2]) / 2 - z); }
@@ -222,14 +226,14 @@ export class LoopAI {
       if (hard) {
         const now = Math.sqrt(closest), then = this.closest(q3[0], q3[1], q3[2], u, now < o.apart ? 0 : o.apart * o.apart);
         if (then < o.apart && then < now) continue;
-        let ok = true; // bends at this point and the ones on both sides
-        for (let e = -1; e <= 1 && ok; e++) {
+        let was = (give * tight) / H, now2 = 0; // the sharpest bend at this point and the ones on both sides, before and after
+        for (let e = -1; e <= 1; e++) {
           const m = i + e; if (m < 1 || m > n - 2) continue;
           const A = F[m - 1], B = F[m], C = F[m + 1];
           const t = bendOf(e === 1 ? q3 : A, e === 0 ? q3 : B, e === -1 ? q3 : C);
-          if (t > tight / H && t > bendOf(A, B, C)) ok = false;
+          was = Math.max(was, bendOf(A, B, C)); now2 = Math.max(now2, t);
         }
-        if (!ok) continue;
+        if (now2 > was) continue;
       }
       F[i] = q3;
       X[i] = q3[0]; Y[i] = q3[1]; Z[i] = q3[2]; // the grid cell can be a little out of date, which is fine
@@ -244,8 +248,12 @@ export class LoopAI {
     }
     F.length = 0; for (const p of out) F.push(p);
   }
+  /** The first point of the path that's at least this far from the head. */
+  near(u) { let i = 1; for (const { F } = this; i < F.length - 1 && u > 0; i++) u -= dist(F[i], F[i - 1]); return Math.max(2, i); }
+  /** A long snake needs more room to spare, because its way out is slower to grow back. */
+  margin() { return Math.min(23, this.g.length / 15); }
   /** Is there enough path for one more egg? */
-  canEat() { return this.free - this.g.pending - G.GROW > 3; }
+  canEat() { return this.free - this.g.pending - G.GROW > 3 + this.margin(); }
 
   // ---------- routes to the egg ----------
   arrival(F = this.F) {
@@ -346,8 +354,9 @@ export class LoopAI {
     return best;
   }
 
-  /** Look for a sooner way to the egg. Returns true if the path changed. */
-  reroute() {
+  /** Look for a sooner way to the egg, or for any way there that skips the path up to point `past`.
+   *  Returns true if the path changed. */
+  reroute(past = 0) {
     const { g, F, o } = this, n = F.length;
     if (n < 8) return false;
     this.stats.tried++;
@@ -365,6 +374,7 @@ export class LoopAI {
     const found = [];
     const mark = (this.mark ??= new Uint8Array(M ** 3));
     for (const j of new Set(picks)) {
+      if (past && j < past + 4) continue;
       const open = (v) => !wall[v] && passes[v] <= j + 3;
       const flight = this.fly(open);
       const one = flight?.pts ?? this.way(this.leads(g.pos, g.fwd, g.up, open), g.egg, 0.75, open);
@@ -385,7 +395,7 @@ export class LoopAI {
       if (!two) { this.why("no way back"); continue; }
       const eta = lengthOf(one), free = eta + lengthOf(two) + oldFree - lens[j];
       const cost = eta + o.keep * crowd * Math.max(0, oldFree - free);
-      if (cost > now * 0.85 - 1) { this.why("not worth it"); continue; }
+      if (!past && cost > now * 0.85 - 1) { this.why("not worth it"); continue; }
       found.push({ cost, j, pts: [[...g.pos], ...one, ...two] });
     }
     found.sort((a, b) => a.cost - b.cost);
@@ -398,14 +408,15 @@ export class LoopAI {
       let ok = false;
       for (let k = 0; k < 6 && !ok; k++) {
         for (let q = 0; q < 14; q++) this.relax(T, { hard: false, grow: false, upTo: settled });
-        ok = this.valid(T, settled + 6) && this.arrival(T) < now * 0.9;
+        ok = this.valid(T, settled + 6) && (past || this.arrival(T) < now * 0.9);
       }
       if (!ok) { this.why("unsettled " + this.bad); continue; }
       // too short to grow into: see if there's room to lengthen it first
-      const short = () => this.free - g.pending - G.GROW < o.reserve;
+      const short = () => this.free - g.pending - G.GROW < o.reserve + this.margin();
       for (let k = 0; k < 120 && short(); k++) this.relax(T);
       if (short()) { this.why("short"); continue; }
-      if (this.arrival(T) > now * 0.9) { this.why("late"); continue; }
+      if (!past && this.arrival(T) > now * 0.9) { this.why("late"); continue; }
+      if (!this.take(T)) { this.why("can't fly it"); continue; }
       this.F = T; this.stats.routes++;
       return true;
     }
@@ -429,33 +440,117 @@ export class LoopAI {
     const n = Math.min(F.length - 1, upTo);
     for (let i = 1; i < n; i++) {
       const where = i < 6 ? " start" : i > n - 28 ? " join" : " middle";
-      if (bendOf(F[i - 1], F[i], F[i + 1]) > 1.1 / this.o.bend) { this.bad = "bend" + where; return false; }
+      if (bendOf(F[i - 1], F[i], F[i + 1]) > (giveAt(this.U[i]) + 0.1) / this.o.bend) { this.bad = "bend" + where; return false; }
       if (this.closest(F[i][0], F[i][1], F[i][2], this.U[i]) < this.o.apart - 0.01) { this.bad = "gap" + where; return false; }
     }
     return true;
   }
 
+  /** Fly this path in your head, with the same steering as the real thing, for a while. Returns every
+   *  step of the way, and how far it gets (as a value of g.s) without coming too close to anything. */
+  practice(path) {
+    const F = [...path, ...this.body.slice(0, Math.ceil((SURE + 8) / H))], n = F.length; // past the tail tip it can follow its own tail
+    const { g } = this, me = { g: { pos: g.pos, fwd: g.fwd }, spin: this.spin }, far = SURE + 5, step = G.SPEED / 60, steps = [];
+    this.index(path);
+    let i = 1, d = 0, late = g.pending, egg = false; // late: how much the tail will hold still before it moves on
+    for (let k = 0; d < far; d += step, k++) {
+      const p = me.g.pos;
+      while (i < n - 2) { // the same rule as follow()
+        if (!passed(p, F[i], F[i + 1])) break;
+        i++;
+      }
+      if (i >= n - 3) break;
+      if (dist2(p, F[i]) > STRAY ** 2) break;
+      if (!egg && dist2(p, g.egg) < G.EAT_DISTANCE ** 2) { egg = true; late += G.GROW; }
+      const u = this.U[i] + (i < path.length ? 0 : this.around) - dist(p, F[i]);
+      if (u > this.free - 1 && late > this.free - 2) break;
+      if (k % 3 === 0 && k && (Math.max(Math.abs(p[0]), Math.abs(p[1]), Math.abs(p[2])) > G.HALF - 0.25 || this.closest(p[0], p[1], p[2], u, TOUCH * TOUCH) < TOUCH)) break;
+      this.aim(me, this.along(this.o.look, F, i, p, me.g.fwd), 1 / 60);
+      const f = me.g.fwd; me.g.pos = [p[0] + f[0] * step, p[1] + f[1] * step, p[2] + f[2] * step];
+      steps.push(f, me.spin);
+    }
+    return { to: g.s + d, steps, at: 0 };
+  }
+  /** Fly this path from now on, if it's as safe for the next while as what it was going to do. */
+  take(F) {
+    const plan = this.practice(F);
+    if (this.plan && plan.to < Math.min(this.plan.to, this.g.s + SURE)) return false;
+    this.plan = plan;
+    return true;
+  }
+  /** When there's trouble coming up in the path, let that stretch settle freely, or go around it. */
+  mend() {
+    const { F, o, g } = this, left = (this.plan?.to ?? 0) - g.s;
+    if (!(left < 32)) return;
+    this.stats.kinks = (this.stats.kinks ?? 0) + 1;
+    const T = [...F]; let kink = 1;
+    for (let u = 0; kink < F.length - 1 && u < left; kink++) u += dist(F[kink], F[kink - 1]);
+    const end = kink + Math.ceil(6 / H);
+    for (let k = 0; k < 6; k++) {
+      for (let q = 0; q < 10; q++) this.relax(T, { hard: false, grow: false, upTo: end });
+      if (this.practice(T).to > this.plan.to + 2 && lengthOf(T) > Math.min(lengthOf(F), g.pending + o.reserve)) { this.F = T; this.take(T); this.stats.mended = (this.stats.mended ?? 0) + 1; return; }
+    }
+    if (o.routes) this.reroute(kink);
+  }
+
   // ---------- steering ----------
   /** Aim the snake. Call before each G.advance, which should move it no more than about 0.1. */
-  steer() {
+  steer(dt = 1 / 60) {
     const { g, o } = this;
     const moved = g.s - (this.at ?? g.s); this.at = g.s;
     this.traveled += moved;
     if (moved) this.follow();
-    if (this.traveled - this.ticked >= o.settle * G.STEP * Math.max(1, this.F.length / 800)) { this.ticked = this.traveled; this.relax(); }
+    if (this.traveled - this.ticked >= o.settle * G.STEP * Math.max(1, this.F.length / 800)) {
+      this.ticked = this.traveled;
+      // when it couldn't fly the path much farther than its plan goes, it sticks to the plan and works on the part after that
+      const left = this.plan ? this.plan.to - g.s : 0;
+      const was = this.stuck ? null : [...this.F];
+      for (let k = this.stuck ? 3 : 1; k > 0; k--) this.relax(this.F, { rigid: this.stuck ? this.near(left - 12) : 2 });
+      this.stuck = !this.take(this.F);
+      if (this.stuck && was) this.F = was;
+      if (this.stuck) this.stats.refused = (this.stats.refused ?? 0) + 1;
+    }
     if (g.score !== this.score) { this.score = g.score; this.lastTry = -99; }
     if (o.routes && this.traveled - this.lastTry > 2.5) {
       this.lastTry = this.traveled;
       if (this.arrival() > 4) this.reroute();
     }
-    // look a short way along the path
-    const { F } = this; let left = 0.2, aim = F[F.length - 1];
-    for (let i = 1; i < F.length; i++) {
-      const d = dist(F[i], F[i - 1]);
-      if (d >= left) { aim = F[i - 1].map((c, k) => c + (F[i][k] - c) * (left / d)); break; }
-      left -= d;
+    if (this.traveled - (this.checked ?? 0) > 0.8) { this.checked = this.traveled; this.mend(); }
+    this.turn(dt);
+  }
+  /** The point this far along the path from p, which is just before point `at`, on a smooth curve through its points. */
+  along(u, F = this.F, at = 1, p = this.g.pos, fwd = this.g.fwd) {
+    const n = F.length;
+    let i = at, a = p, b = F[at], d = dist(a, b);
+    while (u > d && i < n - 1) { u -= d; a = b; b = F[++i]; d = dist(a, b); }
+    d ||= 1e-9;
+    const t = Math.min(1, u / d), t2 = t * t, t3 = t2 * t, e = F[Math.min(n - 1, i + 1)], z = i === at + 1 ? p : F[i - 2], out = [0, 0, 0];
+    for (let k = 0; k < 3; k++) {
+      const m = i === at ? fwd[k] * d : (b[k] - z[k]) / 2, w = (e[k] - a[k]) / 2;
+      out[k] = a[k] * (2 * t3 - 3 * t2 + 1) + m * (t3 - 2 * t2 + t) + b[k] * (3 * t2 - 2 * t3) + w * (t3 - t2);
     }
-    point(g, G.vec.unit(G.vec.sub(aim, g.pos)));
+    return out;
+  }
+  /** Do the next step of the plan. */
+  turn(dt) {
+    const { plan } = this;
+    if (plan && plan.at < plan.steps.length && dt === 1 / 60) { this.spin = plan.steps[plan.at + 1]; point(this.g, plan.steps[plan.at]); plan.at += 2; return; }
+    const me = { g: { pos: this.g.pos, fwd: this.g.fwd }, spin: this.spin };
+    this.aim(me, this.along(this.o.look), dt);
+    this.spin = me.spin; point(this.g, me.g.fwd);
+  }
+  /** Turn toward the path the way a hand on a mouse would: at a limited rate, which itself changes smoothly. */
+  aim(me, to, dt) {
+    const { pos, fwd: f } = me.g, most = (1.3 * G.SPEED) / this.o.bend;
+    const x = to[0] - pos[0], y = to[1] - pos[1], z = to[2] - pos[2], l = Math.hypot(x, y, z) || 1e-9;
+    let a = (f[1] * z - f[2] * y) / l, b = (f[2] * x - f[0] * z) / l, c = (f[0] * y - f[1] * x) / l; // as long as the sine of the angle
+    let m = (2 * G.SPEED) / l; // the circle from here through that point
+    const sin = Math.hypot(a, b, c) || 1e-9;
+    if (f[0] * x + f[1] * y + f[2] * z < 0 || m * sin > most) m = most / sin;
+    const k = 1 - Math.exp(-dt / this.o.hand), s = me.spin ?? [0, 0, 0];
+    a = s[0] + (a * m - s[0]) * k; b = s[1] + (b * m - s[1]) * k; c = s[2] + (c * m - s[2]) * k;
+    me.spin = [a, b, c];
+    me.g.fwd = G.vec.unit([f[0] + (b * f[2] - c * f[1]) * dt, f[1] + (c * f[0] - a * f[2]) * dt, f[2] + (a * f[1] - b * f[0]) * dt]);
   }
 }
 
@@ -474,6 +569,13 @@ export function point(g, dir, most = Math.PI) {
 }
 
 // ---------- small things ----------
+/** Has the head at p gone past point a of the path, which goes on to b? */
+function passed(p, a, b) {
+  const x = a[0] - p[0], y = a[1] - p[1], z = a[2] - p[2], r = x * x + y * y + z * z;
+  return r < 0.0064 || dist2(p, b) < r || (r < 1 && x * (b[0] - a[0]) + y * (b[1] - a[1]) + z * (b[2] - a[2]) <= 0);
+}
+/** Farther along, the path may bend a little sharper than the snake can turn; it has to ease off by the time the head gets there. */
+const giveAt = (u) => 1 + (GIVE - 1) * Math.min(1, Math.max(0, (u - NEAR) / 12));
 const clampTo = (v) => Math.min(EDGE, Math.max(-EDGE, v));
 const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
 const dist = (a, b) => Math.sqrt(dist2(a, b));

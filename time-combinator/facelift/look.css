@@ -54,3 +54,7 @@ body.touch .tc-bar .tc-pad .btn { background: color-mix(in srgb, var(--text) 13%
 body.touch .tc-bar .btn { text-shadow: none; }
 #board { position: absolute; left: 50%; transform: translateX(-50%); }
 @media (max-width: 700px) { body.on-title #stage { padding-top: 70px; } }
+/* big monitors: the words and buttons grow with the board (--z is 1 on anything laptop-sized) */
+.tc-head, .tc-acts, .tc-title-card, .tc-levels-card { zoom: var(--z, 1); }
+#timeline-wrap { max-width: calc(760px * var(--z, 1)); }
+mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }

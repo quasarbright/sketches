@@ -28,11 +28,15 @@ const SOUNDS = {
   stopper: () => tone(420, 380, 0.04, 0.14, "triangle"),
   switch: () => tone(900, 500, 0.04, 0.2, "square"),
   lamp: () => tone(1150, 1170, 0.09, 0.09),
+  blocked: () => tone(150, 105, 0.09, 0.13, "triangle"),
   tally: () => tone(880, 860, 0.05, 0.12, "triangle"),
 };
 // what a beat sounds like: each kind of thing once, however many marbles did it
 export function sound(kind) { if (!muted && ac?.state === "running") SOUNDS[kind]?.(); }
+let thud = 0;
 export function beatSounds(sim) {
   if (muted || !ac || ac.state !== "running") return;
+  // a blocked source can go on for as long as the machine runs, so it's quiet and never a rattle
+  if (sim.tried.size && ac.currentTime - thud > 0.3) { thud = ac.currentTime; SOUNDS.blocked(); }
   for (const k of new Set([...sim.passed.map((p) => p.kind), ...[...sim.acted].map((id) => sim.design.parts.get(id)?.kind).filter((k) => k === "lamp"), (sim.lawn.clacks || sim.hits) && "clack"])) SOUNDS[k]?.();
 }
