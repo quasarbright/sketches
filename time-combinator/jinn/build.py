@@ -4,7 +4,8 @@
 import re, pathlib, subprocess
 here = pathlib.Path(__file__).resolve().parent
 REV = "fb0d320"
-live = lambda f: subprocess.check_output(["git", "show", f"{REV}:time-combinator/{f}"], cwd=here, text=True)
+RULES = "93a7034" # engine.js comes from here: a portal your past self uses is taken from t=0
+live = lambda f: subprocess.check_output(["git", "show", f"{RULES if f == 'engine.js' else REV}:time-combinator/{f}"], cwd=here, text=True)
 clean = lambda t: re.sub(r"\.(js|css)\?v=\d+", r".\1", t)
 class File:
     def __init__(self, name): self.name, self.t = name, clean(live(name))
@@ -111,6 +112,19 @@ m.sub("  const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));"
 m.sub("break: { turn, end, copy: k, ref,", "break: { turn, end, copy: k, ref, locker: s.owed?.i,")
 m.sub("  if (!b || turn < b.turn) return null;", "  if (!b || turn < b.turn || b.locker != null) return null;")
 m.sub("    const at = S.drawn.find((d) => d.k === b.copy) ??", "    const at = b.locker != null ? { x: b.locker % L.w, y: Math.floor(b.locker / L.w) } : S.drawn.find((d) => d.k === b.copy) ??")
+# a portal your past self uses shows them inside from t=0 on, as in the main game
+m.sub("const inPortal = (f, p) =>", """const ownerOf = (f, p) => {
+  const k = f?.owner?.[p]; if (k == null) return null;
+  const sim = S.mode === "play" || S.mode === "fail" ? derived().expected : S.settle?.sim;
+  return sim?.frames.find((q) => q.copies[k]?.gone)?.copies[k] ?? null;
+};
+const inPortal = (f, p) =>""")
+m.sub("  const going = (i) =>", "  // on your way in for the first time: you're not in there yet\n  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);\n  const going = (i) =>")
+m.sub('who: t === "portal" ? inPortal(f, L.pairOf[i]) : null', 'who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null')
+# the one inside a portal and the same robot still walking around are two drawings, so what each holds and where it looks is kept apart
+m.sub("looks(o.who, x, y, s)", 'looks({ ...o.who, slot: "in" + o.who.k }, x, y, s)')
+m.sub('thing("batt" + c.k, c.batts || 0), k = thing("key" + c.k, c.keys || 0)', 'thing("batt" + (c.slot ?? c.k), c.batts || 0), k = thing("key" + (c.slot ?? c.k), c.keys || 0)')
+m.sub("return { who: c.k, show", "return { who: c.slot ?? c.k, show")
 m.sub('"drag to wait"', '""') # Mike has dropped dragging in the main game
 m.sub('  const line = s.reason === "nogoal"', '  const line = s.reason === "debt" ? `Nobody had put a battery in the locker by t=${s.owed.t - 1}, so it was empty when ${lifeName(k)} opened it.` : s.reason === "nogoal"')
 # putting it in makes the same sound as taking it out
