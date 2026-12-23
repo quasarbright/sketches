@@ -21,23 +21,23 @@ e = File("engine.js")
 e.sub('//   F  battery door:', '//   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in\n//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,\n//      it works once: after something has been taken out, it stays shut. Whoever put something in never takes it out again\n//   F  battery door:')
 e.sub('else if (c === "P") {', 'else if (c === "J") t = "locker";\n    else if (c === "P") {')
 e.sub(': t === "goal" ? "G"', ': t === "locker" ? "J" : t === "goal" ? "G"')
-e.sub("constructor(L, arrivals, n) {\n    this.L = L;", "constructor(L, arrivals, n, credit = true) {\n    this.L = L; this.credit = credit;")
+e.sub("constructor(L, arrivals, n) {\n    this.L = L;", "constructor(L, arrivals, n, credit = true, lent = {}) {\n    this.L = L; this.credit = credit; this.lent = lent;")
 e.sub("    this.latched = L.lockN.map(() => false);\n", "    this.latched = L.lockN.map(() => false);\n    // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put\n    // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing\n    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = [];\n")
-e.sub("w.L = this.L; w.exists", "w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists")
+e.sub("w.L = this.L; w.exists", "w.L = this.L; w.credit = this.credit; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists")
 e.sub('"sealed", "crates", "queue"]', '"sealed", "crates", "queue", "locker", "stocked", "opens"]')
 e.sub("  pickUp(c) {\n", "  pickUp(c, t = 0) {\n")
 e.sub('    if (L.tiles[c.pos] === "socket") {\n', '''    if (L.tiles[c.pos] === "locker") {
       const i = c.pos;
       if (this.opens.some((o) => o.i === i)) { /* used up */ }
       else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } }
-      else if (this.stocked[i] !== c.k) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
+      else if (this.stocked[i] !== c.k && (this.locker[i] || (this.lent[i] ?? c.k) === c.k)) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
 ''')
 e.sub("c.emerged = t; this.pickUp(c);", "c.emerged = t; this.pickUp(c, t);")
 e.sub("    this.pickUp(c);\n    const p =", "    this.pickUp(c, t + 1);\n    const p =")
 e.sub("power: this.power.slice(), latched", "power: this.power.slice(), locker: this.locker.slice(), latched")
-e.sub("{ live = -1 } = {}) {\n  const W = new World(L, arrivals, tapes.length)", "{ live = -1, credit = true } = {}) {\n  const W = new World(L, arrivals, tapes.length, credit)")
+e.sub("{ live = -1 } = {}) {\n  const W = new World(L, arrivals, tapes.length)", "{ live = -1, credit = true } = {}) {\n  // a battery on credit is for whoever borrowed it first in your life: to a later you the locker is just empty\n  const lent = {};\n  if (tapes.length > 1 && L.tiles.includes(\"locker\")) for (const o of simulate(L, tapes.slice(0, -1), arrivals.slice(0, tapes.length - 2)).opens) lent[o.i] = o.k;\n  const W = new World(L, arrivals, tapes.length, credit, lent)")
 e.sub("    frames, stuck,\n", "    frames, stuck, opens: W.opens,\n")
 e.sub("goalCopy: g.live });\n", """goalCopy: g.live });
     // someone took a battery that nobody ever put in: what really happens is that they find the locker empty
@@ -58,12 +58,12 @@ a.sub('  if (type === "goal") {\n', '''  if (type === "locker") {
     faded(c, 1 - st, () => {
       const full = o.full || 0; faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
       if (o.want != null) faded(c, 1 - full, () => {
-        c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26, .05); c.stroke(); c.setLineDash([]); R(c, .715, .33, .04, .1, .015, "#fff");
-        const small = px(c) / (window.devicePixelRatio || 1) < 40; T(c, small ? `${o.want}` : `by t=${o.want}`, .5, .68, small ? .33 : .175, P0.text); // on a phone only the number is big enough to read
+        const sm = px(c) / (window.devicePixelRatio || 1) < 40; c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26 - (sm ? .06 : 0), .05); c.stroke(); c.setLineDash([]); R(c, .715, sm ? .3 : .33, .04, .1, .015, "#fff");
+        T(c, sm ? `t=${o.want}` : `by t=${o.want}`, .5, sm ? .66 : .68, sm ? .3 : .175, P0.text); // on a phone there's only room for the turn
       });
     });
     // the door slides up, as every door here does
-    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); if (!o.done) { R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); R(c, .3, .33, .34, .19, .03, K.battery.charge); bolt(c, .47, .425, .15, K.battery.textEdge); } c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
+    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); if (!o.done) { battery(c, .485, .42, .42, 999, 1); } c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
     return;
   }
   if (type === "goal") {

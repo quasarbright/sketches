@@ -152,12 +152,12 @@ function piece(c, type, o) {
     faded(c, 1 - st, () => {
       const full = o.full || 0; faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
       if (o.want != null) faded(c, 1 - full, () => {
-        c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26, .05); c.stroke(); c.setLineDash([]); R(c, .715, .33, .04, .1, .015, "#fff");
-        const small = px(c) / (window.devicePixelRatio || 1) < 40; T(c, small ? `${o.want}` : `by t=${o.want}`, .5, .68, small ? .33 : .175, P0.text); // on a phone only the number is big enough to read
+        const sm = px(c) / (window.devicePixelRatio || 1) < 40; c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26 - (sm ? .06 : 0), .05); c.stroke(); c.setLineDash([]); R(c, .715, sm ? .3 : .33, .04, .1, .015, "#fff");
+        T(c, sm ? `t=${o.want}` : `by t=${o.want}`, .5, sm ? .66 : .68, sm ? .3 : .175, P0.text); // on a phone there's only room for the turn
       });
     });
     // the door slides up, as every door here does
-    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); if (!o.done) { R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); R(c, .3, .33, .34, .19, .03, K.battery.charge); bolt(c, .47, .425, .15, K.battery.textEdge); } c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
+    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); if (!o.done) { battery(c, .485, .42, .42, 999, 1); } c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
     return;
   }
   if (type === "goal") {

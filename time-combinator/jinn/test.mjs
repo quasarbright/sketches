@@ -49,3 +49,11 @@ test("you can't pay your own debt by putting it in and taking it out", () => {
   const { last } = play(borrow.map, [go("down right right right right right right right right right up left left left left right left down down"), go("up right right right right up down left down down")]);
   assert.notEqual(last?.type === "goal" && last.settle.ok, true);
 });
+test("a later you with empty hands gets nothing from a locker someone already borrowed from", () => {
+  const L = parseLevel("#######\n#S.J.P#\n#..s..#\n#...G.#\n#######"); let g = newGame(L);
+  for (const a of go("wait wait wait wait wait wait wait wait right right right right")) g = press(L, g, a).game;
+  assert.equal(g.live, 1);
+  for (const a of go("down left left left up right")) g = press(L, g, a).game; // drops it in the socket, then steps on the locker
+  const me = liveSim(L, g).frames.at(-1).copies[1];
+  assert.equal(me.pos % L.w, 3); assert.equal(me.batts, 0);
+});
