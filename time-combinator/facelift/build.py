@@ -201,6 +201,7 @@ const aged = (c) => {
 };""", 1)
 for a, z in [("hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0))", "hueOf(aged(o.who))"), ("hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face,", "who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face,"), ("hueOf(lifeOffset(c.k) + (here?.local ?? 0))", "hueOf(here ? aged(here) : lifeOffset(c.k))"), ("const col = colorAt(c.k, here?.local ?? 0);", "const col = here ? hueColor(aged(here)) : colorAt(c.k, 0);"), ("fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local),", "fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)),"), ('batts: 0, noShadow: true });', 'batts: 0, noShadow: true, icon: true });')]:
     sub(a, z)
+sub("power: g?.power?.[i]", "stood: onTile.has(i), power: g?.power?.[i]")
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)

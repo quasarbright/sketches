@@ -76,22 +76,22 @@ export const GUYS = {
   // ---------- round eight: three ways not to cover what's on the tile ----------
   // all of it inside the tile, with room around it: face and clock in one small body
   mid: {
-    screen: true, lamp: () => [.5, .1, .8], icon: [-.2, -.13, 1.4], hold: { x: .4, y: .5, w: .34, hand: .24, key: .56 },
-    shape: () => rects([.265, .16, .47, .49, .14], [.42, .62, .16, .18, .06]),
+    screen: true, lamp: () => [.5, .1, .8], icon: [-.2, -.13, 1.4], hold: { x: .4, bx: .345, y: .5, w: .32, hand: .24, key: .56 },
+    shape: () => rects([.255, .15, .49, .515, .14], [.42, .62, .16, .18, .06]),
     paint(c, D, col, o) {
       const a = (o.roll || 0) * 8, W = .705, r = .105;
       if (D[0]) { O(c, .5, W, r, r, this.tire); O(c, .5, W, r * .62, r * .62, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .022; for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * r * .6, W - Math.sin(q) * r * .6); c.lineTo(.5 + Math.cos(q) * r * .6, W + Math.sin(q) * r * .6); c.stroke(); } }
       else { c.save(); c.beginPath(); c.roundRect(.42, .6, .16, .21, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(.4, .58, .2, .25); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.445, .6 + (k + f) * .055, .11, .02); c.restore(); }
-      R(c, .215, .4, .07, .15, .03, col(-20)); R(c, .715, .4, .07, .15, .03, col(-20)); R(c, .48, .1, .04, .09, .015, "#3d4a5f"); if (!o.live) O(c, .5, .115, .035, .035, col(12));
-      R(c, .265, .16, .47, .49, .14, col(-14)); R(c, .265, .16, .47, .455, .14, col(3));
-      R(c, .305, .4, .39, .195, .045, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .4975, .14, o.showColor || LIT, UNLIT);
+      R(c, .205, .4, .07, .15, .03, col(-20)); R(c, .725, .4, .07, .15, .03, col(-20)); R(c, .48, .1, .04, .09, .015, "#3d4a5f"); if (!o.live) O(c, .5, .115, .035, .035, col(12));
+      R(c, .255, .15, .49, .515, .14, col(-14, 88)); R(c, .255, .15, .49, .475, .14, col(2, 88));
+      R(c, .335, .385, .33, .18, .04, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .475, .135, o.showColor || LIT, UNLIT);
       if (D[1] < 0) { for (const y of [.225, .275, .325]) R(c, .39, y, .22, .024, .012, col(-18)); return; }
-      const dx = D[0] * .025; R(c, .305 + dx, .2, .39, .165, .06, FACE); const blink = o.crushed || performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .085 + D[0] * .07 - .028, blink ? .275 : .237 + D[1] * .01, .056, blink ? .018 : .09, .025, "#eafcff");
+      const dx = D[0] * .025; R(c, .335 + dx, .205, .33, .13, .055, FACE); const blink = o.crushed || performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .08 + D[0] * .055 - .026, blink ? .262 : .229 + D[1] * .008, .052, blink ? .018 : .078, .024, "#eafcff");
     },
   },
   // seen from straight above, like the plates and sockets are: it turns to face the way it goes
   top: {
-    screen: true, lamp: (o) => { const a = o.turn ?? Math.PI / 2; return [.5 - Math.cos(a) * .25, .5 - Math.sin(a) * .25, .72]; }, icon: [-.2, -.2, 1.4], hold: { x: .4, y: .5, w: .34, hand: .24, key: .56 },
+    screen: true, lamp: (o) => { const a = o.turn ?? Math.PI / 2; return [.5 - Math.cos(a) * .25, .5 - Math.sin(a) * .25, .72]; }, icon: [-.2, -.2, 1.4], hold: { x: .4, bx: .345, y: .5, w: .32, hand: .24, key: .56 },
     shape: () => { const p = new Path2D(); p.ellipse(.5, .5, .29, .29, 0, 0, 7); return p; },
     paint(c, D, col, o) {
       const a = o.turn ?? Math.atan2(D[1], D[0]), dx = Math.cos(a), dy = Math.sin(a);
@@ -290,7 +290,7 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
     if (H) {
       // the same, for the small ones
       const at = (sd, f) => { R(c, .5 + sd * (H.hand + .035) - .055, H.y - .045, .11, .09, .03, col(-22)); f(.5 + sd * H.x, sd); };
-      if (o.batts > 0) at(front, (x, sd) => { meter(c, x, H.y, H.w, o.batts, o.max); for (const y of [H.y - .125, H.y + .07]) R(c, x - sd * H.w * .34 - .028, y, .056, .055, .02, "#8fa0b8"); });
+      if (o.batts > 0) at(front, (x, sd) => { x = .5 + sd * (H.bx - (sd > 0 ? .02 : 0)); meter(c, x, H.y, H.w, o.batts, o.max); for (const y of [H.y - .125, H.y + .07]) R(c, x - sd * H.w * .34 - .028, y, .056, .055, .02, "#8fa0b8"); });
       if (o.keys > 0) at(o.batts > 0 ? -front : front, (x, sd) => { key(c, x - sd * .03, H.y - .02, H.key, .2 * sd); R(c, x - sd * .03 - .05, H.y, .1, .07, .025, "#8fa0b8"); });
       if (o.live) antenna(c, o, false, ...lamp); return;
     }

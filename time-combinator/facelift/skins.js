@@ -283,7 +283,7 @@ const lab = {
         glow(.62); O(c, .5, .5, .43, .43, LAB.base); O(c, .5, .5, .41, .41, LAB.rim); O(c, .5, .5, .35, .35, S.dark); O(c, .5, .5, .322, .322, lit ? S.on : rim); O(c, .5, .5, .24, .24, S.dark); O(c, .5, .5, .215, .215, DARK ? "#8494ad" : "#8593a8"); O(c, .5, .485, .19, .19, DARK ? "#9aa9c0" : "#a3b0c3");
         for (const a of [0, 1, 2, 3]) { const q = Math.PI / 4 + a * Math.PI / 2; O(c, .5 + Math.cos(q) * .378, .5 + Math.sin(q) * .378, .018, .018, LAB.base); }
         c.save(); c.translate(.5, .5); if (key_) R(c, -.07, .06, .14, .09, .03, hollow); else { O(c, 0, -.055, .062, .062, hollow); } if (!key_) P(c, [[-.028, -.03], [.028, -.03], [.05, .12], [-.05, .12]], hollow); c.restore();
-        if (key_) { R(c, .438, .26, .124, .35, .03, "#7a5210"); ring(c, .5, .15, .15, .15, .15, "#7a5210"); R(c, .462, .26, .076, .335, .02, "#ffcf4d"); ring(c, .5, .15, .15, .15, .085, "#ffcf4d"); } return;
+        if (key_) { c.globalAlpha *= 1 - (o.stood || 0); R(c, .438, .26, .124, .35, .03, "#7a5210"); ring(c, .5, .15, .15, .15, .15, "#7a5210"); R(c, .462, .26, .076, .335, .02, "#ffcf4d"); ring(c, .5, .15, .15, .15, .085, "#ffcf4d"); } return;
       }
       // a round hatch bolted shut on four sides; the key draws the bolts back
       glow(.66); R(c, .07, .07, .86, .86, .2, LAB.base); R(c, .085, .085, .83, .83, .185, LAB.rim); O(c, .5, .5, .375, .375, hollow);
@@ -563,6 +563,7 @@ const glide = (ctx, tag, x, y, to, ms, far = 1.01) => {
 export const tile = (ctx, type, x, y, s, o = {}) => {
   if (LOOK_ID !== "lab" || ctx.canvas.id !== "board" || !["socket", "lock", "cell"].includes(type)) return tile1(ctx, type, x, y, s, o);
   const lit = type === "lock" ? !!(o.on || o.inside) : !!o.power, k = type === "cell" ? 1 : glide(ctx, "lit", x, y, lit ? 1 : 0, 140), power = o.power;
+  o = { ...o, stood: type === "lock" ? glide(ctx, "stood", x, y, o.stood ? 1 : 0, 90) : 0 };
   const level = power ? glide(ctx, "charge", x, y, power, 200) : undefined;
   if (k === 0 || k === 1) return tile1(ctx, type, x, y, s, { ...o, level });
   const dark = { ...o, on: false, inside: 0, power: 0 }, last = eased.get("last" + Math.round(x) + "," + Math.round(y));
