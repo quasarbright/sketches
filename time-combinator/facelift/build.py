@@ -15,7 +15,7 @@ sounds = lambda t: t
 (here / "sounds").mkdir(exist_ok=True)
 for f in subprocess.check_output(["git", "ls-tree", "--full-tree", "-r", "--name-only", f"{REV}:time-combinator/sounds"], cwd=here, text=True).split(): (here / "sounds" / f).write_bytes(subprocess.check_output(["git", "show", f"{REV}:time-combinator/sounds/{f}"], cwd=here))
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, docks, NEW } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -203,7 +203,8 @@ const aged = (c) => {
 };""", 1)
 for a, z in [("hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0))", "hueOf(aged(o.who))"), ("hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face,", "who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face,"), ("hueOf(lifeOffset(c.k) + (here?.local ?? 0))", "hueOf(here ? aged(here) : lifeOffset(c.k))"), ("const col = colorAt(c.k, here?.local ?? 0);", "const col = here ? hueColor(aged(here)) : colorAt(c.k, 0);"), ("fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local),", "fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)),"), ('batts: 0, noShadow: true });', 'batts: 0, noShadow: true, icon: true });')]:
     sub(a, z)
-sub("power: g?.power?.[i]", "stood: onTile.has(i), power: g?.power?.[i]")
+sub("power: g?.power?.[i]", 'across: t === "door" && ["wall", "cell"].includes(L.tiles[i - L.w]) && ["wall", "cell"].includes(L.tiles[i + L.w]), power: g?.power?.[i]')  # the way through runs left to right
+sub("power: g?.power?.[i]", "stood: onTile.has(i) || crateOn.has(i), power: g?.power?.[i]")
 # ?view=tilt or iso: the look test in 3D (view3d.js). What stands up is left out of the flat board and handed over instead
 sub('const board = $("board"), bctx = board.getContext("2d");', """const board = $("board"), bctx = board.getContext("2d");
 let view3 = null, up3 = null; // up3: what stands up this frame, while the 3D view is on
@@ -225,6 +226,9 @@ sub('stands.push([y + .95, () => drawTile(ctx, "crate"', 'if (up3) up3.crates.pu
 sub('L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(', 'L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(')
 sub('  if (doorTop) L.tiles.forEach(', '  if (doorTop && !up3) L.tiles.forEach(')
 sub('  // the editor: a see-through ghost of the tool', '  if (up3) view3.draw({ L, wires: wiresOf(L), ...up3, pressed: (i) => onTile.has(i) || crateOn.has(i), lift: (i) => lifts.v[i]?.k ?? 0, clock: Math.round(watch.shown), back: $("clock").classList.contains("back") });\n  // the editor: a see-through ghost of the tool')
+# what slid to a socket's corner, and the exit's sign, over whatever is next to them
+sub('  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s', '  docks(ctx, false);\n  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s')
+sub("  // whoever a door crushed stays there", "  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });\n  docks(ctx, true);\n  // whoever a door crushed stays there")
 # ?level=<id> opens that level
 m += '\n{ const lv = LEVELS.find((l) => l.id === new URLSearchParams(location.search).get("level")); if (lv) playLevel(lv); }\n'
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)

@@ -1,3 +1,4 @@
+import { makeFlat } from "./flat.js";
 import { GUYS, SIT, drawGuy, digits, YOU } from "./guys.js";
 // Three proposed worlds for Time Combinator, drawn in code. Each look supplies colors, the world
 // behind the board (floor, walls, whatever is past them), and one drawing per piece.
@@ -136,7 +137,7 @@ const extents = new WeakMap();
 export function extentOf(L) {
   if (extents.has(L)) return extents.get(L);
   const at = L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w)]).filter(([x, y]) => !wallAt(L, x, y)), xs = at.map((p) => p[0]), ys = at.map((p) => p[1]);
-  const e = { x0: Math.min(...xs) - CAP - .06, x1: Math.max(...xs) + 1 + CAP + .16, y0: Math.min(...ys) - BRICK - CAP - .06, y1: Math.max(...ys) + 1 + CAP + .36 }; extents.set(L, e); return e;
+  const e = flat ? flat.extent(Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)) : { x0: Math.min(...xs) - CAP - .06, x1: Math.max(...xs) + 1 + CAP + .16, y0: Math.min(...ys) - BRICK - CAP - .06, y1: Math.max(...ys) + 1 + CAP + .36 }; extents.set(L, e); return e;
 }
 // a battery: gold end with a bolt on it, a nub at the other, and the turns it has left in between
 // (?batt= its color: gold is how it was)
@@ -176,13 +177,14 @@ export function clockOf(L) {
   if (best) {
     const w = Math.min(1.7, best.n - .1), n = Math.ceil(w), mid = best.x + (best.n - n) / 2, busy = (i) => ({ socket: 3, lock: 2, floor: 0 })[L.tiles[(best.y + 1) * L.w + i]] ?? .5;
     let at = null; for (let x = best.x; x <= best.x + best.n - n; x++) { let cost = Math.abs(x - mid) * .4; for (let i = x; i < x + n; i++) cost += busy(i); if (!at || cost < at.cost) at = { x, cost }; }
-    best = { x: at.x + n / 2, y: best.y + (new URLSearchParams(location.search).get("stand") === "low" ? .43 : .25), w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
+    best = { x: at.x + n / 2, top: best.y, y: best.y + (new URLSearchParams(location.search).get("stand") === "low" ? .43 : .25), w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
   }
   clocks.set(L, best); return best;
 }
 export function wallClock(ctx, L, s, t, back) {
   const q = clockOf(L); if (!q) return;
   unit(ctx, 0, 0, s, (c) => {
+    if (flat) return flat.clock(c, q, String(t), back);
     const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, "rgba(20,30,46,.35)"); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, LAB.bezel); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, "#0e1624");
     if (back) { c.fillStyle = "rgba(160,110,255,.35)"; c.beginPath(); c.roundRect(q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055); c.fill(); }
     const lit = back ? "#e2ccff" : "#8df3ff", str = String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, "#1b2f44"); return; }
@@ -191,7 +193,7 @@ export function wallClock(ctx, L, s, t, back) {
   });
 }
 // a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
-const PR = .385;
+const PR = new URLSearchParams(location.search).get("tiles") === "frame" ? .425 : .385;
 const portalHole = (c) => {
   const g = c.createRadialGradient(.5, .5, PR, .5, .5, .5); g.addColorStop(0, "rgba(124,58,237,.55)"); g.addColorStop(1, "rgba(124,58,237,0)");
   O(c, .5, .5, .5, .5, g); O(c, .5, .5, PR, PR, "#1e1145");
@@ -201,6 +203,80 @@ const portalEdge = (c, t) => {
   const lick = (r, amp, w, col, k, sp) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, q = r + amp * (Math.sin(a * k + t * sp) * .6 + Math.sin(a * (k + 4) - t * sp * 1.4) * .4); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
   lick(PR + .012, .022, .085, "#6d28d9", 5, 2.6); lick(PR + .004, .017, .05, "#a855f7", 7, -3.2); lick(PR - .004, .01, .02, "#f0dcff", 6, 3.8);
 };
+// ---- ?tiles=frame: everything set in the floor is a frame round its square ----
+// How the square is doing is on the rim. What it holds, or the shape it wants, is big in the middle while it's free, and
+// slides down into the bottom left corner to make room for whoever drives on (cables join at the middle of a side).
+export const FRAMES = new URLSearchParams(location.search).get("tiles") === "frame";
+export const FLAT = new URLSearchParams(location.search).get("tiles") === "flat" && new URLSearchParams(location.search).get("look") !== "garden" && new URLSearchParams(location.search).get("look") !== "house";
+// ?tiles=new: the lab as it is, with a front-on robot in the middle of its square and a new lock and socket
+export const NEW = new URLSearchParams(location.search).get("tiles") === "new";
+const E = .035, BAND = .115; // how far in the rim starts, and how thick it is
+const rimPath = (c, d, cut = 0) => { // clockwise from the middle of the top. cut: corners cut off straight, else rounded
+  const a = E + d, b = 1 - a, q = cut ? Math.max(.02, cut - d * .59) : Math.max(.03, .2 - d); c.beginPath(); c.moveTo(.5, a);
+  const corner = (x, y, x2, y2, X, Y) => (cut ? (c.lineTo(x, y), c.lineTo(x2, y2)) : (c.lineTo(x, y), c.quadraticCurveTo(X, Y, x2, y2)));
+  corner(b - q, a, b, a + q, b, a); corner(b, b - q, b - q, b, b, b); corner(a + q, b, a, b - q, a, b); corner(a, a + q, a + q, a, a, a); c.closePath();
+};
+const rimLine = (c, d, w, f, cut) => { rimPath(c, d, cut); c.lineWidth = w; c.strokeStyle = f; c.lineJoin = "round"; c.stroke(); };
+const halo = (c, f, k, cut) => { if (k <= 0) return; c.save(); c.globalAlpha *= k; c.shadowColor = f; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .24; for (let n = 0; n < 2; n++) rimLine(c, .06, .08, f, cut); c.restore(); };
+// what slides to the corner is drawn after the tiles, so nothing next door cuts it off: over the cables on its way
+// there, and on top of everything once it's in place
+const later = [];
+const dock = (c, st, fn) => { if (!NEW || c.canvas.id !== "board" || !st) return fn(c); later.push({ m: c.getTransform(), a: c.globalAlpha, st, fn }); };
+export function docks(ctx, end) { for (const q of later) if (q.st >= 1 === end) { ctx.save(); ctx.setTransform(q.m); ctx.globalAlpha = q.a; q.fn(ctx); ctx.restore(); } if (end) later.length = 0; }
+function frameTile(c, type, o, S, t) {
+  const st = o.stood || 0, q0 = st * st * (3 - 2 * st), go = (a, b) => a + (b - a) * q0, tint = DARK ? S.off : S.pale, bed = DARK ? "#161e2a" : "#dde4ec", steel = LAB.rim, hollow = "#0e1624", mid = BAND / 2, off = DARK ? S.cable : S.main, breathe = .85 + Math.sin(t * 3) * .15;
+  // the sunken floor inside the rim
+  const inside = (f, cut) => { rimPath(c, .02, cut); c.fillStyle = f; c.fill(); };
+  // the rim leans in and brightens round whoever's there
+  const hug = (f, cut) => { if (st > 0) { c.save(); c.globalAlpha *= st; rimLine(c, BAND + .012, .03, f, cut); c.restore(); } };
+  if (type === "plate") {
+    // the same floor button, as wide as the square, so its ring shows round whoever's on it
+    const k = o.press ?? (o.on ? 1 : 0), y = .475 + k * .05; if (k > 0) { c.save(); c.globalAlpha *= k; c.shadowColor = S.on; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .24; O(c, .5, .51, .44, .42, S.main); O(c, .5, .51, .44, .42, S.main); c.restore(); }
+    O(c, .5, .54, .465, .435, LAB.base); O(c, .5, .505, .465, .435, steel); O(c, .5, .52, .4, .37, S.dark); O(c, .5, y, .4 - k * .015, .37 - k * .015, k > .5 ? S.on : S.main); O(c, .5, y + .004, .31, .28, k > .5 ? S.main : S.mid); return true;
+  }
+  if (type === "socket") {
+    // the rim is a gauge that runs down with the battery, which is docked in the corner
+    const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1))); halo(c, S.on, on ? .8 * breathe : 0); inside(tint);
+    rimLine(c, mid, BAND, S.dark); rimLine(c, mid, BAND - .035, on ? S.off : off);
+    if (f) { c.save(); const q = 1 - E - mid, side = q * 2 - 1, len = side * 4 - .1; c.setLineDash([len * f, 9]); rimLine(c, mid, BAND - .035, S.on); c.restore(); }
+    hug(S.on);
+    dock(c, st, (c) => {
+    c.save(); c.translate(go(.485, NEW ? .185 : .215), go(.5, NEW ? .9 : .855)); c.scale(go(1.35, 1), go(1.35, 1));
+    if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.265, -.16, .535, .32, .09, S.dark); R(c, -.245, -.14, .495, .28, .075, on ? S.main : off); c.restore(); }
+    if (on) labBattery(c, -.015, 0, .4, o.power, o.max, o.level); else { R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, hollow); R(c, .18, -.042, .05, .084, .015, hollow); bolt(c, -.015, 0, .17, DARK ? S.on : S.mid); }
+    c.restore(); }); return true;
+  }
+  if (type === "lock") {
+    // eight-sided and steel, like a vault: the bolts across its corners draw back when the key's in
+    const key_ = !!o.inside, lit = key_ || !!o.on, C8 = .25; halo(c, S.on, lit ? .8 * breathe : 0, C8); inside(tint, C8);
+    rimLine(c, mid, BAND + .02, !DARK && lit ? S.dark : LAB.base, C8); rimLine(c, mid, BAND - .015, !DARK && lit ? S.main : steel, C8); rimLine(c, mid + .008, .062, lit ? S.on : off, C8); hug(S.on, C8);
+    for (const a of [-3, -1, 1]) { c.save(); c.translate(.5, .5); c.rotate(a * Math.PI / 4); const x = lit ? .485 : .4; R(c, x, -.095, .15, .19, .035, LAB.base); R(c, x + .02, -.075, .11, .15, .025, lit ? S.main : "#a3b3c9"); c.restore(); }
+    dock(c, st, (c) => {
+    c.save(); c.translate(go(.5, NEW ? .165 : .19), go(.5, NEW ? .885 : .845)); c.scale(go(1.25, 1), go(1.25, 1));
+    if (key_) { if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.24, -.15, .54, .3, .1, LAB.base); R(c, -.22, -.13, .5, .26, .085, S.main); c.restore(); } c.translate(go(0, .03), .015); c.scale(1, -1); key(c, 0, 0, .54, -Math.PI / 2); }
+    else { O(c, 0, 0, .195, .195, LAB.base); O(c, 0, 0, .175, .175, off); O(c, 0, 0, .13, .13, DARK ? "#9aa9c0" : "#8593a8"); O(c, 0, -.035, .046, .046, hollow); P(c, [[-.021, -.02], [.021, -.02], [.04, .08], [-.04, .08]], hollow); }
+    c.restore(); }); return true;
+  }
+  if (type === "portal") {
+    portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, "#efe6ff"); if (st > 0) { c.save(); c.globalAlpha *= st; ring(c, .5, .5, PR - .045, PR - .045, .025, "#c9a2ff"); c.restore(); } portalEdge(c, t); return true;
+  }
+  if (type === "goal") {
+    // a bright pad with its sign along the front
+    inside(DARK ? "#fff3cf" : "#ffe9a8"); const g = c.createRadialGradient(.5, .45, .05, .5, .45, .5); g.addColorStop(0, "#fff"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(.1, .1, .8, .7);
+    halo(c, "#ffe9a8", .5 * breathe); rimLine(c, mid, BAND, LAB.goalFrame); rimLine(c, BAND, .025, "#ffd56b"); R(c, .035, .755, .93, .21, .07, LAB.goalFrame); T(c, "EXIT", .5, .87, .2, "#fff"); return true;
+  }
+  if (type === "belt") {
+    // the arrows run along both rails, and the bed between them is only slats
+    const run = !(o.col >= 0) || o.open, ph = run && !o.icon ? (t * 1.2 % 1) * .25 : 0;
+    c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = LAB.beltBed; c.fillRect(-.5, -.48, 1.003, .96); c.beginPath(); c.rect(-.5, -.5, 1.003, 1); c.clip();
+    c.fillStyle = DARK ? "#1d2737" : "#4a566c"; for (let i = -3; i < 4; i++) c.fillRect(i * .25 + ph - .015, -.27, .03, .54);
+    for (const s of [-1, 1]) { c.fillStyle = o.col >= 0 ? (run ? S.main : S.dark) : LAB.beltSide; c.fillRect(-.5, s * .375 - .115, 1.003, .23); for (let i = -3; i < 4; i++) { const x = i * .25 + ph; line(c, [[x - .035, s * .375 - .065], [x + .035, s * .375], [x - .035, s * .375 + .065]], .045, o.col >= 0 ? (run ? S.on : S.mid) : DARK ? "#b4c1d2" : "#fff"); } }
+    c.restore(); return true;
+  }
+  if (type === "start") { for (const a of [0, 1, 2, 3]) { c.save(); c.translate(.5, .5); c.rotate(a * Math.PI / 2); line(c, [[-.4, -.24], [-.4, -.4], [-.24, -.4]], .035, LAB.start); c.restore(); } return true; }
+  if (type === "crate") { c.translate(.5, .5); c.scale(.8, .8); c.translate(-.5, -.52); } // smaller, so the rim under it shows
+  return false;
+}
 const lab = {
   name: "Test Lab", light: !DARK, ink: LAB.ink, muted: LAB.muted, page: LAB.page, accent: LAB.accent, scrim: LAB.scrim,
   font: "Outfit", cp: LAB.cp, goal: LAB.goal, danger: LAB.danger, ringOff: .8,
@@ -228,6 +304,8 @@ const lab = {
   },
   tile(c, type, o) {
     const S = lab.sets[Math.max(0, o.col ?? 0)], t = o.now;
+    if (flat && flat.tile(c, type, o, S, t)) return;
+    if ((FRAMES || NEW && (type === "socket" || type === "lock")) && frameTile(c, type, o, S, t)) return;
     if (type === "portal") {
       portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, "#efe6ff"); portalEdge(c, t); return;
     }
@@ -236,6 +314,7 @@ const lab = {
       R(c, .04, .03, .92, .94, .06, LAB.goalFrame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], "#ffe9a8"); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], "#fff8dc"); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], "#fff");
       T(c, "EXIT", .5, .19, .235, "#fff"); return;
     }
+    if (type === "goalsign") { R(c, .04, .03, .92, .29, .06, LAB.goalFrame); T(c, "EXIT", .5, .19, .235, "#fff"); return; } // over the head of whoever is in the doorway
     if (type === "plate") {
       // a big floor button
       if (STAND.track < .6 && SIT !== "top") c.translate(0, .04);
@@ -532,6 +611,9 @@ const house = {
   },
 };
 
+const front = NEW || FLAT ? makeFlat({ LAB, labBattery, labKey: key, digits, DARK, R, O, P, T, line, ring, bolt, infinity, wallAt, ANG }) : null, flat = FLAT ? front : null;
+export const flatCable = flat?.cable;
+if (flat) Object.assign(lab.world, { room: flat.room, floor: (c) => flat.floor(c, 0, 0) });
 const LOOKS = { lab, garden, house };
 const pick = new URLSearchParams(location.search).get("look");
 export const LOOK_ID = LOOKS[pick] ? pick : "lab";
@@ -544,7 +626,7 @@ K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, pa
 export const CHEST_T = new URLSearchParams(location.search).get("chest") === "t";
 // Where a robot stands: `foot` is the bottom of its wheel in its own drawing, `at` the spot on the tile it touches,
 // `track` where its tire tracks run. ?stand=low is how it was, with the wheel at the bottom of the tile
-export const STAND = LOOK_ID === "lab" && GUYS[SIT] ? { mid: { foot: .8, at: .8, size: 1, track: .57 }, top: { foot: .5, at: .5, size: 1, track: .5 }, tall: { foot: .625, at: .625, size: 1, track: .57 } }[SIT] : LOOK_ID !== "lab" || new URLSearchParams(location.search).get("stand") === "low" ? { foot: .955, at: .955, size: 1, track: .7 } : { foot: .955, at: .6, size: .86, track: .57 };
+export const STAND = flat ? { foot: .5, at: .5, size: 1, track: .5 } : NEW ? { foot: .5, at: .5, size: 1, track: .57 } : LOOK_ID === "lab" && GUYS[SIT] ? { mid: { foot: .8, at: FRAMES ? .76 : .8, size: 1, track: .57 }, top: { foot: .5, at: .5, size: 1, track: .5 }, tall: { foot: .625, at: .625, size: 1, track: .57 } }[SIT] : LOOK_ID !== "lab" || new URLSearchParams(location.search).get("stand") === "low" ? { foot: .955, at: .955, size: 1, track: .7 } : { foot: .955, at: .6, size: .86, track: .57 };
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
 // a plate sinks and rises instead of jumping; one not drawn lately (another level) starts where it should be
 const presses = new Map();
@@ -563,7 +645,7 @@ const glide = (ctx, tag, x, y, to, ms, far = 1.01) => {
 export const tile = (ctx, type, x, y, s, o = {}) => {
   if (LOOK_ID !== "lab" || ctx.canvas.id !== "board" || !["socket", "lock", "cell"].includes(type)) return tile1(ctx, type, x, y, s, o);
   const lit = type === "lock" ? !!(o.on || o.inside) : !!o.power, k = type === "cell" ? 1 : glide(ctx, "lit", x, y, lit ? 1 : 0, 140), power = o.power;
-  o = { ...o, stood: type === "lock" ? glide(ctx, "stood", x, y, o.stood ? 1 : 0, 90) : 0 };
+  o = { ...o, stood: type !== "cell" ? glide(ctx, "stood", x, y, o.stood ? 1 : 0, FRAMES || NEW ? 170 : 90) : 0 };
   const level = power ? glide(ctx, "charge", x, y, power, 200) : undefined;
   if (k === 0 || k === 1) return tile1(ctx, type, x, y, s, { ...o, level });
   const dark = { ...o, on: false, inside: 0, power: 0 }, last = eased.get("last" + Math.round(x) + "," + Math.round(y));
@@ -573,7 +655,7 @@ export const tile = (ctx, type, x, y, s, o = {}) => {
 };
 const tile1 = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 
-export const doorTop = LOOK_ID === "lab" ? (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => K.tile(c, "doortop", o)) : null;
+export const doorTop = LOOK_ID === "lab" && !flat ? (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => K.tile(c, "doortop", o)) : null;
 // seen from above, it swings round to face where it's going
 const turns = new Map();
 const turning = (o) => {
@@ -581,9 +663,10 @@ const turning = (o) => {
   const t = performance.now(), q = turns.get(o.who); if (!q || t - q.t > 400) { turns.set(o.who, { a: to, t }); return to; }
   let d = (to - q.a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; q.a += d * (1 - Math.exp(-Math.max(0, t - q.t) / 40)); q.t = t; return q.a;
 };
-export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; if (SIT === "top") o = { ...o, turn: turning(o) }; GUY ? drawGuy(c, GUY, o, { meter: K.meter || meter, key, T, ageBadge }) : person(c, o, K.dress); });
+export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; if (front) return (NEW ? front.labRobot : front.robot)(c, o); if (SIT === "top") o = { ...o, turn: turning(o) }; GUY ? drawGuy(c, GUY, o, { meter: K.meter || meter, key, T, ageBadge }) : person(c, o, K.dress); });
 // on the corner of a socket or lock someone stands on: the charge left in it, or its key
-export const badge = (ctx, x, y, s, S, n) => unit(ctx, x, y, s, (c) => {
+export const badge = (ctx, x, y, s, S, n) => FRAMES || NEW || unit(ctx, x, y, s, (c) => {
+  if (flat) return flat.badge(c, Math.round(x) + "," + Math.round(y), S, n);
   R(c, -.02, .74, .46, .29, .08, "#fff"); R(c, .005, .765, .41, .24, .06, S.dark);
   if (n == null) { key(c, .21, .885, .42, 1.57); return; }
   bolt(c, .1, .885, .17, LOOK_ID === "lab" ? BATT.cap && BATT.pin ? "#ffd23f" : BATT.fill : "#ffd23f"); if (n >= 900) infinity(c, .265, .885, .13, .1, "#fff", .03); else T(c, String(n), .265, .885, .21, "#fff");
@@ -594,9 +677,10 @@ export function world(ctx, L, s, ox, oy, b) { unit(ctx, ox, oy, s, (c) => (K.wor
 
 // a portal someone went into: the same portal, with that self dimmed inside it, cut off by its edge
 export const through = LOOK_ID !== "lab" ? null : (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
+  if (flat) { flat.portal(c, 0, { sealed: true }); c.save(); c.beginPath(); c.arc(.5, .5, .41, 0, 7); c.clip(); c.globalAlpha = .5; flat.robot(c, { ...o, live: false, keys: 0, batts: 0 }); c.restore(); flat.portalRim(c); return; }
   portalHole(c); c.save(); c.beginPath(); c.ellipse(.5, .5, PR, PR, 0, 0, 7); c.clip();
   c.translate((1 - STAND.size) / 2, STAND.at - STAND.foot * STAND.size); c.scale(STAND.size, STAND.size); c.globalAlpha = .62; /* just where it stands anywhere else */ const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true };
-  GUY ? drawGuy(c, GUY, p, { meter: K.meter || meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore(); portalEdge(c, performance.now() / 1000);
+  NEW ? front.labRobot(c, p) : GUY ? drawGuy(c, GUY, p, { meter: K.meter || meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore(); portalEdge(c, performance.now() / 1000);
 });
 export const tagged = LOOK_ID !== "lab"; // the other looks hang the t=0 on the portal as a tag
 
@@ -638,7 +722,7 @@ export function fate(ctx, s, pts, color, over = []) {
   const t = performance.now() / 1000;
   unit(ctx, 0, 0, s, (c) => {
     // it runs under anything set in the floor
-    c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) { if (type === "socket" || LOCK === "tray" && type === "lock") c.rect(x + .07, y + .07, .86, .86); else { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, type === "plate" ? .41 : .43, 0, 0, 7); } } c.clip("evenodd");
+    c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) { if (flat) c.rect(x + .05, y + .05, .9, .9); else if (type === "socket" || LOCK === "tray" && type === "lock") c.rect(x + .07, y + .07, .86, .86); else { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, type === "plate" ? .41 : .43, 0, 0, 7); } } c.clip("evenodd");
     c.lineCap = "butt"; c.lineJoin = "round"; const base = c.globalAlpha;
     const strand = (amp, k, sp, w, f, a) => {
       c.strokeStyle = f; c.lineWidth = w;
@@ -648,6 +732,11 @@ export function fate(ctx, s, pts, color, over = []) {
         if (!near) continue; c.globalAlpha = base * a * near * end * flow; c.beginPath(); c.moveTo(...at(Q[i])); for (let j = i + 1; j <= Math.min(i + 4, Q.length - 1); j++) c.lineTo(...at(Q[j])); c.stroke();
       }
     };
+    if (flat) { // one line, one color
+      c.strokeStyle = color; c.lineWidth = .045; c.lineCap = "round"; c.globalAlpha = base * .5; c.beginPath(); let on = false;
+      for (const q of Q) { if (q[4] < .3) continue; const o = .055 * Math.min(1, (q[4] - .3) * 2) * (Math.sin(q[4] * 6 - t * 2.6) * .6 + Math.sin(q[4] * 9 - t * 3.6) * .4); c[on ? "lineTo" : "moveTo"](q[0] + q[2] * o, q[1] + q[3] * o); on = true; }
+      c.stroke(); return;
+    }
     strand(.045, 6, 2.6, .1, color, DARK ? .22 : .2); strand(.05, 6, 2.6, .034, color, DARK ? .75 : .7); strand(.055, 8, 3.4, .014, DARK ? "#fff" : color, DARK ? .5 : .6);
   });
 }

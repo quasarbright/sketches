@@ -60,18 +60,19 @@ export function liftCounter(bits = 5, every = "once") {
 
 // ---------- with nothing but marbles ----------
 // A marble is a digit that's on, and no marble is one that's off. A row of levers adds up whatever falls
-// on it: the first marble turns a lever over and rolls out at the front, and the second turns it back and
+// on it: the first marble turns a lever on and rolls out at the front, and the second turns it off and
 // rolls on to the next lever, worth twice as much. That's the carry. It doesn't matter in what order they
-// come. A lever whose flap stands at the front is on.
+// come. A lever that's on has its flag up, next to a sign that says what it's worth.
 function row(d, bits) {
   const levers = register(d, { x: 0, y: 1, z: 0, bits }), end = -2 * bits;
   // used marbles roll to the drain, and so does the carry out of the last lever
   for (let x = 0; x > end; x--) d.add("track", x, 0, 1, { dir: WEST });
   d.add("track", end, 0, 1, { dir: NORTH });
   d.add("drain", end, 0, 0);
-  weights(d, levers, 2);
+  worth(d, levers, 2, -1);
   return levers;
 }
+const worth = (d, parts, y, z) => parts.forEach((p, i) => d.add("label", p.x, y, z, { text: String(1 << i) }));
 // Counts the marbles that fall in
 export function marbleCounter(bits = 5) {
   const d = new Design();
@@ -79,16 +80,17 @@ export function marbleCounter(bits = 5) {
   d.add("source", 0, 4, 0, { every: 16 });
   return d;
 }
-// Adds whatever you drop: a click on a jar drops a marble worth what the sign under its column says
+// Adds whatever you drop: a click on a jar drops a marble worth what the sign over its column says
 export function marbleAdder(bits = 3) {
-  const d = new Design(), levers = row(d, bits + 1);
+  const d = new Design(), levers = row(d, bits + 1), left = -2 * bits;
   for (let i = 0; i < bits; i++) {
     const x = -2 * i;
-    for (const back of [1, 2]) { d.add("track", x, 3, -back, { dir: SOUTH }); d.add("source", x, 3 + back, -back, { every: "cord" }); }
+    for (const back of [1, 2]) { d.add("track", x, 4, -back, { dir: SOUTH }); d.add("source", x, 4 + back, -back, { every: "cord" }); }
   }
-  d.add("label", -2 * bits, 5, -2, { text: "A" });
-  d.add("label", -2 * bits, 4, -1, { text: "+ B" });
-  d.add("label", levers[bits].x - 2, 0, 2, { text: "= Sum" });
+  worth(d, levers.slice(0, bits), 7, -2);
+  d.add("label", left, 6, -2, { text: "A" });
+  d.add("label", left, 5, -1, { text: "+ B" });
+  d.add("label", left - 2, 2, -1, { text: "= Sum" });
   return d;
 }
 // the jars to click to drop these numbers
@@ -241,8 +243,8 @@ export const EXAMPLES = [
   { id: "counter", name: "Counter", tip: "counts in binary with one marble", make: () => counter(), hint: "One marble, counting in binary. Add up the signs in front of the lit lamps." },
   { id: "adder", name: "Adder", tip: "adds two numbers you set with switches", make: () => adder(), hint: "Click the switches to set A and B, then click Go. The lit lamps add up to the answer." },
   { id: "multiplier", name: "Multiplier", tip: "multiplies by adding over and over", make: () => multiplier(), hint: "Counts A down to nothing, adding B each time. The lamps end up at A × B." },
-  { id: "marble-counter", name: "Marble Counter", tip: "counts with marbles alone, no cords or lamps", make: () => marbleCounter(), hint: "Every second marble rolls on to the next lever. Add up the signs with a flap in front." },
-  { id: "marble-adder", name: "Marble Adder", tip: "adds the marbles you drop, no cords or switches", make: () => marbleAdder(), first: (d) => jars(d, 5, 3), hint: "Click the jars to drop marbles, then add up the signs with a flap in front. Restart clears it." },
+  { id: "marble-counter", name: "Counter, no cords", tip: "counts with marbles alone, no cords or lamps", make: () => marbleCounter(), hint: "Every second marble rolls on to the next lever. Add up the numbers with a raised flag." },
+  { id: "marble-adder", name: "Adder, no cords", tip: "adds the marbles you drop, no cords or switches", make: () => marbleAdder(), first: (d) => jars(d, 5, 3), hint: "Click a jar to drop a marble. Add up the numbers with a raised flag. Restart clears it." },
   { id: "gym", name: "Gym", tip: "every odd case, side by side", make: () => gym(), hint: "Every odd case, each with a sign that says what happens and why." },
   { id: "yours", name: "Yours", tip: "a machine of your own, saved as you build", make: () => new Design(), hint: "" },
 ];

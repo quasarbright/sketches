@@ -452,3 +452,18 @@ test("nothing stands in the middle of the view down any place", () => {
 test("the sky slides by angle between f(z) lenses, so a very wide one doesn't take it over at once", () => {
   assert.match(MAIN, /farShown\[i\] = .*Math\.tan\(Math\.atan\(morph\.fromFar\[i\]\) \* \(1 - k\) \+ Math\.atan\(morph\.toFar\[i\]\) \* k\)/);
 });
+
+// Mike, 2026-12-23: the bird bobbed between perspective and orthographic. The thing at the far end
+// changes size with the lens, so the point of it level with your eye has to stay put at every size.
+test("the thing at the far end shrinks toward your eye level, so it never bobs on screen", () => {
+  const src = readFileSync(new URL("./worlds/things.mjs", import.meta.url), "utf8");
+  const rule = src.match(/const y = (eye - [^;]+);/);
+  assert.ok(rule, "one rule for its height");
+  const height = new Function("eye", "floor", "size", "s", `return ${rule[1]}`);
+  for (const [eye, floor, size] of [[2.06, 0.58, 2.6], [1.65, 0, 5]]) {
+    assert.ok(Math.abs(height(eye, floor, size, size) - floor) < 1e-9, "full size stands on the ground");
+    const level = (s) => (eye - height(eye, floor, size, s)) / s; // which part of it is at eye level
+    for (let s = size; s > 0.01; s *= 0.8) assert.ok(Math.abs(level(s) - level(size)) < 1e-9);
+  }
+  assert.match(readFileSync(new URL("./worlds/shrine.mjs", import.meta.url), "utf8"), /y = 1\.65 - 0\.6 \* s;/, "and the lucky cat");
+});
