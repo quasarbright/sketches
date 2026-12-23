@@ -48,6 +48,16 @@ vec3 wGlow(vec3 p, vec3 n) {
 }
 float wHeads(float x, float r) { // a row of round heads of different sizes
   float i = floor(x), f = 2.0 * (x - i) - 1.0, h = wh(vec2(i, 7.0)); return r * (0.35 + 0.65 * h) * sqrt(max(0.0, 1.0 - f * f)); }
+#define SKY_STARS
+vec3 wStars(vec3 d) { // a few of them bright
+  float e = max(d.y, 0.0);
+  vec2 sp = d.xz / (1.0 + e) * 47.0, si = floor(sp), sf = sp - si - 0.5;
+  vec2 sx = dFdx(sp), sy = dFdy(sp); float sh = wh(si + 3.0), fw = max(length(fwidth(sp)), 1e-3);
+  vec2 so = (vec2(wh(si + 17.0), wh(si + 41.0)) - 0.5) * 0.86;
+  float sr = 0.028 + 0.05 * smoothstep(0.96, 1.0, sh);
+  return vec3(1.0, 0.95, 0.85) * step(0.88, sh) * (1.0 - smoothstep(sr, sr + fw, length(sf - so))) * min(1.0, 0.09 / fw) * smoothstep(0.3, 0.6, e)
+    * smoothstep(0.06, 0.2, abs(sx.x * sy.y - sx.y * sy.x) / (dot(sx, sx) + dot(sy, sy) + 1e-12)); // none where a lens stretches the sky into streaks
+}
 vec3 wSky(vec3 d) {
   float e = d.y;
   if (e < 0.0) return wHaze(d);
@@ -55,13 +65,9 @@ vec3 wSky(vec3 d) {
   c = mix(c, L3(98.0,82.0,176.0), smoothstep(0.1, 0.32, e));
   c = mix(c, L3(36.0,42.0,118.0), smoothstep(0.28, 0.62, e));
   c = mix(c, L3(14.0,18.0,64.0), smoothstep(0.55, 1.0, e));
-  // stars, a few of them bright
-  vec2 sp = d.xz / (1.0 + e) * 47.0, si = floor(sp), sf = sp - si - 0.5;
-  vec2 sx = dFdx(sp), sy = dFdy(sp); float sh = wh(si + 3.0), fw = max(length(fwidth(sp)), 1e-3);
-  vec2 so = (vec2(wh(si + 17.0), wh(si + 41.0)) - 0.5) * 0.86;
-  float sr = 0.028 + 0.05 * smoothstep(0.96, 1.0, sh);
-  c += vec3(1.0, 0.95, 0.85) * step(0.88, sh) * (1.0 - smoothstep(sr, sr + fw, length(sf - so))) * min(1.0, 0.09 / fw) * smoothstep(0.3, 0.6, e)
-    * smoothstep(0.06, 0.2, abs(sx.x * sy.y - sx.y * sy.x) / (dot(sx, sx) + dot(sy, sy) + 1e-12)); // none where a lens stretches the sky into streaks
+#ifndef SKY_ONCE
+  c += wStars(d);
+#endif
   // the moon, with a soft ring of light
   vec3 md = normalize(vec3(0.05, 0.335, -1.0));
   float m = acos(clamp(dot(d, md), -1.0, 1.0)), w = max(fwidth(m), 1e-4);
