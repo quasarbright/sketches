@@ -22,8 +22,8 @@ export function make(board) {
   // ---- the room, once per level ----
   function build(L, wires) {
     scene = new THREE.Scene(); robots = new Map(); sprites = []; things = { doors: [], plates: [], crates: [] };
-    scene.add(new THREE.HemisphereLight("#dfe9ff", K.light ? "#8c99ad" : "#46546c", K.light ? 2.1 : 1.9));
-    const sun = new THREE.DirectionalLight("#fff", K.light ? 1.5 : 1.7), mid = new THREE.Vector3(L.w / 2, 0, L.h / 2), R = Math.max(L.w, L.h) * .75 + 1;
+    scene.add(new THREE.HemisphereLight("#dfe9ff", K.light ? "#8c99ad" : "#46546c", K.light ? 1.75 : 1.9));
+    const sun = new THREE.DirectionalLight("#fff", K.light ? 1.25 : 1.7), mid = new THREE.Vector3(L.w / 2, 0, L.h / 2), R = Math.max(L.w, L.h) * .75 + 1;
     sun.position.copy(mid).add(new THREE.Vector3(-3, 9, ISO ? 1.5 : 3)); sun.target.position.copy(mid); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.bias = -.0008; Object.assign(sun.shadow.camera, { left: -R, right: R, top: R, bottom: -R, near: .1, far: 40 }); scene.add(sun, sun.target);
     const at = (x, y) => (x < 0 || y < 0 || x >= L.w || y >= L.h ? "wall" : L.tiles[y * L.w + x]), open = (x, y) => !["wall", "cell"].includes(at(x, y));
     // solid where a wall is between rooms or carries a cable; elsewhere only a rim around the rooms, like the flat version
@@ -56,7 +56,7 @@ export function make(board) {
     const floor = quads(), over = quads();
     const u = 64, ground = paint(L.w * u, L.h * u, (c) => { c.scale(u, u); for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (open(x, y)) { c.save(); c.translate(x, y); if (at(x, y) === "door") { c.fillStyle = LAB.bayIn; c.fillRect(0, 0, 1, 1); } else K.world.floor(c, x, y); c.restore(); } });
     for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) if (open(x, y)) for (const [q, h] of [[floor, 0], [over, .003]]) q.add([x, h, y + 1], [x + 1, h, y + 1], [x + 1, h, y], [x, h, y], [0, 1, 0], [[x, y + 1], [x + 1, y + 1], [x + 1, y], [x, y]]);
-    add(toBoard(floor.geo()), lit("#fff", { map: ground, emissive: "#fff", emissiveMap: ground, emissiveIntensity: .25 })); add(toBoard(over.geo()), flat, { get: false }).renderOrder = 1; add(toBoard(skin.geo()), flat, { get: false }).renderOrder = 1;
+    add(toBoard(floor.geo()), lit("#fff", { map: ground, emissive: "#fff", emissiveMap: ground, emissiveIntensity: K.light ? 0 : .25 })); add(toBoard(over.geo()), flat, { get: false }).renderOrder = 1; add(toBoard(skin.geo()), flat, { get: false }).renderOrder = 1;
     // ---- what stands on it ----
     const box = (w, h, d, r, mat) => { const m = new THREE.Mesh(r ? new RoundedBoxGeometry(w, h, d, 4, r) : new THREE.BoxGeometry(w, h, d), mat); m.castShadow = m.receiveShadow = true; return m; }, cyl = (r, h, mat, r2 = r) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r2, r, h, 48), mat); m.castShadow = m.receiveShadow = true; return m; };
     L.tiles.forEach((t, i) => {
@@ -64,7 +64,7 @@ export function make(board) {
       if (t === "door") {
         // a block with ribs that drops into the floor: it reads as shut from any side, whichever way the hall runs
         const ribs = (dark) => paint(192, 192, (c) => { c.scale(192, 192); c.fillStyle = dark ? S.main : S.mid; c.fillRect(0, 0, 1, 1); for (let y = .1; y < .95; y += .2) { c.fillStyle = S.dark; c.fillRect(.08, y, .84, .05); c.fillStyle = S.on; c.globalAlpha = .55; c.fillRect(.08, y + .05, .84, .03); c.globalAlpha = 1; } c.strokeStyle = S.on; c.lineWidth = .05; c.strokeRect(.025, .025, .95, .95); });
-        const m = lit("#fff", { map: ribs(true) }), slab = new THREE.Mesh(new THREE.BoxGeometry(.9, .5, .9), [m, m, lit("#fff", { map: ribs(false) }), m, m, m]); slab.castShadow = slab.receiveShadow = true; g.add(slab);
+        const m = lit("#fff", { map: ribs(true) }), slab = new THREE.Mesh(new THREE.BoxGeometry(.9, .32, .9), [m, m, lit("#fff", { map: ribs(false) }), m, m, m]); slab.castShadow = slab.receiveShadow = true; g.add(slab);
         const frame = quads(); for (const [x0, z0, x1, z1] of [[-.5, -.5, .5, -.44], [-.5, .44, .5, .5], [-.5, -.44, -.44, .44], [.44, -.44, .5, .44]]) frame.add([x0, .008, z1], [x1, .008, z1], [x1, .008, z0], [x0, .008, z0], [0, 1, 0]);
         const f = new THREE.Mesh(frame.geo(), new THREE.MeshBasicMaterial({ color: S.main })); f.renderOrder = 2; g.add(f); things.doors.push([i, slab]);
       } else if (t === "plate") {
@@ -124,7 +124,7 @@ export function make(board) {
     if (id !== geoKey) { geoKey = id; gl.setPixelRatio(dpr); gl.setSize(W, H); }
     const px = Math.min(W / (view.b - view.a), H / (view.d - view.c), innerHeight * .2), hw = W / px / 2, hh = H / px / 2, u = (view.a + view.b) / 2, v = (view.c + view.d) / 2; api.px = px;
     Object.assign(cam, { left: -hw, right: hw, top: hh, bottom: -hh }); cam.position.copy(right).multiplyScalar(u).addScaledVector(up, v).addScaledVector(dir, 60); cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(right, up, dir)); cam.updateProjectionMatrix();
-    for (const [i, slab] of things.doors) { const k = d.lift(i); slab.position.y = .25 - k * .5; slab.visible = k < .999; }
+    for (const [i, slab] of things.doors) { const k = d.lift(i); slab.position.y = .16 - k * .32; slab.visible = k < .999; }
     for (const [i, cap, S] of things.plates) { const to = d.pressed(i) ? 0 : 1, k = cap.userData.k = (cap.userData.k ?? to) + (to - (cap.userData.k ?? to)) * .35; cap.position.y = .015 + k * .075; cap.material.color.set(to ? S.mid : S.main); cap.children[0].material.emissive.set(to ? "#000" : S.on); }
     d.crates.forEach(([x, y], i) => things.crates[i]?.position.set(x + .5, 0, y + .5));
     used = 0; const seen = new Set();

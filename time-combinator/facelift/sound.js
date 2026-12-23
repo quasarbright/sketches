@@ -46,7 +46,7 @@ export const PICKUPS = { b: "Mag click", c: "Latch, two-part", a: "Metal snap", 
 const buffers = {};
 function load(id) {
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  return (buffers[id] ??= fetch(new URL(`../sounds/chk-${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
+  return (buffers[id] ??= fetch(new URL(`sounds/chk-${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
 }
 export function getPickup() { const p = new URLSearchParams(location.search).get("pickup") || localStorage.getItem("tc:pickup"); return PICKUPS[p] ? p : "b"; }
 export function setPickup(id) { localStorage.setItem("tc:pickup", id); }
