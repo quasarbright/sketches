@@ -53,7 +53,7 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
   await p.keyboard.press("ArrowRight"); await expect("move key", true);
   await p.keyboard.press("Space"); await expect("wait key", true);
   await p.mouse.click(5, 400); await expect("click the empty space", true);
-  await p.click("#card >> text=watch it"); await p.mouse.click(...mid); await expect("click the board while the card fades", true);
+  await p.click("#card >> text=hide"); await p.mouse.click(...mid); await expect("click the board while the card fades", true);
   await p.waitForTimeout(400);
   await p.mouse.click(...mid); await expect("click the board, card gone", true);
   const pause = async () => { await p.mouse.click(line.x + line.width * .4, line.y + line.height * .6); await expect("click the timeline", false); return (await st()).turn; };

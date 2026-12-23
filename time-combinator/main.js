@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797992173";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797992173";
-import { LEVELS } from "./levels.js?v=1797992173";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797993458";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797993458";
+import { LEVELS } from "./levels.js?v=1797993458";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -490,13 +490,13 @@ function showSolved(s) {
   const i = LEVELS.findIndex((l) => l.id === S.levelId);
   const next = i >= 0 ? LEVELS[i + 1] : null;
   const allDone = LEVELS.every((l) => S.solved.has(l.id));
-  // the replay carries on behind the card from the turn you finished on; "watch it" just gets the
+  // the replay carries on behind the card from the turn you finished on; "hide" just gets the
   // card out of the way. With turns still to come it follows straight on from your last step; if you
   // finished on the last one, the goal flash lands before it jumps back to t=0
   const g0 = S.game;
   const more = liveEndTurn(S.settle.sim) < loopEnd(S.settle.sim);
   setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS + (more ? 0 : 500));
-  const watch = { label: "watch it", run: () => { fadeCard(); if (!S.replay) startReplay(); } };
+  const watch = { label: "hide", run: () => { fadeCard(); if (!S.replay) startReplay(); } };
   const levels = { label: "levels", run: () => showScreen("levels") };
   if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
   if (isEdited()) {
@@ -525,7 +525,7 @@ function hintHeight(html) {
   }
   probe.style.width = h.clientWidth + "px";
   probe.innerHTML = html;
-  return Math.ceil(probe.getBoundingClientRect().height);
+  return probe.offsetHeight; // not its rect: that's in screen pixels, and big screens zoom the header
 }
 function updateHint() {
   setHintText();
@@ -543,8 +543,14 @@ function updateHint() {
 const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
 const touch = () => document.body.classList.contains("touch");
-// a computer has no move buttons on screen, so the keys are named until your first move
-const startHint = () => touch() ? "&nbsp;" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move, <kbd>Space</kbd> to wait a turn";
+// a computer has no move buttons on screen, so the keys are named until you've used them: the arrows
+// until you've solved a level, Space until you've waited once
+const startHint = () => {
+  if (touch()) return "&nbsp;";
+  const move = S.solved.size ? "" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move";
+  const wait = localStorage.getItem("tc:waited") ? "" : "<kbd>Space</kbd> to wait a turn";
+  return [move, wait].filter(Boolean).join(", ") || "&nbsp;";
+};
 const watchHint = () => `<b>Watching the loop.</b>`;
 function setHintText() {
   const h = $("hint");
@@ -622,7 +628,7 @@ function fitUnderButtons(wrap, r, L, s0) {
 function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
-  let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h, 112)));
+  let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h)));
   // with the see-through buttons over the board, shrink it until no open tile sits under a button
   if (document.body.classList.contains("touch") && !STACKED.matches) s = fitUnderButtons(wrap, r, L, s);
   const w = s * L.w, h = s * L.h;
@@ -1244,13 +1250,15 @@ let tgeo = null;
 // the timeline: a lane per stretch of you, labeled by a little square of that self, and a playhead
 // that carries the turn number (there's no separate clock)
 function drawTimeline(sim, turn, nowT) {
-  const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
+  // big screens zoom the controls (style.css): draw in the canvas's own pixels, at the sharpness on screen
+  const wrap = $("timeline-wrap"), box = wrap.getBoundingClientRect(), zoom = box.width / wrap.offsetWidth || 1;
+  const dpr = (window.devicePixelRatio || 1) * zoom;
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
   const tight = rows > 5, rowH = tight ? 15 : 22, top = 28, bottom = 4;
-  const W = Math.floor(wrap.getBoundingClientRect().width), H = top + rows * rowH + bottom;
-  if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }
+  const W = wrap.offsetWidth, H = top + rows * rowH + bottom;
+  if (tl.width !== Math.round(W * dpr) || tl.height !== Math.round(H * dpr)) { tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr); tl.style.height = H + "px"; }
   const ctx = tctx;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
@@ -1308,14 +1316,17 @@ function drawTimeline(sim, turn, nowT) {
 }
 
 function turnAt(ev) {
-  const r = tl.getBoundingClientRect(), x = ev.clientX - r.left;
   if (!tgeo) return 0;
+  const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width;
   const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad)) * tgeo.last);
   return Math.max(0, Math.min(tgeo.end, t));
 }
 tl.addEventListener("pointerdown", (e) => {
   if (S.editing) return;
   tl.setPointerCapture(e.pointerId);
+  // the tooltip would cover the board you're dragging to see: put it away until you let go
+  const w = $("timeline-wrap"), tip = w.dataset.tooltip;
+  if (tip) { delete w.dataset.tooltip; tl.addEventListener("lostpointercapture", () => { w.dataset.tooltip = tip; }, { once: true }); }
   S.replay = null; S.viewTurn = turnAt(e); S.anim = null; updateHint();
 });
 tl.addEventListener("pointermove", (e) => {
@@ -1742,6 +1753,7 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat && now - lastKeyAct < HOLD_MS) return;
   lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
+  if (a === "wait" && S.mode === "play") localStorage.setItem("tc:waited", "1");
   if (PAD.includes(a)) comeBack();
   act(a);
 });

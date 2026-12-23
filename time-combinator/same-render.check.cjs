@@ -23,7 +23,7 @@ for(const [id,given] of cases){
   for(const [ti,tape] of sol.entries())for(const a of tape){await p.keyboard.press(K[a]);await p.waitForTimeout(40);const r=await p.evaluate(grab);if(ti===sol.length-1)live[r.turn]=r;await p.waitForTimeout(200);}
   await p.waitForTimeout(300);
   if(!await p.evaluate(()=>!!__tc.S.game.solved)){bad++;console.log(id,given?'(extra)':'','did not solve');continue;}
-  await p.click('#card button:has-text("watch it")');
+  await p.click('#card button:has-text("hide")');
   const rep={};let last=null,laps=0,n=0;const T0=Date.now();
   while(Date.now()-T0<20000&&laps<2){
     let r=await p.evaluate(grab);
