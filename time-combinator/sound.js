@@ -48,7 +48,7 @@ function load(id) {
   return (buffers[id] ??= fetch(new URL(`sounds/${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
 }
 // Mike's picks: a carabiner to pick up, a power cell going in, a pedal's two halves for a plate, a servo for a step
-const PICKS = ["chk-e", "battery-in", "plate-on", "plate-off", "step"];
+const PICKS = ["chk-e", "battery-in", "plate-on", "plate-off"];
 localStorage.removeItem("tc:pickup"); // from when there were five to try
 PICKS.forEach(load);
 export function sample(id, vol) {
@@ -196,7 +196,6 @@ function mystic(fs, at, bend = 1) {
 Object.assign(themes.glass, {
   battery: () => sample("battery-in", 0.45),
   // it plays on every move, so it stays quiet
-  step: () => sample("step", 0.16),
   // one soft brush stroke with a little weight under it (Mike: "more brushy")
   push: () => { noise(0.13, { freq: 1300, freq1: 700, q: 0.5, vol: 0.14, attack: 0.025 }); tone(150, 110, 0.08, { vol: 0.07, attack: 0.01 }); },
   plateDown: () => sample("plate-on", 0.6),

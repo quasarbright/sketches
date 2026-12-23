@@ -1,0 +1,737 @@
+// The levels, in order. Map key (engine.js parseLevel has the full list):
+//   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
+//   k key  b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
+//   p/q plate  D/E door  1/2 lock  s/t socket (teal/blue: each opens only doors of its own color)
+// Every level has an intended solution, one tape per stretch of your life. tools/check-levels.mjs
+// checks it works, that one fewer trip back can't do it, and that every helper is needed.
+const rep = (a, n) => Array(n).fill(a);
+
+export const LEVELS = [
+  {
+    id: "head-start",
+    chapter: "Echoes",
+    name: "Head Start",
+    map: `
+###########u##
+#......S...FG#
+#########.####
+#########.####
+##############
+@ 6`,
+    // Closing Time without the portal, starting halfway (Mike): close enough to walk out before the
+    // gate shuts. The empty side branch is where the portal goes in the next level
+    solution: [
+      [...rep("right", 5)],
+    ],
+  },
+  {
+    id: "closing-time",
+    chapter: "Echoes",
+    name: "Closing Time",
+    map: `
+###########u##
+#S.........FG#
+#########.####
+#########P####
+##############
+@ 6`,
+    // the gate shuts at t=6, before you can walk there. The portal down the side branch sends you
+    // back to t=0 close enough to make it
+    solution: [
+      [...rep("right", 8), "down", "down"],
+      ["up", "up", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "paperweight",
+    chapter: "Echoes",
+    name: "Paperweight",
+    map: `
+##########
+#S.pc....#
+#........#
+#........#
+####D#####
+####G#####`,
+    // the room of the next three levels, with no portal yet (Mike): the plate only opens the door
+    // while something's on it, so go round the crate and push it left onto the plate
+    solution: [
+      ["down", ...rep("right", 4), "up", "left", ...rep("down", 4)],
+    ],
+  },
+  {
+    id: "one-plate",
+    chapter: "Echoes",
+    name: "One Plate",
+    // the room of Stand-in and Two Plates, with one plate and one portal (Mike): your past self holds
+    // the plate long enough for you to walk out, then goes back into the portal
+    map: `
+##########
+#S.p.....#
+#........#
+#P.......#
+####D#####
+####G#####`,
+    solution: [
+      ["right", "right", ...rep("wait", 4), "down", "down", "left", "left"],
+      [...rep("right", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "stand-in",
+    chapter: "Echoes",
+    name: "Stand-in",
+    map: `
+##########
+#S.pc.p..#
+#........#
+#P.......#
+####D#####
+####G#####`,
+    // two plates and only one trip back, with the crate where Paperweight has it (Mike): it holds one
+    // plate, your past self holds the other
+    solution: [
+      [...rep("right", 4), "left", "left", "wait", "wait", "down", "down", "left", "left"],
+      [...rep("right", 3), ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "two-plates",
+    chapter: "Echoes",
+    name: "Two Plates",
+    // three stretches of you: one per plate, one to walk through. Portals are single use, so it takes two
+    map: `
+##########
+#S.p..p..#
+#........#
+#P...P...#
+####D#####
+####G#####`,
+    solution: [
+      ["right", "right", "wait", "wait", "down", "down", "right", "right"],
+      ["up", "up", "right", "wait", ...rep("left", 5), "down", "down"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "threshold",
+    chapter: "Echoes",
+    name: "Threshold",
+    map: `
+############
+#.....S..DG#
+#P#####p####
+############`,
+    // the plate is by the door and the portal is down a long hallway, one tile wide. Your past self has
+    // to hold the plate until you've walked the whole hallway: leave any sooner and the two of you
+    // meet in the middle, and neither can get by
+    solution: [
+      ["right", "down", ...rep("wait", 7), "up", ...rep("left", 6), "down"],
+      ["up", ...rep("right", 9)],
+    ],
+  },
+  {
+    id: "battery",
+    chapter: "Echoes",
+    name: "Battery",
+    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
+    // as the door shuts and is crushed. So your past self powers it and you, already back near the
+    // door, walk through
+    map: `
+########
+#Sbs...#
+#......#
+#####DP#
+#####G##`,
+    solution: [
+      [...rep("right", 5), "down", "down"],
+      ["up", "left", "down", "down"],
+    ],
+  },
+  {
+    id: "relay",
+    chapter: "Helpers",
+    name: "Relay",
+    map: `
+##########
+#S.p...q.#
+#........#
+#P########
+#.D.E.G###
+##########`,
+    // one past self holds the teal plate while you go through the teal door, then walks over and
+    // holds the blue plate for the blue door
+    solution: [
+      ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
+      ["down", "wait", "right", "right", ...rep("wait", 3), "right", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "last-call",
+    chapter: "Helpers",
+    name: "Last Call",
+    map: `
+#######u##
+#S.p...F.#
+########.#
+#G..D...P#
+##########
+@ 10`,
+    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
+    // you go for the door straight away, and your past self leaves the plate the moment you're through
+    solution: [
+      ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
+      [...rep("left", 7)],
+    ],
+  },
+  {
+    id: "airlock",
+    chapter: "Helpers",
+    name: "Airlock",
+    map: `
+###########
+#S.p......#
+#.........#
+#P###D#####
+####...q###
+####P#E####
+######G####`,
+    // three stretches of you. The first holds the teal plate so the second can get into the airlock;
+    // the second holds the blue plate inside it, then takes the inner portal; the third comes out
+    // of that portal inside the airlock at t=0 and leaves through the blue door
+    solution: [
+      ["right", "right", ...rep("wait", 5), "left", "left", "down", "down"],
+      ["up", ...rep("right", 4), "down", "down", "right", "right", ...rep("wait", 4), "left", "left", "left", "down"],
+      ["up", ...rep("wait", 8), "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "blink",
+    chapter: "Helpers",
+    name: "Blink",
+    map: `
+##########
+#S.c.q..s#
+#........#
+##v####E##
+##P.DG#b##
+##########
+@ 1`,
+    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
+    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
+    // one way, so you can't come back up to hold it yourself)
+    solution: [
+      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
+      ["right", ...rep("wait", 11), "right", "right"],
+    ],
+  },
+  {
+    id: "parcel",
+    chapter: "Currents",
+    name: "Parcel",
+    map: `
+########
+#S.c>>v#
+#.####v#
+#.####p#
+#DG#####`,
+    // no portal: push the crate onto the belt and it carries it round the corner onto the plate,
+    // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
+    solution: [
+      ["right", "right", "left", "left", "down", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "walkway",
+    chapter: "Currents",
+    name: "Walkway",
+    map: `
+##########u##
+#S........FG#
+#.########.##
+#>>>>>>>>>^##
+#############
+@ 9`,
+    // the straight path reaches the gate a turn late. Walking along the belt moves you two tiles a
+    // turn, so the longer way round is faster
+    solution: [
+      ["down", "down", ...rep("right", 4), "up", "up", "right"],
+    ],
+  },
+  {
+    id: "logjam",
+    chapter: "Currents",
+    name: "Logjam",
+    map: `
+#########
+#S......#
+##cc#####
+#<<<G####
+#########`,
+    // the belt carries you away from the flag unless both tiles behind you are jammed, so both crates have
+    // to go on it. Brake is the same belt with one crate too few
+    solution: [
+      ["right", "right", "down", "up", "left", "down", "wait", "up", "right", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "brake",
+    chapter: "Currents",
+    name: "Brake",
+    map: `
+#########
+#S.....P#
+##.c#####
+#<<<G####
+#########`,
+    // walking up a belt goes nowhere unless the tile behind you is jammed. The crate jams the end,
+    // your past self jams the next tile, and you walk over them to the flag
+    solution: [
+      ["right", "right", "down", "left", "down", "wait", "wait", "up", "up", ...rep("right", 5)],
+      [...rep("left", 4), "down", "down", "right"],
+    ],
+  },
+  {
+    id: "valve",
+    chapter: "Currents",
+    name: "Valve",
+    map: `
+########
+#Sp...P#
+###D####
+###↑####
+###↑####
+###D####
+###G####`,
+    // one teal plate opens both doors and runs the belt between them, which carries you back up.
+    // Your past self holds the plate, lets go while you walk down the belt, then steps back on
+    solution: [
+      ["right", "wait", "wait", "wait", "right", "wait", "left", ...rep("right", 4)],
+      [...rep("left", 3), "down", "down", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "pileup",
+    chapter: "Currents",
+    name: "Pileup",
+    map: `
+#######
+#S.P.P#
+#c...##
+#<<<<G#
+#######`,
+    // the flag sits at the top of a belt three tiles long: you can only step onto the last tile
+    // and off to the flag if the three below you are jammed. One crate, so two of them are you
+    solution: [
+      ["down", "right", "down", "up", "up", "up", "right"],
+      ["up", "down", "down", "up", "right", "up", "right"],
+      ["left", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "keepsake",
+    chapter: "Heirlooms",
+    name: "Keepsake",
+    map: `
+###########
+#S......k##
+#.####u####
+#.....F1.DG
+#P#########
+###########
+@ 8`,
+    // the key is far away and the gate shuts early. Carry the key into the portal: you come out at
+    // t=0 still holding it, in time to reach the lock
+    solution: [
+      [...rep("right", 7), ...rep("left", 7), "down", "down", "down"],
+      ["up", ...rep("right", 9)],
+    ],
+  },
+  {
+    id: "keepsake-battery",
+    chapter: "Heirlooms",
+    name: "Keepsake ∞",
+    map: `
+###########
+#S......b##
+#.####u####
+#.....Fs.DG
+#P#########
+###########
+@ ∞ 8`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 7), ...rep("left", 7), "down", "down", "down"],
+      ["up", ...rep("right", 9)],
+    ],
+  },
+  {
+    id: "loan",
+    chapter: "Heirlooms",
+    name: "Loan",
+    map: `
+##########
+#S.L....P#
+#######..#
+#GD1.....#
+##########`,
+    // two locks, one key, and the key is already in one of them. Take it out and carry it back, then put it
+    // in the other lock before your past self gets to the first: it has to wait for you
+    solution: [
+      ["right", ...rep("wait", 7), ...rep("right", 6)],
+      ["down", "down", ...rep("left", 7)],
+    ],
+  },
+  {
+    id: "loan-battery",
+    chapter: "Heirlooms",
+    name: "Loan ∞",
+    map: `
+##########
+#S.A....P#
+#######..#
+#GDs.....#
+##########
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys).
+    // The door is only open while both are in, so your past self also has to wait until you're through
+    solution: [
+      ["right", ...rep("wait", 8), ...rep("right", 6)],
+      ["down", "down", ...rep("left", 7)],
+    ],
+  },
+  {
+    id: "handoff",
+    chapter: "Heirlooms",
+    name: "Handoff",
+    map: `
+##########
+#Sbs..t..#
+#....P...#
+#...#D#..#
+#...#.#..#
+#...#E#..#
+#####G####`,
+    // one battery, two sockets, and the doors only open from the portal. Your past self powers teal
+    // while you step into the first door, takes the battery back out and carries it to blue while
+    // you wait between the doors
+    solution: [
+      ["right", "right", "right", "left", "right", "right", "right", "down", "left"],
+      ["wait", "down", "down", "wait", "wait", "wait", "wait", "down", "down"],
+    ],
+  },
+  {
+    id: "spare",
+    chapter: "Heirlooms",
+    name: "Spare",
+    map: `
+##########
+#Sbs.....#
+#.....tP.#
+#...#D#..#
+#...#E#..#
+#...#.#..#
+#####G####
+@ 6`,
+    // the doors are back to back, so teal and blue must be on at the same time, and there's one
+    // battery. Your past self powers teal, takes the battery back out and carries it into the
+    // portal; you come out holding it and power blue, so the one battery is in both sockets at once
+    solution: [
+      ["right", "right", "down", "up", "right", "right", "right", "right", "down"],
+      ["left", "left", "down", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "overcast",
+    chapter: "Heirlooms",
+    name: "Overcast",
+    map: `
+#######
+#....##
+#.#Sq##
+#Pc.###
+##Dp###
+##E####
+#uF####
+##G####
+#######
+@ 7`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["wait", "down", "up", "right", "wait", "up", ...rep("left", 3), "down", "down"],
+      ["right", "wait", "down", "wait", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "hold-the-door",
+    chapter: "Heirlooms",
+    name: "Hold the Door",
+    map: `
+#######
+#S.Dk2#
+#P#####
+#pEG###
+#######`,
+    // the plate is down past the portal, so only you (after the jump back) can hold the teal door.
+    // Your past self has to walk into the shut door on faith, fetch the key and latch the exit for you
+    solution: [
+      ["right", "right", "right", "right", "left", "left", "left", "left", "down"],
+      ["down", ...rep("wait", 7), "right", "right"],
+    ],
+  },
+  {
+    id: "hold-the-door-battery",
+    chapter: "Heirlooms",
+    name: "Hold the Door ∞",
+    map: `
+#######
+#S.Dbt#
+#P#####
+#pEG###
+#######
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      ["right", "right", "right", "right", "left", "left", "left", "left", "down"],
+      ["down", ...rep("wait", 7), "right", "right"],
+    ],
+  },
+  {
+    id: "courier",
+    chapter: "Heirlooms",
+    name: "Courier",
+    map: `
+############
+#S.....D..k#
+#.#p####.###
+#P######.u##
+#######P.F2#
+##########E#
+##########G#
+@ 4`,
+    // three stretches of you. The first holds the plate so the second can fetch the key and carry it
+    // into the far portal; the third comes out of that portal at t=0 holding it, in time to beat the gate
+    solution: [
+      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "courier-battery",
+    chapter: "Heirlooms",
+    name: "Courier ∞",
+    map: `
+############
+#S.....D..b#
+#.#p####.###
+#P######.u##
+#######P.Ft#
+##########E#
+##########G#
+@ ∞ 4`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "ballast",
+    chapter: "Heirlooms",
+    name: "Ballast",
+    map: `
+#########
+#S..s..P#
+##.####.#
+#<<DG##.#
+#.#####.#
+#b......#
+#########
+@ ∞`,
+    // your past self jams the belt for you, and can only get to the battery after that. So the battery that
+    // opens your door is one it hasn't picked up yet
+    solution: [
+      ["right", "down", "down", ...rep("wait", 8), "down", "down", ...rep("right", 6), ...rep("up", 4)],
+      [...rep("left", 5), "wait", "down", "down", "right", "right"],
+    ],
+  },
+  {
+    id: "daisy-chain",
+    chapter: "Paradoxes",
+    name: "Daisy Chain",
+    map: `
+#######
+#S.Dq##
+#P#####
+#.p.P##
+###E###
+###G###`,
+    // the loops chain backwards: your middle self holds the teal door open for your first self, on
+    // the way in and back, so your first self can hold the blue plate that opens the exit for you
+    solution: [
+      [...rep("right", 6), ...rep("left", 3), "down"],
+      ["down", "right", ...rep("wait", 9), "right", "right"],
+      ["left", ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "twin-locks",
+    chapter: "Paradoxes",
+    name: "Twin Locks",
+    map: `
+##########
+#S.......#
+#........#
+#..1.1..k#
+#P.......#
+######D###
+######G###`,
+    // two locks, one key. Come back out holding the key and put it in one lock while your past self
+    // is still fetching that same key for the other: for a moment the one key is in both. Once the
+    // door has latched, your past self takes a key back out and carries it into the portal
+    solution: [
+      [...rep("right", 7), "down", "down", ...rep("left", 4), "right", "down", ...rep("left", 4)],
+      ["right", "right", "up", "down", "right", "right", "right", ...rep("wait", 5), "down", "down"],
+    ],
+  },
+  {
+    id: "twin-locks-battery",
+    chapter: "Paradoxes",
+    name: "Twin Locks ∞",
+    map: `
+##########
+#S.......#
+#........#
+#..s.s..b#
+#P.......#
+######D###
+######G###
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 7), "down", "down", "left", "left", "left", "wait", "right", "left", "down", ...rep("left", 4)],
+      ["up", "right", "right", "down", ...rep("right", 3), ...rep("wait", 5), "down", "down"],
+    ],
+  },
+  {
+    id: "jinn",
+    chapter: "Paradoxes",
+    name: "Jinn",
+    map: `
+#############
+#S..........#
+###########.#
+####1.k.1...#
+######P#D####
+#######uF####
+########G####
+@ 11`,
+    // the locks have to latch early, before the gate shuts, and you're the only one near them in
+    // time. So you fill both: the key you came back with, then the level's key before your past self
+    // gets to it. Your past self finds the second lock full, takes that key and carries it in, so
+    // the key you came back with was never made by anyone
+    solution: [
+      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
+      ["up", "left", "left", "right", "right", "right", "right", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "jinn-battery",
+    chapter: "Paradoxes",
+    name: "Jinn ∞",
+    map: `
+#############
+#S..........#
+###########.#
+####s.b.s...#
+######P#D####
+#######uF####
+########G####
+@ ∞ 11`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
+      ["up", "up", "left", "left", ...rep("right", 4), "down", "down", "down"],
+    ],
+  },
+  {
+    id: "ouroboros",
+    chapter: "Paradoxes",
+    name: "Ouroboros",
+    map: `
+#############
+#S.....k....#
+#...........#
+#..1..1..1..#
+#P.........P#
+######D######
+######G######`,
+    // three locks, one key, two trips back: for a moment the same key is in all three. Each of your
+    // past selves takes a key back out once the door has latched, and carries it into its portal
+    solution: [
+      [...rep("right", 8), "down", "down", "down", "up", "down", ...rep("left", 8)],
+      ["up", "right", "right", "up", ...rep("wait", 6), "down", "up", ...rep("right", 8), "down", "down"],
+      [...rep("left", 5), "up", ...rep("wait", 4), "down", "down", "down"],
+    ],
+  },
+  {
+    id: "ouroboros-battery",
+    chapter: "Paradoxes",
+    name: "Ouroboros ∞",
+    map: `
+#############
+#S.....b....#
+#...........#
+#..s..s..s..#
+#P.........P#
+######D######
+######G######
+@ ∞`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      [...rep("right", 8), "down", "down", "down", "up", "down", ...rep("left", 8)],
+      ["up", "right", "right", "up", ...rep("wait", 6), "down", "up", ...rep("right", 8), "down", "down"],
+      [...rep("left", 5), "up", "wait", "wait", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "low-tide",
+    chapter: "Paradoxes",
+    name: "Low Tide",
+    map: `
+########
+#PE.D.G#
+###E####
+###.Cq##
+###..S##
+########`,
+    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
+    solution: [
+      ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
+      ["wait", ...rep("right", 5)],
+    ],
+  },
+  {
+    id: "all-hands",
+    chapter: "Paradoxes",
+    name: "All Hands",
+    map: `
+##########
+#P.S...sP#
+##.###t#.#
+#<<DEG##.#
+#.######.#
+#b.......#
+##########
+@ ∞`,
+    // all at once: one of you jams the belt, one keeps teal powered, and you power blue, with the same battery
+    // in both sockets while the first of you hasn't even reached it
+    solution: [
+      ["left", "down", "down", ...rep("wait", 14), "down", "down", ...rep("right", 7), ...rep("up", 4)],
+      ["left", ...rep("wait", 14), "left", "right", ...rep("left", 6)],
+      ["wait", "wait", ...rep("right", 5), "down", "up", ...rep("left", 4), "down", "down", "right", "right", "right"],
+    ],
+  },
+];
