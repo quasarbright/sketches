@@ -56,7 +56,7 @@ function look() {
     if (seen(document.querySelector("#fyRow"))) for (const i of [fx, fy]) if (i.clientWidth < 30) bad.push(`${what}: no room to type a function`);
   };
   // the longest hint, the one while you're looking around with the mouse
-  if (!matchMedia("(pointer: coarse)").matches) document.querySelector("#hint").innerHTML = "<kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Ctrl</kbd> up and down · <kbd>Shift</kbd> fast · <kbd>F</kbd> walk · <kbd>P</kbd> next place";
+  if (!matchMedia("(pointer: coarse)").matches) document.querySelector("#hint").innerHTML = "<kbd>WASD</kbd> fly · <kbd>Space</kbd>/<kbd>Ctrl</kbd> up and down · <kbd>Shift</kbd> fast · <kbd>F</kbd> walk · <kbd>P</kbd> <kbd>N</kbd> previous, next lens";
   const small = seen(document.querySelector("#more"));
   for (const open of small ? [false, true] : [false]) {
     if (open) document.querySelector("#more").click();

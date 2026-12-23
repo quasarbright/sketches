@@ -170,8 +170,8 @@ test("every lens and every morph frame is centered on the eye", () => {
 test("the shaders add nothing to y: lens, sky and earth all use the eye-centered mapping", () => {
   const src = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   assert.match(src, /return vec4\(mv\.x \/ lensHalf\.x \* \(w \/ g\.x\), sy \* mv\.y \/ lensHalf\.y, zl \* w, w\);/);
-  assert.match(src, /vNdc\.y \* skyHalf\.y \* skyG\.y, -/);
-  assert.match(src, /vNdc\.y \* earthHalf\.y \* earthG\.y, -/);
+  assert.match(src, /vec3\(vNdc \* lensHalf \* skyG, -/);
+  assert.match(src, /vNdc \* lensHalf \* earthG, -/);
   assert.doesNotMatch(src, /lensShift|sensorShift/i);
 });
 
@@ -268,7 +268,7 @@ test("the sphere lens maps longitude across and latitude up, everywhere it draws
   assert.match(MAIN, /float lon = atan\(d\.x, -d\.z\), lat = asin\(clamp\(d\.y \/ r, -1\.0, 1\.0\)\);/);
   assert.match(MAIN, /return vec4\(lon \/ sph\.y, lat \/ sph\.z,/);
   // the sky and the ground behind use one function for a pixel's direction
-  assert.equal((MAIN.match(/spherePix\(vNdc, /g) || []).length, 2);
+  assert.equal((MAIN.match(/spherePix\(vNdc, /g) || []).length, 4);
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.match(html, /id="aw" min="10" max="360"/, "all the way around");
   assert.match(html, /id="ah" min="10" max="180"/, "straight down to straight up");
@@ -279,7 +279,7 @@ test("the sphere lens maps longitude across and latitude up, everywhere it draws
 // Mike, 2026-11-21: hide where the ground ends when flying high. Everything lensified fades into
 // the haze, and the sky below the horizon is the same haze, so the 4 km edge of the ground is
 // already sky-colored. In every place, the haze must end before the ground does.
-import { PLACES, pickPlace, nextPlace } from "./places.mjs";
+import { PLACES, pickPlace } from "./places.mjs";
 const WORLDS = await Promise.all(PLACES.map(async (p) => ({ ...p, look: await p.load() })));
 test("in every place the far ground fades into the same haze the sky shows below the horizon", () => {
   const HTML = readFileSync(new URL("./index.html", import.meta.url), "utf8");
@@ -310,7 +310,6 @@ test("each load opens a random place, never the last one, and a link opens the o
   assert.notEqual(pickPlace("nowhere", "square"), "square");
   for (let k = 0; k < 9; k++) assert.equal(pickPlace(null, "tracks", ["shrine"], () => k / 9), "square", "too slow here: left out");
   assert.equal(pickPlace(null, "square", ["shrine", "tracks"], () => 0), "shrine", "unless there's nothing else");
-  assert.equal(new Set(ids.map(nextPlace)).size, ids.length, "P goes through all of them");
 });
 
 test("every place has everything the page asks of it", () => {
@@ -391,8 +390,8 @@ test("the fisheye places a direction by its angle from straight ahead, and lat-l
 // slider moves (the numbers keep one width, and the "behind you" sentence is always there).
 test("the fisheye leaves pixels past 180° dark and its caption never rewraps mid-drag", () => {
   assert.match(MAIN, /bool fishOut\(vec2 ndc, vec3 sph\) \{ return sph\.x > 1\.5 && length\(ndc \* sph\.yz\) > /);
-  assert.match(MAIN, /if \(fishOut\(vNdc, sph\)\) c = /);
-  assert.match(MAIN, /if \(sd\.y > -1e-4 \|\| fishOut\(vNdc, earthSphere\)\) discard;/);
+  assert.match(MAIN, /if \(fishOut\(vNdc, vec3\(2\.0, lensFE\)\)\) c = /);
+  assert.match(MAIN, /if \(sd\.y > -1e-4 \|\| \(lensW\.z >= 1\.0 && fishOut\(vNdc, vec3\(2\.0, lensFE\)\)\)\) discard;/);
   assert.match(MAIN, /<b>\$\{state\.fw\}° × .*More than 180° across or up and down, it sees behind you\.`;/);
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   // the caption hangs from the bottom with nothing under it that could move
@@ -402,10 +401,17 @@ test("the fisheye leaves pixels past 180° dark and its caption never rewraps mi
 });
 
 // Mike, 2026-11-26: "When we switch lenses, make the rays lerp". Switching between kinds of lens
-// (f(z), lat-long, fisheye) blends every point from where the old lens draws it to where the new
-// one does, and the side view's rays slide from the old paths to the new ones.
-test("switching kinds of lens blends the picture and the side view's rays", () => {
-  assert.match(MAIN, /ndc \+= w \* c\.xy \/ max\(c\.w, 1e-6\); wsum \+= w;/);
+// (f(z), lat-long, fisheye) bends the picture from the old lens to the new one, and the side view's
+// rays slide from the old paths to the new ones. Mike, 2026-12-22: the sky faded from one lens's
+// picture to the other's instead of bending, so the sky now looks up its direction in the same
+// partway lens that draws everything else.
+test("switching kinds of lens bends the picture, sky and all, and the side view's rays", () => {
+  assert.match(MAIN, /vec2 q = lensReach\(mv\.xyz, /);
+  assert.match(MAIN, /return vec4\(lensAngle\(mv\.xyz\), /);
+  assert.match(MAIN, /return lensAngle\(d\) - ndc;/);
+  assert.match(MAIN, /return d\.xy - ndc \* lensReach\(d, /);
+  assert.match(MAIN, /skyRot \* unmix\(vNdc\)/);
+  assert.doesNotMatch(MAIN, /c \+= \w+\.\w \* skyColor/, "no fading between two skies");
   // Pam: a switch mid-blend starts from the mix on screen, never from an end lens
   assert.match(MAIN, /if \(target !== kindTarget\) \{ kindFrom\.copy\(W\); kindTarget = target; kindT0 = now; \}/);
   assert.match(MAIN, /for \(let i = 0; i < rayPos\.length; i\+\+\) rayPos\[i\] \+= w \* sd\.rays\[i\];/);
@@ -417,4 +423,21 @@ test("switching kinds of lens blends the picture and the side view's rays", () =
 test("an f(z) morph slides each ray's height, H·g(z), not just its shape", () => {
   assert.match(MAIN, /shown\[i\] = \(from\[i\] \* fromH \* \(1 - k\) \+ to\[i\] \* toH \* k\) \/ shownH;/);
   assert.match(MAIN, /lensUniforms\.lensHalf\.value\.set\(shownH \* camera\.aspect, shownH\);/);
+});
+
+// Mike, 2026-12-22: "slash across the screen". The sky was drawn as two triangles, and the seam
+// between them showed as a thin line along the screen's diagonal. One triangle has no seam.
+test("the sky and the earth are one triangle each", () => {
+  const xy = MAIN.match(/const skyGeo = new THREE\.BufferGeometry\(\).*new Float32Array\(\[([^\]]+)\]\)/)[1].split(",").map(Number);
+  assert.equal(xy.length, 9);
+  const [a, b, c] = [0, 3, 6].map((i) => xy.slice(i, i + 2));
+  const side = (p, q, x, y) => (q[0] - p[0]) * (y - p[1]) - (q[1] - p[1]) * (x - p[0]);
+  for (const x of [-1, 1]) for (const y of [-1, 1]) assert.ok(side(a, b, x, y) >= 0 && side(b, c, x, y) >= 0 && side(c, a, x, y) >= 0, `covers ${x}, ${y}`);
+});
+
+// Mike, 2026-12-22: "make p/n do prev/next perspective instead of place switcher"
+test("P and N step through the lenses, and the hints say so", () => {
+  assert.match(MAIN, /stepLens\(e\.code === "KeyN" \? 1 : -1\)/);
+  assert.equal(MAIN.match(/\$\{kbd\("P"\)\} \$\{kbd\("N"\)\} previous, next lens/g).length, 2);
+  assert.doesNotMatch(MAIN + readFileSync(new URL("./index.html", import.meta.url), "utf8"), /next place|somewhere else \(P\)/);
 });

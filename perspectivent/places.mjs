@@ -14,4 +14,3 @@ export function pickPlace(asked, last, slow = [], random = Math.random) {
   const from = ok.length ? ok : fresh;
   return from[Math.min(from.length - 1, Math.floor(random() * from.length))];
 }
-export const nextPlace = (id) => PLACES[(PLACES.findIndex((p) => p.id === id) + 1) % PLACES.length].id;

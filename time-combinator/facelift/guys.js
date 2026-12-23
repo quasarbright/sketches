@@ -59,12 +59,12 @@ export const GUYS = {
     },
   },
 };
-export function drawGuy(c, g, o, { meter, key, T }) {
+export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   const col = (d, s = 78) => `hsl(${o.hue}, ${s}%, ${65 + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape()); }
   g.paint(c, D, col);
-  if (o.batts > 0) meter(c, ...g.charge, o.batts, o.max, "#86d95f");
+  if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);
 }

@@ -1,15 +1,17 @@
 # Makes facelift/main.js and index.html from the live game, so the mocks run the real rules and levels.
-# Run again after the game changes: python3 build.py
-import re, pathlib
-here = pathlib.Path(__file__).parent; src = here.parent
-m = (src / "main.js").read_text()
+# It starts from the game as it was at REV, so the live game can move on without breaking the mocks.
+import re, pathlib, subprocess
+here = pathlib.Path(__file__).resolve().parent
+REV = "4926189"
+live = lambda f: subprocess.check_output(["git", "show", f"{REV}:time-combinator/{f}"], cwd=here, text=True)
+m = live("main.js")
 def sub(a, b, n=1):
     global m
     assert m.count(a) >= 1, a[:80]
     m = m.replace(a, b) if n == 0 else m.replace(a, b, n)
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
-for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", (src / f).read_text()))
+for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", live(f)))
 sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
@@ -25,7 +27,27 @@ sub('function drawCopy(ctx, c, px, py, s, o) {', '''function drawCopy(ctx, c, px
   return;''')
 sub('ctx.strokeStyle = on ? P.pale : P.main; ctx.globalAlpha = 1;', 'ctx.strokeStyle = K.light ? (on ? P.main : P.mid) : on ? P.pale : P.main; ctx.globalAlpha = 1;')
 sub('({ cell: .18, plate: .3 }','({ cell: .42, plate: .4 }')
-sub('ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4;', 'ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .8;')
+# where a past self is headed: faint footprints, so only wires are dotted lines
+a = m.index("      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4;"); z = m.index("    // knocked off course")
+m = m[:a] + """      const pts = [];
+      for (let t = turn; t < d.forecast.frames.length; t++) {
+        const fc = d.forecast.frames[t].copies[c.k];
+        if (!fc || !fc.here) break;
+        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .62) * s, q = pts[pts.length - 1];
+        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
+      }
+      ctx.fillStyle = colorAt(c.k, c.local); ctx.globalAlpha = .5;
+      for (let i = 1; i < pts.length; i++) {
+        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.hypot(bx - ax, by - ay) / s, ux = (bx - ax) / s / n, uy = (by - ay) / s / n;
+        for (let j = 1; j <= Math.round(n * 3); j++) {
+          const k = (j - .5) / Math.round(n * 3), side = (i * 3 + j) % 2 ? 1 : -1;
+          ctx.save(); ctx.translate(ax + (bx - ax) * k - uy * side * s * .075, ay + (by - ay) * k + ux * side * s * .075); ctx.rotate(Math.atan2(uy, ux));
+          ctx.beginPath(); ctx.ellipse(s * .025, 0, s * .055, s * .036, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-s * .06, 0, s * .026, s * .028, 0, 0, 7); ctx.fill(); ctx.restore();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+""" + m[z:]
 sub('ctx.setLineDash([s * .02, s * .12]);', 'ctx.setLineDash(on ? [] : [s * .02, s * .13]);')
 # the floor and walls come from the world behind the board
 sub('''    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
@@ -83,7 +105,7 @@ sub('x = ev.clientX - r.left;\n  if (!tgeo)', 'x = (ev.clientX - r.left) / bigUI
 sub('// the whole window is the world', 'const bigUI = () => (innerWidth >= 1800 && innerHeight >= 950 ? Math.min(innerWidth / 1500, innerHeight / 860) : 1);\n// the whole window is the world')
 sub('function sizeBoard() {', 'function sizeBoard() {\n  document.documentElement.style.setProperty("--z", bigUI());')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
-h = (src / "index.html").read_text()
+h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
 h = h.replace('href="favicon', 'href="../favicon').replace('../shared/', '../../shared/').replace('href="style.css"', 'href="style.css" />\n  <link rel="stylesheet" href="look.css"')
 h = h.replace('family=Space+Grotesk:wght@400;600;700&', 'family=Space+Grotesk:wght@400;600;700&family=Outfit:wght@400;600;700;800&family=Fredoka:wght@400;500;600;700&family=Bricolage+Grotesque:wght@400;600;700;800&')

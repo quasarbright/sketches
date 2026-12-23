@@ -61,9 +61,8 @@
     #hud button:focus-visible, #hud input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
     .dock { display: contents; }
     .shade { inset: 0; transition: background .45s; background:
-      radial-gradient(ellipse 660px 330px at 0 0, rgba(var(--top),.84), rgba(var(--top),.7) 55%, transparent),
       linear-gradient(to top, rgba(var(--bot),.88), rgba(var(--bot),.72) 120px, rgba(var(--bot),.46) 200px, transparent 300px),
-      linear-gradient(to bottom, rgba(var(--top),.5), transparent 130px); }
+      linear-gradient(to bottom, rgba(var(--top),.8), rgba(var(--top),.74) 130px, rgba(var(--top),.52) 185px, rgba(var(--top),.24) 245px, rgba(var(--top),.07) 300px, transparent 345px); }
     .title { left: var(--in); top: 26px; margin: 0; font-size: 40px; line-height: 1; font-weight: 750; font-stretch: 118%; letter-spacing: -.02em; }
     .pv-hint { left: var(--in); top: 134px; font-size: 15px; white-space: nowrap; }
     .pv-hint kbd { font: 500 13px var(--font-mono); padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.2); border: 0; color: #fff; }
@@ -147,7 +146,7 @@
     /* small windows and phones: the sliders, caption and side view fold away behind a button */
     @media (max-width: 999px), (max-height: 599px) {
       #hud { --in: 16px; }
-      .shade { background: linear-gradient(to bottom, rgba(var(--top),.78), rgba(var(--top),.58) 140px, transparent 215px),
+      .shade { background: linear-gradient(to bottom, rgba(var(--top),.78), rgba(var(--top),.6) 135px, rgba(var(--top),.4) 170px, rgba(var(--top),.17) 210px, rgba(var(--top),.05) 245px, transparent 275px),
         linear-gradient(to top, rgba(var(--bot),.88), rgba(var(--bot),.76) 110px, transparent 200px); }
       .title { font-size: min(23px, 5.3vw); top: 22px; }
       .pv-hint { top: 116px; font-size: 14px; white-space: normal; text-shadow: 0 1px 4px rgba(0,0,0,.8); transition: opacity .4s; }
@@ -212,7 +211,7 @@
   <div id="hud">
     <div class="shade"></div>
     <h1 class="title">Perspectiven't</h1>
-    <button class="btn" id="placeBtn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Go somewhere else (P)">
+    <button class="btn" id="placeBtn" type="button" aria-haspopup="listbox" aria-expanded="false" title="Go somewhere else">
       <img id="placePic" alt="" /><span id="placeName"></span>
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
     <div class="pv-places" id="places" role="listbox" aria-label="places" hidden></div>
