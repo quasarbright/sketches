@@ -187,7 +187,7 @@ export function wallClock(ctx, L, s, t, back) {
     if (flat) return flat.clock(c, q, String(t), back);
     const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, "rgba(20,30,46,.35)"); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, LAB.bezel); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, "#0e1624");
     if (back) { c.fillStyle = "rgba(160,110,255,.35)"; c.beginPath(); c.roundRect(q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055); c.fill(); }
-    const lit = back ? "#e2ccff" : "#8df3ff", str = String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, "#1b2f44"); return; }
+    const lit = back ? "#e2ccff" : "#8df3ff", str = NEW ? String(t % 100).padStart(2) : String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, "#1b2f44"); return; }
     // the "t=" in plain type, the number in lit bars
     const h2 = .3, wide = str.length * h2 * .52 + (str.length - 1) * h2 * .27, all = .47 + wide; T(c, "t=", q.x - all / 2, q.y - .005, .4, lit, "left"); digits(c, str, q.x + all / 2 - wide / 2 + .02, q.y, h2, lit, "#1b2f44");
   });
@@ -199,6 +199,7 @@ const portalHole = (c) => {
   O(c, .5, .5, .5, .5, g); O(c, .5, .5, PR, PR, "#1e1145");
 };
 const portalEdge = (c, t) => {
+  if (NEW) t *= .4; // a slow waver, no pulse
   // tongues that lick around the rim, each layer going its own way
   const lick = (r, amp, w, col, k, sp) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, q = r + amp * (Math.sin(a * k + t * sp) * .6 + Math.sin(a * (k + 4) - t * sp * 1.4) * .4); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
   lick(PR + .012, .022, .085, "#6d28d9", 5, 2.6); lick(PR + .004, .017, .05, "#a855f7", 7, -3.2); lick(PR - .004, .01, .02, "#f0dcff", 6, 3.8);
@@ -218,13 +219,10 @@ const rimPath = (c, d, cut = 0) => { // clockwise from the middle of the top. cu
 };
 const rimLine = (c, d, w, f, cut) => { rimPath(c, d, cut); c.lineWidth = w; c.strokeStyle = f; c.lineJoin = "round"; c.stroke(); };
 const halo = (c, f, k, cut) => { if (k <= 0) return; c.save(); c.globalAlpha *= k; c.shadowColor = f; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .24; for (let n = 0; n < 2; n++) rimLine(c, .06, .08, f, cut); c.restore(); };
-// what slides to the corner is drawn after the tiles, so nothing next door cuts it off: over the cables on its way
-// there, and on top of everything once it's in place
-const later = [];
-const dock = (c, st, fn) => { if (!NEW || c.canvas.id !== "board" || !st) return fn(c); later.push({ m: c.getTransform(), a: c.globalAlpha, st, fn }); };
-export function docks(ctx, end) { for (const q of later) if (q.st >= 1 === end) { ctx.save(); ctx.setTransform(q.m); ctx.globalAlpha = q.a; q.fn(ctx); ctx.restore(); } if (end) later.length = 0; }
+const slot = (c, fn) => fn(c);
+const mixed = (k) => k * k * (3 - 2 * k);
 function frameTile(c, type, o, S, t) {
-  const st = o.stood || 0, q0 = st * st * (3 - 2 * st), go = (a, b) => a + (b - a) * q0, tint = DARK ? S.off : S.pale, bed = DARK ? "#161e2a" : "#dde4ec", steel = LAB.rim, hollow = "#0e1624", mid = BAND / 2, off = DARK ? S.cable : S.main, breathe = .85 + Math.sin(t * 3) * .15;
+  const st = o.stood || 0, q0 = st * st * (3 - 2 * st), go = (a, b) => a + (b - a) * q0, tint = DARK ? S.off : S.pale, bed = DARK ? "#161e2a" : "#dde4ec", steel = LAB.rim, hollow = "#0e1624", mid = BAND / 2, off = DARK ? S.cable : S.main, breathe = NEW ? .9 : .85 + Math.sin(t * 3) * .15; // steady: nothing pulses while it sits there
   // the sunken floor inside the rim
   const inside = (f, cut) => { rimPath(c, .02, cut); c.fillStyle = f; c.fill(); };
   // the rim leans in and brightens round whoever's there
@@ -234,13 +232,39 @@ function frameTile(c, type, o, S, t) {
     const k = o.press ?? (o.on ? 1 : 0), y = .475 + k * .05; if (k > 0) { c.save(); c.globalAlpha *= k; c.shadowColor = S.on; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .24; O(c, .5, .51, .44, .42, S.main); O(c, .5, .51, .44, .42, S.main); c.restore(); }
     O(c, .5, .54, .465, .435, LAB.base); O(c, .5, .505, .465, .435, steel); O(c, .5, .52, .4, .37, S.dark); O(c, .5, y, .4 - k * .015, .37 - k * .015, k > .5 ? S.on : S.main); O(c, .5, y + .004, .31, .28, k > .5 ? S.main : S.mid); return true;
   }
+  if (NEW && type === "socket") {
+    // the rim is a gauge that runs down with the battery. The battery itself makes way for whoever drives on
+    const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1))); halo(c, S.on, on ? .8 * breathe : 0); inside(tint);
+    rimLine(c, mid, BAND, S.dark); rimLine(c, mid, BAND - .035, on ? S.off : S.dim);
+    if (f) { c.save(); const q = 1 - E - mid, side = q * 2 - 1, len = side * 4 - .1; c.setLineDash([len * f, 9]); rimLine(c, mid, BAND - .035, S.on); c.restore(); }
+    if (on) hug(S.on);
+    if (q0 < 1) {
+      c.save(); c.globalAlpha *= 1 - q0; c.translate(.485, .5); c.scale(1.35 - q0 * .3, 1.35 - q0 * .3);
+      if (on) labBattery(c, -.015, 0, .4, o.power, o.max, o.level); else { R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, hollow); R(c, .18, -.042, .05, .084, .015, hollow); bolt(c, -.015, 0, .17, S.mid); }
+      c.restore();
+    }
+    return true;
+  }
+  if (NEW && type === "lock") {
+    // eight-sided and steel. The key goes straight in, so you see it end on, and it turns the middle of the lock with it
+    const k = o.litK ?? (o.inside || o.on ? 1 : 0), turn = o.turn ?? (o.inside ? 1 : 0), C8 = .25; halo(c, S.on, .8 * breathe * k, C8); inside(tint, C8);
+    rimLine(c, mid, BAND + .02, !DARK && k > .5 ? S.dark : LAB.base, C8); rimLine(c, mid, BAND - .015, steel, C8); rimLine(c, mid + .008, .062, S.dim, C8);
+    if (k > 0) { c.save(); c.globalAlpha *= k; if (!DARK) rimLine(c, mid, BAND - .015, S.main, C8); rimLine(c, mid + .008, .062, S.on, C8); c.restore(); }
+    if (st > 0 && k > 0) { c.save(); c.globalAlpha *= k; hug(S.on, C8); c.restore(); }
+    O(c, .5, .5, .25, .25, LAB.base); O(c, .5, .5, .23, .23, S.dim); if (k > 0) { c.save(); c.globalAlpha *= k; O(c, .5, .5, .23, .23, S.on); c.restore(); }
+    c.save(); c.translate(.5, .5); c.rotate(mixed(turn) * Math.PI / 2); if (o.inside) c.scale(1.12, 1.12);
+    const face = o.inside ? "#a9b7cb" : DARK ? "#77869e" : "#8593a8"; O(c, 0, 0, .178, .178, LAB.base); O(c, 0, 0, .162, .162, face);
+    if (!o.inside) { O(c, 0, -.045, .054, .054, hollow); P(c, [[-.025, -.03], [.025, -.03], [.046, .1], [-.046, .1]], hollow); }
+    else { R(c, -.03, -.13, .06, .26, .02, hollow); R(c, -.062, -.15, .124, .3, .055, "#7a5210"); R(c, -.04, -.128, .08, .256, .036, "#ffcf4d"); R(c, -.04, -.128, .032, .256, .016, "#ffe69a"); O(c, 0, 0, .058, .058, "#7a5210"); O(c, 0, 0, .036, .036, "#ffcf4d"); }
+    c.restore(); return true;
+  }
   if (type === "socket") {
     // the rim is a gauge that runs down with the battery, which is docked in the corner
     const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1))); halo(c, S.on, on ? .8 * breathe : 0); inside(tint);
     rimLine(c, mid, BAND, S.dark); rimLine(c, mid, BAND - .035, on ? S.off : off);
     if (f) { c.save(); const q = 1 - E - mid, side = q * 2 - 1, len = side * 4 - .1; c.setLineDash([len * f, 9]); rimLine(c, mid, BAND - .035, S.on); c.restore(); }
     hug(S.on);
-    dock(c, st, (c) => {
+    slot(c, (c) => {
     c.save(); c.translate(go(.485, NEW ? .185 : .215), go(.5, NEW ? .9 : .855)); c.scale(go(1.35, 1), go(1.35, 1));
     if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.265, -.16, .535, .32, .09, S.dark); R(c, -.245, -.14, .495, .28, .075, on ? S.main : off); c.restore(); }
     if (on) labBattery(c, -.015, 0, .4, o.power, o.max, o.level); else { R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, hollow); R(c, .18, -.042, .05, .084, .015, hollow); bolt(c, -.015, 0, .17, DARK ? S.on : S.mid); }
@@ -251,7 +275,7 @@ function frameTile(c, type, o, S, t) {
     const key_ = !!o.inside, lit = key_ || !!o.on, C8 = .25; halo(c, S.on, lit ? .8 * breathe : 0, C8); inside(tint, C8);
     rimLine(c, mid, BAND + .02, !DARK && lit ? S.dark : LAB.base, C8); rimLine(c, mid, BAND - .015, !DARK && lit ? S.main : steel, C8); rimLine(c, mid + .008, .062, lit ? S.on : off, C8); hug(S.on, C8);
     for (const a of [-3, -1, 1]) { c.save(); c.translate(.5, .5); c.rotate(a * Math.PI / 4); const x = lit ? .485 : .4; R(c, x, -.095, .15, .19, .035, LAB.base); R(c, x + .02, -.075, .11, .15, .025, lit ? S.main : "#a3b3c9"); c.restore(); }
-    dock(c, st, (c) => {
+    slot(c, (c) => {
     c.save(); c.translate(go(.5, NEW ? .165 : .19), go(.5, NEW ? .885 : .845)); c.scale(go(1.25, 1), go(1.25, 1));
     if (key_) { if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.24, -.15, .54, .3, .1, LAB.base); R(c, -.22, -.13, .5, .26, .085, S.main); c.restore(); } c.translate(go(0, .03), .015); c.scale(1, -1); key(c, 0, 0, .54, -Math.PI / 2); }
     else { O(c, 0, 0, .195, .195, LAB.base); O(c, 0, 0, .175, .175, off); O(c, 0, 0, .13, .13, DARK ? "#9aa9c0" : "#8593a8"); O(c, 0, -.035, .046, .046, hollow); P(c, [[-.021, -.02], [.021, -.02], [.04, .08], [-.04, .08]], hollow); }
@@ -318,8 +342,11 @@ const lab = {
     if (type === "plate") {
       // a big floor button
       if (STAND.track < .6 && SIT !== "top") c.translate(0, .04);
+      const lit = NEW ? o.press ?? (o.on ? 1 : 0) : 0; // pressed, its gray ring lights up in its color, so it shows round whoever is on it
+      if (lit > 0) { c.save(); c.globalAlpha *= lit * .88; c.shadowColor = S.on; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .22; for (let n = 0; n < 2; n++) O(c, .5, .53, .43, .39, S.main); c.restore(); }
       O(c, .5, .56, .43, .39, LAB.base); O(c, .5, .52, .43, .39, LAB.rim);
-      { const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09; O(c, .5, .53, .34, .3, S.dark); O(c, .5, y, .34 - k * .02, .3 - k * .03, k > .5 ? S.main : S.mid); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, S.on); } return;
+      if (lit > 0) { c.save(); c.globalAlpha *= lit; ring(c, .5, .52, .385, .345, .085, S.on); c.restore(); }
+      { const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09; O(c, .5, .53, .34, .3, NEW && DARK ? blend(S.dark, S.off, .6 * (1 - k)) : S.dark); O(c, .5, y, .34 - k * .02, .3 - k * .03, NEW ? blend(DARK ? S.dark : S.main, S.main, k) : k > .5 ? S.main : S.mid); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, NEW ? blend(DARK ? S.main : S.mid, S.on, k) : S.on); } return;
     }
     if (type === "door") {
       // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
@@ -378,6 +405,15 @@ const lab = {
       // a plastic storage tote
       R(c, .1, .16, .82, .8, .07, LAB.shadow); R(c, .08, .06, .84, .86, .08, "#c4601a"); R(c, .08, .06, .84, .56, .08, "#ffa54a"); R(c, .16, .13, .68, .42, .05, "#f0872a");
       R(c, .37, .7, .26, .1, .05, "#7c380a"); for (const x of [.17, .77]) R(c, x, .66, .06, .22, .02, "#a94e12"); return;
+    }
+    if (NEW && type === "belt" && o.col >= 0) {
+      // powered: dim and still while it's off, bright with a small bloom while it runs
+      const run = !!o.open, k = o.runK ?? (run ? 1 : 0), ph = (o.roll ?? 0) * .333; c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
+      const rails = (w, f, a) => { c.save(); c.globalAlpha *= a; c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.5, s * .405 - w / 2, 1.003, w); c.restore(); };
+      if (k > 0) rails(.2, S.on, .22 * k); rails(.09, blend(DARK ? S.off : S.dark, S.main, k), 1); c.fillStyle = LAB.beltBed; c.fillRect(-.5, -.36, 1.003, .72);
+      c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip();
+      for (let i = -2; i < 3; i++) { const x = i * .333 + ph, pts = [[x - .07, -.2], [x + .07, 0], [x - .07, .2]]; if (k > 0) for (const [w, a] of [[.24, .16], [.15, .3]]) { c.save(); c.globalAlpha *= a * k; line(c, pts, w, S.on); c.restore(); } line(c, pts, .075, blend(DARK ? blend(S.dark, S.off, .45) : S.dark, S.on, k)); }
+      c.restore(); return;
     }
     if (type === "belt") {
       const run = !(o.col >= 0) || o.open, ph = run && !o.icon ? (t * 1.2 % 1) * .333 : 0;
@@ -620,6 +656,9 @@ export const LOOK_ID = LOOKS[pick] ? pick : "lab";
 export const K = LOOKS[LOOK_ID];
 const GUY = LOOK_ID === "lab" ? (GUYS[new URLSearchParams(location.search).get("guy")] ?? GUYS[SIT] ?? GUYS.bot) : null;
 for (const g of ["bot", "mid", "top", "tall"]) Object.assign(GUYS[g], { tire: LAB.tire, tread: LAB.tread });
+const blend = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+// off is dim, on glows a little: `dim` is the color of anything switched off
+if (NEW) K.sets.forEach((s) => { s.dim = DARK ? blend(s.dark, s.off, .15) : s.main; s.cable = DARK ? s.dim : s.cable; });
 K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, paleHi: "#fff" }));
 
 // ?chest=t makes the robot wear the level's time instead of its own
@@ -642,7 +681,19 @@ const glide = (ctx, tag, x, y, to, ms, far = 1.01) => {
   if (!q || t - q.t > 400 || Math.abs(to - q.k) > far) { eased.set(id, { k: to, t }); return to; }
   const d = (t - q.t) / ms; q.k = to > q.k ? Math.min(to, q.k + d) : Math.max(to, q.k - d); q.t = t; return q.k;
 };
+const turned = new Map(), rolled = new Map();
 export const tile = (ctx, type, x, y, s, o = {}) => {
+  if (NEW && ctx.canvas.id === "board" && (type === "lock" || type === "belt")) {
+    const id = Math.round(x) + "," + Math.round(y), t = performance.now();
+    if (type === "belt") {
+      const k = glide(ctx, "run", x, y, o.open ? 1 : 0, 140), q = rolled.get(id) ?? { p: 0, t }; q.p = (q.p + Math.min(100, t - q.t) / 1000 * 1.2 * k) % 1; q.t = t; rolled.set(id, q);
+      return tile1(ctx, type, x, y, s, { ...o, runK: k, roll: q.p });
+    }
+    const litK = glide(ctx, "lit", x, y, o.on || o.inside ? 1 : 0, 260), stood = glide(ctx, "stood", x, y, o.stood ? 1 : 0, 170);
+    // whoever brings the key covers it, so it turns as they roll off
+    let q = turned.get(id); if (!q || t - q.t > 400) q = { k: o.inside && !o.stood ? 1 : 0, t }; if (!o.inside) q.k = 0; else if (!o.stood) q.k = Math.min(1, q.k + (t - q.t) / 380); q.t = t; turned.set(id, q);
+    return tile1(ctx, type, x, y, s, { ...o, litK, stood, turn: q.k });
+  }
   if (LOOK_ID !== "lab" || ctx.canvas.id !== "board" || !["socket", "lock", "cell"].includes(type)) return tile1(ctx, type, x, y, s, o);
   const lit = type === "lock" ? !!(o.on || o.inside) : !!o.power, k = type === "cell" ? 1 : glide(ctx, "lit", x, y, lit ? 1 : 0, 140), power = o.power;
   o = { ...o, stood: type !== "cell" ? glide(ctx, "stood", x, y, o.stood ? 1 : 0, FRAMES || NEW ? 170 : 90) : 0 };
@@ -707,7 +758,8 @@ export function headlight(ctx, s, x, y, face, len, open, wall) {
 
 // where a past self is about to go. Nothing has happened there yet, so it's no mark on the floor: a thin
 // line that wavers like a portal's rim, drifting on ahead of the robot and fading out. `pts` in tiles
-export function fate(ctx, s, pts, color, over = []) {
+export function fate(ctx, s, pts, color, over = [], colorOf) { // with colorOf, each point is [x, y, age] and is the color the robot will be there
+  if (NEW && colorOf) return rainbow(ctx, s, pts, over, colorOf);
   const P = [pts[0]]; // the path with its corners rounded, as a fine polyline
   for (let i = 1; i < pts.length - 1; i++) {
     const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, k = Math.min(.3, d / 2) / d; return [b[0] + (q[0] - b[0]) * k, b[1] + (q[1] - b[1]) * k]; }, u = to(a), v = to(c);
@@ -738,5 +790,30 @@ export function fate(ctx, s, pts, color, over = []) {
       c.stroke(); return;
     }
     strand(.045, 6, 2.6, .1, color, DARK ? .22 : .2); strand(.05, 6, 2.6, .034, color, DARK ? .75 : .7); strand(.055, 8, 3.4, .014, DARK ? "#fff" : color, DARK ? .5 : .6);
+  });
+}
+
+// the same line in the colors to come: it starts under the robot and changes color as the robot will
+function rainbow(ctx, s, pts, over, colorOf) {
+  const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), P = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => lerp(b, q, Math.min(.3, Math.hypot(q[0] - b[0], q[1] - b[1]) / 2) / (Math.hypot(q[0] - b[0], q[1] - b[1]) || 1)), u = to(a), v = to(c);
+    for (let k = 0; k <= 6; k++) P.push(lerp(lerp(u, b, k / 6), lerp(b, v, k / 6), k / 6));
+  }
+  P.push(pts.at(-1)); const Q = []; let far = 0;
+  for (let i = 1; i < P.length; i++) { const [a, b] = [P[i - 1], P[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 1e-6) continue; const n = Math.max(1, Math.round(d / .06)); for (let k = 0; k < n; k++) Q.push({ p: lerp(a, b, k / n), n: [-(b[1] - a[1]) / d, (b[0] - a[0]) / d], d: far + d * k / n }); far += d; }
+  if (Q.length < 2) return; const t = performance.now() / 1000;
+  // where it goes back over its own way only the first pass shows, and it thins out at both ends of a pass and at the very end
+  const seen = new Map(); let run = -1, was = false;
+  Q.forEach((q) => { const id = Math.round(q.p[0] * 5) + "," + Math.round(q.p[1] * 5), n = seen.get(id); q.off = n != null && q.d - n > .6; if (!q.off && n == null) seen.set(id, q.d); if (!q.off && (was || run < 0)) run = q.d; was = q.off; q.r = q.d - run; });
+  let stop = far; for (let i = Q.length - 1; i >= 0; i--) { if (Q[i].off) stop = Q[i].d; Q[i].left = stop - Q[i].d; }
+  unit(ctx, 0, 0, s, (c) => {
+    c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) if (type === "socket" || type === "lock") c.rect(x + .05, y + .05, .9, .9); else { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, .41, 0, 0, 7); } c.clip("evenodd");
+    c.lineCap = "butt"; c.lineJoin = "round"; const base = c.globalAlpha;
+    const strand = (amp, k, sp, w, a, white) => {
+      const at = (q) => { const o = amp * Math.min(1, q.r / .5, q.left / .3 + .1) * (Math.sin(q.d * k - t * sp) * .6 + Math.sin(q.d * (k + 3) - t * sp * 1.4) * .4); return [q.p[0] + q.n[0] * o, q.p[1] + q.n[1] * o]; };
+      c.lineWidth = w; for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off) continue; const end = (1 - .45 * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); c.strokeStyle = white ?? colorOf(q.p[2]); c.globalAlpha = base * a * end; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); }
+    };
+    strand(.045, 6, 2.6, .12, DARK ? .2 : .2); strand(.05, 6, 2.6, .042, DARK ? .8 : .85); strand(.055, 8, 3.4, .013, DARK ? .35 : .3, DARK ? "#fff" : "#fff");
   });
 }
