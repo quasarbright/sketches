@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
+import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
 
@@ -18,7 +19,7 @@ const JINN = `
 
 // the Jinn level's own solution: young fetches the key, walks over the slot and goes in with it;
 // older drops that key in the slot, fetches the level's key first, drops it too, and leaves
-const [youngTape, olderTape] = LEVELS.find((l) => l.id === "twin-locks").solution;
+const [youngTape, olderTape] = KEY_LEVELS.find((l) => l.id === "twin-locks").solution;
 
 function play(L, tapes) {
   let g = newGame(L), events = [];
@@ -162,7 +163,7 @@ test("every starter level parses and has what it needs", () => {
 });
 
 test("every starter level with a solution solves", () => {
-  for (const lv of LEVELS.filter((l) => l.solution)) {
+  for (const lv of [...LEVELS, ...KEY_LEVELS].filter((l) => l.solution)) {
     const L = parseLevel(lv.map);
     const { g, events } = play(L, lv.solution);
     const last = events.at(-1);
@@ -478,7 +479,7 @@ test("moving in step: a self can push a crate into the tile another self is leav
 test("you can step into a door on the turn it opens, even when another door shuts that same turn", () => {
   // Hold the Door, as Mike played it: you hold the teal door from its plate and step off it to the right as your past
   // self puts the key in the lock of the blue door beside you
-  const L = parseLevel(LEVELS.find((l) => l.id === "hold-the-door").map);
+  const L = parseLevel(KEY_LEVELS.find((l) => l.id === "hold-the-door").map);
   const past = ["right", "right", "right", "right"], at = (sim, t) => sim.frames[t].copies[1];
   const sim = simulate(L, [past, ["down", "wait", "wait", "right"]], [{ keys: 0, batts: 0, via: 0 }], { live: 1 });
   const before = sim.frames[3], after = sim.frames[4];
@@ -786,4 +787,9 @@ test("locker: a past self who gets there before anyone put one in finds nothing,
 test("locker: no way to win without putting the battery back", () => {
   for (const lv of lockers) { const r = solve(parseLevel(lv.map), { copies: 2, secs: 60, how: { unpaid: true } }); assert.equal(r.timedOut, false); assert.equal(r.found, false, lv.name); }
   assert.ok(solve(parseLevel("############\n#S.....J..s#\n#..........#\n#.....P..D##\n#########G##\n############"), { copies: 2, secs: 60, how: { unpaid: true } }).found, "the check itself works");
+});
+
+test("keys and locks are out of the game's own levels", () => {
+  for (const lv of LEVELS) { const L = parseLevel(lv.map); assert.ok(!L.tiles.includes("lock") && !L.keys.some((k) => k > 0), lv.name); assert.ok(!lv.name.includes("∞"), lv.name); }
+  assert.equal(new Set(LEVELS.map((l) => l.name)).size, LEVELS.length);
 });

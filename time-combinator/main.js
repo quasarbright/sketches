@@ -1390,13 +1390,12 @@ const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
   ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
-  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
+  ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
   ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then a blue one, which only run while their color is on"],
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
-  ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
   ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first"],
 ];
@@ -1623,7 +1622,7 @@ function toolFor(ch) {
   const hit = Object.entries(TOOL_CHAR).find(([, c]) => c === ch);
   return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : null;
 }
-const pickTile = (i) => { const t = i >= 0 && toolFor(splitText(levelToText(S.L)).grid[Math.floor(i / S.L.w)][i % S.L.w]); if (t) pickTool(t); };
+const pickTile = (i) => { const t = i >= 0 && toolFor(splitText(levelToText(S.L)).grid[Math.floor(i / S.L.w)][i % S.L.w]); if (TOOLS.some(([id]) => id === t)) pickTool(t); }; // keys and locks, in old levels, aren't tools any more
 
 // ---------- undo ----------
 // Every change to a level goes through saveLevel, which remembers the text it replaced. Changes made
