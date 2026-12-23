@@ -590,7 +590,7 @@ function showFailure(s, attempted, before) {
   const blocker = turn === there && !sim.frames[turn].copies[k]?.gone ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c?.gone && c.via === ref.frames[there].copies[k].via) : -1;
   // the words say what the picture shows, short enough for one line on a folded phone
   const me = sim.frames[end].copies[k], who = lifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
-  const why = s.reason === "empty" ? `${who} ${many ? "find" : "finds"} the locker empty`
+  const why = s.reason === "empty" ? `${who} ${many ? "find" : "finds"} no battery${many ? " there" : ""}`
     : s.reason === "nogoal" ? "next time, you don't reach the exit"
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
@@ -1216,7 +1216,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
   ctx.globalAlpha = 1;
 }
 function deedText(d, upTo) {
-  if (d.col === LOCKER) return `t=${d.t}: ${d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
+  if (d.col === LOCKER) return `t=${d.t}: ${d.kind === "battIn" ? "put the battery back" : "picked up the battery"}`;
   const color = ["teal", "blue", "green"][d.col], to = Math.min(d.to, upTo);
   return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     wait: "waited", key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];

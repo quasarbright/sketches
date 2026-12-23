@@ -23,7 +23,7 @@ export function lockerArt(c, o, { battery, T, faded, px }) {
   // bent like a reflection in moving water, with a fainter one trailing behind
   if (clear * offer > 0) {
     const n = Math.max(24, Math.ceil(px(c)));
-    faded(c, clear * offer, () => { faded(c, .16, () => c.drawImage(wobbly(n, battery, t - .55, 1.35), 0, 0, 1, 1)); faded(c, .78, () => c.drawImage(wobbly(n, battery, t, 1), 0, 0, 1, 1)); });
+    faded(c, clear * offer, () => { faded(c, .1, () => c.drawImage(wobbly(n, battery, t - .55, 1.35), 0, 0, 1, 1)); faded(c, .92, () => c.drawImage(wobbly(n, battery, t, 1), 0, 0, 1, 1)); });
   }
 }
 // the battery, n pixels to a square, bent twice: each row slides sideways, then each column slides up or down
@@ -32,7 +32,7 @@ function sheet(i, n) { const v = (sheets[i] ??= document.createElement("canvas")
 function wobbly(n, battery, t, amp) {
   const a = sheet(0, n), b = sheet(1, n), d = sheet(2, n);
   a.setTransform(n, 0, 0, n, 0, 0); battery(a, .485, .5, .5, 999, 1);
-  for (let y = 0; y < n; y++) b.drawImage(a.canvas, 0, y, n, 1, n * amp * (.038 * Math.sin(y / n * 15 + t * 2.6) + .006 * Math.sin(y / n * 29 - t * 3.7)), y, n, 1);
-  for (let x = 0; x < n; x++) d.drawImage(b.canvas, x, 0, 1, n, x, n * amp * (.036 * Math.sin(x / n * 11 - t * 2.1) + .007 * Math.sin(x / n * 21 + t * 3.1)), 1, n);
+  for (let y = 0; y < n; y++) b.drawImage(a.canvas, 0, y, n, 1, n * amp * (.024 * Math.sin(y / n * 15 + t * 2.6) + .004 * Math.sin(y / n * 29 - t * 3.7)), y, n, 1);
+  for (let x = 0; x < n; x++) d.drawImage(b.canvas, x, 0, 1, n, x, n * amp * (x > n * .72 ? 1 - (x / n - .72) * 1.6 : 1) * (.025 * Math.sin(x / n * 11 - t * 2.1) + .005 * Math.sin(x / n * 21 + t * 3.1)), 1, n);
   return d.canvas;
 }
