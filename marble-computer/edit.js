@@ -7,7 +7,7 @@ import { Design, DIRS, KINDS, EAST, SOUTH, ONE_WAY } from "./engine.js";
 export const clone = (d) => Design.from(JSON.parse(JSON.stringify(d)));
 
 // how tall each part is, for pointing at it
-export const HEIGHT = { track: 0.5, plate: 0.5, stopper: 0.5, switch: 0.6, drain: 0.2, lever: 0.62, gate: 0.62, pad: 0.4, trigger: 0.62 };
+export const HEIGHT = { track: 0.5, plate: 0.5, stopper: 0.5, switch: 0.6, drain: 0.2, note: 0.2, lever: 0.62, gate: 0.62, pad: 0.4, trigger: 0.62 };
 
 // ---------- pointing ----------
 

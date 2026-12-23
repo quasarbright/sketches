@@ -489,3 +489,12 @@ test("depth is precise enough at every zoom to tell the grid and the arrows from
   });
   assert.ok(worst < 0.002, `${worst}`);
 });
+
+test("picking a key on a note's little piano sets its pitch, and the next note placed has the same one", async () => {
+  await tab("yours"); await press("Control+a"); await press("Delete");
+  await page.locator('[data-kind="note"]').click(); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.1, 0));
+  assert.equal(await page.locator(".mc-keys button").count(), 25);
+  await page.locator('.mc-keys [data-pitch="6"]').click(); await settle();
+  await page.locator('[data-kind="note"]').click(); await click(await mid(2, 0, 0));
+  assert.deepEqual(await page.evaluate(() => [...window.marble.design.parts.values()].map((p) => p.pitch)), [6, 6]);
+});
