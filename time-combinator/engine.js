@@ -48,6 +48,9 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //      whatever crate is on it one tile its way
 //   → ← ↑ ↓ / ⇒ ⇐ ⇑ ⇓  powered belt (A / B): only runs on turns that start with its color on (the
 //      same thing that opens that color's doors)
+//   x  crumbling floor: holds one thing (a self or a crate) once, for as long as it stays. When that leaves, the floor
+//      falls away, and there's a pit for the rest of the timeline. Whoever comes next falls in, also someone right
+//      behind on the same turn, and so does a crate
 //   c  crate: pushed one tile when you walk into it, if there's room. Holds plates down. Can only
 //      sit on floor and plates
 export function parseLevel(text, meta = {}) {
@@ -70,6 +73,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "S") start = i;
     else if (c === "G") { t = "goal"; goal = i; }
     else if (c === "J") t = "locker";
+    else if (c === "x") t = "crumble";
     else if (c === "P") { t = "portal"; pins.push(i); }
     else if (c === "k") keys[i] = 1;
     else if (c === "b") batts[i] = meta.gates?.[gi++] ?? POWER; // a battery's charge, in turns
@@ -102,7 +106,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -161,7 +165,7 @@ export class World {
     this.copies = [];
     for (let k = 0; k < exists; k++) this.copies.push({
       k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, batts: k === 0 ? 0 : arrivals[k - 1].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
-      exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, local: 0, nudged: false, failed: false, last: null,
+      exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, fell: false, local: 0, nudged: false, failed: false, last: null,
     });
     this.keys = L.keys.slice(); this.batts = (L.batts || L.keys.map(() => 0)).slice();
     this.power = L.tiles.map((t, i) => (t === "cell" || t === "socket" ? Math.max(0, L.gateT?.[i] ?? 0) : 0));
@@ -175,6 +179,8 @@ export class World {
     // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
     this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? null : k; });
     this.crates = (L.crates || []).slice();
+    // crumbling floor that has fallen away, and the pit each crate that's gone (at -1) fell into
+    this.broken = L.tiles.map(() => false); this.sunk = this.crates.map(() => -1);
     this.queue = this.copies.slice(1).map((c) => c.k);
     const c0 = this.copies[0];
     c0.pos = L.start; c0.emerged = 0;
@@ -187,7 +193,7 @@ export class World {
     w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.broken = this.broken.slice(); w.sunk = this.sunk.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -249,7 +255,7 @@ export class World {
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
     const L = this.L;
-    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
+    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt" || L.tiles[i] === "crumble") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
   }
   // arrivals come out of their portal at its target turn: everyone due comes out at once, each from
   // their own portal, as soon as that tile is clear
@@ -278,10 +284,19 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed", "broken", "sunk"]) this[k].splice(0, this[k].length, ...w[k]);
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
+  }
+  // what stands on crumbling floor right now: [tile, self or crate number]
+  loads() {
+    const L = this.L, on = (i) => i >= 0 && L.tiles[i] === "crumble";
+    return [...this.copies.filter((c) => this.present(c) && on(c.pos)).map((c) => [c.pos, c]), ...this.crates.flatMap((p, box) => (on(p) ? [[p, box]] : []))];
+  }
+  // whoever and whatever is over a pit falls in
+  drop(t) {
+    for (const [i, who] of this.loads()) if (this.broken[i]) { if (typeof who === "number") { this.crates[who] = -1; this.sunk[who] = i; } else { who.dead = t + 1; who.fell = true; } }
   }
   // powered belts go by what was on when the turn started (on), not by a door assumed open
   step(t, actionOf, on = this.open) {
@@ -295,7 +310,9 @@ export class World {
     // Everyone moves at once. A move into a tile that someone (or the crate they'd push) is about to
     // leave waits until they've gone, so a line of selves and crates all stepping the same way moves
     // together like a train. Moves still stuck when nothing else can go fail.
+    const floor = L.tiles.includes("crumble"), stood = floor ? this.loads() : [];
     this.belts(t, on);
+    if (floor) { this.drop(t); stood.push(...this.loads()); }
     let pending = [];
     for (const c of copies) {
       if (!this.present(c)) continue;
@@ -365,6 +382,8 @@ export class World {
     }
     // walking against a belt and getting nowhere
     for (const c of copies) if (c.belted && c.belt === OPPOSITE[c.last] && c.pos === from[c.k]) c.strain = true;
+    // floor that something has left falls away, and then whoever took its place goes down with it
+    if (floor) { for (const [i, who] of stood) if ((typeof who === "number" ? this.crates[who] : who.pos) !== i) this.broken[i] = true; this.drop(t); }
     this.latch();
   }
   // Belts run first, all at once: each carries whoever or whatever crate is on it one tile its way.
@@ -393,7 +412,7 @@ export class World {
         const to = dest(r);
         let ok = to >= 0;
         if (r.c) { r.c.belt = r.dir; if (!ok || this.blocked(to, t, r.c)) { ok = false; r.c.walled = true; } }
-        if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
+        if (ok && r.box != null) ok = ["floor", "plate", "belt", "crumble"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
         if (ok && (this.occupant(to) || this.crateAt(to) >= 0)) {
           if (riderAt(to)) continue; // wait for the rider ahead to move on
           ok = false;
@@ -425,8 +444,8 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
-      copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
+      t, open: this.open.slice(), crates: this.crates.slice(), broken: this.broken.slice(), sunk: this.sunk.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0, fell: c.fell,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
   }
@@ -469,7 +488,7 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
   }
   return {
     frames, stuck, opens: W.opens,
-    copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
+    copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, fell: c.fell, keys: c.keys })),
     exists: W.exists,
     // departures[k] = keys copy k carried in, or null if it never went in
     departures: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? copies[k].goneKeys : null)),
@@ -533,7 +552,7 @@ function emptyLocker(L, tapes, start, s) {
 // Press a button as the live copy. Returns { game, event } where event is null, or
 //   { type: "loop", settle } when you went into the portal (settle.ok says whether it held)
 //   { type: "goal", settle } when you reached the goal
-//   { type: "dead", sim } when a door closed on you
+//   { type: "dead", sim } when a door closed on you or you fell
 // Turns where the live copy is still inside the portal (the exit is blocked) pass by themselves.
 export function press(L, g, action) {
   const tapes = g.tapes.map((t) => t.slice());
