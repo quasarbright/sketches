@@ -1640,12 +1640,40 @@ function resize() {
 addEventListener("resize", resize);
 resize();
 
+// ?fps shows how the page keeps up, top right: frames a second, how long a frame takes, how much of
+// that is this script and (where the browser tells) the graphics card, and the picture's resolution.
+const meter = new URLSearchParams(location.search).has("fps") && (() => {
+  const el = document.createElement("output"); el.className = "pv-fps"; document.body.appendChild(el);
+  const gl = renderer.getContext(), ext = gl.getExtension("EXT_disjoint_timer_query_webgl2"), waiting = [];
+  let n = 0, t0 = performance.now(), js = 0, worst = 0, gpu = 0, gn = 0, began = 0, q = null;
+  return {
+    begin(ms) {
+      began = performance.now(); worst = Math.max(worst, ms);
+      if (ext && waiting.length < 4) { q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, q); }
+    },
+    end() {
+      if (q) { gl.endQuery(ext.TIME_ELAPSED_EXT); waiting.push(q); q = null; }
+      while (waiting.length && gl.getQueryParameter(waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
+        const w = waiting.shift();
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) { gpu += gl.getQueryParameter(w, gl.QUERY_RESULT) / 1e6; gn++; }
+        gl.deleteQuery(w);
+      }
+      const t = performance.now(); js += t - began; n++;
+      if (t - t0 < 500) return;
+      const f = (v) => v.toFixed(1), size = renderer.domElement;
+      el.textContent = `${Math.round(n * 1000 / (t - t0))} fps · ${f((t - t0) / n)} ms, worst ${f(worst)} · script ${f(js / n)}${gn ? ` · gpu ${f(gpu / gn)}` : ""} · ${size.width}×${size.height} (${+renderer.getPixelRatio().toFixed(2)}x)`;
+      n = js = worst = gpu = gn = 0; t0 = t;
+    },
+  };
+})();
+
 let last = performance.now();
 function frame(now) {
   const rawMs = now - last, dt = Math.min(0.05, rawMs / 1000);
   last = now;
   if (aboutOpen) { requestAnimationFrame(frame); return; }
   pace.frame(rawMs);
+  if (meter) meter.begin(rawMs);
   update(dt);
   const morphing = stepMorph(now);
   if (!morph) shownH = state.H;
@@ -1666,6 +1694,7 @@ function frame(now) {
   const flatOnly = lensUniforms.lensW.value.x >= 1, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
   skipBlocks((b) => !newShadows && (line ? outOfView(b) : flatOnly && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius));
   renderer.render(scene, camera);
+  if (meter) meter.end();
   if (swap) swapNow();
   if (!morphing && morph === null && wasMorphing) syncPanel();
   wasMorphing = morphing;
