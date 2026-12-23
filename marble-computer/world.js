@@ -254,7 +254,7 @@ export class World {
     });
     this.grid = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), m);
     // the ground stays at the bottom whatever level the grid is on, so shadows show how high things are
-    const g = new THREE.MeshStandardMaterial({ map: groundMap(), roughness: 1, metalness: 0, envMapIntensity: 0.2, transparent: true });
+    const g = new THREE.MeshStandardMaterial({ map: groundMap(), roughness: 1, metalness: 0, envMapIntensity: 0.2, transparent: true, depthWrite: false });
     this.groundReach = { value: 40 };
     g.onBeforeCompile = (s) => {
       s.uniforms.reach = this.groundReach;
@@ -486,7 +486,7 @@ export class World {
     for (const c of this.cords.values()) c.mesh.material.color.set(c.color).lerp(WHITE, sim.pulled.has(c.a) || sim.pulled.has(c.b) ? 0.75 * Math.sin(Math.PI * t) : 0);
 
     const live = new Set();
-    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0, 0.6, t) : 1, live);
+    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0.6, 1, t) : 1, live);
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 
@@ -546,7 +546,9 @@ export class Rig {
     const flat = smooth(1.4, 1.565, this.pitch), cam = this.camera, half = (f) => Math.tan((f * Math.PI) / 360);
     cam.fov = this.fov * (1 - flat) + 0.6 * flat;
     this.far = (this.dist * half(this.fov)) / half(cam.fov);   // how far away it really is
-    cam.near = this.far / 200; cam.far = this.far * 20 + 500; cam.updateProjectionMatrix();
+    // depth is only so precise, and seen from far away thin things flicker through each other. So nothing
+    // nearer than it has to be: looking straight down that is just above anything you could build.
+    cam.near = Math.max(this.far / 60, (this.far - this.dist - 120) * flat); cam.far = flat ? this.far * (1 + 20 * (1 - flat)) + 500 : this.far * 20 + 500; cam.updateProjectionMatrix();
     const c = Math.cos(this.pitch);
     cam.position.set(this.target.x + this.far * c * Math.sin(this.yaw), this.target.y + this.far * Math.sin(this.pitch), this.target.z + this.far * c * Math.cos(this.yaw));
     // turned by the same numbers everything else uses; looking straight down has no "up" to go by

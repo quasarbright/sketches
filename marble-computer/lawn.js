@@ -87,7 +87,7 @@ export class Lawn {
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
       const p = design.at(x, 0, z);
       if (!p || (b.home && x === b.home[0] && z === b.home[1])) continue;
-      const h = p.kind === "label" ? 0.12 : HALF, cx = x + 0.5, cz = z + 0.5;
+      const h = p.kind === "label" ? 0.2 : HALF, cx = x + 0.5, cz = z + 0.5;
       const qx = Math.min(cx + h, Math.max(cx - h, b.x)), qz = Math.min(cz + h, Math.max(cz - h, b.z));
       let dx = b.x - qx, dz = b.z - qz, d = Math.hypot(dx, dz);
       if (d >= R) continue;
@@ -97,7 +97,7 @@ export class Lawn {
       } else { dx /= d; dz /= d; }
       b.x += dx * (R - d); b.z += dz * (R - d);
       const v = b.vx * dx + b.vz * dz;
-      if (v < 0) { b.vx -= 1.35 * v * dx; b.vz -= 1.35 * v * dz; if (v < -0.12) this.clacks++; }
+      if (v < 0) { b.vx -= 1.7 * v * dx; b.vz -= 1.7 * v * dz; if (v < -0.12) this.clacks++; }
     }
   }
 }

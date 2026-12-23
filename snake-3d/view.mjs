@@ -468,7 +468,7 @@ export function createView(canvas) {
   /** out: 0 is through the snake's eyes, 1 is the whole room from outside. since: seconds after a
    *  crash (leave it out for how things end up). pose: a fixed face for a still picture, like
    *  { mouth: 1 } or { tongue: 1, wave: 1, phase: 2 } (see pose in head.mjs). warn: 0 leaves the walls blue when you're close. */
-  function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 }, orbit = CORNER, since = Infinity, pose = null, warn = 1 } = {}) {
+  function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 }, orbit = CORNER, since = Infinity, pose = null, warn = 1, seat = null } = {}) {
     updateBits(dt, g.dead);
     // a head that hit the wall is drawn with its nose against it, not sticking through
     const whole = g.dead === "tail" || out > 0.07; // by then the camera is clear of the neck
@@ -530,7 +530,8 @@ export function createView(canvas) {
     camera.fov = g.dead === "tail" ? 50 + (FAR_FOV - 50) * out : tall + (FAR_FOV - tall) * Math.min(1, out * 1.1);
     // slide the picture so the room sits in the part of the screen the menu doesn't cover
     if (out > 0) camera.setViewOffset(W, H, (-far.x * out * W) / 2, (far.y * out * H) / 2, W, H); else camera.clearViewOffset();
-    if (api.close) { camera.position.copy(api.close.from); camera.up.set(0, 1, 0); camera.lookAt(api.close.at); camera.fov = 40; camera.clearViewOffset(); } // for tests and pictures
+    const shot = api.close || seat; // a fixed place to look from: the start screen's, or a picture's
+    if (shot) { camera.position.copy(shot.from); camera.up.set(0, 1, 0); camera.lookAt(shot.at); camera.fov = 40; camera.clearViewOffset(); }
     camera.updateProjectionMatrix();
     lamp.intensity = LAMP * (1 - out);
     room.uEye.value.copy(pos); room.uWarn.value = g.dead === "wall" ? 1 : (1 - out) * warn;

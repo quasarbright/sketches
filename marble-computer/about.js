@@ -46,7 +46,7 @@ export const ABOUT = (thumbs) => `
 
 <div class="section-label">The same every time</div>
 <p>A real marble bounces a little differently on every run. That's fine for a marble run, but a machine that adds wrong once in a hundred tries isn't much use. So here the world is a grid of cells, and on every beat each marble rolls to the next cell or falls, picking up speed the way things do. Even a throw is planned: it always takes the same number of beats and lands in the cell you chose. The smooth motion you see is drawn between those moves. Build the same machine twice and it does exactly the same thing twice.</p>
-<p>If two marbles want the same cell, one of them waits.</p>
+<p>Marbles that meet on a track stop where they touch and line up. If two want the same spot, whoever has waited longest goes first, and a jump pad waits to throw until the way is clear.</p>
 
 <div class="section-label">A lever remembers</div>
 <p>A <b>lever</b> has a flap that covers one of its two ways out, so a marble has to take the other one. It lands on a plate in the middle, and its weight sets off the flap, which swings up, shoves the marble out and comes down on the side it left by. Now the other way is open. The next marble goes to the other side, so the lever remembers whether it has seen an odd or an even number of marbles. That's one bit of memory, and the flap has a 0 painted on one face and a 1 on the other.</p>

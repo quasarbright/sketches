@@ -6,7 +6,7 @@ import { R as RADIUS } from "./lawn.js";
 
 export { RADIUS };
 const REST = { ramp: 0.98, lever: 0.41, gate: 0.41, pad: 0.5 };
-const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
+export const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
 const isFall = (m) => m && !m[0] && !m[2];
 
 // Velocities (in cells per beat) at a part or in the open, rolling in by the move `a` and out by `b`.
@@ -20,6 +20,7 @@ function through(kind, a, b) {
   v[1] = kind === "ramp" ? -Math.hypot(v[0], v[2]) : 0;
   return { arrive: v, leave: v };
 }
+const ease = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
 const hermite = (p, u, q, v, t) => {
   const s = 1 - t;
   return p * (1 + 2 * t) * s * s + u * t * s * s + q * t * t * (3 - 2 * t) - v * t * t * s;
@@ -40,7 +41,7 @@ function path(from, to, kind, beats) {
   const up = MOUTH[kind] === undefined ? 0 : to[1] + MOUTH[kind] - a[1], under = v * v - 4 * up;
   return { a, b, v, beats, mouth: !up ? beats : under > 0 ? Math.min(beats, (v + Math.sqrt(under)) / 2) : 0 };   // when it's at the opening
 }
-function along({ a, b, v, beats, mouth }, u) {
+export function along({ a, b, v, beats, mouth }, u) {
   const t = u * beats, n = Math.min(1, t / mouth);
   return [a[0] + (b[0] - a[0]) * n, a[1] + v * t - t * t, a[2] + (b[2] - a[2]) * n];
 }
@@ -95,7 +96,7 @@ const NEST = RADIUS / Math.cos(STAND / 2), ASIDE = RADIUS * Math.tan(STAND / 2);
 // how far over the V is (0 to 1) when the marble crossing it is `s` past the pivot
 export const tipped = (s) => Math.min(1, Math.max(0, (Math.acos(Math.max(-1, Math.min(1, -s / NEST))) - (Math.PI - STAND) / 2) / STAND));
 export const rock = (s) => (Math.abs(s) < ASIDE ? Math.sqrt(NEST * NEST - s * s) - RADIUS : 0);
-export const cordTip = (t) => { t = Math.min(1, Math.max(0, (t - 0.4) / 0.45)); return t * t * (3 - 2 * t); };
+export const cordTip = (t) => ease((t - 0.4) / 0.45);
 function aside(d, cell, flipped, q, k = 1) {
   const p = d.at(...cell);
   if (p?.kind !== "gate") return;
@@ -124,33 +125,49 @@ export const gone = (m, at) => Math.hypot(at[0] - m.seg.from[0] - 0.5, at[2] - m
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {
   const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
-  if (s.kind === "fly" || s.kind === "land" || s.kind === "hover") {
-    const f = s.fly ?? m.fly, n = f.q.beats, late = s.kind === "hover" || s.late;
-    const p = along(f.q, late ? 1 : s.kind === "land" ? (n - 1 + t) / n : (n - f.left - 1 + t) / n);
-    if (late || (s.kind === "land" && f.q.v < 2 * (n - 1 + t))) slide(d, f.to, sim.flipped, p);
+  // `off` is where in a line it is, and `was` is where it was
+  const spot = (c, low, off) => { const p = center(c, kindAt(c), low); return off ? p.map((v, i) => v + off[i]) : p; };
+  if (s.kind === "fly" || s.kind === "land" || s.kind === "clash") {
+    const f = s.fly ?? m.fly, n = f.q.beats, beat = s.beat ?? (s.kind === "land" ? n - 1 : n - f.left - 1);
+    if (s.kind === "clash" && t > s.t) {   // from where they touched, straight down
+      const end = spot(s.to, s.end), k = ease((t - s.t) / (1 - s.t));
+      return [s.at[0] + (end[0] - s.at[0]) * k, end[1] > s.at[1] ? s.at[1] + (end[1] - s.at[1]) * k : Math.max(end[1], s.at[1] - (t - s.t) ** 2), s.at[2] + (end[2] - s.at[2]) * k];
+    }
+    const p = along(f.q, (beat + t) / n);
+    if (s.kind === "land" && f.q.v < 2 * (beat + t)) {
+      const end = spot(s.to, s.end, s.off);
+      if (s.off) { const k = ease((t - 0.6) / 0.4); p[0] += s.off[0] * k; p[2] += s.off[2] * k; }
+      p[1] = Math.max(p[1], end[1]);
+      if (!s.top) slide(d, f.to, sim.flipped, p);
+    }
     return p;
   }
-  const a = center(s.from, kindAt(s.from), s.low);
+  const a = spot(s.from, s.low, s.was);
   if (s.kind === "fall") {
-    const end = center(s.to, kindAt(s.to), s.end)[1], drop = a[1] - end;
+    const to = spot(s.to, s.end, s.off), end = to[1], drop = a[1] - end;
     const hit = (Math.sqrt(s.speed * s.speed + 4 * drop) - s.speed) / 2;   // when it lands, or stops on another marble
     a[1] = Math.max(end, a[1] - s.speed * t - t * t);
+    if (s.off) { const h = Math.max(0, hit - 0.35), k = ease((t - h) / (hit - h)); a[0] += s.off[0] * k; a[2] += s.off[2] * k; }   // into its place in the line
     if (kindAt(s.to) === "gate") slide(d, s.to, sim.flipped, a);
     else if (t > hit) a[1] += Math.max(0, (t - hit) * (Math.min(1 - hit, 0.45, 0.3 * (s.speed + 2 * hit)) - (t - hit)));   // a little bounce
     return a;
   }
   if (s.kind !== "roll") {
-    const b = [...a];
+    const b = spot(s.from, s.end, s.off);
+    if (s.off && !s.was && m.came) {   // it was rolling, and it stops when it touches
+      const to = sim.next(...s.from, m.via), v = through(kindAt(s.from), m.came, Array.isArray(to) ? to.map((n, i) => n - s.from[i]) : null).leave;
+      return a.map((n, i) => hermite(n, v[i], b[i], 0, t));
+    }
     aside(d, s.from, sim.wasFlipped, a); aside(d, s.from, sim.flipped, b);
-    const k = cordTip(t), p = a.map((v, i) => v + (b[i] - v) * k), off = Math.hypot(p[0] - s.from[0] - 0.5, p[2] - s.from[2] - 0.5);
-    if (kindAt(s.from) === "gate") p[1] += rock(off);
+    const gate = kindAt(s.from) === "gate", k = gate ? cordTip(t) : ease(t * 1.35), p = a.map((v, i) => v + (b[i] - v) * k);
+    if (gate) p[1] += rock(Math.hypot(p[0] - s.from[0] - 0.5, p[2] - s.from[2] - 0.5));
     return p;
   }
-  const b = center(s.to, kindAt(s.to), s.end);
+  const b = spot(s.to, s.end, s.off);
   aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
   const move = s.to.map((v, i) => v - s.from[i]), open = !SOLID.has(kindAt(s.to));
   const to = open ? null : sim.next(...s.to, m.via), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
-  const from = through(kindAt(s.from), m.came, move), into = through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
+  const from = through(kindAt(s.from), s.was ? null : m.came, move), into = s.off ? { arrive: [0, 0, 0] } : through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
   // on a lever it waits for the flap to come up and shove it
   const wait = kindAt(s.from) === "lever" ? WAIT : 0;
   t = Math.max(0, (t - wait) / (1 - wait));

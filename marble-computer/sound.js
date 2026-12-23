@@ -28,5 +28,5 @@ const SOUNDS = {
 // what a beat sounds like: each kind of thing once, however many marbles did it
 export function beatSounds(sim) {
   if (muted || !ac || ac.state !== "running") return;
-  for (const k of new Set([...sim.passed.map((p) => p.kind), sim.lawn.clacks && "clack"])) SOUNDS[k]?.();
+  for (const k of new Set([...sim.passed.map((p) => p.kind), (sim.lawn.clacks || sim.hits) && "clack"])) SOUNDS[k]?.();
 }
