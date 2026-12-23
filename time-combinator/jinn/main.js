@@ -761,7 +761,7 @@ function lockerAt(i, f, sim) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks(o.who, x, y, s));
+  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s));
   else tile(ctx, type, x, y, s, o);
 }
 // the most charge any battery in the level starts with, which is what a full meter means
@@ -785,8 +785,8 @@ const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "
 // in a paradox, whoever goes the wrong way turns red as they do
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
-  const b = thing("batt" + c.k, c.batts || 0), k = thing("key" + c.k, c.keys || 0);
-  return { who: c.k, show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  const b = thing("batt" + (c.slot ?? c.k), c.batts || 0), k = thing("key" + (c.slot ?? c.k), c.keys || 0);
+  return { who: c.slot ?? c.k, show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha });
@@ -827,6 +827,11 @@ function drawBreak(ctx, L, s, f, turn) {
   ctx.restore();
 }
 // whoever has gone into portal p by this frame (not while they're still sliding into it)
+const ownerOf = (f, p) => {
+  const k = f?.owner?.[p]; if (k == null) return null;
+  const sim = S.mode === "play" || S.mode === "fail" ? derived().expected : S.settle?.sim;
+  return sim?.frames.find((q) => q.copies[k]?.gone)?.copies[k] ?? null;
+};
 const inPortal = (f, p) => f?.copies.find((c) => c.gone && c.via === p && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) ?? null;
 // a point `e` of the way along a line of squares, and the squares still ahead of it
 function along(path, e) {
@@ -916,6 +921,8 @@ function render() {
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
+  // on your way in for the first time: you're not in there yet
+  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -939,7 +946,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" ? { ...lockerAt(i, g, ofLocker), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) } : {}) });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" ? { ...lockerAt(i, g, ofLocker), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) } : {}) });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;

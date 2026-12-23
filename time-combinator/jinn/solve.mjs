@@ -9,7 +9,7 @@
 //            (an object you don't need is a red herring)
 import { parseLevel, World, ACTIONS, FOREVER } from "./engine.js";
 
-export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
+export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, unpaid = false } = {}) {
   const deadline = Date.now() + secs * 1000;
   const charges = [...(L.batts || []), ...L.tiles.map((t, i) => (t === "socket" ? Math.max(0, L.gateT[i]) : 0))].filter((b) => b > 0);
   // a battery that never runs out always carries the same charge; any other can be anywhere below its start
@@ -33,7 +33,7 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
   const maxGate = Math.max(-1, ...(L.gateT || []).filter((n) => n !== FOREVER));
   let timedOut = false, nodes = 0;
   for (const arr of guesses) {
-    const r = bfs(L, arr, N, maxGate, deadline, maxDepth);
+    const r = bfs(L, arr, N, maxGate, deadline, maxDepth, unpaid);
     nodes += r.nodes;
     if (r.found) return { found: true, arrivals: arr, tapes: r.tapes, turns: r.turns, nodes };
     if (r.timedOut) { timedOut = true; break; }
@@ -41,7 +41,7 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
   return { found: false, timedOut, nodes };
 }
 
-function bfs(L, arr, N, maxGate, deadline, maxDepth) {
+function bfs(L, arr, N, maxGate, deadline, maxDepth, unpaid) {
   const W0 = new World(L, arr, N);
   W0.emerge(0);
   const keyOf = (W, t) => [Math.min(t, maxGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0 ? 1 : 0, c.gone >= 0 ? 1 : 0, c.goal >= 0 ? 1 : 0].join(",")).join(";"),
@@ -83,7 +83,7 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth) {
         const tapes = node.tapes.map((tp, k) => (pick[k] ? tp.concat([pick[k]]) : tp));
         // it has to be the first of you who took it out of the locker: any other loop only exists on paper, since
         // there's no way to start it
-        if (done && L.tiles.includes("locker") && !W.opens.some((o) => o.k === 0)) continue;
+        if (done && L.tiles.includes("locker") && W.opens.some((o) => o.k === 0) === unpaid) continue; // unpaid: look for exactly those
         if (done) return { found: true, tapes, turns: t + 1, nodes };
         const key = keyOf(W, t + 1);
         if (seen.has(key)) continue;

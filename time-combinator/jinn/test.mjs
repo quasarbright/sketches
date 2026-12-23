@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseLevel, levelToText, newGame, press, liveSim, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
+import { solve } from "./solve.mjs";
 const play = (map, tapes) => { const L = parseLevel(map); let g = newGame(L), last = null; for (const a of tapes.flat()) { const r = press(L, g, a); g = r.game; if (r.event) last = r.event; } return { L, g, last }; };
 const [borrow, delivery] = LEVELS, go = (s) => s.split(" ");
 
@@ -19,13 +20,13 @@ test("walking out alone with a battery nobody put in is a paradox", () => {
   // what really happens: the locker is empty and the door never opens
   assert.ok(last.settle.sim.frames.every((f) => f.copies[0].batts === 0 && !f.open[0]));
 });
-const slow = go("right right right right right right right right right down wait wait wait wait wait wait wait wait up down left left left left down");
+const slow = go("right right right right right right right right right down wait wait wait wait wait wait wait wait up down left left down");
 test("putting it in after it was taken is a paradox too", () => {
-  const { last } = play(borrow.map, [slow, go("wait wait wait wait wait wait wait up up right right down right down down")]);
+  const { last } = play(borrow.map, [slow, go("wait wait wait wait wait wait wait up up left right right down down down")]);
   assert.equal(last.type, "goal"); assert.equal(last.settle.reason, "debt");
 });
 test("keeping it is a paradox", () => {
-  const { last } = play(borrow.map, [borrow.solution[0], go("up right right right wait wait wait wait wait down down")]);
+  const { last } = play(borrow.map, [borrow.solution[0], go("up right wait wait wait wait wait wait down down")]);
   assert.equal(last.type, "goal"); assert.equal(last.settle.reason, "debt");
 });
 test("a locker gives something on credit once, and keeps what is put in", () => {
@@ -56,4 +57,14 @@ test("a later you with empty hands gets nothing from a locker someone already bo
   for (const a of go("down left left left up right")) g = press(L, g, a).game; // drops it in the socket, then steps on the locker
   const me = liveSim(L, g).frames.at(-1).copies[1];
   assert.equal(me.pos % L.w, 3); assert.equal(me.batts, 0);
+});
+// a later you could once shove your past self around the locker and hand them the battery through a socket, so nobody ever
+// paid it back. This looks at every timeline two selves could make (search.cpp asks the same with "paper")
+for (const lv of LEVELS) test(`${lv.name}: no way to win without paying the locker back`, () => {
+  const r = solve(parseLevel(lv.map), { copies: 2, secs: 60, unpaid: true });
+  assert.equal(r.timedOut, false); assert.equal(r.found, false);
+});
+test("the check above finds the way round in an open room", () => {
+  const r = solve(parseLevel("############\n#S.....J..s#\n#..........#\n#.....P..D##\n#########G##\n############"), { copies: 2, secs: 60, unpaid: true });
+  assert.ok(r.found);
 });
