@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, loopSearch, press, POWER, DIRS } from "./engine.js?v=1797998777";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797998777";
-import { LEVELS } from "./levels.js?v=1797998777";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798001469";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798001469";
+import { LEVELS } from "./levels.js?v=1798001469";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -43,7 +43,7 @@ const S = {
   levelId: null, name: "", hintText: "", L: null, playable: false,
   game: null, hist: [],
   mode: "play", // play | paradox | fail | solved
-  settle: null, flick: null,
+  settle: null, redo: [], tried: null,
   viewTurn: null, replay: null,
   editing: false, tool: "move", lockN: 1,
   anim: null, flashes: [], lastShown: null,
@@ -60,10 +60,7 @@ function derived() {
   // where the ghosts will go if you stand still from here
   const tapes = g.tapes.map((t, k) => (k === g.live ? t.concat(Array(80).fill("wait")) : t));
   const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
-  // for the warnings: the same, but it keeps running when you stop (reach the goal, or get crushed
-  // waiting in a doorway), so your past selves still get to finish their walks
-  const ahead = simulate(L, tapes.slice(0, g.live + 1), g.arrivals);
-  cache = { game: g, L, live, expected, forecast, ahead };
+  cache = { game: g, L, live, expected, forecast };
   return cache;
 }
 
@@ -127,6 +124,7 @@ function loadLevel(id, text, name) {
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
+  Object.assign(watch, { shown: 0, from: 0, to: 0 }); // a new level starts at t=0: nothing to rewind
 }
 function playLevel(lv) {
   if (S.editing) setEditing(false, true);
@@ -194,7 +192,7 @@ function drawThumb(cv, L) {
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
-    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: L.gateT?.[i], max: L.gateT?.[i] });
+    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
     if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
@@ -204,8 +202,8 @@ function drawThumb(cv, L) {
 
 function restart(keepHistory = false) {
   if (keepHistory && S.game && (S.game.live > 0 || S.game.tapes[0].length)) S.hist.push(S.game);
-  else if (!keepHistory) S.hist = [];
-  S.game = newGame(S.L); S.mode = "play"; S.settle = null; S.flick = null;
+  else if (!keepHistory) { S.hist = []; S.redo = []; }
+  S.game = newGame(S.L); S.mode = "play"; S.settle = null;
   S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null; S.flashes = [];
   hideCard(); updateHint();
 }
@@ -242,14 +240,19 @@ const PLAY_KEYS = {
 
 function act(a) {
   if (a === "undo") return undo();
+  if (a === "redo") return redo();
+  if (!redoing) S.redo = [];
   if (a === "restart") return restart(true);
   if (a === "next") { const n = nextLevel(); if (n && S.mode === "solved") playLevel(n); return; }
   if (!S.playable || S.editing) return;
+  // rewound on the timeline: a move undoes back to that turn, then moves from there (Mike)
+  if (S.viewTurn != null && !S.replay && !rewindTo(S.viewTurn)) return comeBack();
   if (S.mode !== "play") return; // a result card is up: undo first
   hideCard();
   S.viewTurn = null; S.replay = null;
   const before = shownFrame();
   const r = press(S.L, S.game, a);
+  S.tried = a;
   if (!r.event) {
     S.hist.push(S.game); S.game = r.game;
     showStep(before, shownFrame(), shownSim());
@@ -266,7 +269,7 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game;
       showStep(before, shownFrame(), s.sim);
       if (s.rounds.length > 1) showShift(s);
-    } else showFailure(s, r.game);
+    } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
     if (s.ok) {
@@ -275,20 +278,40 @@ function act(a) {
       if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       showStep(before, shownFrame(), s.sim);
       showSolved(s);
-    } else showFailure(s, r.game);
+    } else showFailure(s, r.game, before);
   }
   updateHint();
 }
 
 // what you can do about being crushed or a paradox (Mike: undo and restart, not just undo)
 const DEAD_END = [{ label: "undo", primary: true, run: () => undo() }, { label: "restart", run: () => restart(true) }, { label: "look", run: () => hideCard() }];
+const liveTurn = () => derived().live.frames.length - 1;
+// back to turn t of this stretch of you, dropping what came after. False if there's nothing to drop
+// in a level you've finished
+function rewindTo(t) {
+  if (S.mode !== "play" && t >= liveTurn() && S.mode === "solved") return false;
+  if (S.mode !== "play") { S.mode = "play"; S.settle = null; hideCard(); }
+  const live = S.game.live;
+  while (liveTurn() > t && S.hist.length && S.hist.at(-1).live === live) S.game = S.hist.pop();
+  S.viewTurn = null; S.anim = null;
+  return true;
+}
+let redoing = false;
+function redo() {
+  if (!S.redo.length) return;
+  redoing = true;
+  try { S.viewTurn = null; act(S.redo.pop()); } finally { redoing = false; }
+}
 function undo() {
   S.replay = null; S.viewTurn = null;
-  if (S.mode === "paradox" || S.mode === "fail") { S.mode = "play"; S.settle = null; S.flick = null; hideCard(); updateHint(); return; }
+  if (S.mode === "paradox" || S.mode === "fail") {
+    S.redo.push(S.tried); S.mode = "play"; S.settle = null; hideCard(); updateHint(); return; }
   if (!S.hist.length) return;
   if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
   const before = shownFrame();
-  const prev = S.hist.pop();
+  const prev = S.hist.pop(), now = S.game;
+  // the press that got from there to here: an earlier restart, or the last one on that stretch's tape
+  S.redo.push(now.live === 0 && !now.tapes[0].length ? "restart" : now.tapes[prev.live].at(-1));
   const sameLife = prev.live === S.game.live && prev.tapes[prev.live].length === S.game.tapes[S.game.live].length - 1;
   S.game = prev;
   if (sameLife) showStep(before, shownFrame(), null); else S.anim = null;
@@ -297,14 +320,13 @@ function undo() {
 
 // ---------- what's on screen ----------
 function shownSim() {
-  if (S.mode === "paradox" && S.flick) return (Math.floor(performance.now() / 800) % 2 ? S.flick.b : S.flick.a);
+  if (S.mode === "paradox") return S.settle.sims[(S.replay?.laps ?? 0) % S.settle.sims.length];
   if ((S.mode === "fail" || S.mode === "solved") && S.settle) return S.settle.sim;
   if (S.viewTurn != null && S.mode === "play") return derived().forecast;
   return derived().live;
 }
 function shownTurn(sim) {
   if (S.viewTurn != null) return Math.min(S.viewTurn, sim.frames.length - 1);
-  if (S.mode === "paradox" && S.flick) return Math.min(S.flick.turn, sim.frames.length - 1);
   if (S.mode === "play") return sim.frames.length - 1;
   return liveEndTurn(sim);
 }
@@ -366,8 +388,8 @@ function showStep(before, after, sim) {
       if (wrap) moves.push({ c, from: c.pos, to: c.pos });
       // a move that's blocked (a wall, a shut door, a crate with no room, someone in the way)
       // nudges toward what stopped it and springs back; two heading for the same square go far enough
-      // in to meet in the middle
-      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: c.failed && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null, reach: bumpReach(c, b, before, after) });
+      // in to meet in the middle. Walking against a belt gets a bit further, then it carries you back
+      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: (c.failed || c.strain) && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null, reach: c.strain ? .34 : bumpReach(c, b, before, after) });
       else moves.push({ c, from: c.pos, to: c.pos, fadeIn: true });
     } else if (!wrap && b?.here && (c.gone || c.done || c.dead)) {
       // leaving the board, into a portal, onto the goal or under a door: slide there, then gone
@@ -400,7 +422,7 @@ function stepSounds(before, after, wrap) {
   if (wrap) { if (after.copies.some((c, i) => i > 0 && c.here)) sfx.back(); return; }
   const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies[S.game.live];
-  if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
+  if (after.copies.some((c, i) => c.here && before.copies[i]?.here && (c.pos !== before.copies[i].pos || c.strain))) sfx.step();
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
   if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
@@ -437,53 +459,49 @@ function card(cls, html, buttons) {
 const pastCount = () => Math.max(S.game.live, S.settle?.sim?.copies?.length ? S.settle.sim.copies.length - 1 : 0);
 const lifeName = (k) => (k >= S.game.live && S.mode !== "solved" ? "you" : pastCount() <= 1 ? "your past self" : `your past self #${k + 1}`);
 const LifeName = (k) => { const n = lifeName(k); return n[0].toUpperCase() + n.slice(1); };
-const keysText = (d) => {
-  const n = d && typeof d === "object" ? d.keys : d, b = d && typeof d === "object" ? d.batts || 0 : 0;
-  if (n == null) return "never reaches the portal";
-  // say what it carries: keys, a battery with its charge, or nothing
-  const parts = [n ? `${n} key${n === 1 ? "" : "s"}` : "", b ? `a battery with ${b} turn${b === 1 ? "" : "s"} left` : ""].filter(Boolean);
-  return `goes in with ${parts.length ? parts.join(" and ") : "nothing"}`;
-};
-function roundsList(rounds) {
-  return `<ol start="0">${rounds.map((D) => `<li>${D.map((d, k) => `${lifeName(k)} ${keysText(d).replace("goes in with ", "→ ").replace("never reaches the portal", "→ never")}`).join(", ")}</li>`).join("")}</ol>`;
-}
 function showShift(s) {
   card("", `<h2>The timeline shifted</h2><p>What you played wasn't consistent, so it settled into a version that is. You're playing in that one.</p>`,
     [{ label: "ok", primary: true, run: hideCard }]);
 }
-function showFailure(s, attempted) {
+// You finished (or went into a portal) in a timeline that can't hold. Nothing interrupts you before
+// that (Mike). The loop plays again in red, stops for a moment where the timeline breaks, and carries
+// on from there. S.settle.breaks says where: { turn, copy, ref }, `ref` being the timeline that copy was
+// supposed to follow
+function showFailure(s, attempted, before) {
   setTimeout(sfx.paradox, STEP_MS);
-  S.settle = s;
+  const L = S.L, a = liveSim(L, attempted), d = derived();
+  let k = s.copy ?? 0, sims = [s.sim], refs, line;
   if (s.reason === "cycle") {
-    S.mode = "paradox";
-    const a = simulate(S.L, attempted.tapes, s.cycle[0]);
-    const b = simulate(S.L, attempted.tapes, s.cycle[1 % s.cycle.length]);
-    const diffs = s.cycle[0].map((d, k) => (JSON.stringify(d) !== JSON.stringify(s.cycle[1 % s.cycle.length][k]) ? k : -1)).filter((k) => k >= 0);
-    const k = diffs[0];
-    // show the first turn where the past self that flips does something different in the two versions
-    let turn = 0;
-    const n = Math.min(a.frames.length, b.frames.length);
-    const at = (sim, t) => JSON.stringify(sim.frames[t].copies[k] && { p: sim.frames[t].copies[k].pos, h: sim.frames[t].copies[k].here, k: sim.frames[t].copies[k].keys });
-    while (turn < n - 1 && at(a, turn) === at(b, turn)) turn++;
-    S.flick = { a, b, turn };
-    card("bad", `<h2>Paradox</h2>
-      <p>This timeline never settles. It flips between two versions forever: in one, <b>${lifeName(k)}</b>
-      ${keysText(s.cycle[0][k])}, and in the other it ${keysText(s.cycle[1 % s.cycle.length][k])}.</p>
-      <p>The board flickers between the two at turn ${turn}, where they first differ.</p>`,
-      DEAD_END);
+    // it flips between versions forever, so each lap plays the next one
+    k = s.cycle[0].findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(s.cycle[1 % s.cycle.length][i]));
+    if (k < 0) k = 0;
+    // start with a version where you did come back, and got in the way
+    const first = Math.max(0, s.cycle.findIndex((c) => c[k]));
+    sims = s.cycle.map((_, i) => simulate(L, attempted.tapes, s.cycle[(first + i) % s.cycle.length]));
+    refs = sims.map((_, i) => sims[(i + 1) % sims.length]);
+    line = s.cycle.some((c) => !c[k]) ? `If ${lifeName(k)} misses the portal, you never come back. But then nothing stops it, so it makes it after all.`
+      : `${LifeName(k)} does something different every time round, so the loop never settles.`;
   } else {
-    S.mode = "fail";
-    const msg = {
-      vanish: s.sim?.copies[s.copy ?? 0]?.dead >= 0
-        ? `Once the timeline settles, a door closes on <b>${lifeName(s.copy ?? 0)}</b>, so it never reaches the portal. Then you could never have come back.`
-        : `Once the timeline settles, <b>${lifeName(s.copy ?? 0)}</b> never reaches the portal. Then you could never have come back.`,
-      nogoal: `You reached the goal in what you played, but once the timeline settles you don't. Drag the timeline to see the settled version.`,
-      stuck: `Someone ends up standing on the portal for good, so a later you can never come back out of it.`,
-      diverge: `The loop kept changing every round and never settled.`,
-    }[s.reason];
-    card("bad", `<h2>${s.reason === "nogoal" ? "Not in the real timeline" : "Paradox"}</h2><p>${msg}</p>${s.rounds.length > 1 ? `<p>The board shows the settled version. How the replays went:</p>${roundsList(s.rounds)}` : ""}`,
-      DEAD_END);
+    // where it was meant to go: what it did last time the loop held, or for you, what you just played
+    refs = [k < S.game.live && d.expected ? d.expected : a];
+    line = s.reason === "vanish" ? (s.sim?.copies[k]?.dead >= 0 ? `A door closes on ${lifeName(k)}, so you could never have come back.` : `${LifeName(k)} never ${k >= S.game.live ? "reach" : "reaches"} the portal, so you could never have come back.`)
+      : s.reason === "nogoal" ? "Next time round the loop, you don't make it to the flag."
+      : s.reason === "stuck" ? "Someone never leaves the portal, so you could never have come out of it."
+      : "The loop comes out different every time round, so it never settles.";
   }
+  const breaks = sims.map((sim, i) => ({ turn: firstDifference(sim, refs[i], k), copy: k, ref: refs[i] }));
+  S.mode = "paradox"; S.settle = { ...s, sims, sim: sims[0], breaks };
+  if (before) showStep(before, a.frames.at(-1), a);
+  const run = S.settle;
+  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { S.viewTurn = 0; S.anim = null; S.replay = { t0: performance.now(), laps: 0 }; updateHint(); } }, STEP_MS + 350);
+  card("bad paradox", `<h2>Paradox</h2><p>${line}</p>`, DEAD_END);
+}
+// the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
+function firstDifference(sim, ref, k) {
+  const at = (f) => { const c = f?.copies[k]; return c ? [c.here, c.here && c.pos, c.gone, c.keys, c.batts].join() : ""; };
+  const n = Math.min(sim.frames.length, ref.frames.length);
+  for (let t = 0; t < n; t++) if (at(sim.frames[t]) !== at(ref.frames[t])) return t;
+  return Math.max(0, n - 1);
 }
 // the level after this one, if there is one (none for your own levels)
 function nextLevel() { const i = LEVELS.findIndex((l) => l.id === S.levelId); return i >= 0 ? LEVELS[i + 1] : null; }
@@ -535,7 +553,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const texts = [startHint(), BACK_HINT, SOLVED_HINT, watchHint(), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
+    const texts = [startHint(), BACK_HINT, "<b>The timeline breaks at t=99.</b>", SOLVED_HINT, watchHint()];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -560,58 +578,23 @@ function setHintText() {
   }
   if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; } return; }
   const g = S.game;
-  if (S.replay && S.replay.holding && S.settle) {
-    const last = S.settle.sim.copies.filter((c) => c.gone >= 0).sort((a, b) => b.gone - a.gone)[0];
-    h.innerHTML = watchHint();
+  if (S.mode === "paradox") {
+    const b = theBreak(), t = S.viewTurn ?? 0;
+    h.innerHTML = S.viewTurn != null && t >= b.turn ? `<b style="color:${C.danger}">The timeline breaks at t=${b.turn}.</b>` : `<b style="color:${C.danger}">Paradox.</b>`;
     return;
   }
-  if (S.replay) {
-    h.innerHTML = watchHint();
-    return;
-  }
+  if (S.replay) { h.innerHTML = watchHint(); return; }
   if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
   if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b>${touch() ? "" : " Press <kbd>Z</kbd> to undo."}`; return; }
   if (S.viewTurn != null) {
     const now = derived().live.frames.length - 1;
-    h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Any key brings you back.`;
+    h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Move to carry on from here.`;
     return;
   }
   const turn = derived().live.frames.length - 1;
   if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = startHint(); return; }
   if (g.live > 0 && g.tapes[g.live].length === 0) { h.innerHTML = BACK_HINT; return; }
-  const warn = courseWarning();
-  h.innerHTML = warn || "&nbsp;";
-}
-
-// a past self isn't where it was at this turn last time
-function offCourse(d, k) {
-  const turn = d.live.frames.length - 1, now = d.live.frames[turn].copies[k], then = d.expected.frames[Math.min(turn, d.expected.frames.length - 1)]?.copies[k];
-  return !!then && !!now && (then.here !== now.here || (then.here && then.pos !== now.pos));
-}
-// true once no press of yours could still get every past self into its portal. Working that out can
-// take a moment, so render() keeps the search going a few ms a frame and the warning waits for it
-function loopDead() {
-  const d = derived();
-  d.search ??= loopSearch(S.L, S.game);
-  d.alive ??= d.search.run(0);
-  return d.alive === false;
-}
-// said once a past self is knocked off course for good, so a paradox isn't a surprise at the end
-function courseWarning() {
-  const d = derived();
-  if (!d.expected) return "";
-  for (let k = 0; k < S.game.live; k++) {
-    const was = d.expected.departures[k], now = d.ahead.departures[k];
-    if (was != null && now == null) {
-      if (offCourse(d, k) && loopDead()) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
-      continue;
-    }
-    const wl = d.expected.leaves[k], nl = d.ahead.leaves[k];
-    if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
-    if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
-    if (wl && nl && (wl.batts || 0) !== (nl.batts || 0)) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal ${nl.batts ? `with a battery with ${nl.batts} turns left` : "without a battery"}, not ${wl.batts ? `with ${wl.batts}` : "without one"}.</b>`;
-  }
-  return "";
+  h.innerHTML = "&nbsp;";
 }
 
 // ---------- drawing ----------
@@ -621,7 +604,7 @@ const STACKED = matchMedia("(max-width: 560px) and (orientation: portrait)");
 let geo = { s: 32, ox: 0, oy: 0 };
 let fitCache = { key: "", s: 0 };
 function fitUnderButtons(wrap, r, L, s0) {
-  const btns = [...document.querySelectorAll("#bar .btn")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  const btns = [...document.querySelectorAll("#bar .btn, #clock")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
   const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
   if (fitCache.key === key) return fitCache.s;
   let best = 12;
@@ -724,10 +707,11 @@ function drawWires(ctx, L, s, f) {
     const reach = (i) => ({ cell: .18, plate: .3 }[L.tiles[i]] ?? .38) * s;
     if (piece(a)) { ax += ux * reach(a); ay += uy * reach(a); }
     if (piece(b)) { bx -= ux * reach(b); by -= uy * reach(b); }
-    // off in its own color (3:1 or more on walls and floor), lit up pale while it runs
-    ctx.strokeStyle = on ? P.pale : P.main; ctx.globalAlpha = 1;
-    ctx.lineWidth = Math.max(1.5, s * .06); ctx.setLineDash([s * .02, s * .12]);
+    // off, it's a row of dots; on, a solid glowing line
+    ctx.strokeStyle = P.main; ctx.globalAlpha = 1; ctx.setLineDash(on ? [] : [s * .02, s * .12]);
+    ctx.lineWidth = Math.max(1.5, s * (on ? .11 : .06));
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    if (on) { ctx.strokeStyle = P.paleHi; ctx.lineWidth = Math.max(1, s * .045); ctx.stroke(); }
   }
   ctx.restore();
 }
@@ -750,42 +734,39 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     battMeter(ctx, cx, y + s * .51, s, o.power ?? 0, o.max || 1);
     return;
   }
-  if (type === "portal" && o.sealed) {
-    // used: a round hole with whoever went in still inside, dimmed and half sunk behind its rim (Mike).
-    // Sealed with nobody in it (you stepped back into it too early), it's crossed out
+  if (type === "portal") {
+    // a dark hole with only "t=0" in it, and a rim of purple energy that looks the same used or not
+    // (Mike). Used, whoever went in stands inside, dimmed. Sealed with nobody in it (you stepped back
+    // into it too early), it's crossed out
     ctx.save(); ctx.translate(cx, cy);
-    ctx.fillStyle = "#100b24"; ctx.beginPath(); ctx.arc(0, 0, s * .42, 0, 7); ctx.fill();
+    ctx.fillStyle = "#0d0820"; ctx.beginPath(); ctx.arc(0, 0, s * .41, 0, 7); ctx.fill();
     if (o.who) {
-      ctx.save(); ctx.clip();
-      drawCopy(ctx, { ...o.who, keys: 0, batts: 0 }, -s * .5, -s * .5 + s * .08, s, { alpha: .62, noAge: true });
-      // the portal closes over their lower half, so they read as inside it
-      ctx.fillStyle = "#5b3fb8"; ctx.beginPath(); ctx.ellipse(0, s * .42, s * .5, s * .3, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = C.portal; ctx.lineWidth = Math.max(1, s * .035); ctx.stroke();
+      ctx.save(); ctx.clip(); ctx.scale(.86, .86);
+      drawCopy(ctx, { ...o.who, keys: 0, batts: 0 }, -s * .5, -s * .5, s, { alpha: .55 });
       ctx.restore();
+    } else if (o.sealed) {
+      ctx.strokeStyle = C.portal; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1.5, s * .05); ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(-s * .14, -s * .14); ctx.lineTo(s * .14, s * .14); ctx.moveTo(s * .14, -s * .14); ctx.lineTo(-s * .14, s * .14); ctx.stroke(); ctx.globalAlpha = 1;
+    } else if (o.tlabel) {
+      ctx.font = `700 ${Math.max(11, Math.round(s * .25))}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = "#d9ccff"; ctx.fillText(o.tlabel, 0, s * .015); ctx.textBaseline = "alphabetic";
     }
-    ctx.strokeStyle = C.portal; ctx.lineWidth = Math.max(1.5, s * .05);
-    ctx.globalAlpha = .45; ctx.beginPath(); ctx.arc(0, 0, s * .42, 0, 7); ctx.stroke();
-    if (o.who) {
-      ctx.globalAlpha = .9; ctx.lineCap = "round";
-      for (let k = 0; k < 2; k++) { const a = now * .8 + k * Math.PI; ctx.beginPath(); ctx.arc(0, 0, s * .42, a, a + 1.1); ctx.stroke(); }
-    } else { ctx.beginPath(); ctx.moveTo(-s * .16, -s * .16); ctx.lineTo(s * .16, s * .16); ctx.moveTo(s * .16, -s * .16); ctx.lineTo(-s * .16, s * .16); ctx.stroke(); }
-    ctx.restore();
-    if (o.tlabel && !o.who) timeLabel(ctx, x, y, s, o.tlabel, .5);
-    return;
-  }
-  if (type === "portal" || type === "exit") {
-    if (o.tlabel) timeLabel(ctx, x, y, s, o.tlabel, 1);
-    ctx.save(); ctx.translate(cx, cy);
-    for (let i = 0; i < 3; i++) {
-      const r = s * (.18 + i * .1);
-      ctx.strokeStyle = C.portal; ctx.globalAlpha = type === "portal" ? .9 - i * .25 : .55 - i * .15;
-      ctx.lineWidth = Math.max(1.5, s * .05);
-      ctx.setLineDash(type === "exit" ? [s * .08, s * .07] : []);
-      const a = (type === "portal" ? 1 : -1) * now * (1.2 - i * .3);
-      ctx.beginPath(); ctx.arc(0, 0, r, a, a + Math.PI * 1.6); ctx.stroke();
-    }
-    ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (type === "portal") { ctx.fillStyle = C.portal; ctx.beginPath(); ctx.arc(0, 0, s * .1, 0, 7); ctx.fill(); }
+    // the rim: a ragged ring licking outward and turning, over a soft glow
+    const ring = (r0, wob, turn) => {
+      ctx.beginPath();
+      for (let k = 0; k <= 60; k++) {
+        const a = (k / 60) * Math.PI * 2, b = a + turn;
+        const r = s * (r0 + wob * (Math.sin(b * 5) * .5 + Math.sin(b * 8 - now * 3.1) * .35 + Math.sin(b * 13 + now * 4.3) * .25));
+        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+      }
+      ctx.closePath();
+    };
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = C.portal;
+    ctx.globalAlpha = .16; ctx.lineWidth = s * .17; ring(.42, .02, now * .7); ctx.stroke();
+    ctx.globalAlpha = .4; ctx.lineWidth = s * .1; ring(.425, .035, now * .9); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(2, s * .065); ring(.415, .022, -now * .8); ctx.stroke();
+    ctx.strokeStyle = "#e6dbff"; ctx.lineWidth = Math.max(1, s * .025); ring(.405, .016, -now * .8); ctx.stroke();
     ctx.restore();
     return;
   }
@@ -819,20 +800,37 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
   if (type === "door") {
-    if (o.open) {
-      // swung open against the left side, the doorway clear
-      ctx.strokeStyle = P.main; ctx.globalAlpha = .6; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .08, s * .07]);
-      rr(ctx, x + s * .08, y + s * .08, s * .84, s * .84, s * .18); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-      ctx.fillStyle = P.mid; rr(ctx, x + s * .06, y + s * .06, s * .14, s * .84, s * .06); ctx.fill();
-    } else {
-      ctx.fillStyle = P.shadow; rr(ctx, x + s * .04, y + s * .1, s * .92, s * .88, s * .16); ctx.fill();
-      ctx.fillStyle = P.mid; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .88, s * .16); ctx.fill();
-      // two recessed panels and a knob, so it reads as a door and not a button
-      ctx.fillStyle = P.dark;
-      rr(ctx, x + s * .15, y + s * .13, s * .7, s * .3, s * .08); ctx.fill();
-      rr(ctx, x + s * .15, y + s * .5, s * .7, s * .3, s * .08); ctx.fill();
-      ctx.fillStyle = P.pale; ctx.beginPath(); ctx.arc(x + s * .76, y + s * .465, s * .065, 0, 7); ctx.fill();
+    // a shutter that slides up into its housing (Mike: doors open upward). `lift` is how far up it is.
+    // The lamp on the housing is lit while whatever is wired to it is on
+    const up = o.lift ?? (o.open ? 1 : 0), l = x + s * .04, w = s * .92, top = y + s * .04, full = s * .92;
+    const h = full * (1 - up) + s * .3 * up;
+    if (up > 0) {
+      // the doorway it leaves: rails down both sides and a glowing sill
+      ctx.save(); ctx.globalAlpha = up;
+      ctx.fillStyle = P.main; ctx.globalAlpha = .13 * up; ctx.fillRect(l, top, w, full); ctx.globalAlpha = up;
+      ctx.fillStyle = P.dark; ctx.fillRect(l, top + s * .1, s * .07, full - s * .1); ctx.fillRect(l + w - s * .07, top + s * .1, s * .07, full - s * .1);
+      ctx.fillStyle = P.main; ctx.fillRect(l, top + full - s * .05, w, s * .05);
+      ctx.restore();
     }
+    ctx.save();
+    ctx.beginPath(); ctx.rect(x, y, s, s); ctx.clip();
+    ctx.fillStyle = P.shadow; rr(ctx, l, top + s * .05, w, h, s * .1); ctx.fill();
+    ctx.fillStyle = P.mid; rr(ctx, l, top, w, h, s * .1); ctx.fill();
+    // slats, moving up with it and disappearing behind the housing
+    ctx.beginPath(); ctx.rect(l, top + s * .2, w, Math.max(0, h - s * .2)); ctx.clip();
+    ctx.fillStyle = P.dark;
+    for (let k = 1; k < 5; k++) { const yy = top + h - s * .185 * k + s * .02; ctx.fillRect(l + s * .07, yy, w - s * .14, s * .055); }
+    ctx.restore();
+    drawTile(ctx, "doortop", x, y, s, o);
+    return;
+  }
+  if (type === "doortop") {
+    // the housing, drawn again over whoever is in the doorway
+    ctx.fillStyle = P.dark; rr(ctx, x + s * .01, y + s * .01, s * .98, s * .24, s * .08); ctx.fill();
+    ctx.strokeStyle = P.mid; ctx.lineWidth = Math.max(1, s * .025); ctx.stroke();
+    if (o.open) { ctx.save(); ctx.shadowColor = P.main; ctx.shadowBlur = s * .3; }
+    ctx.fillStyle = o.open ? P.paleHi : "#090c18"; rr(ctx, cx - s * .2, y + s * .085, s * .4, s * .09, s * .045); ctx.fill();
+    if (o.open) ctx.restore();
     return;
   }
   if (type === "goal") {
@@ -879,15 +877,15 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     // a conveyor: a dark track with chevrons sliding the way it carries you
     const dir = o.dir || "right", ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-    ctx.fillStyle = "#151830"; rr(ctx, -s * .46, -s * .4, s * .92, s * .8, s * .1); ctx.fill();
-    ctx.strokeStyle = o.col >= 0 ? PAL[o.col].mid : "#2b3058"; ctx.lineWidth = Math.max(1, s * .03);
+    const powered = o.col >= 0, running = !powered || o.open;
+    ctx.fillStyle = !powered ? "#151830" : running ? PAL[o.col].dark : "#0b0d18"; rr(ctx, -s * .46, -s * .4, s * .92, s * .8, s * .1); ctx.fill();
+    // a powered belt that's on has a lit track and bright rails; off, it's dark with hollow arrows
+    ctx.strokeStyle = powered ? (running ? PAL[o.col].main : PAL[o.col].mid) : "#2b3058"; ctx.lineWidth = Math.max(1, s * (powered && running ? .06 : .03));
     ctx.beginPath(); ctx.moveTo(-s * .46, -s * .32); ctx.lineTo(s * .46, -s * .32); ctx.moveTo(-s * .46, s * .32); ctx.lineTo(s * .46, s * .32); ctx.stroke();
     ctx.beginPath(); ctx.rect(-s * .46, -s * .3, s * .92, s * .6); ctx.clip();
-    // a powered belt is in its color, and only slides while that color is on
-    const powered = o.col >= 0, running = !powered || o.open;
     const phase = o.icon || !running ? 0 : ((now * 1.2) % 1) * s * .33;
-    ctx.strokeStyle = !powered ? C.belt : running ? PAL[o.col].main : PAL[o.col].mid;
-    if (powered) { ctx.globalAlpha = running ? 1 : .55; } ctx.lineWidth = Math.max(2, s * .08); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = !powered ? C.belt : running ? PAL[o.col].paleHi : PAL[o.col].mid;
+    ctx.lineWidth = running ? Math.max(2, s * .08) : Math.max(1, s * .035); ctx.lineCap = "round"; ctx.lineJoin = "round";
     for (let k = -2; k <= 2; k++) {
       const bx = k * s * .33 + phase;
       ctx.beginPath(); ctx.moveTo(bx - s * .08, -s * .16); ctx.lineTo(bx + s * .06, 0); ctx.lineTo(bx - s * .08, s * .16); ctx.stroke();
@@ -938,16 +936,6 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     return;
   }
 }
-// the turn a portal sends you back to ("t=0"), in its top-left corner
-function timeLabel(ctx, x, y, s, text, alpha) {
-  ctx.save(); ctx.globalAlpha = alpha;
-  // on a dark tag, and never too small to read on a phone
-  const px = Math.max(11, Math.round(s * .2));
-  ctx.font = `700 ${px}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  const w = ctx.measureText(text).width + px * .5, h = px * 1.25;
-  ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, x + s * .02, y + s * .02, w, h, px * .3); ctx.fill();
-  ctx.fillStyle = C.portal; ctx.fillText(text, x + s * .02 + px * .25, y + s * .02 + h * .54); ctx.restore();
-}
 // one keyhole per key a lock needs, centered on (cx, cy); the first `filled` are gold
 function lockSlots(ctx, cx, cy, s, n, filled) {
   if (n > 4) {
@@ -980,7 +968,7 @@ function battGlyph(ctx, cx, cy, u) {
 // a phone-style battery: an outline that empties as it runs down, with the turns left written in it
 // a battery's full charge, to show how empty it is. Levels have one battery, so it's the biggest
 // starting charge on the map (sockets and carried batteries use it too)
-const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0)) || POWER;
+const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b < FOREVER)) || POWER;
 function battMeter(ctx, cx, cy, u, n, max, big = .62) {
   // the cell (body without the nub) is centered on cx, and the number on the cell
   const w = u * .56, h = u * .3, tip = u * .05, x0 = cx - w / 2, y0 = cy - h / 2, rim = u * .035, pad = u * .04;
@@ -995,6 +983,11 @@ function battMeter(ctx, cx, cy, u, n, max, big = .62) {
   // the number twice, like a phone: pale over the empty part, dark over the green
   ctx.font = `700 ${Math.round(h * big)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   const ty = cy + h * .04;
+  if (n >= FOREVER) { // never runs out: full, with an infinity sign big enough to read
+    ctx.fillStyle = C.battDark; ctx.strokeStyle = "#0d2309"; ctx.lineWidth = Math.max(1.5, u * .045); ctx.beginPath();
+    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, q = 1 + Math.sin(a) ** 2; ctx.lineTo(cx + (u * .17 * Math.cos(a)) / q, cy + (u * .2 * Math.sin(a) * Math.cos(a)) / q); }
+    ctx.closePath(); ctx.stroke(); ctx.restore(); return;
+  }
   ctx.fillStyle = pale; ctx.fillText(String(n), cx, ty);
   if (f > 0) {
     ctx.beginPath(); ctx.rect(x0 + pad, y0, fw, h); ctx.clip();
@@ -1066,6 +1059,34 @@ function drawCopy(ctx, c, px, py, s, o) {
   }
 }
 
+// where the paradox on screen breaks
+const theBreak = () => S.settle?.breaks?.[(S.replay?.laps ?? 0) % S.settle.breaks.length];
+// The paradox's red: faint until the timeline breaks, stronger after. The one who goes wrong gets a
+// ring and a crack where it happens, and from then on a dashed ghost shows where it should have been
+function drawBreak(ctx, L, s, f, turn) {
+  const b = theBreak(), W = L.w * s, H = L.h * s, broken = turn >= b.turn;
+  ctx.save();
+  ctx.fillStyle = `rgba(224,60,85,${broken ? .2 : .08})`; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = C.danger; ctx.lineWidth = Math.max(3, s * .08); ctx.globalAlpha = broken ? 1 : .5; ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, W - ctx.lineWidth, H - ctx.lineWidth);
+  if (broken) {
+    const mid = (p) => [(p % L.w + .5) * s, (Math.floor(p / L.w) + .5) * s];
+    const was = b.ref.frames[Math.min(turn, b.ref.frames.length - 1)]?.copies[b.copy], c = f.copies[b.copy];
+    if (was?.here && !(c?.here && c.pos === was.pos)) {
+      const [x, y] = mid(was.pos);
+      ctx.strokeStyle = "#fff"; ctx.globalAlpha = .75; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .09, s * .07]);
+      rr(ctx, x - s * .36, y - s * .36, s * .72, s * .72, s * .2); ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (turn === b.turn && c && c.pos >= 0) {
+      const [x, y] = mid(c.pos), p = (performance.now() / 550) % 1;
+      ctx.strokeStyle = C.danger; ctx.lineWidth = s * .09; ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(x, y, s * .56, 0, 7); ctx.stroke();
+      ctx.globalAlpha = 1 - p; ctx.beginPath(); ctx.arc(x, y, s * (.56 + p * .7), 0, 7); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = C.danger; ctx.beginPath(); ctx.arc(x + s * .42, y - s * .42, s * .2, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = `800 ${Math.round(s * .3)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText("!", x + s * .42, y - s * .41);
+    }
+  }
+  ctx.restore();
+}
 // whoever has gone into portal p by this frame (not while they're still sliding into it)
 const inPortal = (f, p) => f?.copies.find((c) => c.gone && c.via === p && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) ?? null;
 const REPLAY_TURN = 300;
@@ -1079,21 +1100,37 @@ function loopEnd(sim) {
 // the replay picks up from the turn on screen (Mike), then goes round from t=0
 function startReplay() {
   // from the skipped frame (someone just went into a portal) the next moment is t=0
-  const sim = S.settle.sim, turn = shownTurn(sim), from = turn > loopEnd(sim) ? 0 : turn;
+  const sim = shownSim(), turn = shownTurn(sim), from = turn > loopEnd(sim) ? 0 : turn;
   if (from) S.viewTurn = from;
   S.replay = { t0: performance.now() - from * REPLAY_TURN, laps: 0 };
   updateHint();
 }
 
-// the turn on screen, big, next to the level's name. Going back to t=0 makes it flash in the portals' color
-let clockAt = null;
+// The pocketwatch at the bottom middle: one tick per turn, twelve to a lap, with the turn written
+// beside it. Going back through a portal spins the hand all the way back to t=0 (Mike)
+const watch = { shown: 0, from: 0, to: 0, t0: 0, dur: 1, text: "" };
 function showClock(turn) {
-  if (turn === clockAt) return;
-  const el = $("clock"), back = clockAt != null && turn === 0 && (S.game.live > 0 || S.replay);
-  clockAt = turn;
-  el.querySelector("b").textContent = turn;
-  el.classList.remove("back");
-  if (back) { void el.offsetWidth; el.classList.add("back"); }
+  const now = performance.now(), el = $("clock");
+  if (turn !== watch.to) {
+    const back = turn < watch.to, far = watch.to - turn;
+    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: back && far > 1 ? Math.min(900, 350 + far * 30) : 130 });
+    el.classList.toggle("back", back && far > 1);
+  }
+  const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+  watch.shown = watch.from + (watch.to - watch.from) * ease;
+  if (k >= 1) el.classList.remove("back");
+  const text = String(Math.round(watch.shown));
+  if (text !== watch.text) el.querySelector("b").textContent = watch.text = text;
+  $("watch-hand").setAttribute("transform", `rotate(${(watch.shown * 30).toFixed(1)} 32 38)`);
+}
+// how far up each door is, sliding toward open or shut (the same in play and in the replay)
+let lifts = { L: null, v: [] };
+function doorLift(i, open) {
+  const now = performance.now(), want = open ? 1 : 0;
+  if (lifts.L !== S.L) lifts = { L: S.L, v: [] };
+  const d = lifts.v[i] ??= { k: want, at: now }, step = (now - d.at) / 170;
+  d.at = now; d.k = d.k < want ? Math.min(want, d.k + step) : Math.max(want, d.k - step);
+  return d.k;
 }
 function render() {
   requestAnimationFrame(render);
@@ -1101,21 +1138,19 @@ function render() {
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
-    const sim = S.settle.sim, looped = true;
-    const end = loopEnd(sim), TURN = REPLAY_TURN, PAUSE = 0; // Mike: loop straight back, no hold
-    const wasHolding = S.replay.holding;
-    S.replay.holding = false;
-    let t = Math.floor((performance.now() - S.replay.t0) / TURN);
-    if (t > end) {
-      if (!looped) { S.replay = null; S.viewTurn = null; updateHint(); }
-      else if (performance.now() - S.replay.t0 >= (end + 1) * TURN + PAUSE) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
-      else { t = end; S.replay.holding = true; }
-    }
-    if (S.replay && S.replay.holding !== wasHolding) updateHint();
-    if (S.replay && S.viewTurn !== t) {
-      const before = shownFrame();
+    const sim = shownSim(), end = loopEnd(sim), brk = S.mode === "paradox" ? theBreak() : null;
+    // a paradox holds still where it breaks, and again at the end, where the loop can't close
+    const holds = brk ? [[brk.turn, 1100], [end, 700]] : [];
+    let ms = performance.now() - S.replay.t0, t = 0;
+    for (; t <= end; t++) { ms -= REPLAY_TURN + holds.reduce((n, [at, hold]) => n + (at === t ? hold : 0), 0); if (ms < 0) break; }
+    const before = shownFrame();
+    if (t > end) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
+    if (S.viewTurn !== t) {
       S.viewTurn = t;
-      showStep(before, sim.frames[t], sim);
+      const now = shownSim();
+      if (brk && t === 0) S.anim = null; // it doesn't carry on into itself, so it cuts
+      else showStep(before, now.frames[t], now);
+      if (brk && t === brk.turn) sfx.bump();
       updateHint();
     }
   }
@@ -1127,7 +1162,6 @@ function render() {
   const L = S.L, s = geo.s, ctx = bctx;
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
   showClock(turn);
-  if (S.mode === "play" && cache.search && cache.alive == null && cache.game === S.game) { cache.alive = cache.search.run(6); if (cache.alive != null) updateHint(); }
   ctx.clearRect(0, 0, L.w * s, L.h * s);
   // floor
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
@@ -1140,9 +1174,9 @@ function render() {
   const crateOn = new Set(f ? f.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
+    drawTile(ctx, t, x * s, y * s, s, { lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
@@ -1242,6 +1276,7 @@ function render() {
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
+  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door") drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w = s * .8, h = s * .24, top = y + s * .7;
@@ -1251,8 +1286,6 @@ function render() {
     for (const ex of [.36, .64]) { const e = s * .05, X = x + s * ex, Y = top + h / 2; ctx.moveTo(X - e, Y - e); ctx.lineTo(X + e, Y + e); ctx.moveTo(X + e, Y - e); ctx.lineTo(X - e, Y + e); }
     ctx.stroke(); ctx.lineCap = "butt";
   }
-  // each unused portal's "t=0", over anyone standing on it
-  L.pins.forEach((pos, p) => { if (!f.sealed?.[p]) timeLabel(ctx, (pos % L.w) * s, Math.floor(pos / L.w) * s, s, `t=${L.portalT?.[p] ?? 0}`, 1); });
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
     const waiting = f.copies.filter((c) => c.waiting && c.exit === exit).length;
@@ -1279,12 +1312,7 @@ function render() {
       ctx.beginPath(); ctx.arc(x, y, s * (fl.seal ? 1.1 - t * .75 : .3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
-  if (S.mode === "paradox") {
-    const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
-    ctx.fillStyle = "rgba(224,85,107,.12)"; ctx.fillRect(0, 0, L.w * s, L.h * s);
-    const h = $("hint"), txt = `<b style="color:${C.danger}">Paradox.</b> Showing version ${which} at turn ${turn}.${touch() ? "" : " Press <kbd>Z</kbd> to undo."}`;
-    if (h.innerHTML !== txt) h.innerHTML = txt;
-  }
+  if (S.mode === "paradox") drawBreak(ctx, L, s, f, turn);
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
     const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool), idle = !id && (S.sel || S.marq);
@@ -1317,7 +1345,6 @@ function render() {
 let tgeo = null;
 // nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
 // the timeline: a lane per stretch of you, labeled by a little square of that self, and a playhead
-// that carries the turn number (there's no separate clock)
 function drawTimeline(sim, turn, nowT) {
   // big screens zoom the controls (style.css): draw in the canvas's own pixels, at the sharpness on screen
   const wrap = $("timeline-wrap"), box = wrap.getBoundingClientRect(), zoom = box.width / wrap.offsetWidth || 1;
@@ -1325,7 +1352,7 @@ function drawTimeline(sim, turn, nowT) {
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
-  const tight = rows > 5, rowH = tight ? 15 : 22, top = 28, bottom = 4;
+  const tight = rows > 5, rowH = tight ? 15 : 22, top = 4, bottom = 4;
   const W = wrap.offsetWidth, H = top + rows * rowH + bottom;
   if (tl.width !== Math.round(W * dpr) || tl.height !== Math.round(H * dpr)) { tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr); tl.style.height = H + "px"; }
   const ctx = tctx;
@@ -1341,10 +1368,6 @@ function drawTimeline(sim, turn, nowT) {
   const X = (t) => lab + (t / last) * (W - lab - rightPad);
   tgeo = { X, lab, last, W, end, rightPad };
   const laneTop = top, laneBot = top + rows * rowH, px = Math.round(X(turn));
-  // faint turn lines every 5 (or 10, 20), so the lanes can be read against each other
-  const step = last > 60 ? 20 : last > 24 ? 10 : 5;
-  ctx.fillStyle = "rgba(42,47,85,.6)";
-  for (let t = step; t <= last; t += step) ctx.fillRect(Math.round(X(t)), laneTop, 1, rows * rowH);
   const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];
   for (const c of sim.copies) {
     const y = laneTop + c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
@@ -1373,15 +1396,13 @@ function drawTimeline(sim, turn, nowT) {
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
   if (nowT != null && end > nowT) { ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
-  // the playhead, with the turn riding on top in a pill sized for the level's biggest turn
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(px - 1.5, laneTop - 4, 3, rows * rowH + 4);
-  ctx.font = `700 12px "JetBrains Mono", monospace`;
-  const w = ctx.measureText(`t=${"0".repeat(String(last).length)}`).width + 14;
-  const bx = Math.max(lab - th / 2, Math.min(W - w, px - w / 2));
-  rr(ctx, bx, 2, w, 19, 7); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(px - 4, 20); ctx.lineTo(px + 4, 20); ctx.lineTo(px, 25); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = "#0c0d18"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`t=${turn}`, bx + w / 2, 12);
+  if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
+  // the playhead: a round handle on your lane, like a video player's, with a thin line through the
+  // rest of the lanes. The pocketwatch says which turn it is
+  const hy = laneTop + Math.min(S.game.live, sim.copies.length - 1) * rowH + rowH / 2, hr = tight ? 6 : 8;
+  if (rows > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, rows * rowH); }
+  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
 }
 
 function turnAt(ev) {
@@ -1409,7 +1430,7 @@ const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
   ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
-  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it"], ["crate", "Crate: walk into it to push it. Holds plates down"],
+  ["key", "Key"], ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
   ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then a blue one, which only run while their color is on"],
@@ -1509,16 +1530,16 @@ const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", s
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
-const NUMBERED = { g: 6, u: 6, b: 4 }; // and the number a new one starts with
+const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with
 function splitText(text) {
   const rows = text.split("\n");
-  const nums = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map(Number) : [];
+  const nums = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map((n) => (n === "∞" ? FOREVER : Number(n))) : [];
   const grid = rows.map((r) => [...r]);
   // fill in numbers a level left out (its batteries default to full)
   let n = 0; for (const r of grid) for (const c of r) if (NUMBERED[c] != null) { if (!(nums[n] > 0)) nums[n] = c === "b" ? POWER : 8; n++; }
   return { grid, nums: nums.slice(0, n) };
 }
-const joinText = ({ grid, nums }) => grid.map((r) => r.join("")).join("\n") + (nums.length ? "\n@ " + nums.join(" ") : "");
+const joinText = ({ grid, nums }) => grid.map((r) => r.join("")).join("\n") + (nums.length ? "\n@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" ") : "");
 const numIndex = (grid, i, w) => grid.flat().slice(0, i).filter((c) => NUMBERED[c] != null).length;
 // put ch at tile i (num: the number it carries, if it's a numbered thing)
 function setChar(T, i, ch, w, num) {
@@ -1547,7 +1568,8 @@ function nudgeNumber(i, d) {
   const x = i % L.w, y = Math.floor(i / L.w);
   if (NUMBERED[T.grid[y][x]] == null) return false;
   const k = numIndex(T.grid, i, L.w);
-  T.nums[k] = Math.max(1, Math.min(20, T.nums[k] + d));
+  // past 20 it never runs out
+  T.nums[k] = T.nums[k] === FOREVER ? (d < 0 ? 20 : FOREVER) : T.nums[k] + d > 20 ? FOREVER : Math.max(1, T.nums[k] + d);
   const text = joinText(T);
   if (text !== prevText) { if (S.sel) S.sel = { x: S.sel.x, y: S.sel.y, w: S.sel.w, h: S.sel.h }; saveLevel(text, true); };
   return true;
@@ -1689,7 +1711,7 @@ function cellAt(e) {
 // to playing. In a solved level that means the replay carries on from there; one already running is
 // never stopped by a stray click or key (Mike)
 function comeBack() {
-  if (S.mode === "solved") { if (!S.replay && S.viewTurn != null) startReplay(); return; }
+  if (S.mode === "solved" || S.mode === "paradox") { if (!S.replay && S.viewTurn != null) startReplay(); return; }
   if (S.viewTurn != null) { S.viewTurn = null; S.anim = null; updateHint(); }
 }
 let painting = -2;
@@ -1810,7 +1832,7 @@ for (const id of ["editor-panel", "edbar"]) $(id).addEventListener("click", (e) 
 // ---------- wiring ----------
 const HOLD_MS = 240; let lastKeyAct = 0;
 document.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) { if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); act("undo"); } return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
   if (e.target.closest("input, textarea, select")) return;
   const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a && e.key === "Enter" && !S.screen && S.mode === "solved" && nextLevel() && !e.target.closest("button")) { e.preventDefault(); return act("next"); }
@@ -1822,7 +1844,6 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat && now - lastKeyAct < HOLD_MS) return;
   lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
-  if (PAD.includes(a)) comeBack();
   act(a);
 });
 document.addEventListener("keydown", (e) => {

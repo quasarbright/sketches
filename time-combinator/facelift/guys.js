@@ -67,7 +67,8 @@ const blob = (p, ...cs) => { for (const [x, y, rx, ry = rx] of cs) { p.moveTo(x 
 const now = () => performance.now() / 1000;
 const shut = () => now() % 3.7 < .13; // a blink
 const curve = (c, a, q, b, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...q, ...b); c.stroke(); };
-const look = (c, D, y, gap, r, f = "#1a1c2b") => { for (const s of [-1, 1]) { const x = .5 + s * gap + D[0] * .055; if (shut()) curve(c, [x - r, y], [x, y + .012], [x + r, y], .02, f); else { O(c, x, y, r, r * 1.35, f); O(c, x + r * .3, y - r * .5, r * .34, r * .34, "#fff"); } } };
+let crushed = false; // x eyes
+const look = (c, D, y, gap, r, f = "#1a1c2b") => { for (const s of [-1, 1]) { const x = .5 + s * gap + D[0] * .055; if (crushed) { curve(c, [x - .04, y - .05], [x, y], [x + .04, y + .05], .028, f); curve(c, [x + .04, y - .05], [x, y], [x - .04, y + .05], .028, f); } else if (shut()) curve(c, [x - r, y], [x, y + .012], [x + r, y], .02, f); else { O(c, x, y, r, r * 1.35, f); O(c, x + r * .3, y - r * .5, r * .34, r * .34, "#fff"); } } };
 const coat = (top, w0, w1, bot) => { const p = new Path2D(); p.moveTo(.5 - w0, top); p.lineTo(.5 + w0, top); p.quadraticCurveTo(.5 + w0 + .04, top + .02, .5 + w1, bot - .03); p.quadraticCurveTo(.5 + w1, bot, .5 + w1 - .04, bot); p.lineTo(.5 - w1 + .04, bot); p.quadraticCurveTo(.5 - w1, bot, .5 - w1, bot - .03); p.quadraticCurveTo(.5 - w0 - .04, top + .02, .5 - w0, top); p.closePath(); return p; };
 const fillP = (c, p, f) => { c.fillStyle = f; c.fill(p); };
 const shoes = (c, f) => { R(c, .33, .85, .15, .075, .035, f); R(c, .52, .85, .15, .075, .035, f); };
@@ -82,7 +83,7 @@ const PEOPLE = {
       const W = "#f6f4ee", W2 = "#cfd3da", S = "#f3bf9c";
       shoes(c, "#3a2c28"); fillP(c, coat(.52, .17, .28, .87), col(-2));
       for (const s of [-1, 1]) { R(c, .5 + s * .235 - .06, .57, .12, .2, .055, col(-14)); O(c, .5 + s * .24, .785, .045, .042, S); }
-      for (const [x, y, r] of this.puffs) O(c, x, y + .015, r, r, W2); for (const [x, y, r] of this.puffs) O(c, x, y - .005, r * .93, r * .93, W);
+      for (const [x, y, r] of this.puffs) O(c, x, y, r + .018, r + .018, "#8f99a9"); for (const [x, y, r] of this.puffs) O(c, x, y + .015, r, r, W2); for (const [x, y, r] of this.puffs) O(c, x, y - .005, r * .93, r * .93, W);
       if (D[1] < 0) { O(c, .5, .34, .22, .22, W); O(c, .5, .2, .15, .1, S); return; }
       O(c, .5, .32, .215, .235, S); O(c, .43 , .15, .05, .022, "#fbdcc4");
       const x = .5 + D[0] * .055; O(c, x, .39, .05, .045, "#e59f7c");
@@ -159,6 +160,7 @@ const PEOPLE = {
 Object.assign(GUYS, PEOPLE);
 export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   const col = (d, s = 78) => `hsl(${o.hue}, ${s}%, ${65 + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
+  crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
   g.paint(c, D, col);

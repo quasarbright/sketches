@@ -82,6 +82,17 @@ const trim = (col, w = .06) => (c, x, y, o) => {
 };
 
 // ================= 1. the test lab =================
+// a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
+const PR = .385;
+const portalHole = (c) => {
+  const g = c.createRadialGradient(.5, .5, PR, .5, .5, .5); g.addColorStop(0, "rgba(124,58,237,.55)"); g.addColorStop(1, "rgba(124,58,237,0)");
+  O(c, .5, .5, .5, .5, g); O(c, .5, .5, PR, PR, "#1e1145");
+};
+const portalEdge = (c, t) => {
+  // tongues that lick around the rim, each layer going its own way
+  const lick = (r, amp, w, col, k, sp) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, q = r + amp * (Math.sin(a * k + t * sp) * .6 + Math.sin(a * (k + 4) - t * sp * 1.4) * .4); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
+  lick(PR + .012, .022, .085, "#6d28d9", 5, 2.6); lick(PR + .004, .017, .05, "#a855f7", 7, -3.2); lick(PR - .004, .01, .02, "#f0dcff", 6, 3.8);
+};
 const lab = {
   name: "Test Lab", light: true, ink: "#17212f", muted: "#3c4858", page: "#c3ccd7", accent: "#5b35c9", scrim: "#d6dde6",
   font: "Outfit", cp: "#6d3fe0", goal: "#12894f", danger: "#c9213f", ringOff: .8,
@@ -115,12 +126,7 @@ const lab = {
   tile(c, type, o) {
     const S = lab.sets[Math.max(0, o.col ?? 0)], t = o.now;
     if (type === "portal") {
-      // a time machine set in the floor
-      O(c, .5, .53, .46, .43, "#aab6c5"); O(c, .5, .5, .46, .43, "#dfe5ec"); O(c, .5, .5, .37, .345, o.sealed ? "#8391a4" : "#2a1a63");
-      if (o.sealed) { for (const a of [0, 1, 2, 3, 4, 5]) line(c, [[.5, .5], [.5 + Math.cos(a * 1.047) * .35, .5 + Math.sin(a * 1.047) * .325]], .025, "#5d6b7f"); }
-      else { [.31, .225, .14].forEach((r, i) => ring(c, .5, .5, r, r * .93, .045, ["#8b5cf6", "#a78bfa", "#ddd6fe"][i], (i % 2 ? -1 : 1) * t * (1 + i * .4), (i % 2 ? -1 : 1) * t * (1 + i * .4) + 4.6)); O(c, .5, .5, .05, .05, "#fff"); }
-      for (let a = 0; a < 8; a++) O(c, .5 + Math.cos(a * .785 + .39) * .415, .5 + Math.sin(a * .785 + .39) * .388, .02, .02, o.sealed ? "#8391a4" : "#6d3fe0");
-      return;
+      portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, "#efe6ff"); portalEdge(c, t); return;
     }
     if (type === "goal") {
       // the way out: a doorway full of daylight, under an exit sign
@@ -428,15 +434,10 @@ export const tag = (ctx, x, y, s, str) => unit(ctx, x, y, s, (c) => { R(c, .25, 
 // the world: the level's floor and walls, carried on past the board to the edges of `b` (in tiles)
 export function world(ctx, L, s, ox, oy, b) { unit(ctx, ox, oy, s, (c) => build(c, L, b, K.world)); }
 
-// a portal someone went into: open, with that self part way through it, dimmed, and the light
-// closing over their legs
+// a portal someone went into: the same portal, with that self dimmed inside it, cut off by its edge
 export const through = LOOK_ID !== "lab" ? null : (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  const t = performance.now() / 1000;
-  O(c, .5, .53, .46, .43, "#aab6c5"); O(c, .5, .5, .46, .43, "#dfe5ec"); O(c, .5, .5, .4, .37, "#7c4df0"); O(c, .5, .5, .355, .328, "#4a30a8");
-  // inside the circle, and free to stick out over the top of it
-  c.save(); c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.lineTo(.145, -.3); c.lineTo(.855, -.3); c.lineTo(.855, .5); c.clip();
-  c.save(); c.translate(.09, -.03); c.scale(.82, .82); c.globalAlpha = .72; const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true }; GUY ? drawGuy(c, GUY, p, { meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore();
-  c.beginPath(); c.moveTo(.1, .62); for (let i = 0; i <= 16; i++) c.lineTo(.1 + i * .05, .6 + Math.sin(i * .9 + t * 3) * .018); c.lineTo(.9, 1); c.lineTo(.1, 1); c.closePath(); c.fillStyle = "#7c4df0"; c.fill();
-  c.beginPath(); c.ellipse(.5, .5, .355, .328, 0, 0, Math.PI); c.clip(); for (const [r, w] of [[.3, 0], [.2, 2]]) ring(c, .5, .7, r, r * .34, .028, "#d8c8ff", t * 1.3 + w, t * 1.3 + w + 3.6); c.restore();
-  ring(c, .5, .5, .378, .35, .045, "#b79cff", 0, Math.PI);
+  portalHole(c); c.save(); c.beginPath(); c.ellipse(.5, .5, PR, PR, 0, 0, 7); c.clip();
+  c.translate(.09, .13); c.scale(.82, .82); c.globalAlpha = .62; const p = { ...o, live: false, age: null, keys: 0, batts: 0, noShadow: true };
+  GUY ? drawGuy(c, GUY, p, { meter, key, T, ageBadge }) : person(c, p, K.dress); c.restore(); portalEdge(c, performance.now() / 1000);
 });
+export const tagged = LOOK_ID !== "lab"; // the other looks hang the t=0 on the portal as a tag

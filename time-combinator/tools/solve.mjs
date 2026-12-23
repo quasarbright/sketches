@@ -7,15 +7,17 @@
 //   node time-combinator/tools/solve.mjs <level id> [--copies N] [--secs S] [--strip]
 //   --strip: for every object in the level, remove it and check the level gets impossible
 //            (an object you don't need is a red herring)
-import { parseLevel, World, ACTIONS } from "../engine.js";
+import { parseLevel, World, ACTIONS, FOREVER } from "../engine.js";
 
 export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
   const deadline = Date.now() + secs * 1000;
-  const totalBatts = (L.batts || []).reduce((a, b) => a + b, 0);
+  const charges = [...(L.batts || []), ...L.tiles.map((t, i) => (t === "socket" ? Math.max(0, L.gateT[i]) : 0))].filter((b) => b > 0);
+  // a battery that never runs out always carries the same charge; any other can be anywhere below its start
+  const finite = charges.filter((b) => b !== FOREVER), carried = [0, ...Array.from({ length: Math.max(0, ...finite) }, (_, i) => i + 1), ...(finite.length < charges.length ? [FOREVER] : [])];
   const keysTotal = L.keys.reduce((a, b) => a + b, 0);
   // every way the past selves could go in: which portal (each portal once) and what they carry
   const inv = [];
-  for (let k = 0; k <= Math.min(1, keysTotal); k++) for (let b = 0; b <= totalBatts; b++) inv.push({ keys: k, batts: b });
+  for (let k = 0; k <= Math.min(1, keysTotal); k++) for (const b of carried) inv.push({ keys: k, batts: b });
   const orders = [];
   const perm = (used, acc) => {
     if (acc.length === N - 1) { orders.push(acc); return; }
@@ -28,7 +30,7 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
     for (const v of inv) pick(order, i + 1, [...acc, { ...v, via: order[i] }]);
   };
   for (const o of orders) pick(o, 0, []);
-  const maxGate = Math.max(-1, ...(L.gateT || []));
+  const maxGate = Math.max(-1, ...(L.gateT || []).filter((n) => n !== FOREVER));
   let timedOut = false, nodes = 0;
   for (const arr of guesses) {
     const r = bfs(L, arr, N, maxGate, deadline, maxDepth);
