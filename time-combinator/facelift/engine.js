@@ -475,6 +475,49 @@ export function liveSim(L, g) {
   return simulate(L, g.tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
 }
 
+// Can your past selves still all get into a portal, whatever you press from here? It tries your
+// presses breadth first, with your past selves replaying their tapes. The search can be big, so call
+// run(ms) until it answers: true (they can), false (the loop can't close any more), or null (not
+// known yet). It only asks whether they go in, not what they carry.
+export function loopSearch(L, g) {
+  const tapes = g.tapes.slice(0, g.live + 1), live = g.live;
+  const W0 = new World(L, g.arrivals, tapes.length);
+  let t = 0;
+  for (; t <= MAX_TURNS; t++) {
+    W0.emerge(t);
+    const me = W0.copies[live];
+    if (!me || !W0.present(me) && me.emerged >= 0 || (me.emerged >= 0 && me.local >= tapes[live].length)) break;
+    W0.turn(t, (c) => tapes[c.k][c.local]);
+  }
+  const past = (W) => W.copies.filter((c) => c.k < live);
+  const lastGate = Math.max(-1, ...(L.gateT || []));
+  const keyOf = (W, t) => JSON.stringify([Math.min(t, lastGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0, W.present(c), c.k < live ? Math.min(c.local, tapes[c.k].length) : 0]),
+    W.keys, W.batts, W.power, W.latched, W.sealed, W.crates]);
+  let answer = past(W0).every((c) => c.gone >= 0) ? true : null, i = 0;
+  const seen = new Set([keyOf(W0, t)]), queue = [{ W: W0, t }];
+  const expand = ({ W, t }) => {
+    const me = W.copies[live], moves = me && W.present(me) ? ACTIONS : ["wait"];
+    for (const a of moves) {
+      const w = W.clone();
+      w.turn(t, (c) => (c.k === live ? a : tapes[c.k][c.local]));
+      if (w.copies[live]?.dead >= 0 || past(w).some((c) => c.dead >= 0 || c.goal >= 0)) continue;
+      if (past(w).every((c) => c.gone >= 0)) { answer = true; return; }
+      if (t + 1 >= MAX_TURNS) continue;
+      w.emerge(t + 1);
+      const key = keyOf(w, t + 1);
+      if (!seen.has(key)) { seen.add(key); queue.push({ W: w, t: t + 1 }); }
+    }
+  };
+  return {
+    run(ms = Infinity) {
+      const until = Date.now() + ms;
+      while (answer == null && i < queue.length) { expand(queue[i]); queue[i++] = null; if (Date.now() >= until) break; }
+      if (answer == null && i >= queue.length) answer = false;
+      return answer;
+    },
+  };
+}
+
 // Press a button as the live copy. Returns { game, event } where event is null, or
 //   { type: "loop", settle } when you went into the portal (settle.ok says whether it held)
 //   { type: "goal", settle } when you reached the goal
