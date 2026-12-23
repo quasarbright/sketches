@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS, ONE_WAY } from "./engine.js";
-import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip } from "./motion.js";
+import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
 import { bloom } from "./bloom.js";
 
@@ -108,10 +108,10 @@ const SHAPES = {
     for (const x of [-1, 1]) for (const z of [-1, 1]) out.push(box(Math.min(x * G, x * 0.36), 0, Math.min(z * G, z * 0.36), Math.max(x * G, x * 0.36), 1, Math.max(z * G, z * 0.36), dark(c, 0.76)));
     return out;
   },
-  // fat rubber rings around a white core
+  // a post in the middle of a base, with a sleeve on each side that a panel's rod slides in
   bumper() {
-    const c = COLORS.bumper, out = [round(0.4, 0.2, 0.02, 0.98, "#f4f1e8")];
-    for (const y of [0, 0.36, 0.72]) for (const [r, a, b] of [[0.45, 0, 0.28], [G, 0.05, 0.23]]) out.push(round(r, 0.2, y + a, y + b, r === G ? c : dark(c, 0.85)));
+    const c = COLORS.bumper, w = "#2f3a4a", out = [box(-0.38, 0, -0.38, 0.38, 0.06, 0.38, w), box(-0.13, 0.06, -0.13, 0.13, 0.92, 0.13, w), box(-0.2, 0.9, -0.2, 0.2, 0.985, 0.2, c)];
+    for (let i = 0; i < 4; i++) out.push(box(0.13, 0.3, -0.13, 0.17, 0.56, 0.13, dark(w, 0.65)).rotateY((-i * Math.PI) / 2));
     return out;
   },
   ramp() {
@@ -168,6 +168,15 @@ function shape(name, make) {
   if (!geoCache.has(name)) geoCache.set(name, mergeGeometries(make()));
   return geoCache.get(name);
 }
+// A pusher's panel, facing +x with its front at x = 0. Next to a track it's narrow enough to go in at the end.
+const PANEL = 0.485;
+const panelGeo = (narrow) => () => {
+  const c = COLORS.bumper, z = narrow ? 0.25 : 0.35, y = narrow ? 0.2 : 0.09;
+  return [box(-0.07, y, -z, 0, 0.74, z, c), box(-0.09, 0.29, -0.14, -0.07, 0.57, 0.14, dark(c, 0.6)), box(-0.36, 0.4, -0.03, -0.08, 0.46, 0.03, "#dfe4ec")];
+};
+// the spring around the rod, one unit long
+class Coil extends THREE.Curve { getPoint(t, to = new THREE.Vector3()) { const a = t * Math.PI * 2 * 3.5; return to.set(t, 0.11 * Math.cos(a), 0.11 * Math.sin(a)); } }
+const coilGeo = () => [paintGeo(new THREE.TubeGeometry(new Coil(), 80, 0.022, 6), "#ffcf4a")];
 const plateGeo = (color) => () => [box(-0.4, -0.03, -0.31, 0.4, 0.03, 0.31, color), box(-0.05, -0.17, -0.31, 0.05, -0.03, 0.31, dark(color, 0.6))];
 
 // ---------- words and numbers ----------
@@ -359,6 +368,7 @@ export class World {
     for (const p of design.parts.values()) {
       seen.add(p.id);
       let open = null;
+      if (p.kind === "bumper") open = DIRS.map(([x, z]) => ["track", "plate"].includes(design.at(p.x + x, p.y, p.z + z)?.kind));   // where its panel has to be narrow
       if (p.kind === "lift") open = [-1, 1].map((k) => design.at(p.x, p.y + k, p.z)?.kind !== "lift");   // is it the bottom, is it the top
       if (["track", "plate", "stopper", "lever", "gate"].includes(p.kind)) {
         // the sides open in the world, then turned into the part's own space
@@ -475,6 +485,16 @@ export class World {
         if (o.next) { o.next.position.y = 0.18 - 1 + t; o.next.visible = t > 0.87; }
       };
       o.rise(0);
+    }
+    if (p.kind === "bumper") {
+      const sides = open.map((narrow, d) => {
+        const g = new THREE.Group(); g.rotation.y = (-d * Math.PI) / 2; turned.add(g);
+        const coil = add(shape("coil", coilGeo), g); coil.position.set(0.17, 0.43, 0);
+        return { half: narrow ? 0.25 : 0.35, coil, panel: add(shape("panel" + (narrow ? "-narrow" : ""), panelGeo(narrow)), g) };
+      });
+      o.push = (d, out) => { sides[d].panel.position.x = PANEL + out; sides[d].coil.scale.x = PANEL + out - 0.09 - 0.17; };
+      o.half = (d) => sides[d].half;
+      for (let d = 0; d < 4; d++) o.push(d, 0);
     }
     if (p.kind === "stopper") o.peg = add(shape("peg", () => [box(0.35, 0, -0.1, 0.46, 0.24, 0.1, "#fff6e4"), box(0.345, 0.17, -0.105, 0.465, 0.26, 0.105, "#e2412f")]));
     if (p.kind === "switch") {
@@ -618,6 +638,14 @@ export class World {
         const k = (now !== was ? smooth(0, 0.3, t) : 1), to = sim.lit(p) ? 1 : 0, lit = now !== was ? (to ? k : 1 - k) : to;
         o.glow(lit); if (lit > 0.02 && !this.faded(p)) bright.push([p, lit]);
       }
+      if (o.push && (o.out || sim.shoves.some((s) => s.id === id))) {
+        o.out = false;
+        for (let d = 0; d < 4; d++) {
+          let out = Math.max(0, ...sim.shoves.filter((s) => s.id === id && s.side === d).map((s) => panelOut(s.age + t - s.at)));
+          if (out) { o.out = true; out = Math.min(out, room(p, d, o.half(d), sim, t)); }
+          o.push(d, out);
+        }
+      }
       if (o.spring) o.spring.position.y = 0.2 + (passed.has(id) ? 0.22 * beat : 0);
       if (o.flap) o.flap.position.y = 0.3 - (passed.has(id) ? 0.18 * beat : 0);
       if (o.faces) {
@@ -646,6 +674,18 @@ export class World {
       this.grid.material.uniforms.line.value.set(y ? "#ffb347" : FLOOR.line);
     }
   }
+}
+
+// how far a pusher's panel can go before it touches a marble in front of it
+function room(p, d, half, sim, t) {
+  const [dx, dz] = DIRS[d];
+  let most = 1;
+  for (const [x, y, z] of [...sim.marbles.map((m) => marbleAt(sim, m, t)), ...sim.lawn.balls.map((b) => ballAt(b, t))]) {
+    const rx = x - p.x - 0.5, rz = z - p.z - 0.5, off = Math.max(0, Math.abs(rx * dz + rz * dx) - half), ahead = rx * dx + rz * dz;
+    if (y > p.y + 0.74 + RADIUS || y < p.y || off >= RADIUS || ahead < 0.4 || ahead > 1.2) continue;
+    most = Math.min(most, ahead - Math.sqrt(RADIUS * RADIUS - off * off) - PANEL);
+  }
+  return Math.max(0, most);
 }
 
 // cords tie on at the top back corner of a part, and hang a little

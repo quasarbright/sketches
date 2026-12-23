@@ -19,7 +19,7 @@
 //               gets on at the bottom. When the way out is full the whole lift stops.
 //   drain       gone: it drops down the hole
 //   pad         thrown to the pad's landing cell
-// Walls, bumpers, lamps and switches are solid. A marble stops against them, except that a bumper
+// Walls, pushers (called "bumper" in saved machines), lamps and switches are solid. A marble stops against them, except that a pusher
 // sends it back along the track it came on.
 // Parts joined by cords act together. A cord is pulled by a marble passing a plate or a lever or
 // tipping a gate, or by someone clicking a switch. The part that pulled it reacts right away. The rest
@@ -212,6 +212,7 @@ export class Sim {
     this.blocked = new Set();   // sources with a marble to drop and no room for it
     this.tried = new Set();     // the ones that tried this beat
     this.sunk = [];             // marbles going down a drain
+    this.shoves = [];           // pusher panels that are out: which side, when in its beat it was touched, and how many beats ago
     this.stuck = new Set();
     this.open = new Set();      // stoppers letting a marble go
     this.passed = [];           // parts a marble went through this beat, for sounds and little movements
@@ -225,7 +226,7 @@ export class Sim {
   bit(p) { return this.lean(p) >= 2 ? 1 : 0; }
 
   // the cell a marble in (x, y, z) goes to next: null if it's stuck, "fly" if it gets thrown. `via`
-  // is the way it rolled in, or null if it dropped. `back` is set if it's rolling back from a bumper.
+  // is the way it rolled in, or null if it dropped. `back` is set if it's rolling back from a pusher.
   next(x, y, z, via = null, back = false) {
     const p = this.design.at(x, y, z);
     if (p?.kind === "pad") return "fly";
@@ -259,7 +260,7 @@ export class Sim {
 
   // nothing is moving and nothing will
   get done() {
-    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length) return false;
+    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length || this.shoves.length) return false;
     if (this.marbles.some((m) => m.wait < 15)) return false;   // (a pad holds a marble for 12 at most)
     for (const p of this.design.parts.values()) {
       if (p.kind === "source" && (typeof p.every === "number" || this.owed.get(p.id))) return false;
@@ -274,6 +275,7 @@ export class Sim {
     this.pulls = []; this.acted = new Set();
     this.passed = [];
     this.hits = 0;
+    this.shoves = this.shoves.filter((s) => ++s.age < 3);
     // down the drains
     const drained = (m) => !m.fly && d.at(m.x, m.y, m.z)?.kind === "drain";
     this.sunk = this.marbles.filter(drained);
@@ -302,9 +304,11 @@ export class Sim {
       if (to === "fly") { pads.push({ m, p, line }); m.claim = null; m.wait++; continue; }
       m.claim = to && { m, p, to };
       if (to) { claims.push(m.claim); continue; }
-      const [dx, dz] = DIRS[p.dir === undefined ? 0 : this.way(p, m.via, m.back)], wall = d.at(m.x + dx, m.y, m.z + dz);
+      const dir = p.dir === undefined ? 0 : this.way(p, m.via, m.back), [dx, dz] = DIRS[dir], wall = d.at(m.x + dx, m.y, m.z + dz);
       if (wall?.kind === "bumper" && (p.kind === "track" || p.kind === "plate") && line.length === 1) {
         m.seg.bump = [dx, 0, dz]; m.back = !m.back; m.wait = 0;
+        m.seg.hit = m.came && (m.came[0] || m.came[2]) ? 0.3 : 0.5;   // when it touches the panel
+        this.shoves.push({ id: wall.id, side: opposite(dir), at: m.seg.hit, age: 0 });
         this.passed.push(wall);
       } else { m.wait++; m.back = false; }
     }
@@ -430,6 +434,7 @@ export class Sim {
       return false;
     });
     this.lawn.step(d);
+    for (const s of this.lawn.shoves) { this.shoves.push(s); this.passed.push(d.parts.get(s.id)); }
     for (const m of this.marbles) { delete m.claim; if (!m.fly) taken.add(key(m.x, m.y, m.z)); }
 
     // 3. what cords pulled in the last beat does now, and what was pulled in this one waits for the next.

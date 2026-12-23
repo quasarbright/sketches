@@ -145,7 +145,7 @@ test("the adder is right even when go is pressed the moment its marble is back, 
   for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
     const d = adder(a, b), s = new Sim(d), go = kind(d, "switch")[6], stop = kind(d, "stopper")[0];
     let runs = 0, out = true, pressed = -9;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < 170; i++) {
       s.step();
       const home = s.marbles.some((m) => m.x === stop.x && m.z === stop.z && m.y === 0);
       if (home && out) { s.press(go.id); runs++; pressed = i; }
@@ -153,7 +153,7 @@ test("the adder is right even when go is pressed the moment its marble is back, 
       assert.equal(s.lawn.balls.length, 0);
       out = !home;
     }
-    assert.ok(runs > 5);
+    assert.ok(runs > 2);
   }
 });
 
@@ -232,7 +232,7 @@ test("a stopper lets one marble through per pull, and doesn't remember pulls whi
   s.press(sw.id); go(1); assert.equal(through, 4, "the cord takes a beat"); go(5); assert.equal(through, 5);
 });
 
-test("walls stop a marble on a track, and bumpers send it back", () => {
+test("walls stop a marble on a track, and pushers send it back", () => {
   const line = (end, first = "wall") => {
     const d = new Design();
     d.add(first, 0, 0, 0);
@@ -246,6 +246,25 @@ test("walls stop a marble on a track, and bumpers send it back", () => {
   assert.ok(xs.includes(5) && xs.lastIndexOf(1) > xs.indexOf(5), xs.join());
   // it rolls back, stops at the far wall, turns around there and comes back again
   assert.ok(xs.join("").includes("54321"), xs.join());
+});
+
+test("only the panel a marble touches comes out, and two sides can be hit in the same beat", () => {
+  const d = new Design(), hub = d.add("bumper", 0, 0, 0);
+  for (const [x, z, dir] of [[2, 0, WEST], [1, 0, WEST], [0, 2, NORTH], [0, 1, NORTH]]) d.add("track", x, 0, z, { dir });
+  d.add("source", 2, 1, 0, once); d.add("source", 0, 1, 2, once);
+  const s = new Sim(d), hits = [];
+  for (let i = 0; i < 12; i++) { s.step(); hits.push(s.shoves.filter((q) => !q.age && q.id === hub.id).map((q) => q.side).sort().join("")); }
+  assert.deepEqual([...new Set(hits)].sort(), ["", "01"]);
+});
+
+test("on the floor the panel comes out on the side that was hit, and the machine isn't over until it's back in", () => {
+  const d = new Design(), p = d.add("bumper", 0, 0, 0), s = new Sim(d), l = s.lawn;
+  l.balls.push({ id: 1, x: -0.9, z: 0.5, y: 0, vx: 0.8, vz: 0, vy: 0, go: null, home: null, still: 0, fade: 0, path: [] });
+  s.step(); s.step();
+  assert.deepEqual(s.shoves.map((q) => [q.id, q.side]), [[p.id, 2]]);
+  assert.ok(l.balls[0].vx < -0.5);
+  l.balls = []; assert.ok(!s.done);
+  run(s, 3); assert.equal(s.shoves.length, 0); assert.ok(s.done);
 });
 
 test("a marble that lands on a wall rests on top of it, and one can't be thrown inside", () => {

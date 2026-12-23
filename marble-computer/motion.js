@@ -123,6 +123,18 @@ export const flapWith = (gone, t) => {
 // how far a marble that's leaving has gone from the middle of the part it left
 export const gone = (m, at) => Math.hypot(at[0] - m.seg.from[0] - 0.5, at[2] - m.seg.from[2] - 0.5);
 
+// ---------- the pusher ----------
+// The panel a marble touches shoots out behind it, stops at OUT, and eases back in more slowly.
+const TOUCH = 0.515 - RADIUS, OUT = 0.2;   // from the middle of a cell to touching a panel in the next
+export const panelOut = (since) => (since <= 0 ? 0 : OUT * Math.min(1, since / 0.2) * (1 - ease((since - 0.62) / 1)));
+// it keeps rolling at full speed if there's a pusher at the end of the track
+function pusherAhead(sim, m) {
+  const p = sim.design.at(...m.seg.to);
+  if (p.kind !== "track" && p.kind !== "plate") return null;
+  const [x, z] = DIRS[sim.way(p, m.via, m.back)];
+  return sim.design.at(p.x + x, p.y, p.z + z)?.kind === "bumper" ? [x, 0, z] : null;
+}
+
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {
   const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
@@ -156,7 +168,10 @@ export function marbleAt(sim, m, t) {
   }
   if (s.kind !== "roll") {
     const b = spot(s.from, s.end, s.off);
-    if (s.bump && !s.off) return a.map((v, i) => v + s.bump[i] * 0.28 * (1 - Math.abs(2 * t - 1)));   // against a bumper and back
+    if (s.bump && !s.off) {   // up to the panel, which shoves it back
+      const far = t < s.hit ? (s.hit < 0.4 ? t / s.hit : (t / s.hit) ** 2) : 1 - ((t - s.hit) / (1 - s.hit)) ** 2, c = center(s.from, kindAt(s.from));
+      return c.map((v, i) => v + s.bump[i] * TOUCH * far);
+    }
     if (s.off && !s.was && m.came) {   // it was rolling, and it stops when it touches
       const to = sim.next(...s.from, m.via, m.back), v = through(kindAt(s.from), m.came, Array.isArray(to) ? to.map((n, i) => n - s.from[i]) : null).leave;
       return a.map((n, i) => hermite(n, v[i], b[i], 0, t));
@@ -170,7 +185,7 @@ export function marbleAt(sim, m, t) {
   const b = spot(s.to, s.end, s.off);
   aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
   const move = s.to.map((v, i) => v - s.from[i]), open = !SOLID.has(kindAt(s.to));
-  const to = open ? null : sim.next(...s.to, m.via, m.back), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
+  const to = open ? null : sim.next(...s.to, m.via, m.back), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : open ? null : pusherAhead(sim, m);
   const from = through(kindAt(s.from), s.was ? null : m.came, move), into = s.off ? { arrive: [0, 0, 0] } : through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
   // on a lever it waits for the flap to come up and shove it
   const wait = kindAt(s.from) === "lever" ? WAIT : 0;

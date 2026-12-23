@@ -13,7 +13,7 @@ const HALF = 0.485;
 const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
 export class Lawn {
-  constructor() { this.balls = []; this.clacks = 0; }
+  constructor() { this.balls = []; this.clacks = 0; this.shoves = []; }
   get moving() { return this.balls.some((b) => b.go || b.vx || b.vz || b.y || b.vy); }
 
   // a marble comes to the grass in cell (x, z), rolling the way `way`, or null if it dropped straight down.
@@ -39,10 +39,10 @@ export class Lawn {
   }
 
   step(design) {
-    this.clacks = 0;
+    this.clacks = 0; this.shoves = [];
     this.balls = this.balls.filter((b) => b.fade < FADE);
     for (const b of this.balls) b.path = [b.x, b.y, b.z];
-    for (let i = 0; i < STEPS; i++) this.tick(design);
+    for (let i = 0; i < STEPS; i++) { this.now = (i + 1) / STEPS; this.tick(design); }
     let over = this.balls.filter((b) => !b.fade).length - MOST;
     for (const b of this.balls) {
       b.still = b.vx || b.vz ? 0 : b.still + 1;
@@ -80,6 +80,13 @@ export class Lawn {
     for (const b of all) { this.walls(design, b); b.path.push(b.x, b.y, b.z); }
   }
 
+  // the panel a marble touched. At a corner, the one it's more in front of, if there's room for it.
+  shove(design, p, dx, dz) {
+    const ways = [[Math.sign(dx), 0, Math.abs(dx)], [0, Math.sign(dz), Math.abs(dz)]].sort((a, b) => b[2] - a[2]);
+    const w = ways.find(([x, z, n]) => { const q = n > 1e-6 && design.at(p.x + x, 0, p.z + z); return n > 1e-6 && (!q || q.kind === "label"); });
+    if (w) this.shoves.push({ id: p.id, side: w[0] > 0 ? 0 : w[1] > 0 ? 1 : w[0] < 0 ? 2 : 3, at: this.now, age: 0 });
+  }
+
   walls(design, b) {
     if (b.go) return;
     const x0 = Math.floor(b.x - R), x1 = Math.floor(b.x + R), z0 = Math.floor(b.z - R), z1 = Math.floor(b.z + R);
@@ -97,8 +104,9 @@ export class Lawn {
       } else { dx /= d; dz /= d; }
       b.x += dx * (R - d); b.z += dz * (R - d);
       const v = b.vx * dx + b.vz * dz;
-      if (v < 0) { const k = p.kind === "bumper" ? 2 : 1; b.vx -= k * v * dx; b.vz -= k * v * dz;   // only a bumper sends it back
-        if (v < -0.12) this.clacks++; }
+      if (v >= 0) continue;
+      const k = p.kind === "bumper" ? 2 : 1; b.vx -= k * v * dx; b.vz -= k * v * dz;   // only a pusher sends it back
+      if (k === 2) this.shove(design, p, dx, dz); else if (v < -0.12) this.clacks++;
     }
   }
 }

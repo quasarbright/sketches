@@ -119,6 +119,8 @@ function glideTo(set) {
   Object.assign(rig, { yaw: from.yaw, pitch: from.pitch, dist: from.dist }); rig.target.copy(from.target);
   glide = { from, to, start: performance.now() };
 }
+// Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
+const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : { yaw: -0.42, pitch: 0.72 });
 // at its closest there are still a few cells around the part
 const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view(), 18);
 // if any of the parts are off screen or behind the panels, back up until they, and `also`, are in view
@@ -437,7 +439,7 @@ function startErase(e) {
 // ---------- handles on the selection ----------
 // Arrows move it along one axis, the curved arrow turns it either way, and the dots resize the box. They're
 // drawn at a constant size on screen, on the sides facing the camera.
-const panels = () => [...document.querySelectorAll(".mc-head, .mc-rail, .mc-top, .mc-inspect, .mc-level, .mc-bar")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
+const panels = () => [...document.querySelectorAll(".mc-head, .mc-rail, .mc-top, .mc-inspect, .mc-level, .mc-bar, mike-footer a, mike-footer span")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
 function gizmo() {
   if ((tool !== "select" && tool !== "frame") || !selected.size || pasting) return [];
   const moving = drag?.box, b = moving ?? E.boundsOf(viewDesign(), shown?.ids ?? selected);
@@ -467,6 +469,7 @@ function gizmo() {
   const arcAt = (sx, sz, k) => {
     const x = sx * ((hi[0] - lo[0]) / 2 + out2 * 0.7) * k, z = sz * ((hi[2] - lo[2]) / 2 + out2 * 0.7) * k, ang = Math.atan2(z, x), rad = Math.hypot(x, z), w = Math.min(0.6, out2 / rad), pts = [];
     for (let i = 0; i <= 12; i++) { const q = ang - w + (2 * w * i) / 12; pts.push(screen(mid[0] + rad * Math.cos(q), lo[1], mid[2] + rad * Math.sin(q))); }
+    pts.turn = 2 * w;
     return pts;
   };
   // another corner if that one's under a panel, or closer in if they all are
@@ -476,12 +479,15 @@ function gizmo() {
     start(e) {
       // it follows the pointer around the middle of the selection: a quarter of the way around is a quarter turn
       const p = pts[0], q = pts.at(-1), angle = (ev) => { const r = ray(ev), g = E.onLevel(r.o, r.v, 0, lo[1]); return g && Math.atan2(g.z - mid[2], g.x - mid[0]); };
+      // (around a big selection that's a long way to drag, so the first quarter comes after 70 px at most)
       let moved = false, last = angle(e), sum = 0;
+      const wide = pts.slice(1).reduce((n, b, i) => n + Math.hypot(b.x - pts[i].x, b.y - pts[i].y), 0) / pts.turn;   // px per radian
       shifting(e, (ev) => {
         if (Math.hypot(ev.x - e.x, ev.y - e.y) > 5) moved = true;
         const a = angle(ev);
         if (a !== null) { const by = a - (last ?? a); sum += by - 2 * Math.PI * Math.round(by / (2 * Math.PI)); last = a; }
-        return { turns: moved ? Math.round(sum / (Math.PI / 2)) : 0 };
+        const n = Math.round(sum / (Math.PI / 2));
+        return { turns: !moved ? 0 : n || (Math.abs(sum) * wide > 70 ? Math.sign(sum) : 0) };
       });
       drag.grip = "spin";
       const up = drag.up;
@@ -840,7 +846,7 @@ const ACT = {
   undo: () => goto(history.undo(), true), redo: () => goto(history.redo()),
   fit: () => glideTo(() => fit(selected)),
   top: () => glideTo(() => {
-    if (rig.pitch > 1.5) Object.assign(rig, { yaw: wasTop.on ? wasTop.yaw : -0.42, pitch: wasTop.on ? wasTop.pitch : 0.72 });
+    if (rig.pitch > 1.5) { if (wasTop.on) Object.assign(rig, { yaw: wasTop.yaw, pitch: wasTop.pitch }); else home(); }
     else { Object.assign(wasTop, { on: true, yaw: rig.yaw, pitch: rig.pitch }); rig.yaw = Math.round(rig.yaw / (Math.PI / 2)) * (Math.PI / 2); rig.pitch = 1.5707; }
   }),
   share: async () => {
@@ -978,7 +984,7 @@ function open(id) {
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
   refresh(); showButtons(); inspect(); buttons(); restart();
-  glideTo(() => { rig.yaw = -0.42; rig.pitch = 0.72; fit(); });
+  glideTo(() => { home(); fit(); });
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
 addEventListener("keydown", (e) => {
@@ -1070,7 +1076,7 @@ function frame(now) {
       while (t >= 1) {
         if (stepping) { t = 1; stepping = false; break; }
         t -= 1; sim.step();
-        if (speed <= 32) beatSounds(sim);
+        if (speed <= 32) beatSounds(sim, 1 / speed);
       }
       dirty = true;
     } else stepping = false;
@@ -1085,7 +1091,7 @@ function frame(now) {
   if (world.easing) dirty = true;   // a switch is still moving
 }
 // stepping by hand: finish this beat, or start the next one if it's finished
-ACT.step = () => { if (ended()) restart(); else if (sim.done) return; else if (!playing && t >= 1) { sim.step(); beatSounds(sim); t = 0; } playing = false; stepping = true; dirty = true; };
+ACT.step = () => { if (ended()) restart(); else if (sim.done) return; else if (!playing && t >= 1) { sim.step(); beatSounds(sim, 1 / speed); t = 0; } playing = false; stepping = true; dirty = true; };
 
 await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
@@ -1111,7 +1117,7 @@ store.set("open", doc);
 history = historyOf(doc);
 design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-resize(); fit(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
+resize(); home(); fit(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
 requestAnimationFrame(frame);
 
 // for tests
