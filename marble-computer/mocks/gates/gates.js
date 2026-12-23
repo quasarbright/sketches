@@ -53,7 +53,7 @@ export function gate(d, name, x, z, on) {
 // XOR and AND sharing the same two jars. With a third jar for a carry coming in, it's a full adder.
 export function adds(d, x, z, on) {
   const ids = jars(d, x, 3, z, ["A", "B", "Carry in"].slice(0, on.length), on), sum = shared(d, x, z, NORTH), carry = answer(d, x, 1, z + 1, false);
-  d.add("label", x + 1, 2, z + 1, { text: "Sum" }); d.add("label", x + 1, 1, z + 1, { text: "Carry" });
+  d.add("label", x + 2, 2, z, { text: "Sum" }); d.add("label", x + 2, 1, z + 1, { text: "Carry" });
   d.add("label", x, 0, z + 4, { text: on.length > 2 ? "Full adder" : "Half adder" });
   return { jars: ids, sum: { id: sum.id, green: SOUTH }, carry };
 }

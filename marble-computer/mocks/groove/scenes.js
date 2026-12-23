@@ -48,13 +48,13 @@ export const SCENES = {
     });
     return { d, still, tags: [["Hole, empty", -5, 0.3, -1.1], ["Holding a marble", -5, 0.3, 1.9], ["Drain", 0, 0.3, -1.1], ["Swallowing one", 0, 0.3, 1.9], ["Stopper, empty", 4, 0.3, -1.1], ["Holding one", 4, 0.3, 1.9]] };
   } },
-  plus: { name: "Plus turnstile", title: "One marble lets another one go", says: "The marble on the right pushes an arm. A quarter turn later, the back arm shoves the waiting marble out of its hole.", yaw: -0.35, pitch: 0.95, long: 13, make() {
+  plus: { name: "Plus turnstile", title: "One marble lets another one go", says: "The marble on the right pushes an arm. A quarter turn later, the back arm shoves the waiting marble out of its hole.", yaw: -0.35, pitch: 0.95, long: 15, make() {
     const { d, up, out, wait } = release(4);
     return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }] } };
   } },
   minus: { name: "Minus turnstile", title: "Two arms: one turn, then the way is open", says: "The first marble turns it and lets the waiting one go. That leaves no arm in the way, so the second marble rolls past.", yaw: -0.35, pitch: 0.95, long: 15, make() {
     const { d, up, out, wait } = release(2);
-    return { d, machine: { wheels: [{ x: 0, z: 0, arms: 2 }], holes: [[-1, -1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }, { path: cells(...up), drive: 1, start: 7.5 }] } };
+    return { d, machine: { wheels: [{ x: 0, z: 0, arms: 2 }], holes: [[-1, 1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }, { path: cells(...up), drive: 1, start: 7.5 }] } };
   } },
   chain: { name: "Turnstiles in a row", title: "Turnstiles turn each other", says: "One marble turns the first, and each one knocks the next around the other way.", yaw: -0.3, pitch: 1, long: 13, make() {
     const { d, boost, at, plus } = kit(), at4 = [[0, 0], [2, -1], [4, 0], [6, -1]];
@@ -102,12 +102,12 @@ function greens() {
   for (let y = 0; y < 3; y++) d.add("lift", 1, y, -1, { dir: E });
   d.add("lever", 1, 0, 0, { dir: E, green: E }); boost(2, 0, E, W); boost(1, 1, E); boost(2, 1, E, W); d.add("lever", 3, 0, 1, { dir: E, green: W });
   boost(3, 0, E, W); boost(4, 0, S, W); at("track", 4, 1, { dir: S, ways: [S, N, W] }); at("drain", 4, 2, { ways: [N] });
-  return { d, still: [[-3, 0], [-1, -1], [2, 1]], tags: [["Lift", 1, 3, -1], ["Flipper on green", 1, 0.3, 1.75], ["Flipper on red", 3, 0.3, 1.9], ["Boosted track", -3, 0.3, 0.8]] };
+  return { d, still: [[-3, 0], [-1, -1], [2, 1]], tags: [["Lift", 1, 3, -1], ["Flipper on green", 2.1, 1.0, 0], ["Flipper on red", 3, 0.3, 1.9], ["Boosted track", -3, 0.3, 0.8]] };
 }
 export function allGates(on = [true, true]) {
   const d = new Design(), out = [];
   ["NOT", "AND", "OR", "XOR", "Half adder", "NAND", "NOR", "XNOR"].forEach((n, i) => {
-    const x = (i % 4) * 5 - 8, z = i < 4 ? -6 : 4, o = n === "Half adder" ? adds(d, x, z, on) : gate(d, n, x, z, on);
+    const x = (i % 4) * 5 - 8, z = i < 4 ? -7 : 5, o = n === "Half adder" ? adds(d, x, z, on) : gate(d, n, x, z, on);
     for (const a of [o.answer, o.sum, o.carry]) if (a) d.parts.get(a.id).green = a.green;
     out.push([n, o]);
   });
