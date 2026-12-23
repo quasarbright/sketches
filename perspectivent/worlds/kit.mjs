@@ -6,6 +6,15 @@ float wh(vec2 q) { q = fract(q * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33
 float wn(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
 float wfbm(vec2 q) { return 0.5 * wn(q) + 0.27 * wn(q * 2.1 + 5.2) + 0.15 * wn(q * 4.3 + 1.7) + 0.08 * wn(q * 8.9 + 9.1); }
+float wclump(vec3 q) { // round clumps: 1 in the middle of one, 0 in the gaps
+  vec3 i = floor(q), f = q - i; float d = 1.0;
+  for (int x = 0; x < 2; x++) for (int y = 0; y < 2; y++) for (int z = 0; z < 2; z++) {
+    vec3 o = vec3(float(x), float(y), float(z)) + step(0.5, f) - 1.0, k = i + o;
+    vec3 h = vec3(wh(k.xy + k.z * 17.0), wh(k.yz + k.x * 13.0 + 5.0), wh(k.zx + k.y * 11.0 + 9.0));
+    vec3 v = o + 0.2 + 0.6 * h - f; d = min(d, dot(v, v));
+  }
+  return 1.0 - clamp(sqrt(d) * 1.35, 0.0, 1.0);
+}
 // how much of a pixel a line at 0 (w wide, in the units of x) covers
 float wline(float x, float w) { float fw = max(fwidth(x), 1e-5); return clamp((w * 0.5 - abs(x)) / fw + 0.5, 0.0, 1.0) * min(1.0, w / fw); }
 float wjoint(float x, float every, float w) { float q = x / every; float fw = max(fwidth(q), 1e-5), ww = w / every;
@@ -44,6 +53,34 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
     paint(new THREE.LatheGeometry(pts.map(([r, h]) => new THREE.Vector2(r, h)), n), color).translate(x, y, z);
   const extrude = (shape, depth, color, s = 0.6) =>
     paint(fine(new THREE.ExtrudeGeometry(shape, { depth, steps: seg(depth, s), bevelEnabled: false, curveSegments: 20 }), s), color);
+  // a limb is a tube along a curve, thinner toward its end; a puff is a lumpy ball of leaves
+  const c1 = new THREE.Color(), c2 = new THREE.Color();
+  function limb(pts, r0, r1, color, n = 8) {
+    const cv = new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), L = Math.max(3, Math.ceil(cv.getLength() / 0.55)), g = new THREE.TubeGeometry(cv, L, 1, n, false), p = g.attributes.position, m = new THREE.Vector3(0, 0, 0);
+    for (let i = 0; i <= L; i++) { cv.getPointAt(i / L, m); const r = r0 + (r1 - r0) * Math.pow(i / L, 0.8); for (let k = 0; k <= n; k++) { const q = i * (n + 1) + k; p.setXYZ(q, m.x + (p.getX(q) - m.x) * r, m.y + (p.getY(q) - m.y) * r, m.z + (p.getZ(q) - m.z) * r); } }
+    return paint(g, color);
+  }
+  function puff(x, y, z, r, flat, lo, hi, seed, n = 16) {
+    const g = new THREE.IcosahedronGeometry(1, n > 12 ? 5 : 4), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i);
+      const k = 1 + 0.13 * Math.sin(X * 4.1 + seed) * Math.sin(Y * 4.7 + seed * 1.7) * Math.sin(Z * 4.3 + seed * 0.6) * 2 + 0.07 * Math.sin(X * 9 + seed * 2) * Math.sin(Z * 8.3 + seed) + 0.05 * Math.sin(Y * 11 + seed);
+      p.setXYZ(i, X * k, (Y < 0 ? Y * 0.62 : Y) * k * flat, Z * k);
+    }
+    // smooth normals: the icosahedron's corners aren't shared, so take them from the ball itself
+    const q = g.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3(p.getX(i), p.getY(i) / (flat * flat), p.getZ(i)).normalize(); q.setXYZ(i, v.x, v.y, v.z); }
+    c1.set(lo); c2.set(hi); const t = new THREE.Color();
+    return paint(g, (a, b) => t.copy(c1).lerp(c2, Math.min(1, Math.max(0, b / flat * 0.55 + 0.5)))).scale(r, r, r).translate(x, y, z);
+  }
+  const tufts = (rnd, centers, n, size, colors, out = 1.04) => { // loose petals and tufts around the puffs, so their edges aren't smooth
+    const P = [];
+    for (let i = 0; i < n; i++) {
+      const [x, y, z, r, flat] = centers[i % centers.length], u = rnd() * 2 - 1, a = rnd() * 6.283, s = Math.sqrt(1 - u * u), k = r * (out + 0.16 * rnd());
+      const g = new THREE.CircleGeometry(size * (0.7 + 0.7 * rnd()), 5).rotateX(rnd() * 3).rotateY(rnd() * 6);
+      P.push(paint(g, colors[i % colors.length]).translate(x + Math.cos(a) * s * k, y + (u < 0 ? u * 0.62 : u) * k * flat, z + Math.sin(a) * s * k));
+    }
+    return P;
+  };
   // surf: GLSL that edits `vec3 c` given the place `p` and the surface's direction `n`
   const material = (surf = "", opts = {}) => {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true, ...opts });
@@ -89,5 +126,5 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
     return { made, set castShadow(v) { for (const m of made) m.castShadow = v; } };
   }
   const light = (color) => lensify(new THREE.MeshBasicMaterial({ color }));
-  return { paint, box, cyl, ball, lathe, extrude, material, add, light };
+  return { paint, box, cyl, ball, lathe, extrude, limb, puff, tufts, material, add, light };
 }
