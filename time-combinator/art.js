@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798069633";
+import { lockerArt, lateLabel } from "./locker.js?v=1798069633";
 import { rings } from "./rings.js?v=1798069633";
 import { K, STAND } from "./look.js?v=1798069633";
 import { digitsOf } from "./turns.js?v=1798069633";
@@ -13,7 +13,7 @@ const O = (c, x, y, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x,
 const P = (c, pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const line = (c, pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = "round"; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
 const ring = (c, x, y, rx, ry, w, col, a = 0, b = Math.PI * 2) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.ellipse(x, y, rx, ry, 0, a, b); c.stroke(); };
-const T = (c, str, x, y, size, col, al = "center") => { c.save(); c.translate(x, y); c.scale(.01, .01); c.fillStyle = col; c.font = `700 ${size * 100}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = al; c.textBaseline = "middle"; c.fillText(str, 0, size * 5); c.restore(); };
+const T = (c, str, x, y, size, col, al = "center", edge) => { c.save(); c.translate(x, y); c.scale(.01, .01); c.fillStyle = col; c.font = `700 ${size * 100}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = al; c.textBaseline = "middle"; if (edge) { c.strokeStyle = edge; c.lineWidth = 9; c.lineJoin = "round"; c.strokeText(str, 0, size * 5); } c.fillText(str, 0, size * 5); c.restore(); };
 const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
 
@@ -242,6 +242,7 @@ const press = (ctx, x, y, on) => {
   if (!q || t - q.t > 400) { presses.set(id, { k: to, t }); return to; }
   const d = (t - q.t) / 85; q.k = to > q.k ? Math.min(to, q.k + d) : Math.max(to, q.k - d); q.t = t; return q.k;
 };
+export const late = (ctx, x, y, s, when, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, when, k));
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 // ---------- the robot ----------
 // A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and
