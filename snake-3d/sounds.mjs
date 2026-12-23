@@ -9,7 +9,7 @@ const SOUNDS = {
   pause: { takes: ["pause"], gain: 0.4 },
   wag: { takes: ["tongue-wave"], gain: 0.12 },
   poke: { takes: ["tongue-poke"], gain: 0.12 },
-  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 1.55] }, // the ends overlap, to hide the silence mp3 adds
+  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 1.4] }, // the ends overlap, to hide the silence mp3 adds
 };
 const LOUD = 0.6;                    // everything, so the loudest crash doesn't clip
 const ECHO = 0.16;                   // how much of the room you hear
