@@ -1,11 +1,12 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019356";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798019356";
-import { LEVELS } from "./levels.js?v=1798019356";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798019356";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019356";
-import { cables } from "./cables.js?v=1798019356";
-import { hueOf } from "./turns.js?v=1798019356";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019356";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019848";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798019848";
+import { LEVELS } from "./levels.js?v=1798019848";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798019848";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019848";
+import { cables } from "./cables.js?v=1798019848";
+import { hueOf } from "./turns.js?v=1798019848";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798019848";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019848";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -122,6 +123,7 @@ function loadLevel(id, text, name) {
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
+  updateHint(); // again, now the buttons beside it are in place and its width is known
 }
 // A level you've beaten opens on your shortest solve, as if you'd just finished it; restart plays it again (Mike).
 // `fresh` skips that
@@ -130,7 +132,7 @@ function playLevel(lv, fresh = false) {
   hashSeq++; // drop a link that's still being packed
   history.replaceState(null, "", location.pathname + location.search);
   loadLevel(lv.id, mapOf(lv), lv.name);
-  showScreen(null);
+  showScreen(null); updateHint();
   const past = fresh ? null : playBack(S.L, bestOf()?.tapes);
   if (!past) return;
   S.game = past.game; S.hist = past.hist; S.lastShown = null; S.anim = null;
@@ -145,7 +147,7 @@ function playLevel(lv, fresh = false) {
 const BEST = JSON.parse(localStorage.getItem("tc:best") || "{}");
 const bestKey = (id = S.levelId) => (isEdited(id) ? id + ":edited" : id);
 const loopTurns = (sim) => loopEnd(sim);
-const turns = (n) => `${n} turn${n === 1 ? "" : "s"}`;
+const loopOf = (n) => `${n}-turn loop`, aLoop = (n) => `${/^(8|1[18]$)/.test(n) ? "an" : "a"} ${loopOf(n)}`;
 // play a solve's presses: the game it ends in and every one before it (for undo), or null if it doesn't get there.
 // Without `hist`, only the last press of each stretch is checked, which is all it takes to know if it works
 function playBack(L, tapes, withHist = true) {
@@ -228,7 +230,7 @@ function renderLevelSelect() {
       const best = solved || isEdited(lv.id) ? bestOf(lv.id, parseLevel(mapOf(lv))) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? turns(best.n) : ""}</span>`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n) : ""}</span>`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
       requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
@@ -568,7 +570,7 @@ function showFailure(s, attempted, before) {
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
-    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come" : "comes"} back ${me.keys || me.batts ? "holding something else" : "empty-handed"}`
+    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
     : `${who} ${many ? "get" : "gets"} to the portal another way`;
   S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
@@ -592,7 +594,7 @@ function enterSolved(was = null) {
   const builtin = LEVELS.some((l) => l.id === S.levelId);
   const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} under the ${S.par} to beat` : n === S.par ? ", the same as its maker" : `, ${S.par} to beat`)
     : best < n ? `, your best is ${best}` : was != null && n < was ? ", your best yet" : "";
-  S.settle.said = `<b class="tc-end tc-good">Solved</b> in ${turns(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}`;
+  S.settle.said = `<b class="tc-end tc-good">Solved</b> with ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}`;
   $("next-label").textContent = onward().label;
 }
 // where you go from a solved level: the button beside undo, and Space
@@ -600,12 +602,11 @@ function onward() {
   const n = nextLevel();
   return n ? { label: "next level", run: () => playLevel(n) } : builtIn() ? { label: "levels", run: () => showScreen("levels") } : { label: "edit level", run: () => setEditing(true) };
 }
-// the replay carries on from the turn you finished on. With turns still to come it follows straight on from your
-// last step; if you finished on the last one, you see that before it jumps back to t=0
+// the replay carries on from the turn you finished on. If that's the last one, it holds there while the exit shuts (render)
 function afterWin() {
   setTimeout(sfx.solved, STEP_MS);
-  const g0 = S.game, more = liveEndTurn(S.settle.sim) < loopEnd(S.settle.sim);
-  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS + (more ? 0 : 700));
+  const g0 = S.game;
+  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS);
 }
 
 // ---------- hint line ----------
@@ -630,7 +631,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const bad = (w, y) => endWords(w, y), texts = [startHint(), BACK_HINT, SHIFT_HINT, bad("Paradox", "your past self #2 comes back holding something else"), `<b class="tc-end tc-good">Solved</b> in 99 turns, your best is 99`];
+    const bad = (w, y) => endWords(w, y), texts = [startHint(), BACK_HINT, SHIFT_HINT, bad("Paradox", "your past self #2 comes back with something else"), `<b class="tc-end tc-good">Solved</b> with a 99-turn loop, your best is 99`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -644,7 +645,7 @@ const touch = () => document.body.classList.contains("touch");
 // the first level says what you're trying to do; after that, the flag speaks for itself
 const startHint = () => S.levelId === LEVELS[0].id ? "<b>Get to the exit</b> before the door shuts." : "&nbsp;";
 // at the start of a level you've beaten before, or someone's level with a time to beat
-const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `${turns(S.par)} to beat` : b ? `Your best is ${turns(b.n)}` : startHint(); };
+const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `${aLoop(S.par).replace("a", "A")} to beat` : b ? `Your best is ${aLoop(b.n)}` : startHint(); };
 function setHintText() {
   if (!S.L) return;
   const h = $("hint"), text = hintText();
@@ -808,7 +809,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   return { who: own ? "trip" : c.k, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
-  robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha });
+  robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }) });
 }
 
 // where the paradox on screen breaks
@@ -902,7 +903,8 @@ function render() {
   if (S.replay && S.settle) {
     const sim = shownSim(), brk = S.mode === "paradox" ? theBreak() : null, end = brk ? brk.end : loopEnd(sim);
     // a paradox holds still for a moment where it breaks, then longer once the ghost is where it had to be
-    const holds = !brk ? [] : brk.turn === end ? [[end, 2000]] : [[brk.turn, 1000], [end, 1500]];
+    // and if the last thing that happens is someone leaving, the elevator gets to shut on them
+    const holds = !brk ? (sim.copies.some((c) => c.goal === end) ? [[end, SHUT_MS + 300]] : []) : brk.turn === end ? [[end, 2000]] : [[brk.turn, 1000], [end, 1500]];
     let ms = performance.now() - S.replay.t0, t = 0;
     for (; t <= end; t++) { ms -= REPLAY_TURN + holds.reduce((n, [at, hold]) => n + (at === t ? hold : 0), 0); if (ms < 0) break; }
     const before = shownFrame();
@@ -1050,8 +1052,13 @@ function render() {
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here || c.done).map((c) => ({ c, from: c.pos, to: c.pos, leaving: c.done }));
+  // the exit's doors shut once whoever is leaving has stopped in the middle, and open again when time goes back or
+  // someone else comes; then whoever was in there has already gone up
+  const intoExit = (m) => m.leaving && m.c.done && m.from !== m.to, coming = !!S.anim?.moves.some(intoExit);
+  const shut = exitDoors(L, !coming && f.copies.some((c) => c.done)), lastOut = f.copies.filter((c) => c.done).reduce((a, c) => (a && sim.copies[a.k].goal > sim.copies[c.k].goal ? a : c), null)?.k;
   const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
+    if (m.leaving && m.c.done && m.from === m.to && (shut >= 1 || coming || m.c.k !== lastOut)) continue; // gone, behind the doors
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     const age1 = ageOf(m.c), age0 = m.age0 ?? age1, age = age0 + (age1 - age0) * (m.trip ? k : ease);
     // stepping through a door that is opening right now: wait a beat, then roll in under it
@@ -1071,11 +1078,12 @@ function render() {
     if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
     if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
-    else drawCopy(ctx, c, x * s, y * s, s, { live, age });
+    else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9 * (S.anim ? ease : 1); rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   upTo(Infinity);
+  if (shut > 0) L.tiles.forEach((t, i) => { if (t === "goal") exitFront(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, shut); });
   // whoever a door crushed stays there, flattened, so you can see what happened
   for (const c of f.copies) if (c.dead && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
     robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
@@ -1417,7 +1425,7 @@ function packLink() {
 function showEditButtons() {
   packLink();
   $("edit-level").hidden = S.editing;
-  const best = S.playable ? bestOf() : null; $("v-best").textContent = best ? turns(best.n) : "not solved yet";
+  const best = S.playable ? bestOf() : null; $("v-best").textContent = best ? loopOf(best.n) : "not solved yet";
   $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
   showEditBar();
 }

@@ -42,7 +42,7 @@
   --accent-hi: #6a45d8;
   --on-accent: #ffffff;
   --accent-side: #371c87;
-  --success: #0f7643;
+  --success: #0a5a32;
   --danger: #b81a37;
   --goal: #12894f;
   --portal: #6d3fe0;
@@ -194,7 +194,7 @@ body.touch .tc-acts .tc-next { position: absolute; right: 0; bottom: 0; }
 body.halted .tc-pad { opacity: .35; pointer-events: none; }
 body.halted .tc-keys { opacity: .45; }
 body.halted .tc-acts button.tc-undo { --side: var(--accent-side); --cap: var(--accent); --cap-hi: var(--accent-hi); border-color: var(--accent-side); color: var(--on-accent); }
-body.halted .tc-acts [data-act="restart"] { border-color: var(--accent); }
+body:is(.halted, .ended) .tc-acts [data-act="restart"] { border-color: var(--accent); }
 body.halted .tc-undo kbd { background: color-mix(in srgb, var(--accent) 70%, white); border-color: var(--accent-side); color: #150d2e; }
 
 /* ---------- menus: the title and the level select sit over the board, which keeps playing behind ---------- */
@@ -320,7 +320,8 @@ body.editing .tc-edbar { display: flex; }
 @keyframes tc-pop { from { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .tc-hint .tc-end { animation: none; } }
 /* with the lights on, the plain red is too close to the red room */
-:root[data-look="bright"] .tc-hint :is(.tc-warn, .tc-bad) { color: #960f28; }
+:root[data-look="bright"] .tc-hint :is(.tc-warn, .tc-bad) { color: #760a1e; }
+body.paradox .tc-hint { color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
 
 /* big screens: the header, timeline, buttons and menus grow with the board */
 @media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-screen > * { zoom: 1.2; } }
