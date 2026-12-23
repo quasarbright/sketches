@@ -99,11 +99,14 @@ function resize() {
   view.resize(w, h);
 }
 addEventListener("resize", resize);
-/** The part of the screen between the score and the controls, as fractions. */
+/** The part of the screen between the score and the controls, or above the result after a crash, as fractions. */
 function freeSpace() {
-  const h = appHeight(), low = document.body.classList.contains("is-crashed") ? document.querySelector(".k-card") : $("bar");
-  const top = document.querySelector(".k-pill").getBoundingClientRect().bottom, bottom = low.getBoundingClientRect().top || h;
-  return { x0: 0.03, x1: 0.97, y0: (top + 10) / h, y1: (bottom - 44) / h };
+  const h = appHeight(), over = $("over"), was = over.hidden, crashed = document.body.classList.contains("is-crashed");
+  if (crashed) over.hidden = false; // measure where the result will be before it shows
+  const low = crashed ? over.querySelector(".k-card") : $("bar"), bottom = low.getBoundingClientRect().top || h;
+  over.hidden = was;
+  const top = crashed ? 0 : document.querySelector(".k-pill").getBoundingClientRect().bottom;
+  return { x0: 0.03, x1: 0.97, y0: (top + 10) / h, y1: (bottom - (crashed ? 8 : 44)) / h };
 }
 
 function tick(dt) {

@@ -229,23 +229,23 @@ $("aboutBtn").addEventListener("click", () => {
   drawRule(el.querySelector("#dia"));
 });
 $("hint").innerHTML = touch ? "Drag to steer. Eat eggs. Avoid the walls and your tail."
-  : "Steer with the mouse or WASD. Eat eggs. Avoid the walls and your tail.<br><kbd>Q</kbd> <kbd>E</kbd> roll &nbsp; <kbd>Esc</kbd> pause";
+  : "Steer with the mouse or WASD.<br>Eat eggs. Avoid the walls and your tail. &nbsp;<kbd>Q</kbd> <kbd>E</kbd> roll &nbsp; <kbd>Esc</kbd> pause";
 
 // the about picture: the real collision check, on a straight piece of tail seen from its end
 function drawRule(cv) {
   const c = cv.getContext("2d"), g = G.newGame(), S = 150;
   g.raw = Array.from({ length: 120 }, (_, i) => ({ p: [0, 0, 8 - i * G.STEP], up: [0, 1, 0] }));
   g.s = 119 * G.STEP; g.length = 14;
-  c.fillStyle = "#0f141c"; c.fillRect(0, 0, cv.width, cv.height);
+  c.clearRect(0, 0, cv.width, cv.height);
   c.textAlign = "center";
   [[-0.62, "passes"], [-0.2, "hits"], [0.55, "passes"]].forEach(([off], k) => {
     const x = 187 + k * 373, y = 175, dead = G.insideTail(g, [off, 0.12, 0]);
-    c.fillStyle = "#2f9d57"; c.beginPath(); c.arc(x, y, G.RADIUS * S, 0, 7); c.fill();
+    c.fillStyle = "#46b878"; c.beginPath(); c.arc(x, y, G.RADIUS * S, 0, 7); c.fill();
     const px = x + off * S, py = y - 0.12 * S;
     c.strokeStyle = "rgba(236,243,238,.75)"; c.lineWidth = 3; c.strokeRect(px - 84, py - 56, 168, 112);
     c.fillStyle = dead ? "#ff5a6e" : "#fff"; c.strokeStyle = "#0f141c"; c.lineWidth = 5;
     c.beginPath(); c.arc(px, py, 9, 0, 7); c.stroke(); c.fill();
-    c.font = "700 30px Outfit, sans-serif"; c.fillText(dead ? "hits the tail" : "flies past", x, 350);
+    c.font = "600 30px Archivo, sans-serif"; c.fillText(dead ? "hits the tail" : "flies past", x, 350);
   });
 }
 
@@ -253,23 +253,25 @@ function drawRule(cv) {
 function resize() {
   const w = document.documentElement.clientWidth, h = appHeight();
   canvas.style.width = w + "px"; canvas.style.height = h + "px";
-  view.resize(w, h);
+  view.resize(w, h); findRoomEnd();
   if (manual) draw(0);
 }
 addEventListener("resize", resize);
 
-const bigCard = matchMedia("(min-width: 1900px) and (min-height: 1000px)"); // the same sizes style.css enlarges the card at
-/** The part of the screen the menu or the result card leaves for the room, as fractions. */
-function freeSpace() {
-  const w = innerWidth, h = appHeight(), pad = 0.03;
-  if (mode !== "menu") return { x0: pad, x1: 1 - pad, y0: pad, y1: 1 - (w <= 600 ? 225 : bigCard.matches ? 245 : 175) / h };
-  const top = $("title").getBoundingClientRect(), low = $("controls").getBoundingClientRect();
-  if (getComputedStyle($("menu")).justifyItems === "start") return { x0: (low.right + 24) / w, x1: 1 - pad, y0: 0.06, y1: 0.94 };
-  return { x0: pad, x1: 1 - pad, y0: (top.bottom + 14) / h, y1: (low.top - 14) / h };
+// the start screen looks in from close by, so the snake fills the screen above the title
+const V = view.THREE.Vector3, WIDE = { from: new V(10.6, 6, 10.6), at: new V(0, -2.6, 0) }, TALL = { from: new V(11.5, 5.4, 11.5), at: new V(0, -3.2, 0) };
+/** How far down the room can go after a crash before it meets the result, as a fraction of the screen. */
+let roomEnd = 1;
+function findRoomEnd() {
+  const was = $("over").hidden; $("over").hidden = false;
+  roomEnd = ($("overCard").getBoundingClientRect().top - 8) / appHeight(); $("over").hidden = was;
 }
 
 function draw(dt) {
-  view.render(game, { out, dt, since: mode === "over" ? diedAt : over, orbit: mode === "over" ? orbit : CORNER, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0, free: out > 0 || mode === "over" ? freeSpace() : undefined });
+  view.render(game, {
+    out, dt, since: mode === "over" ? diedAt : over, orbit: mode === "over" ? orbit : CORNER, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0,
+    seat: mode === "menu" ? (innerWidth < appHeight() ? TALL : WIDE) : null, free: { x0: 0.02, x1: 0.98, y0: 0.03, y1: roomEnd },
+  });
   if (mode !== "play") return;
   $("cross").classList.toggle("is-tail", G.tailAhead(game, 5) < Infinity);
 }

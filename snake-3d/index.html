@@ -22,11 +22,12 @@
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <canvas id="scene" aria-label="the room, seen from the snake's eyes"></canvas>
+  <div class="k-shade"></div>
 
   <div class="k-play" id="hud" hidden>
     <svg class="k-cross" id="cross" viewBox="-12 -12 24 24" aria-hidden="true">
@@ -60,7 +61,7 @@
 
   <div class="k-screen is-over" id="over" hidden>
     <div class="k-card" id="overCard" role="dialog" aria-labelledby="overTitle">
-      <h2 class="k-title is-danger" id="overTitle">Game Over</h2>
+      <h2 class="k-title" id="overTitle">Game Over</h2>
       <p class="k-why" id="why"></p>
       <div class="k-results">
         <div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div>

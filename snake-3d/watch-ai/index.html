@@ -12,12 +12,13 @@
   <script type="module" src="../../shared/cohesion.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../style.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <canvas id="scene" aria-label="the AI playing"></canvas>
+  <div class="k-shade"></div>
   <div class="k-play">
     <button class="k-btn is-round w-back" id="backBtn" aria-label="back to the game" title="back to the game"><svg class="k-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <div class="k-pill">
@@ -39,7 +40,7 @@
   </div>
   <div class="k-screen is-over" id="over" hidden>
     <div class="k-card">
-      <h2 class="k-title is-danger">Game Over</h2>
+      <h2 class="k-title">Game Over</h2>
       <p class="k-why" id="why"></p>
       <div class="k-results"><div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div><div class="k-stat"><span>Length</span><b id="overLength"></b></div></div>
       <button class="k-btn is-green" id="againBtn">Watch Another</button>
