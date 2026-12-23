@@ -35,7 +35,7 @@ const center = ([x, y, z], kind, low = 0) => [x + 0.5, y + restY(kind) - (SOLID.
 // it's aimed at the top of the opening, and the marble drops straight in from there. It's thrown as
 // high as it takes to clear those walls and whatever is in between.
 const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, plate: 0.72, stopper: 0.72, lever: 0.72, gate: 0.72 };
-const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, pad: 0.32 };
+const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, drain: 0.18, pad: 0.32 };
 const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, plate: 0.33, stopper: 0.33, lever: 0.33, gate: 0.33 };
 function path(from, to, kind, beats) {
   const a = center(from, "pad"), b = center(to, kind, to[1] ? 0 : 0.18), v = (b[1] - a[1]) / beats + beats;
@@ -143,6 +143,7 @@ export function marbleAt(sim, m, t) {
     }
     return p;
   }
+  if (s.kind === "sink") { const p = center(s.from, "drain"); p[1] -= 0.6 * Math.min(1, t * 1.6) ** 2; return p; }
   const a = spot(s.from, s.low, s.was);
   if (s.kind === "fall") {
     const to = spot(s.to, s.end, s.off), end = to[1], drop = a[1] - end;

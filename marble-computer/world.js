@@ -11,7 +11,7 @@ import { bloom } from "./bloom.js";
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
-  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63",
+  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", drain: "#4a5468",
 };
 // mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
 // marbles and dark grid lines all show up on it
@@ -89,6 +89,7 @@ const SHAPES = {
   stopper: (open) => [...tray(open, COLORS.stopper, true), box(0.34, 0.18, -0.12, 0.47, 0.19, 0.12, "#2c2150")],
   switch: () => { const c = COLORS.switch; return [box(-0.42, 0, -0.32, 0.42, 0.2, 0.32, c), box(-0.34, 0.2, -0.24, 0.34, 0.27, 0.24, dark(c, 0.75)), box(-0.27, 0.27, -0.055, 0.27, 0.275, 0.055, "#10141d")]; },
   lamp: () => { const c = COLORS.lamp; return [box(-0.36, 0, -0.36, 0.36, 0.12, 0.36, c), can(0.24, 0.24, 0.12, 0.2, "#c9a24a"), can(0.2, 0.2, 0.2, 0.3, dark("#c9a24a", 0.8))]; },
+  drain: () => { const c = COLORS.drain; return [box(-G, 0, -G, G, 0.17, G, c), can(0.33, 0.33, 0.1, 0.186, "#c9a24a"), can(0.28, 0.28, 0.1, 0.19, "#07090d")]; },
   // four posts, with a floor at the bottom and a lid at the top
   lift(ends) {
     const c = COLORS.lift, w = dark(c, 0.8), out = [];
@@ -630,6 +631,7 @@ export class World {
 
     const live = new Set();
     for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0.6, 1, t) : 1, live);
+    for (const m of sim.sunk) this.marble(m.id, marbleAt(sim, m, t), 1 - smooth(0.25, 0.6, t), live);
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 

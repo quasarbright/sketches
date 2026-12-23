@@ -12,6 +12,7 @@ export const PARTS = [
   { kind: "stopper", name: "Stopper", key: "8", does: "Track that holds marbles. Each pull on its cord lets one go." },
   { kind: "lamp", name: "Lamp", key: "9", does: "Goes on or off each time its cord is pulled." },
   { kind: "switch", name: "Switch", key: "0", does: "Click it while the machine runs to pull its cord." },
+  { kind: "drain", name: "Drain", key: "", does: "Marbles that roll or fall in are gone." },
   { kind: "wall", name: "Wall", key: "", does: "Marbles stop against it." },
   { kind: "bumper", name: "Bumper", key: "", does: "Rubber. Marbles bounce off it and roll back the way they came, along straight track or on the floor." },
   { kind: "label", name: "Label", key: "", does: "A sign with your own text. Marbles ignore it." },

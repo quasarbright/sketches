@@ -67,7 +67,7 @@ ${dia("split", "Marbles take turns, and the lamp goes on and off with the lever.
 <div class="section-label">Counting</div>
 <p>Say a marble that finds a lamp off turns it on and leaves the machine, and a marble that finds it on turns it off and rolls on to the next lever. That's what you do on paper when a digit is full: start it over and carry the one. A row of levers like that counts in binary, where the lamps are worth 1, 2, 4 and so on from the right.</p>
 ${dia("count", "Add up the signs in front of the lit lamps. After 7 they all go off, and it starts over.")}
-<p>The adder works the same way. It turns every lamp off, drops one marble for each part of the first number (5 is a 4 and a 1), then does the same for the second number. The carries sort themselves out.</p>
+<p>The adder works the same way. One marble goes around the loop on the right each time you click Go, and the plates on its way turn every lamp off, drop one marble for each part of the first number (5 is a 4 and a 1), then do the same for the second number. A carry drops down the stairs onto the next lever. Used marbles roll into the <b>drain</b>.</p>
 
 <div class="section-label">Looking without touching</div>
 <p>A lever always flips, so you can't check what it says without changing it. A <b>gate</b> is a V-shaped seesaw with one side down. A marble that drops on it slides off the low side and leaves it as it was, so that's how you read it. To change it, roll a marble in from the low side: it goes over the middle and tips the V behind it. From the high side it's a closed door. A gate also tips when a marble somewhere else pulls a <b>cord</b> tied to it. A <b>plate</b> is a piece of track that pulls its cord when a marble rolls over it.</p>

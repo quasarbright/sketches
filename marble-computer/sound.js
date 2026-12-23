@@ -28,6 +28,7 @@ const SOUNDS = {
   stopper: () => tone(420, 380, 0.04, 0.14, "triangle"),
   switch: () => tone(900, 500, 0.04, 0.2, "square"),
   lamp: () => tone(1150, 1170, 0.09, 0.09),
+  drain: () => tone(420, 180, 0.12, 0.12),
   blocked: () => tone(150, 105, 0.09, 0.13, "triangle"),
   tally: () => tone(880, 860, 0.05, 0.12, "triangle"),
 };

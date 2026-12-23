@@ -17,6 +17,7 @@
 //   source      falls (and the source drops marbles of its own)
 //   lift        up a cell a beat with the lift cells above it, then out the way the top one points. It
 //               gets on at the bottom. When the way out is full the whole lift stops.
+//   drain       gone: it drops down the hole
 //   pad         thrown to the pad's landing cell
 // Walls, bumpers, lamps and switches are solid. A marble stops against them, except that a bumper
 // sends it back along the track it came on.
@@ -43,17 +44,17 @@ export const KINDS = {
   source: { cord: true }, track: { turns: true }, ramp: { turns: true }, lever: { turns: true, cord: true },
   gate: { turns: true, cord: true }, trigger: { cord: true }, pad: {}, tally: { cord: true }, label: {},
   plate: { turns: true, cord: true }, stopper: { turns: true, cord: true }, switch: { cord: true }, lamp: { cord: true }, wall: {}, bumper: {},
-  lift: { turns: true },
+  lift: { turns: true }, drain: {},
 };
 // what a marble can stand on; it falls through everything else
-export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift"]);
+export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift", "drain"]);
 // what a marble can't get into at all
 export const BLOCK = new Set(["wall", "bumper", "lamp", "switch"]);
 // parts that roll marbles the one way they point
 export const ONE_WAY = new Set(["track", "plate", "stopper", "ramp", "lift"]);
 // how many can wait in one
 const ROOM = { track: 2, plate: 2, stopper: 2, ramp: 3, wall: 0, bumper: 0, lamp: 0, switch: 0 };
-const CODE = { source: "s", track: "k", ramp: "r", lever: "l", gate: "g", trigger: "t", pad: "p", tally: "n", label: "a", plate: "q", stopper: "h", switch: "i", lamp: "o", wall: "w", bumper: "b", lift: "u" };
+const CODE = { source: "s", track: "k", ramp: "r", lever: "l", gate: "g", trigger: "t", pad: "p", tally: "n", label: "a", plate: "q", stopper: "h", switch: "i", lamp: "o", wall: "w", bumper: "b", lift: "u", drain: "d" };
 const KIND = Object.fromEntries(Object.entries(CODE).map(([k, c]) => [c, k]));
 const key = (x, y, z) => x + "," + y + "," + z;
 
@@ -210,6 +211,7 @@ export class Sim {
     this.pressed = [];          // switches clicked since the last beat
     this.blocked = new Set();   // sources with a marble to drop and no room for it
     this.tried = new Set();     // the ones that tried this beat
+    this.sunk = [];             // marbles going down a drain
     this.stuck = new Set();
     this.open = new Set();      // stoppers letting a marble go
     this.passed = [];           // parts a marble went through this beat, for sounds and little movements
@@ -227,6 +229,7 @@ export class Sim {
   next(x, y, z, via = null, back = false) {
     const p = this.design.at(x, y, z);
     if (p?.kind === "pad") return "fly";
+    if (p?.kind === "drain") return null;
     if (!p || !SOLID.has(p.kind)) return [x, y - 1, z];
     if (p.kind === "stopper" && !this.open.has(p.id)) return null;
     if (p.kind === "lift" && this.top(p) !== p) return [x, y + 1, z];
@@ -256,7 +259,7 @@ export class Sim {
 
   // nothing is moving and nothing will
   get done() {
-    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size) return false;
+    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length) return false;
     if (this.marbles.some((m) => m.wait < 15)) return false;   // (a pad holds a marble for 12 at most)
     for (const p of this.design.parts.values()) {
       if (p.kind === "source" && (typeof p.every === "number" || this.owed.get(p.id))) return false;
@@ -271,6 +274,11 @@ export class Sim {
     this.pulls = []; this.acted = new Set();
     this.passed = [];
     this.hits = 0;
+    // down the drains
+    const drained = (m) => !m.fly && d.at(m.x, m.y, m.z)?.kind === "drain";
+    this.sunk = this.marbles.filter(drained);
+    this.marbles = this.marbles.filter((m) => !drained(m));
+    for (const m of this.sunk) { m.seg = { kind: "sink", from: [m.x, m.y, m.z], to: [m.x, m.y, m.z] }; this.passed.push(d.at(m.x, m.y, m.z)); }
 
     // 1. where every marble wants to go. All of them read the levers as they stood when the beat
     // began, so it doesn't matter what order they're looked at in.

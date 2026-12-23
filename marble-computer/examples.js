@@ -70,49 +70,74 @@ function digits(d, { x, z, n, bits, every = "cord" }) {
 }
 const tie = (d, ...parts) => parts.slice(1).forEach((p, i) => d.toggleCord(parts[i].id, p.id));
 
-// Two numbers set with switches, a go switch, and the sum on lamps. One marble goes around the loop on
-// the right, once per go, and the three plates it rolls over are the three steps: set the row of
-// levers to zero, drop A on it, drop B on it.
+// Two numbers set with switches, a go switch, and the sum on lamps. Each digit is one straight column:
+// from the top, A's switch, B's switch, the lever that adds them, and the lamp. The levers are stairs, so
+// a carry rolls out of one and drops onto the next. On the right one marble goes around a loop, once per
+// go, and the three plates it rolls over are the three steps: turn the lamps off, drop A, drop B.
 export function adder(a = 5, b = 3) {
-  const d = new Design(), x = 3, bits = 3, right = 7;
-  const levers = register(d, { x, y: 1, z: 0, bits: bits + 1 }), out = lamps(d, levers, 8);
-  // setting a lever to zero: its gate leans the same way it does, and only a 1 sends the marble over the
-  // plate that flips them both
-  const clear = levers.map((l) => {
-    const s = d.add("source", l.x, 4, -4, { every: "cord" }), g = d.add("gate", l.x, 2, -4, { dir: SOUTH }), p = d.add("plate", l.x, 2, -5, { dir: NORTH });
-    tie(d, l, g, p);
-    return s;
-  });
-  const A = digits(d, { x, z: -1, n: a, bits }), B = digits(d, { x, z: 1, n: b, bits });
-  // the switches, over the lamps like a sum on paper
-  [[A, a, 4, "A"], [B, b, 6, "+ B"]].forEach(([q, n, z, text]) => {
-    q.gates.forEach((g, i) => tie(d, d.add("switch", x - 2 * i, 0, z, (n >> i) & 1 ? { on: true } : {}), g));
-    d.add("label", x - 2 * bits - 2, 0, z, { text });
-  });
-  d.add("label", x - 2 * bits - 2, 0, 8, { text: "= Sum" });
-  weights(d, out, 9);
+  const d = new Design(), bits = 3, xs = [3, 1, -1, -3], right = 6, back = 7, front = 7;
+  const levers = xs.map((x, i) => d.add("lever", x, 4 - i, 0, { dir: EAST }));
+  xs.slice(0, bits).forEach((x, i) => d.add("track", x - 1, 4 - i, 0, { dir: WEST }));
 
-  // the loop. Its marble waits at the stopper, so pressing go while it's still out does nothing.
-  const steps = { 4: clear, [-3]: A.sources, [-6]: B.sources }, far = -8;
-  const stop = d.add("stopper", right, 0, 6, { dir: NORTH });
-  for (let z = 5; z > far; z--) {
-    const p = d.add(steps[z] ? "plate" : "track", right, 0, z, { dir: NORTH });
-    if (steps[z]) tie(d, p, ...steps[z]);
-  }
-  for (let i = 0; i < 2; i++) { d.add("track", right + i, 0, far, { dir: EAST }); d.add("track", right + 2 - i, 0, 6, { dir: WEST }); }
-  for (let z = far; z < 6; z++) d.add("track", right + 2, 0, z, { dir: SOUTH });
-  d.add("source", right, 2, 5, { every: "once" });   // it goes around once by itself
-  tie(d, d.add("switch", right, 0, 8), stop);
-  d.add("label", right + 1, 0, 8, { text: "Go" });
+  // a digit's marble falls on its gate. A 1 sends it back onto the lever, a 0 lets it fall in front.
+  const row = (n, y, text) => {
+    const sources = xs.slice(0, bits).map((x, i) => {
+      const on = (n >> i) & 1, g = d.add("gate", x, y, 1, { dir: on ? NORTH : SOUTH });
+      tie(d, d.add("switch", x + 1, y, 1, on ? { on: true } : {}), g);
+      return d.add("source", x, y + 1, 1, { every: "cord" });
+    });
+    d.add("label", xs[bits] + 1, y, 1, { text });
+    return sources;
+  };
+  const A = row(a, 9, "A"), B = row(b, 6, "+ B");
+
+  // turning a lamp off: this gate leans with the lever, and only a 1 sends its marble over the plate that flips them
+  const plates = [], clear = xs.map((x, i) => {
+    const g = d.add("gate", x, 1, 3, { dir: NORTH });
+    plates.push(d.add("plate", x, 0, 4, { dir: NORTH }));
+    tie(d, levers[i], g, plates[i]);
+    d.add("track", x, 0, 3, { dir: NORTH });
+    return d.add("source", x, 2, 3, { every: "cord" });
+  });
+  const out = lamps(d, plates, 6);
+  weights(d, out, 7);
+  d.add("label", xs[bits] - 2, 0, 6, { text: "= Sum" });
+
+  // used marbles roll to the drain
+  for (let x = 4; x > -5; x--) d.add("track", x, 0, 0, { dir: x > -4 ? WEST : SOUTH });
+  d.add("track", -4, 0, 1, { dir: SOUTH });
+  for (let x = 3; x > -5; x--) d.add("track", x, 0, 2, { dir: WEST });
+  d.add("drain", -5, 0, 2);
+
+  // the loop: up the lift, down past A and B, then the long way back so the carries are done first.
+  // Its marble waits at the stopper, so pressing go while it's still out does nothing.
+  const loop = (kind, x, y, z, dir) => d.add(kind, x, y, z, { dir }), top = 10;
+  for (let y = 0; y <= top; y++) loop("lift", back, y, -1, WEST);
+  loop("track", right, top, -1, SOUTH);
+  const steps = [[loop("plate", right, top, 0, SOUTH), A], [loop("plate", right, 7, 1, SOUTH), B]];
+  for (let z = 2; z < front; z++) loop("track", right, 0, z, SOUTH);
+  loop("track", right, 0, front, EAST);
+  for (let z = front; z > 4; z--) loop("track", back, 0, z, NORTH);
+  const stop = loop("stopper", back, 0, 4, NORTH);
+  steps.push([loop("plate", back, 0, 3, NORTH), clear]);
+  for (let z = 2; z >= 0; z--) loop("track", back, 0, z, NORTH);
+  for (const [p, row] of steps) tie(d, p, ...row);
+  d.add("source", back, 2, 3, { every: "once" });   // it goes around once by itself
+  tie(d, d.add("switch", back + 1, 0, 4), stop);
+  d.add("label", back + 2, 0, 4, { text: "Go" });
   return d;
 }
 
 // A × B: count A down to nothing, and add B once per count
 export function multiplier(a = 3, b = 5) {
-  const d = new Design(), aBits = 2, x = -5, z = 0, y = 3;
+  const d = new Design(), aBits = 2, x = -3, z = 0, h = 4, y = h + 3;
   const levers = register(d, { x: 9, y: 1, z: 0, bits: 5 }), m = digits(d, { x: 9, z: 1, n: b, bits: 3 });
-  lamps(d, levers, 3);
-  weights(d, levers, 4);
+  lamps(d, levers, 4);
+  weights(d, levers, 5);
+  // used marbles roll to the drain
+  for (let i = 0; i < 5; i++) d.add("track", 9 - 2 * i, 0, 1, { dir: SOUTH });
+  for (let i = 9; i >= 0; i--) d.add("track", i, 0, 2, { dir: WEST });
+  d.add("drain", -1, 0, 2);
   // counting down is counting up with the sides swapped: a 1 turns to 0 and we're done, a 0 turns
   // to 1 and borrows from the next lever
   d.add("source", x, y + 3, z, { every: "once" });
@@ -124,13 +149,14 @@ export function multiplier(a = 3, b = 5) {
     d.add("track", lx - 1, y, z + 1, { dir: NORTH });
     d.add("track", lx - 1, y, z, { dir: WEST });
     // counted one off: pull the cord on the adder's sources, and go again
-    const t = d.add("plate", lx, 0, z - 1, { dir: NORTH });
-    d.add("pad", lx, 0, z - 2, { tx: x - lx, ty: y + 3, tz: 2 });
+    const t = d.add("plate", lx, h, z - 1, { dir: NORTH });
+    d.add("pad", lx, h, z - 2, { tx: x - lx, ty: y + 3, tz: 2 });
     d.toggleCord(cord.id, t.id);
     cord = t;
   }
   d.toggleCord(m.sources[2].id, m.sources[1].id);
   d.toggleCord(m.sources[1].id, m.sources[0].id);
+  d.add("drain", x - 2 * aBits, y - 1, z);
   d.add("label", x + 2, y, z, { text: "A" });
   d.add("label", 11, 4, 1, { text: "B" });
   d.add("label", 11, 1, 0, { text: "A × B" });

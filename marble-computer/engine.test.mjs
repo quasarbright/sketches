@@ -141,16 +141,29 @@ test("the adder adds every pair of numbers set with its switches, over and over,
     const e = adder(x, y), u = new Sim(e); finish(u); assert.equal(shown(u, e), x + y, "set up from the start");
   }
 });
-test("the adder is right even when go is pressed the moment its marble is back", () => {
-  const d = adder(7, 7), s = new Sim(d), go = kind(d, "switch")[6], stop = kind(d, "stopper")[0];
-  let runs = 0, out = true;
-  for (let i = 0; i < 900; i++) {
-    s.step();
-    const home = s.marbles.some((m) => m.x === stop.x && m.z === stop.z && m.y === 0);
-    if (home && out) { assert.equal(shown(s, d), 14, `run ${runs}`); s.press(go.id); runs++; }
-    out = !home;
+test("the adder is right even when go is pressed the moment its marble is back, and no marble ends up on the floor", () => {
+  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
+    const d = adder(a, b), s = new Sim(d), go = kind(d, "switch")[6], stop = kind(d, "stopper")[0];
+    let runs = 0, out = true, pressed = -9;
+    for (let i = 0; i < 300; i++) {
+      s.step();
+      const home = s.marbles.some((m) => m.x === stop.x && m.z === stop.z && m.y === 0);
+      if (home && out) { s.press(go.id); runs++; pressed = i; }
+      if (i === pressed + 4) assert.equal(shown(s, d), a + b, `${a}+${b}, run ${runs}`);   // just before the lamps are cleared
+      assert.equal(s.lawn.balls.length, 0);
+      out = !home;
+    }
+    assert.ok(runs > 5);
   }
-  assert.ok(runs > 15);
+});
+
+test("a drain takes marbles that roll in and marbles that fall in", () => {
+  const d = new Design();
+  d.add("source", 0, 3, 0, once); d.add("track", 0, 0, 0, { dir: EAST }); d.add("drain", 1, 0, 0);
+  d.add("source", 1, 4, 0, once);
+  const s = new Sim(d);
+  finish(s);
+  assert.equal(s.marbles.length + s.lawn.balls.length, 0);
 });
 
 test("the multiplier multiplies every pair, then stops", () => {
@@ -158,6 +171,7 @@ test("the multiplier multiplies every pair, then stops", () => {
     const d = multiplier(a, b), s = new Sim(d);
     finish(s);
     assert.equal(shown(s, d), a * b, `${a}*${b}`);
+    assert.equal(s.lawn.balls.length, 0, "no marble on the floor");
   }
 });
 
