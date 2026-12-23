@@ -18,19 +18,19 @@ File("style.css").save()
 
 # ---- the rule ----
 e = File("engine.js")
-e.sub('//   F  battery door:', '//   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in\n//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox\n//   F  battery door:')
+e.sub('//   F  battery door:', '//   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in\n//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,\n//      it works once: after something has been taken out, it stays shut\n//   F  battery door:')
 e.sub('else if (c === "P") {', 'else if (c === "J") t = "locker";\n    else if (c === "P") {')
 e.sub(': t === "goal" ? "G"', ': t === "locker" ? "J" : t === "goal" ? "G"')
 e.sub("constructor(L, arrivals, n) {\n    this.L = L;", "constructor(L, arrivals, n, credit = true) {\n    this.L = L; this.credit = credit;")
-e.sub("    this.latched = L.lockN.map(() => false);\n", "    this.latched = L.lockN.map(() => false);\n    // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put\n    // anything in, so it came on credit). A locker gives something on credit once\n    this.locker = L.tiles.map(() => 0); this.opens = [];\n")
+e.sub("    this.latched = L.lockN.map(() => false);\n", "    this.latched = L.lockN.map(() => false);\n    // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put\n    // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing\n    this.locker = L.tiles.map(() => 0); this.opens = [];\n")
 e.sub("w.L = this.L; w.exists", "w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.opens = this.opens.slice(); w.exists")
 e.sub('"sealed", "crates", "queue"]', '"sealed", "crates", "queue", "locker", "opens"]')
 e.sub("  pickUp(c) {\n", "  pickUp(c, t = 0) {\n")
 e.sub('    if (L.tiles[c.pos] === "socket") {\n', '''    if (L.tiles[c.pos] === "locker") {
       const i = c.pos;
-      if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
-      else if (this.locker[i]) { c.batts = this.locker[i]; this.locker[i] = 0; this.opens.push({ i, k: c.k, t, owed: false }); }
-      else if (!this.opens.some((o) => o.i === i)) { this.opens.push({ i, k: c.k, t, owed: true }); if (this.credit) c.batts = FOREVER; }
+      if (this.opens.some((o) => o.i === i)) { /* used up */ }
+      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
+      else { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
 ''')
@@ -49,25 +49,21 @@ e.save()
 # ---- how it looks ----
 a = File("art.js")
 a.sub('  if (type === "goal") {\n', '''  if (type === "locker") {
-    // a square hatch with a portal's edge. `full`: a battery is in it. `want`: nobody has put it in yet, and someone
-    // takes it at that turn. `soon`: nobody has opened it: the battery in there is still in the future
-    const P0 = K.portal, st = soft(o.stood || 0), q = .1, box = (d, r) => { c.beginPath(); c.roundRect(q + d, q + d, 1 - 2 * (q + d), 1 - 2 * (q + d), r); };
-    c.save(); c.shadowColor = P0.rim[1]; c.shadowBlur = px(c) * .16; box(0, .16); c.fillStyle = P0.hole; c.fill(); c.restore();
-    box(0, .16); c.fillStyle = P0.hole; c.fill();
-    const w = t * .4; for (const [i, wide, k, sp] of [[0, .1, 5, 2.6], [1, .055, 7, -3.2], [2, .02, 6, 3.8]]) {
-      c.beginPath(); const h = .5 - q, r = .15;
-      for (let n = 0; n <= 120; n++) { const an = n / 120 * Math.PI * 2, cx = Math.cos(an), sy = Math.sin(an), e = 5, m = (Math.abs(cx) ** e + Math.abs(sy) ** e) ** (-1 / e), d = h * m + [.016, .012, .007][i] * (Math.sin(an * k + w * sp) * .6 + Math.sin(an * (k + 4) - w * sp * 1.4) * .4); c.lineTo(.5 + cx * d, .5 + sy * d); }
-      c.closePath(); c.strokeStyle = P0.rim[i]; c.lineWidth = wide; c.lineJoin = "round"; c.stroke();
-    }
+    // a steel locker with a portal's purple round its opening. `shut`: nobody has opened it, so its door is closed, with a
+    // battery on it. `full`: a battery is in it. `want`: nobody has put it in yet, and this is the last turn that's soon enough
+    const P0 = K.portal, M = K.steel, st = soft(o.stood || 0), shut = soft(o.shut || 0), box = (d, r) => { c.beginPath(); c.roundRect(d, d, 1 - 2 * d, 1 - 2 * d, r); };
+    R(c, .035, .035, .93, .93, .1, M.side); R(c, .035, .035, .93, .9, .1, M.rim);
+    box(.13, .06); c.save(); c.shadowColor = P0.rim[1]; c.shadowBlur = px(c) * .14; c.fillStyle = P0.hole; c.fill(); c.restore();
+    c.strokeStyle = P0.rim[0]; c.lineWidth = .07; c.stroke(); c.strokeStyle = P0.rim[1]; c.lineWidth = .035; c.stroke();
     faded(c, 1 - st, () => {
-      const bat = () => battery(c, .485, .5, .46, 999, 1);
-      faded(c, o.full || 0, bat);
-      if (o.soon) { faded(c, o.soon, bat); faded(c, o.soon * .5, () => { c.fillStyle = P0.hole; c.fillRect(.2, .3, .6, .4); }); }
-      if (o.want != null) faded(c, 1 - (o.full || 0), () => {
-        c.strokeStyle = "#fff"; c.lineWidth = .026; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .27, .44, .25, .05); c.stroke(); c.setLineDash([]); R(c, .715, .345, .04, .1, .015, "#fff");
-        T(c, `t=${o.want}`, .5, .68, .2, P0.text);
+      const full = o.full || 0; faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
+      if (o.want != null) faded(c, 1 - full, () => {
+        c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26, .05); c.stroke(); c.setLineDash([]); R(c, .715, .33, .04, .1, .015, "#fff");
+        T(c, `by t=${o.want}`, .5, .68, .175, P0.text);
       });
     });
+    // the door slides up, as every door here does
+    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); bolt(c, .47, .425, .18, P0.rim[2]); c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
     return;
   }
   if (type === "goal") {
@@ -81,43 +77,49 @@ a.save()
 # ---- the page ----
 h = File("index.html"); h.t = h.t.replace("../shared/", "../../shared/").replace('href="favicon', 'href="../favicon').replace("tc:look", "tcj:look"); h.save()
 m = File("main.js"); m.t = m.t.replace('"tc:', '"tcj:')
-# where the battery stands: { full, want, soon } for the locker at i, on the frame shown
+# where the battery stands: { full, want, shut } for the locker at i, on the frame shown
 m.sub("// one tile's art; also used", '''// What a locker shows. The forecast knows who opens it and when, so a battery that is still owed shows from t=0 on
 function lockerAt(i, f, sim) {
   const o = sim?.opens.find((q) => q.i === i), full = glide("locker" + i, f?.locker?.[i] ? 1 : 0, 150);
   const paid = !!o && !o.owed && f && f.t >= o.t; // put in and taken out again: it's just empty
-  return { full, soon: glide("soon" + i, o || f?.locker?.[i] ? 0 : 1, 150), want: o && !paid ? o.t : null };
+  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, o || f?.locker?.[i] ? 0 : 1, 150) };
 }
 // one tile's art; also used''')
 m.sub("  const onTile = new Set(g ?", "  const ofLocker = S.mode === \"play\" && !S.editing ? derived().forecast : sim;\n  const onTile = new Set(g ?")
 m.sub("inside: t === \"lock\" ? (g ? g.keys[i] : L.keys[i]) : 0 });\n    if (i === L.start", "inside: t === \"lock\" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === \"locker\" ? { ...lockerAt(i, g, ofLocker), stood: glide(\"stood\" + i, onTile.has(i) ? 1 : 0, 170) } : {}) });\n    if (i === L.start")
 m.sub('["lock", "socket", "plate"].includes(q[2])', '["lock", "socket", "plate", "locker"].includes(q[2])')
-m.sub("icon: true, power: Math.max(0, L.gateT?.[i] ?? 0)", "icon: true, soon: 1, power: Math.max(0, L.gateT?.[i] ?? 0)")
+m.sub("icon: true, power: Math.max(0, L.gateT?.[i] ?? 0)", "icon: true, shut: 1, power: Math.max(0, L.gateT?.[i] ?? 0)")
 # the timeline: what went in and out of it, and by when something has to be in
 m.sub('''[["batts", "batt", "socket"], ["keys", "key", "lock"]]) if (!c.gone) {''', '''[["batts", "batt", type === "locker" ? "locker" : "socket"], ["keys", "key", "lock"]]) if (!c.gone) {''')
 m.sub('type === at ? what + "Out" : what, col);', 'type === at ? what + "Out" : what, type === "locker" ? 3 : col);')
 m.sub('type === at) add(t, what + "In", col);', 'type === at) add(t, what + "In", type === "locker" ? 3 : col);')
 m.sub("function deedText(d, upTo) {\n", '''function deedText(d, upTo) {
-  if (d.col === 3) return `t=${d.t}: ${d.kind === "battNeed" ? "this battery has to be in the locker before now" : d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
+  if (d.col === 3) return `t=${d.t}: ${d.kind === "battNeed" ? "a battery has to be in the locker by now" : d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
 ''')
 m.sub("  ctx.globalAlpha = 1;\n}\nfunction deedText", '''  // on your own row: the turn an earlier you takes a battery that nobody has put in yet
   if (nowT != null) for (const o of sim.opens) if (o.owed && o.k < S.game.live) {
-    const w = z * markWidth("battNeed"), x = X(o.t), y = laneTop + S.game.live * rowH + rowH / 2;
+    const w = z * markWidth("battNeed"), x = X(o.t - 1), y = laneTop + S.game.live * rowH + rowH / 2;
     ctx.globalAlpha = 1; ctx.strokeStyle = K.portal.rim[1]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, laneTop + o.k * rowH + rowH / 2 + z / 2); ctx.lineTo(x, y - z / 2); ctx.stroke();
-    mark(ctx, x - w / 2, y - z / 2, z, "battNeed", 3); signs.push({ x0: x - w / 2, x1: x + w / 2, y0: y - rowH / 2, y1: y + rowH / 2, text: deedText({ kind: "battNeed", col: 3, t: o.t }) });
+    mark(ctx, x - w / 2, y - z / 2, z, "battNeed", 3); signs.push({ x0: x - w / 2, x1: x + w / 2, y0: y - rowH / 2, y1: y + rowH / 2, text: deedText({ kind: "battNeed", col: 3, t: o.t - 1 }) });
   }
   ctx.globalAlpha = 1;
 }
 function deedText''')
-# finishing with a battery still owed
-m.sub('  const line = s.reason === "nogoal"', '  const line = s.reason === "debt" ? `${who} opened the locker at t=${s.owed.t}, but nobody had put a battery in it.` : s.reason === "nogoal"')
+# finishing with a battery still owed. The picture is the empty locker: it stops as soon as whoever opened it steps off it
+m.sub("  const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));", """  let end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  if (s.owed) { turn = s.owed.t; const off = sim.frames.findIndex((f, t) => t > turn && f.copies[k]?.pos !== s.owed.i); end = off < 0 ? last : off; }""")
+m.sub("break: { turn, end, copy: k, ref,", "break: { turn, end, copy: k, ref, locker: s.owed?.i,")
+m.sub("  if (!b || turn < b.turn) return null;", "  if (!b || turn < b.turn || b.locker != null) return null;")
+m.sub("    const at = S.drawn.find((d) => d.k === b.copy) ??", "    const at = b.locker != null ? { x: b.locker % L.w, y: Math.floor(b.locker / L.w) } : S.drawn.find((d) => d.k === b.copy) ??")
+m.sub('"drag to wait"', '""') # Mike has dropped dragging in the main game
+m.sub('  const line = s.reason === "nogoal"', '  const line = s.reason === "debt" ? `Nobody had put a battery in the locker by t=${s.owed.t - 1}, so it was empty when ${lifeName(k)} opened it.` : s.reason === "nogoal"')
 # putting it in makes the same sound as taking it out
 m.sub("  if (after.keys.some((k, i) => L.tiles[i] === \"lock\"", "  if (after.locker.some((k, i) => k && !before.locker[i])) land(sfx.key);\n  if (after.keys.some((k, i) => L.tiles[i] === \"lock\"")
 # the editor can place one
 m.sub('  ["crate"' if '  ["crate"' in m.t else '["crate", "Crate:', ('["locker", "Locker: open it with empty hands and there is a battery in it. A later you has to have put it there"], ' if '  ["crate"' not in m.t else "") + '["crate", "Crate:')
 m.sub('socket: "s", socketB: "t" };', 'socket: "s", socketB: "t", locker: "J" };')
-m.sub("n: 1, open: base === \"belt\", icon: true,", "n: 1, open: base === \"belt\", icon: true, soon: 1,")
-m.sub('dir: "right", tlabel: base === "portal"', 'dir: "right", soon: 1, tlabel: base === "portal"')
+m.sub("n: 1, open: base === \"belt\", icon: true,", "n: 1, open: base === \"belt\", icon: true, shut: 1,")
+m.sub('dir: "right", tlabel: base === "portal"', 'dir: "right", shut: 1, tlabel: base === "portal"')
 # two levels, straight into the first
 m.sub('"<b>Get to the exit</b> before the door shuts."', '"&nbsp;"')
 m.sub("if (!next && allDone) {", "if (false) {")

@@ -81,6 +81,9 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth) {
         }
         if (bad) continue;
         const tapes = node.tapes.map((tp, k) => (pick[k] ? tp.concat([pick[k]]) : tp));
+        // it has to be the first of you who took it out of the locker: any other loop only exists on paper, since
+        // there's no way to start it
+        if (done && L.tiles.includes("locker") && !W.opens.some((o) => o.k === 0)) continue;
         if (done) return { found: true, tapes, turns: t + 1, nodes };
         const key = keyOf(W, t + 1);
         if (seen.has(key)) continue;

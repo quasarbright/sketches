@@ -33,7 +33,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //          while it has charge. With several sockets of a color, all of them have to be powered at once
 //   A / B  a socket (A / B) that starts with a battery in it (its charge comes from the "@" line)
 //   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in
-//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox
+//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,
+//      it works once: after something has been taken out, it stays shut
 //   F  battery door: open while a battery cell (u) has charge
 //   u  battery cell: a battery built into the wall with N turns of charge (N from the "@" line, in
 //      reading order with the gates). It burns one a turn and keeps battery doors (F) open while it lasts
@@ -162,7 +163,7 @@ export class World {
     this.power = L.tiles.map((t, i) => (t === "cell" || t === "socket" ? Math.max(0, L.gateT?.[i] ?? 0) : 0));
     this.latched = L.lockN.map(() => false);
     // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put
-    // anything in, so it came on credit). A locker gives something on credit once
+    // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing
     this.locker = L.tiles.map(() => 0); this.opens = [];
     this.sealed = L.pins.map(() => false);
     this.crates = (L.crates || []).slice();
@@ -200,9 +201,9 @@ export class World {
     if (this.batts[c.pos] > 0 && c.batts === 0) { c.batts = this.batts[c.pos]; this.batts[c.pos] = 0; }
     if (L.tiles[c.pos] === "locker") {
       const i = c.pos;
-      if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
-      else if (this.locker[i]) { c.batts = this.locker[i]; this.locker[i] = 0; this.opens.push({ i, k: c.k, t, owed: false }); }
-      else if (!this.opens.some((o) => o.i === i)) { this.opens.push({ i, k: c.k, t, owed: true }); if (this.credit) c.batts = FOREVER; }
+      if (this.opens.some((o) => o.i === i)) { /* used up */ }
+      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
+      else { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
       if (this.power[c.pos] === 0 && c.batts > 0) { this.power[c.pos] = c.batts; c.batts = 0; }

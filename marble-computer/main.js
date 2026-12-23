@@ -194,7 +194,7 @@ function ray(e) {
 }
 // the source whose light bulb the pointer is on
 function bulb(e) {
-  let best = null, near = Math.max(9, 0.17 * rig.cell(innerHeight));
+  let best = null, near = Math.max(16, 0.26 * rig.cell(innerHeight));
   for (const p of design.parts.values()) if (p.kind === "source" && !(level !== null && p.y > level)) {
     const [x, y, z] = bulbAt(p.y === 0), at = [p.x + 0.5 + x, p.y + y, p.z + 0.5 + z], s = screen(...at), d = Math.hypot(s.x - e.x, s.y - e.y);
     if (d >= near) continue;
