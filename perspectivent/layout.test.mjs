@@ -44,7 +44,7 @@ function look() {
     const boxes = Object.entries(parts).map(([name, sel]) => [name, document.querySelector(sel)]).filter(([, e]) => seen(e) && e.textContent !== "" || e?.matches?.("canvas, #stick") && seen(e))
       .map(([name, e]) => {
         let r = e.getBoundingClientRect();
-        if (name === "hint" || name === "caption") { const g = document.createRange(); g.selectNodeContents(e); r = g.getBoundingClientRect(); }
+        if (name === "caption") { const g = document.createRange(); g.selectNodeContents(e); r = g.getBoundingClientRect(); }
         return [name, r];
       }).filter(([, r]) => r.width && r.height);
     for (const [name, r] of boxes) if (r.left < -0.5 || r.top < -0.5 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5) bad.push(`${what}: ${name} runs off the window`);
