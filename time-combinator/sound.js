@@ -45,11 +45,12 @@ const LOUD = 3.5;
 const buffers = {};
 function load(id) {
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  return (buffers[id] ??= fetch(new URL(`sounds/chk-${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
+  return (buffers[id] ??= fetch(new URL(`sounds/${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
 }
-const PICKUP = "e"; // the carabiner (Mike's pick)
+// Mike's picks: a carabiner to pick up, a power cell going in, a pedal's two halves for a plate, a servo for a step
+const PICKS = ["chk-e", "battery-in", "plate-on", "plate-off", "step"];
 localStorage.removeItem("tc:pickup"); // from when there were five to try
-load(PICKUP);
+PICKS.forEach(load);
 export function sample(id, vol) {
   const play = (b) => { const a = ctx(); if (!a || muted || !b) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = b; g.gain.value = vol; src.connect(g); g.connect(master); src.start(); };
   const p = load(id); if (p.ready) play(p.ready); else p.then(play);
@@ -193,19 +194,13 @@ function mystic(fs, at, bend = 1) {
 // Glass's own versions of a few sounds (Mike 12-21: "battery in should sound more electric, plate
 // noises don't sound right, bump could be a little bigger")
 Object.assign(themes.glass, {
-  // a quick electric charge-up: a buzzing hum that climbs under the three glass notes
-  battery: () => {
-    buzz(110, 330, 0.26, { type: "sawtooth", vol: 0.05, wobble: 70, cut: 2600, attack: 0.01 });
-    buzz(220, 660, 0.26, { type: "square", vol: 0.025, wobble: 70, cut: 3200, attack: 0.01 });
-    fm(392, 1372, 1.2, 0.2, { vol: 0.05 }); fm(523, 1830, 1.2, 0.2, { vol: 0.05, at: 0.06 }); fm(784, 2744, 1.2, 0.24, { vol: 0.06, at: 0.12 });
-  },
-  // a soft, low glass tap: it plays on every move, so nothing bright (Mike: "a bit high and annoying")
-  step: () => tone(520, 440, 0.04, { vol: 0.06, attack: 0.003 }),
+  battery: () => sample("battery-in", 0.45),
+  // it plays on every move, so it stays quiet
+  step: () => sample("step", 0.16),
   // one soft brush stroke with a little weight under it (Mike: "more brushy")
   push: () => { noise(0.13, { freq: 1300, freq1: 700, q: 0.5, vol: 0.14, attack: 0.025 }); tone(150, 110, 0.08, { vol: 0.07, attack: 0.01 }); },
-  // a glass button: a clear tap with a little body when pressed, a lighter, higher tap when let go
-  plateDown: () => { fm(880, 1240, 2, 0.07, { vol: 0.11 }); tone(240, 170, 0.05, { vol: 0.12, attack: 0.001 }); },
-  plateUp: () => fm(1320, 1860, 1.4, 0.05, { vol: 0.07 }),
+  plateDown: () => sample("plate-on", 0.6),
+  plateUp: () => sample("plate-off", 0.45),
   // a fuller knock: a deeper glass thud with a low body under it
   // portals (Mike: "more mysterious"): an augmented, whole-tone shimmer of detuned glass with a faint
   // echo, rising going in and falling coming back out at t=0
@@ -213,7 +208,7 @@ Object.assign(themes.glass, {
   back: () => mystic([1047, 831, 659, 523], 0, 0.97),
   // picking something up: one short, dry "chk". Two made by hand sounded wrong to Mike (the second
   // "like a compressed airburst"), so this one is generated and trimmed
-  key: () => sample(PICKUP, 0.8),
+  key: () => sample("chk-e", 0.8),
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
