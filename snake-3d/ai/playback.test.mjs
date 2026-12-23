@@ -22,7 +22,7 @@ test("playback shows the same snake, at any speed, and stops where the flight is
   for (const speed of [0.25, 10]) {
     const { g, film } = flight(20);
     let eaten = 0;
-    for (let i = 0; i < 40000 && film.g.s < film.known - 1e-6; i++) {
+    for (let i = 0; i < 200000 && film.g.s < film.known - 1e-6; i++) {
       eaten += film.move((speed * G.SPEED) / 60).length;
       assert.ok(!G.insideTail(film.g, film.g.pos, -0.02));
     }
