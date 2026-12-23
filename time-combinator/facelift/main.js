@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND } from "./skins.js";
+import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight } from "./skins.js";
 import { cables } from "./wires.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -1019,7 +1019,7 @@ function keyGlyph(ctx, cx, cy, u, angle = 0) {
 const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size; // the wheel touches the ground at STAND.at, and the rest of it rises from there
-  self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+  self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, rec: o.rec, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;
   const pad = s * .14, w = s - pad * 2;
   ctx.save();
@@ -1175,6 +1175,20 @@ function render() {
     if (L.tiles[i] === "wall") continue;
   }
   drawWorld(L, s);
+  const light = (types) => {
+    const moves = S.anim ? S.anim.moves : f?.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
+    const m = S.mode !== "paradox" && S.mode !== "solved" && !S.editing && moves?.find((m) => m.c.k === S.game.live && !m.leaving);
+    if (!m) return;
+    const at = (i, j) => (i < 0 || j < 0 || i >= L.w || j >= L.h ? "wall" : L.tiles[j * L.w + i]), solid = (i, j) => ["wall", "cell"].includes(at(i, j));
+    const shut = (i, j) => solid(i, j) || (at(i, j) === "door" && !f.open?.[Math.max(0, L.color[j * L.w + i] ?? 0)]);
+    const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
+    const tx = m.to % L.w, ty = Math.floor(m.to / L.w), x = m.from % L.w + (tx - m.from % L.w) * e, y = Math.floor(m.from / L.w) + (ty - Math.floor(m.from / L.w)) * e;
+    const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1] }[m.c.face] ?? [0, 1], open = [];
+    let n = 0; while (n < 3 && !shut(tx + dx * (n + 1), ty + dy * (n + 1)) && !f.crates?.includes((ty + dy * (n + 1)) * L.w + tx + dx * (n + 1))) n++;
+    for (let j = ty - 3; j <= ty + 3; j++) for (let i = tx - 3; i <= tx + 3; i++) if (!shut(i, j) && (!types || types.includes(at(i, j)))) open.push([i, j]);
+    if (open.length) headlight(ctx, s, x + .5, y + STAND.at, m.c.face, Math.min(2.1, n + (dy < 0 ? 1.1 : .75)), open, types ? null : solid);
+  };
+  light();
   // until the step lands, plates, sockets and hands are as they were
   const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;
   const onTile = new Set(g ? g.copies.filter((c) => c.here).map((c) => c.pos) : []);
@@ -1251,6 +1265,7 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
+  light(["belt", "door", "portal"]);
   if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
@@ -1273,6 +1288,7 @@ function render() {
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
   const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;
+  const playing = S.mode !== "paradox" && S.mode !== "solved";
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     // stepping through a door that is opening right now: wait a beat, then roll in under it
@@ -1282,7 +1298,7 @@ function render() {
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     upTo(y + STAND.at);
-    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });
+    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && playing, rec: c.k !== S.game.live && playing });
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
@@ -1397,7 +1413,7 @@ function drawTimeline(sim, turn, nowT) {
     let here = fr?.copies[c.k];
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const col = colorAt(c.k, here?.local ?? 0);
-    self(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", age: null, keys: 0, batts: 0, noShadow: true });
+    self(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", rec: !isLive && S.mode !== "solved", age: null, keys: 0, batts: 0, noShadow: true });
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = stop >= 0 ? Math.min(stop, end) : end;
     // waiting inside the portal before it came out

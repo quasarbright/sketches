@@ -196,11 +196,16 @@ body.on-title :is(.tc-head, #timeline-wrap, .tc-bar) { visibility: hidden; }
 body.on-title #board-wrap { grid-row: 1 / -1; }
 @media (min-width: 701px) { body.on-title #stage { padding-left: 47vw; padding-right: 4vw; } }
 @media (max-width: 700px) {
-  body.on-title #stage { padding-top: 70px; }
+  body.on-title #stage { padding-top: 120px; }
   #title-screen { place-items: stretch; padding: 24px 24px 44px; }
   .tc-title-card { align-content: space-between; min-height: 100%; gap: 0; }
   .tc-logo { font-size: clamp(2.7rem, 13.5vw, 4.4rem); }
   .tc-menu-list .btn, .tc-menu-list .btn.btn-primary { height: 46px; font-size: 1.35rem; }
+}
+/* a short phone: the words close up so the room fits between them */
+@media (max-width: 700px) and (max-height: 620px) {
+  #title-screen { padding-top: 14px; } .tc-logo { font-size: 2.5rem; line-height: 1.02; }
+  .tc-menu-list .btn, .tc-menu-list .btn.btn-primary { height: 40px; } body.on-title #stage { padding-top: 78px; }
 }
 
 .tc-levels-card { width: min(980px, 100%); align-self: start; padding-top: 4px; }
