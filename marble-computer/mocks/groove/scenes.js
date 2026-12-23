@@ -5,6 +5,7 @@ import { through } from "./physics.js";
 import { GATES, gate, adds } from "../gates/gates.js";
 
 const cells = (...c) => through(c);
+const rest = (...c) => Object.assign(through(c), { stop: true });   // it ends in a Stopper
 const run = (a, b, z) => { const o = []; for (let x = a; a < b ? x <= b : x >= b; x += Math.sign(b - a)) o.push([x, z]); return o; };
 const down = (x, a, b) => { const o = []; for (let z = a; a < b ? z <= b : z >= b; z += Math.sign(b - a)) o.push([x, z]); return o; };
 const kit = () => {
@@ -78,38 +79,46 @@ export const SCENES = {
     const on = (s) => (p) => (Math.abs(p[0]) > 3.5 ? s : 0);
     return { d, machine: { marbles: [{ path: cells(...run(-5, 5, 0)), on: on(1) }, { path: cells(...run(5, -5, 0)), on: on(1) }, { path: cells(...run(-4, 3, 1)), on: on(1), drive: 0 }], ends: true } };
   } },
-  not: { name: "NOT", title: "NOT, with a hole and a turnstile", says: "A marble waits in the hole every round. If A drops one, the wheel sends it left. If not, the next one bumps it out at the back.", yaw: -0.3, pitch: 0.95, long: 34, make() {
-    const { d, boost, at, plus } = kit(), turns = [1, 0, 0, 1], T = 8;
+  not: { name: "NOT", title: "NOT, with a hole and a turnstile", says: "A marble waits in the hole every round. If A drops one, the wheel sends it left. If not, the next one bumps it out at the back.", yaw: -0.3, pitch: 0.95, zoom: 1.02, long: 22, make() {
+    const { d, boost, at, plus } = kit(), turns = [1, 0], T = 8;
     for (let z = 4; z > 0; z--) { boost(1, z, N, S); boost(-1, z, N, S); } boost(1, 0, N, S); boost(-1, 0, N, S);
     for (const z of [-1, -2]) boost(1, z, N, S); at("drain", 1, -3, { ways: [S] });
     plus(0, 0); at("hole", -1, -1, { ways: [N, W, S] });
-    for (const x of [-2, -3]) boost(x, -1, W, E); at("drain", -4, -1, { ways: [E] });
-    for (const z of [-2, -3]) boost(-1, z, N, S); at("drain", -1, -4, { ways: [S] });
+    for (const x of [-2, -3]) boost(x, -1, W, E); at("stopper", -4, -1, { dir: W, ways: [E] });
+    for (const z of [-2, -3]) boost(-1, z, N, S); at("stopper", -1, -4, { dir: N, ways: [S] });
     const m = [];
     for (let r = 0; r <= turns.length; r++) {
-      m.push({ path: cells(...down(-1, 4, -1)), drive: 1, start: r * T, then: [cells(...run(-1, -4, -1)), cells(...down(-1, -1, -4))] });
+      m.push({ path: cells(...down(-1, 4, -1)), drive: 1, start: r * T, then: [rest(...run(-1, -3, -1), [-4.12, -1]), rest(...down(-1, -1, -3), [-1, -4.12])] });
       if (turns[r]) m.push({ path: cells(...down(1, 4, -3)), drive: 1, start: r * T + 3 });
     }
-    return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: m }, tags: [["A", 1, 0.3, 4.8], ["One every round", -1, 0.3, 4.8], ["A was on", -4, 0.3, -0.1], ["NOT A", -1, 0.3, -5.1]] };
+    return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: m }, tags: [["A", 1, 0.3, 4.8], ["One every round", -1, 0.3, 4.8], ["A was on", -4, 0.3, -0.1], ["NOT A", -1, 0.3, -5.5]] };
   } },
-  counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: () => ({ sim: marbleCounter() }) },
-  today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: () => ({ sim: marbleCounter() }) },
-  gates: { name: "Logic gates", title: "Every logic gate from today's parts", says: "Each jar that's on drops one marble. The answer is the Flipper in front: green is yes, red is no.", yaw: 0, pitch: 0.75, zoom: 0.95, long: 14, today: true, make: () => allGates() },
+  counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: count },
+  lined: { name: "Counter, green groove", title: "The Counter with only the groove green", says: "Wood blocks. The groove and the arrows are green, so it still says boosted.", yaw: -0.42, pitch: 0.6, long: 60, lined: true, make: count },
+  today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: count },
+  gates: { name: "Logic gates", title: "Logic gates: a marble in the Stopper is a yes", says: "Here A is on and B is off, so OR and XOR say yes. A jar that's on drops one marble.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(0) },
+  more: { name: "More gates", title: "The opposites, and a half adder", says: "A is on and B is off. One more marble, always sent, turns each yes into a no. The half adder counts A and B.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(1) },
 };
+// the Counter, with each number standing right behind its own Flipper
+function count() {
+  const d = marbleCounter(), signs = [...d.parts.values()].filter((p) => p.kind === "label"), flippers = [...d.parts.values()].filter((p) => p.kind === "lever");
+  for (const s of signs) { const f = flippers.find((p) => p.x === s.x); d.move(s.id, f.x, f.y, f.z - 2); }
+  return { sim: d };
+}
 function greens() {
   const { d, at, boost } = kit();
   boost(-4, 0, E); boost(-3, 0, E, W); boost(-2, 0, N, W); boost(-2, -1, E, S); boost(-1, -1, E, W); boost(-1, 0, E); boost(0, 0, E, W); boost(0, -1, E, W);
   for (let y = 0; y < 3; y++) d.add("lift", 1, y, -1, { dir: E });
-  d.add("lever", 1, 0, 0, { dir: E, green: E }); boost(2, 0, E, W); boost(1, 1, E); boost(2, 1, E, W); d.add("lever", 3, 0, 1, { dir: E, green: W });
+  d.add("lever", 1, 0, 0, { dir: E, on: true }); boost(2, 0, E, W); boost(1, 1, E); boost(2, 1, E, W); d.add("lever", 3, 0, 1, { dir: E, on: false });
   boost(3, 0, E, W); boost(4, 0, S, W); at("track", 4, 1, { dir: S, ways: [S, N, W] }); at("drain", 4, 2, { ways: [N] });
   return { d, still: [[-3, 0], [-1, -1], [2, 1]], tags: [["Lift", 1, 3, -1], ["Flipper on green", 2.1, 1.0, 0], ["Flipper on red", 3, 0.3, 1.9], ["Boosted track", -3, 0.3, 0.8]] };
 }
-export function allGates(on = [true, true]) {
-  const d = new Design(), out = [];
-  ["NOT", "AND", "OR", "XOR", "Half adder", "NAND", "NOR", "XNOR"].forEach((n, i) => {
-    const x = (i % 4) * 5 - 8, z = i < 4 ? -7 : 5, o = n === "Half adder" ? adds(d, x, z, on) : gate(d, n, x, z, on);
-    for (const a of [o.answer, o.sum, o.carry]) if (a) d.parts.get(a.id).green = a.green;
-    out.push([n, o]);
+export function fourGates(page, on = [true, false]) {
+  const d = new Design();
+  [["NOT", "AND", "OR", "XOR"], ["NAND", "NOR", "XNOR", "Half adder"]][page].forEach((n, i) => {
+    const x = [[-10, -4, 1, 6], [-11, -5, 1, 7]][page][i];
+    if (n === "Half adder") return adds(d, x, 0, on);
+    gate(d, n, x, 0, on);
   });
-  return { sim: d, out };
+  return { sim: d };
 }

@@ -5,6 +5,7 @@ import { Design, Sim, KINDS, DIRS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./eng
 import { readFileSync } from "node:fs";
 import { counter, adder, gym, GYM, EXAMPLES } from "./examples.js";
 
+import { GATES, gate, fullAdder } from "./gates.js";
 // machines saved before cords, lamps, switches and plates went away. They have to keep working.
 const OLD = JSON.parse(readFileSync(new URL("./old-machines.json", import.meta.url))), old = (name) => Design.from(OLD[name]);
 
@@ -409,4 +410,10 @@ test("the start of a flipper, a seesaw and a bulb is saved, and older machines g
   for (const p of d.parts.values()) if (KINDS[p.kind] && p.kind !== "source") { const q = e.at(p.x, p.y, p.z); assert.equal(!!q.on, !!p.on); assert.equal(s.green(q), !!p.on); }
   run(s, 20); assert.ok(s.nextId > 3); assert.ok(s.marbles.every((m) => m.x !== 0), "one that's off drops nothing");
   const o = old("marbleAdder"), t = new Sim(o); for (const p of kind(o, "lever")) assert.equal(typeof t.green(p), "boolean");
+});
+test("every logic gate gives the right answer for everything that can go in, and so does the full adder", () => {
+  const combos = (n) => Array.from({ length: 2 ** n }, (_, i) => Array.from({ length: n }, (_, k) => !!((i >> k) & 1)));
+  const answers = (d) => { const s = new Sim(d); for (let i = 0; i < 60; i++) { s.step(); assert.equal(s.lawn.balls.length, 0); } assert.equal(s.marbles.length, 0); return (p) => s.green(p); };
+  for (const [name, g] of Object.entries(GATES)) for (const on of combos(g.jars.length)) { const d = new Design(), p = gate(d, name, 0, 0, on); assert.equal(answers(d)(p), !!g.is(...on), `${name} ${on}`); }
+  for (const on of combos(3)) { const d = new Design(), { sum, carry } = fullAdder(d, 0, 0, on), green = answers(d), n = on.filter(Boolean).length; assert.equal(green(sum), n % 2 === 1); assert.equal(green(carry), n > 1); }
 });

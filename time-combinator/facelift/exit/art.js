@@ -143,7 +143,7 @@ function piece(c, type, o) {
   if (type === "portal") {
     portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
   }
-  if (type === "goal" && EXIT !== "now") return exitBack(c, { R, P, T });
+  if (type === "goal" && EXIT !== "now") return exitBack(c, { R, P });
   if (type === "goal") {
     // the way out: a doorway full of daylight, under an exit sign
     R(c, .04, .03, .92, .94, .06, K.exit.frame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], K.exit.light[0]); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], K.exit.light[1]); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], K.exit.light[2]);

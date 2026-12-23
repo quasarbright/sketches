@@ -454,8 +454,8 @@ export class World {
         // a V on a pivot: one arm flat, one standing
         const v = new THREE.Group(), axle = "#26437c"; v.position.y = PIVOT; turned.add(v);
         const arms = [1, -1].map((side) => {
-          const lift = new THREE.Group(), on = side > 0 === !!p.on; v.add(lift);
-          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.012, 0.29, ARM), ...face(on, 0, 0.46, THICK - 0.012, THICK)]), lift).rotation.y = side < 0 ? Math.PI : 0;
+          const lift = new THREE.Group(), on = side < 0 === !!p.on; v.add(lift);   // the side that stands up is the one that counts
+          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.012, 0.29, ARM), ...face(on, 0, 0.46, THICK - 0.012, THICK), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED), ...(on ? [box(0.185, THICK - 0.044, -0.19, 0.275, THICK - 0.041, 0.19, "#fbf6e6")] : [])]), lift).rotation.y = side < 0 ? Math.PI : 0;
           return lift;
         });
         add(shape("gate-axle", () => [box(-0.045, -0.045, -0.49, 0.045, 0.03, -0.29, axle), box(-0.045, -0.045, 0.29, 0.045, 0.03, 0.49, axle)]), v);

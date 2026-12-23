@@ -24,24 +24,25 @@ function runsOf(L, sim, line) {
   return (all[line.col] = out);
 }
 const PITCH = 4; // two or three pixels of line and the rest is the gap, so three colors take 12
-export const linesHeight = (L) => (WAY === "now" ? 0 : linesOf(L).length * PITCH);
+export const linesHeight = (L) => (WAY === "now" ? 0 : linesOf(L).length && linesOf(L).length * PITCH + 2); // and room over the top one for its glow
 const say = (L, line, r, end) => {
   const what = [...new Set(line.parts.map((i) => L.tiles[i]))], word = what.length === 1 ? { plate: "plate", socket: "socket", lock: "lock", cell: "battery" }[what[0]] : "part", all = line.parts.length;
   const when = `t=${r.t}${Math.min(r.to - 1, end) > r.t ? ` to ${Math.min(r.to - 1, end)}` : ""}: `;
-  return when + (r.open ? `${NAMES[line.col]} is on` : all > 1 && r.n ? `${r.n} of ${all} ${NAMES[line.col]} ${word}s on` : `${NAMES[line.col]} is off`);
+  const door = `${NAMES[line.col]} ${L.tiles.filter((q, i) => q === "door" && Math.max(0, L.color[i] ?? 0) === line.col).length > 1 ? "doors" : "door"}`;
+  return when + (r.open ? `${door} open` : `${door} shut${all > 1 ? `, ${r.n} of ${all} ${word}s on` : ""}`);
 };
 const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
 // off is barely there, each plate, socket or lock that's on is a step brighter, and only open gets the full color and a glow
 function shade(col, n, all, open) {
   const S = K.sets[col], k = all > 1 ? n / all : 0;
-  if (document.documentElement.dataset.look === "bright") return open ? S.main : S.main + Math.round((n ? .16 + .55 * k : .16) * 255).toString(16).padStart(2, "0");
+  if (document.documentElement.dataset.look === "bright") return open ? ["#00b8a6", "#2b5cff", "#38b016"][col] : S.main + Math.round((n ? .3 + .45 * k : .2) * 255).toString(16).padStart(2, "0");
   return open ? S.on : n ? mix(S.dim, S.main, 1.5 * k - .1) : S.dim + "8c";
 }
 // ?lines=a: open is also thicker, ?lines=b: every line is as thin as the others
 export function drawLines(ctx, L, sim, { X, end, px }) {
   const signs = []; if (WAY === "now") return signs;
   linesOf(L).forEach((line, n) => {
-    const y = 3 + n * PITCH, x1 = X(end);
+    const y = 5 + n * PITCH, x1 = X(end);
     for (const r of runsOf(L, sim, line)) {
       const a = X(r.t), b = Math.min(X(r.to), x1); if (b <= a) continue;
       // brighter up to now, dimmer after it, like the robots' rows

@@ -15,7 +15,6 @@ def sub(a, b):
 sub('import { hueOf } from "./turns.js";', 'import { hueOf } from "./turns.js";\nimport { WAY, linesOf, linesHeight, drawLines, pointed, showPointed } from "./lines.js";')
 sub("top = 4, bottom = 4;", "top = 4 + linesHeight(S.L), bottom = 4;")
 sub("  for (const c of sim.copies) {\n    const y = laneTop + c.k * rowH + rowH / 2, isLive", "  const lineSigns = drawLines(ctx, S.L, sim, { X, W, end, px, laneTop, laneBot: laneTop + rows * rowH, tight, turn, rightPad });\n  for (const c of sim.copies) {\n    const y = laneTop + c.k * rowH + rowH / 2, isLive")
-sub("ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH);", "ctx.fillRect(nx + 1, 0, X(end) - nx + rightPad, laneTop + rows * rowH);")
 sub("end, tight });\n  if (S.mode === \"paradox\")", "end, tight });\n  signs.push(...lineSigns);\n  if (S.mode === \"paradox\")")
 sub("ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH);", "ctx.fillRect(x, 1, X(end) - x, laneTop - 1 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 1, 3, laneTop - 1 + rows * rowH);")
 sub("if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }", "if (sim.copies.length > 1 || linesHeight(S.L)) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 1, 1.5, laneTop - 1 + sim.copies.length * rowH); }")
@@ -23,4 +22,8 @@ sub("if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75,
 sub("let list = all[c.k].filter((d) => d.t <= upTo), xs;", 'let list = all[c.k].filter((d) => d.t <= upTo && (WAY === "now" || d.kind !== "plate")), xs;')
 sub("  clearTimeout(signTimer);\n", "  clearTimeout(signTimer);\n  pointed.col = s?.col ?? null;\n")
 sub("  for (const line of lines) line();\n", "  for (const line of lines) line();\n  showPointed(ctx, L, s, g);\n")
+# no scrubbing while you play (Mike): no handle, no hint, and a press only says what's under it. The line for now stays
+sub("  drawAhead(ctx, sim, nowT,", "  if (S.mode !== \"play\") drawAhead(ctx, sim, nowT,")
+sub("  ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();\n}", "  if (S.mode !== \"play\") { ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke(); }\n}")
+sub('tl.addEventListener("pointerdown", (e) => {\n', 'tl.addEventListener("pointerdown", (e) => {\n  if (S.mode === "play") { if (!S.editing && tgeo) pointAtSign(e, true); return; }\n')
 (here / "main.js").write_text(m)
