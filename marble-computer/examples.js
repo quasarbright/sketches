@@ -1,6 +1,7 @@
 // The machines you can open from the top of the page. Each one is an ordinary design, built here
 // with a few loops instead of by hand.
 import { Design, EAST, SOUTH, WEST, NORTH } from "./engine.js";
+import { gates } from "./gates.js";
 
 // what each column is worth, on a sign in front of its part
 const worth = (d, parts, y, z) => parts.forEach((p, i) => d.add("label", p.x, y, z, { text: String(1 << i) }));
@@ -93,6 +94,7 @@ export function gym() {
 export const EXAMPLES = [
   { id: "marble-counter", name: "Counter", tip: "counts marbles in binary", make: () => counter(), hint: "Every second marble rolls on to the next Flipper. Add up the signs of the green ones." },
   { id: "marble-adder", name: "Adder", tip: "adds two numbers you pick with light bulbs", make: () => adder(), hint: "Click the bulbs to pick A and B. Then add up the signs of the Stoppers with a marble in them." },
+  { id: "gates", name: "Logic Gates", tip: "every logic gate, and a full adder made of two of them", make: () => gates(), hint: "Click the bulbs to change what goes in. Green on the Flipper in front means yes." },
   { id: "gym", name: "Gym", tip: "every odd case, side by side", make: () => gym(), hint: "Every odd case, each with a sign that says what happens and why." },
   { id: "yours", name: "Yours", tip: "a machine of your own, saved as you build", make: () => new Design(), hint: "" },
 ];

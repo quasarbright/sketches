@@ -120,9 +120,9 @@ function glideTo(set) {
   glide = { from, to, start: performance.now() }; grabbed = null;
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
-const home = () => Object.assign(rig, ["adder", "multiplier", "marble-counter", "marble-adder"].includes(doc) ? { yaw: 0, pitch: 0.5 } : doc === "gym" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
+const home = () => Object.assign(rig, ["adder", "multiplier", "marble-counter", "marble-adder"].includes(doc) ? { yaw: 0, pitch: 0.5 } : doc === "gym" || doc === "gates" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
 // It starts low enough and far enough back that the first look shows where the machine is.
-const start = () => { home(); fit(); if (doc === "gym") return; Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
+const start = () => { home(); fit(); if (doc === "gym" || doc === "gates") return; Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
 let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
 function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); setFloor(ROOMS[r].floor); glideTo(start); dirty = true; showRooms(); }
 function showRooms(open = !$("#rooms").hidden) {

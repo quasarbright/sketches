@@ -344,7 +344,7 @@ test("Fit on one part leaves some room around it", async () => {
 
 test("handles stay out from under the panels", async () => {
   await page.setViewportSize({ width: 1100, height: 700 });
-  for (const id of ["marble-counter", "marble-adder", "gym"]) {
+  for (const id of ["marble-counter", "marble-adder", "gates", "gym"]) {
     await tab(id); await press("Control+a");
     const under = await page.evaluate(() => window.marble.gizmo().flatMap((g) => (g.type === "arrow" ? [g.a, g.b] : g.pts ?? [g.at])).filter((p) => document.elementFromPoint(p.x, p.y)?.id !== "view").length);
     assert.equal(under, 0, id);
@@ -499,6 +499,15 @@ test("every light bulb in the adder is in reach, a click changes the sum, and it
   await page.locator('[data-act="reset"]').click(); await settle();
 });
 
+test("every light bulb on the logic gates is in reach from the opening view", async () => {
+  await tab("gates"); await page.waitForTimeout(700);
+  for (const p of (await parts()).filter((q) => q.kind === "source")) {
+    const s = await page.evaluate((id) => { const M = window.marble, p = M.design.parts.get(id), [x, y, z] = M.bulbAt(p.y === 0); return M.screen(p.x + 0.5 + x, p.y + y, p.z + 0.5 + z); }, p.id);
+    await click(s); assert.equal(!!(await parts()).find((q) => q.id === p.id).off, !p.off, `bulb at ${p.x},${p.z}`);
+  }
+  await page.locator('[data-act="reset"]').click(); await settle();
+});
+
 test("C picks the color before and after placing, and it stays through turning, copying and undo", async () => {
   await press("4"); await move(await mid(0, 0, 0)); await press("c"); await click(await mid(0, 0, 0)); await press("c"); await click(await mid(2, 0, 0)); await press("v");
   const on = async () => (await parts()).sort((a, b) => a.x - b.x).map((p) => !!p.on);
@@ -622,7 +631,7 @@ test("the adder opens adding two numbers, and Restart adds them again", async ()
 });
 
 test("Restart runs every example again from the start: while it plays, paused, and after it finished", async () => {
-  for (const id of ["marble-counter", "marble-adder", "gym"]) {
+  for (const id of ["marble-counter", "marble-adder", "gates", "gym"]) {
     await tab(id);
     const out = await page.evaluate(async () => {
       const M = window.marble, look = () => { const s = M.sim; return JSON.stringify([s.beat, [...s.owed], s.marbles.map((m) => [m.x, m.y, m.z]), [...s.flipped], [...s.counts]]); }, out = [];
