@@ -21,8 +21,12 @@ function leaves(c, k) {
     c.save(); c.translate(d * (1 - e) * .375, 0); const x = d < 0 ? .07 : .5;
     rect(x, .1, .43, .85, 0, M.face); rect(x + .055, .17, .32, .71, .03, M.edge); rect(x + .07, .185, .29, .68, .02, M.face); rect(d < 0 ? .485 : .5, .1, .015, .85, 0, M.edge); rect(d < 0 ? .07 : .915, .1, .015, .85, 0, M.light);
     c.beginPath(); c.rect(x, .1, .43, .85); c.clip(); c.translate(-d * (1 - e) * .375, 0); if (k) sign(c); c.restore();
-  } else for (const [dx, dy, p] of [[-1, 0, [[0, 0], [.5, .5], [0, 1]]], [1, 0, [[1, 0], [.5, .5], [1, 1]]], [0, -1, [[0, 0], [.5, .5], [1, 0]]], [0, 1, [[0, 1], [.5, .5], [1, 1]]]]) {
-    c.save(); c.translate(dx * (1 - e) * .4, dy * (1 - e) * .4); c.fillStyle = dy ? M.face : M.light; c.strokeStyle = M.edge; c.lineWidth = .022; c.lineJoin = "round"; c.beginPath(); p.forEach((q) => c.lineTo(...q)); c.closePath(); c.fill(); c.stroke(); c.clip(); c.translate(-dx * (1 - e) * .4, -dy * (1 - e) * .4); if (k) sign(c); c.restore();
+  } else for (const part of k ? ["leaf", "sign"] : ["leaf"]) for (const [dx, dy, p] of [[-1, 0, [[0, 0], [.5, .5], [0, 1]]], [1, 0, [[1, 0], [.5, .5], [1, 1]]], [0, -1, [[0, 0], [.5, .5], [1, 0]]], [0, 1, [[0, 1], [.5, .5], [1, 1]]]]) {
+    // the sign goes on after all four leaves, so their seams don't cross it
+    const mx = dx * (1 - e) * .4, my = dy * (1 - e) * .4;
+    c.save(); c.translate(mx, my); c.fillStyle = dy ? M.face : M.light; c.strokeStyle = M.edge; c.lineWidth = .022; c.lineJoin = "round"; c.beginPath(); p.forEach((q) => c.lineTo(...q)); c.closePath();
+    if (part === "leaf") { c.fill(); c.stroke(); } else { c.clip(); c.translate(-mx, -my); sign(c); }
+    c.restore();
   }
   c.restore();
 }
@@ -42,6 +46,7 @@ export function exitFront(ctx, X, Y, s, k) {
   const c = ctx; c.save(); c.translate(X, Y); c.scale(s, s);
   const rect = rectOn(c);
   if (k > 0) leaves(c, k);
+  if (k >= 1) sign(c);
   const on = Math.max(0, Math.min(1, (k - .8) / .2)), glow = (draw) => { if (on) { c.globalAlpha = on; c.shadowColor = GO; c.shadowBlur = s * .16 * Math.hypot(c.getTransform().a, 0) / s; draw(GO); c.shadowBlur = 0; c.globalAlpha = 1; } };
   if (LIFT) glow((f) => rect(.36, .04, .28, .04, .02, f));
   else { const ring = (f) => { c.strokeStyle = f; c.lineWidth = .035; c.beginPath(); c.roundRect(.055, .055, .89, .89, .07); c.stroke(); }; glow(ring); }
