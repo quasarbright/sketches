@@ -26,10 +26,10 @@ function begin() {
 
 // ---------- controls ----------
 let first = false, out = 1, paused = false, orbit = { ...CORNER }, idle = 9, pull = 1, manual = false;
-const MOST = 10, MOST_INSIDE = 3; // any faster through the snake's eyes is a blur
-let pace = 1;
+const MOST = 10, MOST_INSIDE = 3; // any faster in first person is a blur
+const pace = { first: 1, third: 1 }; // each view keeps its own speed, so speeding one up doesn't change the other
 const PLACE = (x) => (100 * Math.log(x / 0.25)) / Math.log(MOST / 0.25); // slider position for a speed
-const speed = () => (first ? Math.min(pace, MOST_INSIDE) : pace);
+const speed = () => pace[first ? "first" : "third"];
 function show(toFirst) {
   first = toFirst;
   $("first").setAttribute("aria-pressed", first); $("third").setAttribute("aria-pressed", !first);
@@ -41,7 +41,7 @@ function show(toFirst) {
 function renderSpeed() { $("times").textContent = `${speed()}×`; }
 $("speed").addEventListener("input", () => {
   const x = 0.25 * (MOST / 0.25) ** ($("speed").value / 100);
-  pace = Math.abs(x - 1) < 0.09 ? 1 : x < 1.95 ? Math.round(x * 20) / 20 : x < 5 ? Math.round(x * 2) / 2 : Math.round(x); // it sticks at 1
+  pace[first ? "first" : "third"] = Math.abs(x - 1) < 0.09 ? 1 : x < 1.95 ? Math.round(x * 20) / 20 : x < 5 ? Math.round(x * 2) / 2 : Math.round(x); // it sticks at 1
   renderSpeed();
 });
 function setPaused(p) {
