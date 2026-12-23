@@ -499,7 +499,7 @@ function showStep(before, after, sim) {
   });
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
-  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
+  if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
   const crates = (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: wrap }));
   const trip = moves.some((m) => m.trip);
   // pressing faster than a step takes: each step is as long as the gap between presses, so it keeps up
@@ -600,6 +600,7 @@ function showFailure(s, attempted, before) {
     : s.reason === "nogoal" ? "next time, you don't reach the exit"
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
+    : !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]] ? `${who} ${many ? "find" : "finds"} the portal off`
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
     : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
     : `${who} ${many ? "get" : "gets"} to the portal another way`;
@@ -756,9 +757,9 @@ function wiresOf(L) {
   if (wireCache.has(L)) return wireCache.get(L);
   const out = [], usedBy = new Map(); // tile → the color whose wire runs over it
   const isSource = (i) => ["plate", "lock", "socket", "cell"].includes(L.tiles[i]);
-  const isSink = (i) => L.tiles[i] === "door" || (L.tiles[i] === "belt" && L.color[i] >= 0);
+  const isSink = (i) => L.tiles[i] === "door" || (["belt", "portal"].includes(L.tiles[i]) && L.color[i] >= 0);
   for (const col of [0, 1, 2]) {
-    const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (L.tiles[i] !== "belt" || L.color[i] === col));
+    const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (!["belt", "portal"].includes(L.tiles[i]) || L.color[i] === col));
     if (nodes.length < 2 || !nodes.some(isSource) || !nodes.some(isSink)) continue;
     // over walls and bare floor; around other pieces, so a wire never hides what it's wired to
     // shortest path first; the small extra on floor only breaks ties toward the walls
@@ -844,7 +845,7 @@ function drawRaised(ctx, L, s) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s));
+  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s), o.col >= 0 ? { col: o.col, on: o.lift } : null);
   else tile(ctx, type, x, y, s, o);
 }
 // the most charge any battery in the level starts with, which is what a full meter means
@@ -1010,6 +1011,8 @@ function render() {
   // on your way in for the first time: you're not in there yet
   // (in the replay they've been in there since t=0, so they just become the one inside)
   const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
+  // a portal's hatch waits for whoever is on their way through it
+  const passing = (i) => !!S.anim?.moves.some((m) => ((m.into || m.trip) && m.to === i) || (m.out && m.from === i));
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -1029,7 +1032,7 @@ function render() {
   const crateOn = new Set(g ? g.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" || (t === "portal" && L.color[i] >= 0) ? doorLift(i, f?.open?.[Math.max(0, L.color[i])] || (t === "portal" && passing(i))) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1171,7 +1174,7 @@ function render() {
     else if (id === "battery") drawTile(ctx, id, x, y, s, { power: POWER });
     else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
     else {
-      const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
+      const base = baseOf(id), col = colOf(id);
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
       drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
@@ -1424,6 +1427,7 @@ const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
   ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
+  ["portalT", "Powered portal: you can only go in while its color is on. Coming back out takes no power"], ["portalB", "Powered portal, blue"], ["portalC", "Powered portal, green"],
   ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
@@ -1433,6 +1437,9 @@ const TOOLS = [
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
   ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it melts"],
 ];
+// what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain
+const baseOf = (id) => id.replace(/[BCT]$/, "");
+const colOf = (id) => id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : id === "belt" || id === "portal" ? -1 : 0;
 function buildTools() {
   const box = $("tools"); box.replaceChildren();
   for (const [id, label] of TOOLS) {
@@ -1444,13 +1451,13 @@ function buildTools() {
     const c = cv.getContext("2d");
     if (id !== "wall") { c.fillStyle = K.room.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
-    const base = id.replace(/[BC]$/, "");
+    const base = baseOf(id);
     if (id === "move") {
       // four arrows out from the middle
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
     } else if (id === "start") robot(c, 1, 1, 46, { hue: hueOf(0), small: true });
-    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, col: colOf(id), power: id === "battery" ? POWER : 6, max: 6 });
     if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);
     const pick = () => pickTool(id);
@@ -1523,7 +1530,7 @@ function openEditor(text) {
   setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
-const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
+const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", portalT: "T", portalB: "U", portalC: "V", goal: "G", cell: "u", doorC: "F", belt: ">",
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r", locker: "J" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
@@ -1731,7 +1738,7 @@ board.addEventListener("pointerdown", (e) => {
   if (e.shiftKey && (erasing || !SINGLE.includes(S.tool))) { rect = { from: i, base: cellsOf(levelToText(S.L)) }; fillRect(i); }
   else paint(i, erasing);
 });
-const SINGLE = ["start", "portal", "goal"]; // placed one at a time, never painted in a stroke
+const SINGLE = ["start", "portal", "portalT", "portalB", "portalC", "goal"]; // placed one at a time, never painted in a stroke
 let rect = null, drag = null;
 function fillRect(to) {
   const w = S.L.w, b = boxOf(rect.from, to, w), cells = copyCells(rect.base), ch = erasing ? "." : TOOL_CHAR[S.tool];

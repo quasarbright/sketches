@@ -8,7 +8,7 @@
 //   shut   after that turn nothing you put there could reach them, so it melts into a stain on the floor
 //   plain  in a replay: a still, open tray in the same frame, with a battery in it or not
 // offer and full are 0 or 1 (a picture of one, with nothing said, shows offer): a battery is in it or it isn't, never
-// fading (Mike). stood is how far someone covers it, for the words.
+// fading (Mike).
 import { K } from "./look.js?v=1798070054";
 import { rings } from "./rings.js?v=1798070054";
 import { melt } from "./goo.js?v=1798070054";
