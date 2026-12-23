@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798002071";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798002071";
-import { LEVELS } from "./levels.js?v=1798002071";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798002450";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798002450";
+import { LEVELS } from "./levels.js?v=1798002450";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -742,7 +742,10 @@ function drawTile(ctx, type, x, y, s, o = {}) {
     ctx.fillStyle = "#0d0820"; ctx.beginPath(); ctx.arc(0, 0, s * .41, 0, 7); ctx.fill();
     if (o.who) {
       ctx.save(); ctx.clip(); ctx.scale(.86, .86);
-      drawCopy(ctx, { ...o.who, keys: 0, batts: 0 }, -s * .5, -s * .5, s, { alpha: .55 });
+      drawCopy(ctx, { ...o.who, keys: 0, batts: 0 }, -s * .5, -s * .5, s, { alpha: .55, noAge: true });
+      // its age at full strength, or it can't be read on a phone (Pam)
+      ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.max(10, Math.round(s * .24))}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+      ctx.fillText(String(lifeOffset(o.who.k) + o.who.local), 0, s * .3);
       ctx.restore();
     } else if (o.sealed) {
       ctx.strokeStyle = C.portal; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1.5, s * .05); ctx.lineCap = "round";
