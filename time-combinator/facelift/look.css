@@ -55,9 +55,14 @@ body:not(.touch) .tc-acts { display: flex; gap: 6px; }
 body.touch .tc-bar .tc-pad .btn { background: color-mix(in srgb, var(--text) 13%, transparent); border-color: transparent; color: var(--text); text-shadow: none; }
 body.touch .tc-bar .btn { text-shadow: none; }
 #board { position: absolute; left: 50%; transform: translateX(-50%); }
-@media (max-width: 700px) { body.on-title #stage { padding-top: 70px; } }
+@media (max-width: 700px) { body.on-title #stage { padding-top: 120px; } }
 #timeline-wrap { max-width: 760px; }
 mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }
 .tc-acts { align-items: center; }
 body:not(.look-lab):not(.touch) .tc-clock { grid-column: 1 / -1; grid-row: 2; justify-self: center; }
 body.look-lab.dark .tc-card { background: #1d2636; }
+/* a short phone: the words close up so the room fits between them */
+@media (max-width: 700px) and (max-height: 620px) {
+  #title-screen { padding-top: 14px; } .tc-logo { font-size: 2.5rem; line-height: 1.02; }
+  .tc-menu-list .btn { height: 40px; } body.on-title #stage { padding-top: 78px; }
+}

@@ -413,7 +413,8 @@ function showStep(before, after, sim) {
   const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;
   if (!S.replay) lastAct = now;
   S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };
-  const c0 = wrap ? 0 : rolling ? .4 : .28; S.beat = { on: now + dur * c0, fill: dur * .2, open: dur * .3 };
+  // the light starts as the wheel touches the edge of the plate, and the door is up before the next step
+  const c0 = wrap ? 0 : rolling ? .58 : .38; S.beat = { on: now + dur * c0, fill: dur * (rolling ? .16 : .2), open: dur * (rolling ? .2 : .3) };
   if (sim) stepSounds(before, after, wrap);
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
   const at = now + dur;
@@ -1213,7 +1214,7 @@ function render() {
         ctx.beginPath(); ctx.moveTo(...pts[0]);
         for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
         ctx.lineTo(...pts[pts.length - 1]);
-        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .2;
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .27;
         ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.globalAlpha = 1;
@@ -1275,7 +1276,7 @@ function render() {
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     // stepping through a door that is opening right now: wait a beat, then roll in under it
-    const e = m.late ? Math.pow(k, 2.2) : ease;
+    const e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : ease;
     let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;
     const alpha = m.fadeIn ? ease : 1;
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
@@ -1406,14 +1407,14 @@ function drawTimeline(sim, turn, nowT) {
       const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
       ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
       ctx.fillStyle = col; ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
-      ctx.globalAlpha = .28; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
+      ctx.globalAlpha = K.light ? .28 : .6; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
     }
     // crushed by a door
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
-  if (nowT != null && end > nowT) { ctx.fillStyle = K.page + "8c"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
+  if (nowT != null && end > nowT) { ctx.fillStyle = K.page + (K.light ? "8c" : "4d"); ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
   // the playhead: a round handle on your lane, like a video player's, with a thin line through the
   // rest of the lanes. The pocketwatch says which turn it is
