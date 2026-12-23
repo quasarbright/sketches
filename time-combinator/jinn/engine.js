@@ -146,8 +146,8 @@ function infoOf(L) {
 // The state of one timeline at one moment, and the rules that move it on one turn. simulate() runs
 // a whole timeline with it; a search can clone it to try several presses from the same moment.
 export class World {
-  constructor(L, arrivals, n, credit = true) {
-    this.L = L; this.credit = credit;
+  constructor(L, arrivals, n, credit = true, lent = {}) {
+    this.L = L; this.credit = credit; this.lent = lent;
     if (!L) return; // clone() fills the rest in
     arrivals = arrivals.map(arrival);
     // who exists: copy k exists if every earlier copy went in (according to the arrivals guess)
@@ -176,7 +176,7 @@ export class World {
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
+    w.L = this.L; w.credit = this.credit; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -203,7 +203,7 @@ export class World {
       const i = c.pos;
       if (this.opens.some((o) => o.i === i)) { /* used up */ }
       else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } }
-      else if (this.stocked[i] !== c.k) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
+      else if (this.stocked[i] !== c.k && (this.locker[i] || (this.lent[i] ?? c.k) === c.k)) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
       if (this.power[c.pos] === 0 && c.batts > 0) { this.power[c.pos] = c.batts; c.batts = 0; }
@@ -422,7 +422,10 @@ export class World {
 //             The live copy's tape is all it has done so far; the run stops there.
 // Returns every turn's state plus what each copy did.
 export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) {
-  const W = new World(L, arrivals, tapes.length, credit), copies = W.copies;
+  // a battery on credit is for whoever borrowed it first in your life: to a later you the locker is just empty
+  const lent = {};
+  if (tapes.length > 1 && L.tiles.includes("locker")) for (const o of simulate(L, tapes.slice(0, -1), arrivals.slice(0, tapes.length - 2)).opens) lent[o.i] = o.k;
+  const W = new World(L, arrivals, tapes.length, credit, lent), copies = W.copies;
   const frames = [];
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {
