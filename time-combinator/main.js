@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991479";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797991479";
-import { LEVELS } from "./levels.js?v=1797991479";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991595";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797991595";
+import { LEVELS } from "./levels.js?v=1797991595";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -128,7 +128,9 @@ function showScreen(name) {
 // behind the menus, the board plays a solved level's loop
 function startDemo() {
   if (S.replay && S.mode === "solved") return;
-  const lv = LEVELS.find((l) => l.id === (S.solved.has(S.levelId) || !S.levelId || S.levelId === "custom" ? S.levelId : "")) || LEVELS.find((l) => l.id === "two-plates");
+  // the last level you solved, as long as it goes through a portal: just walking to the flag isn't a loop
+  const mine = S.solved.has(S.levelId) && LEVELS.find((l) => l.id === S.levelId && l.solution?.length > 1);
+  const lv = mine || LEVELS.find((l) => l.id === "two-plates");
   if (!lv.solution) return;
   loadLevel(lv.id, lv.map, lv.name);
   let g = S.game, last = null;

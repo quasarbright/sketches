@@ -8,19 +8,20 @@ const rep = (a, n) => Array(n).fill(a);
 
 export const LEVELS = [
   {
-    id: "paperweight",
+    id: "head-start",
     chapter: "Echoes",
-    name: "Paperweight",
+    name: "Head Start",
     map: `
-########
-#S.p.DG#
-#..c..##
-#.....##
-########`,
-    // no portal yet (Mike's map): walk over the plate and see the door open, then shut. Go round
-    // below the crate and push it up onto the plate to keep the door open
+###########u##
+#......S...FG#
+#########.####
+#########.####
+##############
+@ 6`,
+    // Closing Time without the portal, starting halfway (Mike): close enough to walk out before the
+    // gate shuts. The empty side branch is where the portal goes in the next level
     solution: [
-      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
+      [...rep("right", 5)],
     ],
   },
   {
@@ -42,21 +43,19 @@ export const LEVELS = [
     ],
   },
   {
-    id: "battery",
+    id: "paperweight",
     chapter: "Echoes",
-    name: "Battery",
-    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
-    // as the door shuts and is crushed. So your past self powers it and you, already back near the
-    // door, walk through
+    name: "Paperweight",
     map: `
 ########
-#Sbs...#
-#......#
-#####DP#
-#####G##`,
+#S.p.DG#
+#..c..##
+#.....##
+########`,
+    // no portal (Mike's map): walk over the plate and see the door open, then shut. Go round
+    // below the crate and push it up onto the plate to keep the door open
     solution: [
-      [...rep("right", 5), "down", "down"],
-      ["up", "left", "down", "down"],
+      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
     ],
   },
   {
@@ -128,6 +127,24 @@ export const LEVELS = [
     solution: [
       ["right", "down", ...rep("wait", 7), "up", ...rep("left", 6), "down"],
       ["up", ...rep("right", 9)],
+    ],
+  },
+  {
+    id: "battery",
+    chapter: "Echoes",
+    name: "Battery",
+    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
+    // as the door shuts and is crushed. So your past self powers it and you, already back near the
+    // door, walk through
+    map: `
+########
+#Sbs...#
+#......#
+#####DP#
+#####G##`,
+    solution: [
+      [...rep("right", 5), "down", "down"],
+      ["up", "left", "down", "down"],
     ],
   },
   {
