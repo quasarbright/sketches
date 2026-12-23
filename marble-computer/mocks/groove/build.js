@@ -154,7 +154,7 @@ export class Grooved extends World {
     return p.ways ?? this.design.sides(p).flatMap((o, i) => { const q = this.design.at(p.x + DIRS[i][0], p.y, p.z + DIRS[i][1]); return o || (p.dir !== undefined && i === (p.dir + 2) % 4 && q?.kind === "hole") || (p.kind === "drain" && ["hole", "turnstile"].includes(q?.kind)) ? [i] : []; });
   }
   // what's in the way glows red, fades back to its own color, and glows again
-  warn(seconds) { this.matBad.emissiveIntensity = 0.75 * (0.5 + 0.5 * Math.cos((2 * Math.PI * seconds) / PULSE)); }
+  warn(seconds) { const k = 0.5 + 0.5 * Math.cos((2 * Math.PI * seconds) / PULSE); this.matBad.color.setRGB(1, 1 - 0.8 * k, 1 - 0.8 * k); this.matBad.emissiveIntensity = 0.55 * k; }
   lines(p) { return p.kind === "track" || p.kind === "stopper" ? grooves(this.ways(p), p.plain ? (p.ways && p.ways.length === 2 && (p.ways[0] + p.ways[1]) % 2 === 0 ? p.ways[0] : null) : p.dir) : p.kind === "drain" ? this.ways(p).map(half) : null; }
   build(p, open, look) {
     if (p.kind === "lever" || p.kind === "gate") return this.flips(p, open, look);

@@ -33,18 +33,18 @@ function toggle(d, x, z, first = SOUTH) {
   for (const i of [2, 1, 0]) track(d, x + i, z + 1, WEST);
   return hole;
 }
-// The two jars that feed that Flipper. B rolls in from further back, so A's marble
+// The two jars that feed that Flipper. A's marble rolls in from further back, so B's marble
 // is out of the way by then. If they came one right behind the other, they'd push the turnstile opposite ways and jam.
 const BACK = 4;
-function feed(d, x, z, a, b) {
-  jar(d, x + 3, z, WEST, "A", a);
+function feed(d, x, z, a, b, names = ["A", "B"]) {
+  jar(d, x + 3, z, WEST, names[1], b);
   for (let i = 1; i < BACK; i++) track(d, x + 3, z - i, SOUTH);
-  jar(d, x + 3, z - BACK, SOUTH, "B", b);
+  jar(d, x + 3, z - BACK, SOUTH, names[0], a);
 }
 export const GATES = { NOT: (a) => !a, AND: (a, b) => a && b, OR: (a, b) => a || b, XOR: (a, b) => a !== b, NAND: (a, b) => !(a && b), NOR: (a, b) => !(a || b), XNOR: (a, b) => a === b };
 // One gate, about 7 wide and 4 deep. Gives back the hole with its answer.
 export function gate(d, name, x, z, [a, b]) {
-  const always = () => jar(d, x - 2, z + 1, EAST, "Always");
+  const always = () => jar(d, x - 1, z + 1, null, "Always", true, out);   // right over the hole, so it drops in
   let out;
   if (name === "OR" || name === "AND") {
     jar(d, x + 1, z, WEST, "A", a); jar(d, x + 2, z, WEST, "B", b);
@@ -60,6 +60,8 @@ export function gate(d, name, x, z, [a, b]) {
     const at = x + (name === "NAND" ? 3 : 2);
     jar(d, at, z - 1, WEST, "A", a); if (name !== "NOT") jar(d, at + 1, z - 1, WEST, "B", b);
   }
+  if (d.at(out.x, 0, out.z + 1)) sign(d, out.x - 2, 0, out.z, "Answer"); else sign(d, out.x, 0, out.z + 1, "Answer");
+  sign(d, x + 1, 0, z + 4, name);
   return out;
 }
 // Adds two numbers. Columns are 5 wide, and the marble that goes past the back of one is the next one's carry.
@@ -68,12 +70,13 @@ export function adder(a = 5, b = 3, bits = 3) {
   for (let i = 0; i < bits; i++) {
     const x = -5 * i, on = (n) => !!((n >> i) & 1);
     sums.push(toggle(d, x, 0));
-    feed(d, x, 0, on(a), on(b));
-    sign(d, x - 1, 0, 3, String(1 << i));
+    feed(d, x, 0, on(a), on(b), [String(1 << i), String(1 << i)]);
+    sign(d, x - 2, 0, 1, String(1 << i));
   }
-  const x = -5 * bits + 2;   // the last carry is a digit of its own, in line with the others
-  track(d, x + 1, -1, WEST); track(d, x, -1, SOUTH); track(d, x, 0, SOUTH);
-  sums.push(d.add("hole", x, 0, 1)); sign(d, x, 0, 3, String(1 << bits));
+  const x = -5 * bits + 1;   // the last carry is a digit of its own, in line with the others
+  for (const i of [1, 2]) track(d, x + i, -1, WEST); track(d, x, -1, SOUTH); track(d, x, 0, SOUTH);
+  sums.push(d.add("hole", x, 0, 1)); sign(d, x - 1, 0, 1, String(1 << bits));
+  sign(d, x - 3, 0, 1, "= Sum"); sign(d, x + 5, 2, -BACK, "A"); sign(d, x + 5, 2, 0, "+ B");
   return { d, sums };
 }
 
@@ -97,12 +100,14 @@ const ways = (d, p) => [0, 1, 2, 3].flatMap((dir) => {
   const q = d.at(p.x + DIRS[dir][0], 0, p.z + DIRS[dir][1]);
   return q && ["track", "floor", "hole", "drain"].includes(q.kind) && !(q.kind === "track" && q.dir === (dir + 2) % 4) ? [walk(d, p.x, p.z, dir)] : [];
 });
+// dropped straight into a hole
+const into = (d, p) => Object.assign(through([[p.x - 0.01, p.z], [p.x, p.z]]), { then: () => ways(d, p) });
 export function machine(d) {
   const all = [...d.parts.values()], of = (k) => all.filter((p) => p.kind === k), at = (p) => [p.x, p.z];
   return {
     wheels: of("turnstile").map((p) => ({ x: p.x, z: p.z, arms: p.arms })), holes: of("hole").map(at),
     levers: new Map(of("lever").map((p) => [p.id, { lean: p.dir, out: (dir) => walk(d, p.x, p.z, dir) }])),
-    marbles: of("source").filter((p) => !p.off).map((p) => ({ path: walk(d, p.x, p.z, d.at(p.x, 0, p.z).dir), drive: 1, start: 1, falls: true })),
+    marbles: of("source").filter((p) => !p.off).map((p) => ({ path: d.at(p.x, 0, p.z).kind === "hole" ? into(d, d.at(p.x, 0, p.z)) : walk(d, p.x, p.z, d.at(p.x, 0, p.z).dir), drive: 1, start: 1, falls: true })),
   };
 }
 export const full = (m, p) => m.marbles.filter((b) => !b.gone && Math.hypot(...[0, 1].map((i) => at(b)[i] - [p.x, p.z][i])) < 0.1).length;

@@ -70,9 +70,9 @@ So a turnstile only ever stops for a marble, never against a part.
 | | With Stoppers | With holes |
 |---|---|---|
 | Each digit | 2 cells wide | 5 cells wide |
-| 3-digit Adder | 8 wide, 6 deep | 17 wide, 7 deep |
+| 3-digit Adder | 8 wide, 6 deep | 18 wide, 7 deep |
 
-Two marbles can jam it: if the second is right behind the first, one pushes the turnstile each way. B's jar stands 4 cells further back for that reason. 3 is enough.
+Two marbles can jam it: if the second is right behind the first, one pushes the turnstile each way. A's jar stands 4 cells further back for that reason. 3 is enough.
 Everything is right once per Restart, the same as today. The Counter reads its Flippers' colors and never used Stoppers, so it doesn't change.
 
 ## Checks

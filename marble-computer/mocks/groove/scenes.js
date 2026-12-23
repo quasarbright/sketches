@@ -113,8 +113,7 @@ function greens() {
 export function some(list, on = [true, false]) {
   const d = new Design();
   for (const [name, x] of list) {
-    const out = gate(d, name, x, 0, on), front = d.at(out.x, 0, out.z + 1)?.kind === "drain" ? 2 : 1;
-    d.add("label", out.x, 0, out.z + front, { text: "Answer" }); d.add("label", x + 1, 0, 4, { text: name });
+    gate(d, name, x, 0, on);
   }
   return { d, machine: machine(d) };
 }
