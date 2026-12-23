@@ -202,7 +202,11 @@
     @media (max-width: 500px) { .pv-play { grid-template-columns: 1fr; } }
     .pv-about-graph { max-width: 100%; height: 240px; }
     @media (max-width: 500px) { .pv-about-graph { height: 200px; } }
-  </style>
+    /* ?fps: how the page keeps up */
+  .pv-fps { position: fixed; top: 3px; right: 6px; z-index: 50; padding: 1px 6px; border-radius: 4px; pointer-events: none;
+    font: 600 11px/16px 'JetBrains Mono', monospace; color: #fff; background: rgba(17, 19, 23, .88); font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) { .pv-fps { top: auto; bottom: 0; right: 0; left: 0; border-radius: 0; font-size: 10px; text-align: center; } }
+</style>
 </head>
 <body>
   <canvas id="c"></canvas>
