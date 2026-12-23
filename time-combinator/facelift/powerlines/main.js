@@ -1203,7 +1203,7 @@ function drawTimeline(sim, turn, nowT) {
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
-  const tight = rows > 5, rowH = tight ? 15 : 22, top = 4 + linesHeight(S.L, tight), bottom = 4;
+  const tight = rows > 5, rowH = tight ? 15 : 22, top = 4 + linesHeight(S.L), bottom = 4;
   const W = wrap.offsetWidth, H = top + rows * rowH + bottom;
   if (tl.width !== Math.round(W * dpr) || tl.height !== Math.round(H * dpr)) { tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr); tl.style.height = H + "px"; }
   const ctx = tctx;
@@ -1256,11 +1256,11 @@ function drawTimeline(sim, turn, nowT) {
   drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight });
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, rowH, th, lab, W, rightPad, end, tight });
   signs.push(...lineSigns);
-  if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, 4, X(end) - x, laneTop - 4 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 4, 3, laneTop - 4 + rows * rowH); }
+  if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, 1, X(end) - x, laneTop - 1 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 1, 3, laneTop - 1 + rows * rowH); }
   // the playhead: a round handle on your lane, like a video player's, with a thin line through the
   // rest of the lanes. The screen on the wall says which turn it is
   const hy = laneTop + Math.min(S.game.live, sim.copies.length - 1) * rowH + rowH / 2, hr = tight ? 6 : 8;
-  if (sim.copies.length > 1 || laneTop > 4) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 4, 1.5, laneTop - 4 + sim.copies.length * rowH); }
+  if (sim.copies.length > 1 || linesHeight(S.L)) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 1, 1.5, laneTop - 1 + sim.copies.length * rowH); }
   ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
 }

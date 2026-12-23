@@ -1,5 +1,5 @@
 # Mock: when each color is powered, on the timeline. Makes a copy of the live game (at REV) with that added.
-# ?lines=a (one thin line per color), ?lines=b (all of them in one thin bundle), ?lines=now (as the game is)
+# A hairline per color. ?lines=a (thicker when open), ?lines=b (all as thin), ?lines=now (as the game is)
 import re, pathlib, subprocess
 here = pathlib.Path(__file__).resolve().parent
 REV = "eee8e78"
@@ -13,12 +13,12 @@ def sub(a, b):
     assert m.count(a) == 1, (m.count(a), a[:90])
     m = m.replace(a, b)
 sub('import { hueOf } from "./turns.js";', 'import { hueOf } from "./turns.js";\nimport { WAY, linesOf, linesHeight, drawLines, pointed, showPointed } from "./lines.js";')
-sub("top = 4, bottom = 4;", "top = 4 + linesHeight(S.L, tight), bottom = 4;")
+sub("top = 4, bottom = 4;", "top = 4 + linesHeight(S.L), bottom = 4;")
 sub("  for (const c of sim.copies) {\n    const y = laneTop + c.k * rowH + rowH / 2, isLive", "  const lineSigns = drawLines(ctx, S.L, sim, { X, W, end, px, laneTop, laneBot: laneTop + rows * rowH, tight, turn, rightPad });\n  for (const c of sim.copies) {\n    const y = laneTop + c.k * rowH + rowH / 2, isLive")
 sub("ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH);", "ctx.fillRect(nx + 1, 0, X(end) - nx + rightPad, laneTop + rows * rowH);")
 sub("end, tight });\n  if (S.mode === \"paradox\")", "end, tight });\n  signs.push(...lineSigns);\n  if (S.mode === \"paradox\")")
-sub("ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH);", "ctx.fillRect(x, 4, X(end) - x, laneTop - 4 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 4, 3, laneTop - 4 + rows * rowH);")
-sub("if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }", "if (sim.copies.length > 1 || laneTop > 4) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 4, 1.5, laneTop - 4 + sim.copies.length * rowH); }")
+sub("ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH);", "ctx.fillRect(x, 1, X(end) - x, laneTop - 1 + rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 1, 3, laneTop - 1 + rows * rowH);")
+sub("if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }", "if (sim.copies.length > 1 || linesHeight(S.L)) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 1, 1.5, laneTop - 1 + sim.copies.length * rowH); }")
 # the robots' rows keep what the robot did itself: standing on a plate is on the color's line now
 sub("let list = all[c.k].filter((d) => d.t <= upTo), xs;", 'let list = all[c.k].filter((d) => d.t <= upTo && (WAY === "now" || d.kind !== "plate")), xs;')
 sub("  clearTimeout(signTimer);\n", "  clearTimeout(signTimer);\n  pointed.col = s?.col ?? null;\n")
