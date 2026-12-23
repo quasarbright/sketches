@@ -1,7 +1,7 @@
 // node --test time-combinator/engine.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER } from "./engine.js";
+import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, loopSearch, POWER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -689,4 +689,25 @@ test("batteries: walking onto a socket with a battery in it takes it back out, c
   assert.equal(s.frames[4].copies[0].batts, 3); // taken back out with 3 turns left
   assert.equal(s.frames[4].power[3], 0);
   assert.ok(!s.frames[4].open[0]);
+});
+
+test("the loop-can't-close check: never said while playing a level's solution, said when the hallway is blocked", () => {
+  for (const lv of LEVELS) {
+    const L = parseLevel(lv.map);
+    let g = newGame(L);
+    for (const tape of lv.solution) for (const a of tape) {
+      g = press(L, g, a).game;
+      if (g.live > 0 && !g.solved) assert.notEqual(loopSearch(L, g).run(100), false, lv.id);
+    }
+  }
+  // Threshold, leaving the plate after 3 turns: you meet in the hallway and neither can get by
+  const L = parseLevel(LEVELS.find((l) => l.id === "threshold").map);
+  let g = newGame(L);
+  for (const a of ["right", "down", ...rep("wait", 3), "up", ...rep("left", 6), "down", "up", ...rep("right", 4)]) g = press(L, g, a).game;
+  assert.equal(loopSearch(L, g).run(), false);
+  // One Plate: standing in your past self's way for a moment isn't the end of it
+  const L1 = parseLevel(LEVELS.find((l) => l.id === "one-plate").map);
+  let g1 = newGame(L1);
+  for (const a of [...rep("right", 2), ...rep("wait", 4), "down", "down", "left", "left", "wait"]) g1 = press(L1, g1, a).game;
+  assert.equal(loopSearch(L1, g1).run(), true);
 });
