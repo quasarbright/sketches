@@ -338,7 +338,7 @@ export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
     }
     c.restore();
   };
-  if (kind === "wait") zed(c, .5, .5, .76, .76, .2, K.sign.wait);
+  if (kind === "wait") zed(c, .5, .5, .8, .8, .24, col); // right in the line, so the ink comes from the line's color
   else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
   else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
   else if (kind === what) thing(.5, .5, .95);

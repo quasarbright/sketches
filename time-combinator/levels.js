@@ -229,6 +229,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "low-tide",
+    chapter: "Helpers",
+    name: "Low Tide",
+    map: `
+########
+#PE.D.G#
+###E####
+###.Cq##
+###..S##
+########`,
+    // Mark's level, at the end of Helpers because Mike found it easy: one portal, a crate and two doors
+    solution: [
+      ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
+      ["wait", ...rep("right", 5)],
+    ],
+  },
+  {
     id: "parcel",
     chapter: "Currents",
     name: "Parcel",
@@ -566,23 +583,6 @@ export const LEVELS = [
     solution: [
       "right right down down up up wait wait wait wait wait right right right right down right down left left left down up wait wait down up right right down".split(" "),
       "up left left down up down up up up up left right right right right wait wait wait wait wait wait right right".split(" "),
-    ],
-  },
-  {
-    id: "low-tide",
-    chapter: "Paradoxes",
-    name: "Low Tide",
-    map: `
-########
-#PE.D.G#
-###E####
-###.Cq##
-###..S##
-########`,
-    // Mark's late level: existing pieces in a new combination (check-levels verifies the solution)
-    solution: [
-      ["up", "wait", "down", "left", "left", "up", "right", "left", "up", "up", "left", "left"],
-      ["wait", ...rep("right", 5)],
     ],
   },
   {
