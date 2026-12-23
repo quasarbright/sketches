@@ -63,16 +63,17 @@ body.editing #board { cursor: crosshair; }
 #timeline-wrap { min-height: 0; cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
 
-/* movement is pressed every turn, so the d-pad is the biggest thing after the board;
+/* touch screens: movement is pressed every turn, so the d-pad is the biggest thing after the board;
    the rarer actions sit apart in a smaller block beside it */
 .tc-bar {
   --padk: clamp(56px, 8.5dvh, 68px);
   display: flex; align-items: center; justify-content: center; gap: 20px;
 }
 .tc-bar .btn { font-family: var(--font-mono); }
-/* the d-pad sits on the board's center line, with undo off to its left */
-body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto 1fr; }
-body:not(.touch) .tc-acts { justify-self: end; }
+/* on a computer you move with the keys, so there's no d-pad: undo and restart sit in one row and the
+   board gets the space (Mike) */
+body:not(.touch) .tc-pad { display: none; }
+body:not(.touch) .tc-acts { display: flex; }
 .tc-pad {
   display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }

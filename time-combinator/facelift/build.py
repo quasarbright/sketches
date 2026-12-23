@@ -40,15 +40,18 @@ sub('// ---------- timeline: a row', '''// the whole window is the world: the le
 let worldKey = null;
 function drawWorld(L, s) {
   const cv = $("world"), r = board.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
-  const key = [r.left, r.top, s, W, H, dpr, L.tiles.join("")].join();
+  const key = [r.left, r.top, s, W, H, dpr, L.tiles.join(""), S.screen, $("timeline-wrap").offsetHeight].join();
   if (key === worldKey) return; worldKey = key;
   cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  world(c, L, s, r.left, r.top, { x0: Math.floor(-r.left / s) - 1, y0: Math.floor(-r.top / s) - 1, x1: Math.ceil((W - r.left) / s) + 1, y1: Math.ceil((H - r.top) / s) + 1 });
+  // the parts of the window with words or buttons on them, in tiles
+  const pad = 6, keep = [".tc-head > *", "#timeline-wrap", ".tc-acts .btn", ".tc-pad .btn", ".tc-logo", ".tc-menu-list .btn", "mike-footer"].flatMap((q) => [...document.querySelectorAll(q)]).map((e) => e.getBoundingClientRect()).filter((e) => e.width)
+    .map((e) => ({ x0: (e.left - pad - r.left) / s, x1: (e.right + pad - r.left) / s, y0: (e.top - pad - r.top) / s, y1: (e.bottom + pad - r.top) / s }));
+  world(c, L, s, r.left, r.top, { keep, x0: Math.floor(-r.left / s) - 1, y0: Math.floor(-r.top / s) - 1, x1: Math.ceil((W - r.left) / s) + 1, y1: Math.ceil((H - r.top) / s) + 1 });
 }
 
 // ---------- timeline: a row''')
 # the outer walls run on past the board, so they don't have to fit: bigger tiles
-sub('Math.min(r.width / L.w, r.height / L.h, 112)', 'S.editing ? Math.min(r.width / L.w, r.height / L.h, 112) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), 120)')
+sub('Math.min(r.width / L.w, r.height / L.h, 112)', 'S.editing ? Math.min(r.width / L.w, r.height / L.h, 112) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), Math.max(120, innerHeight * .19))')
 # centered; when the walls run over, they run over at the sides and the top, never onto the timeline
 sub('  geo = { s, dpr };', '  board.style.bottom = Math.max(0, (r.height - h) / 2) + "px";\n  geo = { s, dpr };')
 # charge shown above a socket someone stands on
@@ -67,6 +70,16 @@ sub('buildTools();\nconst fromHash', '''document.body.classList.add("look-" + LO
 for (const [k, v] of Object.entries({ "--bg": K.page, "--text": K.ink, "--muted": K.muted, "--accent": K.accent, "--accent-hi": K.accent, "--on-accent": K.page, "--success": K.goal, "--danger": K.danger, "--font-display": `"${K.font}", system-ui, sans-serif`, "--scrim": K.scrim, "--panel": K.page, "--panel-2": K.page, "--border": K.muted })) document.documentElement.style.setProperty(k, v);
 buildTools();
 const fromHash''')
+# the tag stays readable with someone standing on the portal
+sub('  // copies still waiting inside the portal', '  for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);\n  // copies still waiting inside the portal')
+sub('if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel);', 'if (o.tlabel) tag(ctx, x, y, s, o.tlabel);')
+# big screens: the timeline grows with everything else
+sub('const W = Math.floor(wrap.getBoundingClientRect().width), H', 'const Z = bigUI(), W = Math.floor(wrap.getBoundingClientRect().width / Z), H')
+sub('if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }', 'const pw = Math.round(W * dpr * Z), ph = Math.round(H * dpr * Z); if (tl.width !== pw || tl.height !== ph) { tl.width = pw; tl.height = ph; tl.style.height = H * Z + "px"; }')
+i = m.index("function drawTimeline"); m = m[:i] + m[i:].replace("ctx.setTransform(dpr, 0, 0, dpr, 0, 0);", "ctx.setTransform(dpr * Z, 0, 0, dpr * Z, 0, 0);", 1)
+sub('x = ev.clientX - r.left;\n  if (!tgeo)', 'x = (ev.clientX - r.left) / bigUI();\n  if (!tgeo)')
+sub('// the whole window is the world', 'const bigUI = () => (innerWidth >= 1800 && innerHeight >= 950 ? Math.min(innerWidth / 1500, innerHeight / 860) : 1);\n// the whole window is the world')
+sub('function sizeBoard() {', 'function sizeBoard() {\n  document.documentElement.style.setProperty("--z", bigUI());')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = (src / "index.html").read_text()
 h = re.sub(r'\?v=\d+', '', h)
