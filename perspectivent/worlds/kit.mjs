@@ -1,4 +1,4 @@
-// small helpers both worlds share: colored parts merged into one mesh, instanced copies, and a
+// small helpers the places share: colored parts merged into one mesh, instanced copies, and a
 // surface material that draws its detail (joints, grain) per pixel from the place in the world
 export const NOISE = /* glsl */`
 float wh(vec2 q) { q = fract(q * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.y); }
@@ -11,7 +11,15 @@ float wjoint(float x, float every, float w) { float q = x / every; float fw = ma
   return clamp((ww * 0.5 - abs(fract(q - 0.5) - 0.5)) / fw + 0.5, 0.0, 1.0) * min(1.0, ww / fw) * (1.0 - smoothstep(0.25, 0.6, fw)); }
 `;
 
-export function kit({ THREE, scene, lensify, mergeGeometries, fine }) {
+// for a place whose ground is flat: what the earth looks like from inside, or behind everything
+export const FLAT = /* glsl */`
+float wFloorY(vec3 p) { return 0.0; }
+vec3 wPlan(vec2 p) { return wGround(p) * wLit; }
+vec3 wCut(vec3 s) { return wPlan(s.xz); }
+vec3 wBackdrop(vec3 eye, vec3 d, out vec2 q) { q = eye.xz - d.xz * (eye.y / d.y); return wPlan(q); }
+`;
+
+export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
   const col = new THREE.Color();
   // paint a geometry one color (or by a function of the position), ready to merge
   function paint(geo, color) {
@@ -47,27 +55,37 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine }) {
         .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb += diffuseColor.rgb * wGlow(vHazeW, inverseTransformDirection(normal, viewMatrix));");
     };
     lensify(m, extra);
-    m.customProgramCacheKey = () => "mock:" + surf + JSON.stringify(opts);
+    m.customProgramCacheKey = () => `${id}:` + surf + JSON.stringify(opts);
     return m;
   };
+  const CELL = 40; // copies are drawn in blocks this many meters wide, so blocks out of view can be skipped
   function add(parts, mat, at) {
-    const geo = Array.isArray(parts) ? mergeGeometries(parts) : parts;
-    let m;
-    if (at) {
-      m = new THREE.InstancedMesh(geo, mat, at.length);
+    const geo = Array.isArray(parts) ? mergeGeometries(parts) : parts, made = [];
+    const put = (m) => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); made.push(m); return m; };
+    if (!at) put(new THREE.Mesh(geo, mat));
+    else {
+      const cells = new Map();
+      for (const o of at) {
+        const k = `${Math.floor((o.x ?? 0) / CELL)},${Math.floor((o.z ?? 0) / CELL)}`;
+        if (!cells.has(k)) cells.set(k, []);
+        cells.get(k).push(o);
+      }
       const M = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-      at.forEach((o, i) => {
-        const s = o.s ?? 1;
-        M.compose(new THREE.Vector3(o.x ?? 0, o.y ?? 0, o.z ?? 0), q.setFromEuler(e.set(0, o.r ?? 0, 0)),
-          Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
-        m.setMatrixAt(i, M);
-        if (o.c != null) m.setColorAt(i, col.set(o.c));
-      });
-    } else m = new THREE.Mesh(geo, mat);
-    m.castShadow = m.receiveShadow = true;
-    m.frustumCulled = false;
-    scene.add(m);
-    return m;
+      for (const list of at.length < 8 ? [at] : cells.values()) {
+        const m = new THREE.InstancedMesh(geo, mat, list.length);
+        list.forEach((o, i) => {
+          const s = o.s ?? 1;
+          M.compose(new THREE.Vector3(o.x ?? 0, o.y ?? 0, o.z ?? 0), q.setFromEuler(e.set(0, o.r ?? 0, 0)),
+            Array.isArray(s) ? new THREE.Vector3(...s) : new THREE.Vector3(s, s, s));
+          m.setMatrixAt(i, M);
+          if (o.c != null) m.setColorAt(i, col.set(o.c));
+        });
+        m.computeBoundingSphere();
+        m.userData.ball = m.boundingSphere;
+        put(m);
+      }
+    }
+    return { set castShadow(v) { for (const m of made) m.castShadow = v; } };
   }
   const light = (color) => lensify(new THREE.MeshBasicMaterial({ color }));
   return { paint, box, cyl, ball, lathe, extrude, material, add, light };

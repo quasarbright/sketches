@@ -1,6 +1,6 @@
 // A shrine path at dusk: red gates one after another down a stone path, lanterns, tall cedars in
 // the mist, a pagoda and mountains.
-import { NOISE, kit } from "./kit.mjs";
+import { NOISE, FLAT, kit } from "./kit.mjs";
 
 export const fogColor = 0x9a8fb4;
 export const hemi = [0x9fb0ea, 0x3d3a52, 2.0];
@@ -77,7 +77,7 @@ vec3 wGround(vec2 p) {
   c = mix(c, slab, on * (1.0 - smoothstep(1.2 - fw, 1.2 + fw, ax)));
   return c;
 }
-`;
+` + FLAT;
 
 const WOOD = `float u = abs(n.x) > abs(n.z) ? p.z : p.x; c *= 0.85 + 0.3 * wfbm(vec2(u * 7.0, p.y * 0.8));`;
 const ROCK = `c *= 0.72 + 0.56 * wfbm(vec2(p.x + p.z * 1.3, p.y * 1.4) * 1.5); c = mix(c, c * vec3(0.62, 0.9, 0.55), smoothstep(0.45, 0.7, wfbm(p.xz * 0.9 + p.y * 0.5)));`;

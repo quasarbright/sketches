@@ -193,7 +193,9 @@ test("the default screen and back plane stay above the ground and the rails", ()
 // shadow box and the ground grid, and none of those cast a shadow of you.
 test("nothing but the camera, sun and ground grid follows the player (no body, no body shadow)", () => {
   const followers = [...MAIN.matchAll(/([\w.]+)\.position\.(?:set|copy)\((?:Math\.round\()?player\.pos/g)].map((m) => m[1]);
-  assert.deepEqual([...new Set(followers)].sort(), ["camera", "ground", "sun", "sun.target"].sort());
+  assert.deepEqual([...new Set(followers)].sort(), ["camera", "ground"]);
+  // (the sun's shadow box follows too, in steps: placeSun)
+  assert.match(MAIN, /shadowBox\.at\.set\(player\.pos\.x, 0, player\.pos\.z - 35\)/);
   // you're drawn only in the side view's own layer (which the main camera and the sun's shadow
   // camera never draw), and only as the blue sensor or a floating eyeball: no body, no camera
   // (Mike, 2026-11-22: "just make it a blue rectangle or an eyeball. no camera")
@@ -275,20 +277,51 @@ test("the sphere lens maps longitude across and latitude up, everywhere it draws
 });
 
 // Mike, 2026-11-21: hide where the ground ends when flying high. Everything lensified fades into
-// the haze past HAZE_NEAR, and the sky below the horizon is the same haze, so the 4 km edge of the
-// ground is already sky-colored. The haze must end before the ground does.
-test("the far ground fades into the same haze the sky shows below the horizon", () => {
+// the haze, and the sky below the horizon is the same haze, so the 4 km edge of the ground is
+// already sky-colored. In every place, the haze must end before the ground does.
+import { PLACES, pickPlace, nextPlace } from "./places.mjs";
+const WORLDS = await Promise.all(PLACES.map(async (p) => ({ ...p, look: await p.load() })));
+test("in every place the far ground fades into the same haze the sky shows below the horizon", () => {
   const HTML = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-  const far = Number(MAIN.match(/HAZE_FAR = (\d+)/)[1]);
   const edge = Number(MAIN.match(/Math\.asinh\((\d+) \/ c\)/)[1]);
-  assert.ok(far < edge, "haze must be complete before the ground's edge");
-  assert.match(MAIN, /c = e < 0\.0 \? pvHaze\(e\)/, "the sky below the horizon is the haze");
-  assert.match(MAIN, /gl_FragColor\.rgb = mix\(gl_FragColor\.rgb, sRGBTransferOETF\(vec4\(pvHaze/, "lensify hazes every material");
-  assert.match(MAIN, /k = mix\(k, pvHaze\(/, "the sphere lens's ground backdrop hazes too");
+  for (const { id, look } of WORLDS) {
+    const amt = look.glsl.slice(look.glsl.indexOf("float wHazeAmt("), look.glsl.indexOf("vec3 wGlow("));
+    const far = Number([...amt.matchAll(/smoothstep\([\d.]+, ([\d.]+), /g)].at(-1)[1]);
+    assert.ok(far > 500 && far < edge, `${id}: haze must be complete before the ground's edge`);
+    assert.match(look.glsl, /e < 0\.0\) return wHaze\(d\)|e < 0\.0 \? wHaze\(d\)/, `${id}: the sky below the horizon is the haze`);
+  }
+  assert.match(MAIN, /gl_FragColor\.rgb = mix\(gl_FragColor\.rgb, sRGBTransferOETF\(vec4\(wHaze/, "lensify hazes every material");
+  assert.match(MAIN, /k = mix\(k, wHaze\(/, "the sphere lens's ground backdrop hazes too");
   // and the two-lens fields say horizontal and vertical (Mike), nowhere across / up-down
-  assert.match(MAIN, /"horizontal: f\(z\) ="/);
-  assert.match(HTML, /vertical: f\(z\) =/);
+  assert.match(MAIN, /"horizontal ="/);
+  assert.match(HTML, /vertical =/);
   assert.doesNotMatch(MAIN + HTML, /across: f\(z\)|up\/down: f\(z\)/);
+});
+
+// Mike, 2026-12-23: a random place on each load, with a switcher; a link opens the one it names.
+test("each load opens a random place, never the last one, and a link opens the one it names", () => {
+  const ids = PLACES.map((p) => p.id);
+  for (const last of [null, ...ids]) {
+    const got = new Set();
+    for (let k = 0; k < 60; k++) got.add(pickPlace(null, last, [], () => k / 60));
+    assert.deepEqual([...got].sort(), ids.filter((id) => id !== last).sort(), `after ${last}`);
+  }
+  for (const id of ids) assert.equal(pickPlace(id, id, [id]), id, "a link wins");
+  assert.notEqual(pickPlace("nowhere", "square"), "square");
+  for (let k = 0; k < 9; k++) assert.equal(pickPlace(null, "tracks", ["shrine"], () => k / 9), "square", "too slow here: left out");
+  assert.equal(pickPlace(null, "square", ["shrine", "tracks"], () => 0), "shrine", "unless there's nothing else");
+  assert.equal(new Set(ids.map(nextPlace)).size, ids.length, "P goes through all of them");
+});
+
+test("every place has everything the page asks of it", () => {
+  for (const { id, look } of WORLDS) {
+    for (const f of ["wLit", "wHaze(", "wHazeAmt(", "wGlow(", "wSky(", "wGround(", "wFloorY(", "wPlan(", "wCut(", "wBackdrop("])
+      assert.ok(look.glsl.includes(f), `${id}: ${f}`);
+    assert.equal(typeof look.build, "function"); assert.equal(look.start.length, 3); assert.ok(Array.isArray(look.rounds));
+    const at = look.floorAt?.(look.start[0], look.start[2]) ?? 0;
+    assert.equal(look.start[1], at, `${id}: you start standing on the ground`);
+    assert.ok(readFileSync(new URL(`./places/${id}.webp`, import.meta.url)).length > 2000, `${id}: a picture for the switcher`);
+  }
 });
 
 import { sensorSpreadToLens, lensToSensorSpread } from "./lens.mjs";
@@ -322,7 +355,7 @@ test("flying on a phone, up sits above down", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   assert.match(main, /\$\("jump"\)\.classList\.toggle\("pv-raised", m !== "walk"\)/);
-  assert.match(html, /\.pv-raised \{ bottom: 196px !important; \}/);
+  assert.match(html, /\.pv-raised \{ margin-bottom: 84px; \}/);
   assert.doesNotMatch(html, /\.pv-down \{ bottom:/);
 });
 
@@ -332,7 +365,7 @@ test("?background runs without the panel and hides the button bar", () => {
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
   assert.match(main, /const \$ = \(id\) => document\.getElementById\(id\) \?\? standIns/);
-  assert.match(html, /body\.pv-background \.pv-bar \{ display: none !important; \}/);
+  assert.match(html, /body\.pv-background :is\(#hud, \.pv-crosshair, \.pv-touch\) \{ display: none !important; \}/);
 });
 
 // Mike, 2026-11-25: "let's do rectangular fisheye and rename spherical to latitude-longitude".
@@ -362,7 +395,8 @@ test("the fisheye leaves pixels past 180° dark and its caption never rewraps mi
   assert.match(MAIN, /if \(sd\.y > -1e-4 \|\| fishOut\(vNdc, earthSphere\)\) discard;/);
   assert.match(MAIN, /<b>\$\{state\.fw\}° × .*More than 180° across or up and down, it sees behind you\.`;/);
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
-  assert.match(html, /\.pv-caption\.pv-fish \{ min-height: calc\(5 \* 1\.35em\); \}/);
+  // the caption hangs from the bottom with nothing under it that could move
+  assert.match(html, /\.formula \{ left: var\(--in\); bottom: 112px;/);
   assert.doesNotMatch(html, /pv-fixnum/, "Pam: fixed-width numbers left a hole in the sentence");
   assert.match(html, /angular width<\/span>\s*<span class="value" id="fwVal">/);
 });
