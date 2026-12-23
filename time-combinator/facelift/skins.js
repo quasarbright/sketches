@@ -134,10 +134,18 @@ const lab = {
       else { O(c, .5, .52, .34, .3, S.dark); O(c, .5, .44, .34, .3, S.mid); O(c, .5, .415, .24, .19, S.on); } return;
     }
     if (type === "door") {
-      if (o.open) { c.fillStyle = S.pale; c.fillRect(0, 0, 1, 1); for (const x of [0, .87]) { R(c, x, 0, .13, 1, .03, S.dark); R(c, x + .02, .02, .09, .9, .02, S.mid); } c.fillStyle = S.main; c.fillRect(.13, .94, .74, .06); return; }
-      R(c, 0, 0, 1, 1, .03, S.dark); R(c, .05, .05, .435, .82, .04, S.mid); R(c, .515, .05, .435, .82, .04, S.mid);
-      for (const x of [.13, .595]) R(c, x, .16, .275, .24, .04, S.dark); for (const x of [.15, .615]) R(c, x, .18, .235, .2, .03, S.pale);
-      c.fillStyle = S.on; c.fillRect(.05, .62, .435, .07); c.fillRect(.515, .62, .435, .07); return;
+      // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
+      const up = o.up ?? (o.open ? 1 : 0), b = .97 - .81 * up;
+      c.fillStyle = "#c2ccd8"; c.fillRect(0, 0, 1.003, 1); c.fillStyle = "#e9eef4"; c.fillRect(.08, .1, .84, .9);
+      c.fillStyle = "rgba(35,50,72,.2)"; c.fillRect(.08, b, .84, Math.min(.12, 1 - b));
+      for (const x of [0, .92]) { c.fillStyle = "#5d6c81"; c.fillRect(x, 0, .083, 1); c.fillStyle = "#8a99ad"; c.fillRect(x + .025, 0, .03, 1); }
+      c.save(); c.beginPath(); c.rect(.08, .04, .84, b - .04); c.clip(); c.fillStyle = S.mid; c.fillRect(.08, 0, .84, 1);
+      for (let y = b - .16; y > -.1; y -= .13) { c.fillStyle = S.dark; c.fillRect(.08, y, .84, .028); c.fillStyle = S.on; c.globalAlpha *= .55; c.fillRect(.08, y + .028, .84, .02); c.globalAlpha /= .55; }
+      c.fillStyle = S.dark; c.fillRect(.08, b - .1, .84, .1); R(c, .4, b - .07, .2, .04, .02, S.pale); c.restore();
+      lab.tile(c, "doortop", o); return;
+    }
+    if (type === "doortop") {
+      R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, S.main); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? "#b8ff9c" : S.mid); return;
     }
     if (type === "socket") {
       c.strokeStyle = S.main; c.lineWidth = .045; for (const [x, y, a] of [[.13, .13, 0], [.87, .13, 1], [.87, .87, 2], [.13, .87, 3]]) { c.save(); c.translate(x, y); c.rotate(a * Math.PI / 2); c.lineCap = "round"; c.beginPath(); c.moveTo(0, .15); c.lineTo(0, 0); c.lineTo(.15, 0); c.stroke(); c.restore(); }
@@ -394,7 +402,26 @@ const GUY = LOOK_ID === "lab" ? GUYS[new URLSearchParams(location.search).get("g
 K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, paleHi: "#fff" }));
 
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
-export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000 }));
+// doors take a moment to roll up or down; one not drawn lately (another level) starts where it should be
+const lifts = new Map();
+const lift = (ctx, x, y, open) => {
+  const id = ctx.canvas.id + "," + Math.round(x) + "," + Math.round(y), t = performance.now(), to = open ? 1 : 0, q = lifts.get(id);
+  if (!q || t - q.t > 400) { lifts.set(id, { up: to, t }); return to; }
+  const d = (t - q.t) / 220; q.up = to > q.up ? Math.min(to, q.up + d) : Math.max(to, q.up - d * 1.6); q.t = t; return q.up;
+};
+export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.tile(c, type, { ...o, now: performance.now() / 1000, up: type === "door" && ctx.canvas.id === "board" ? lift(ctx, x, y, o.open) : undefined }));
+// the box a door rolls up into, drawn again over anyone standing under it
+export const doorTop = LOOK_ID === "lab" ? (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => K.tile(c, "doortop", o)) : null;
+
+// a pocketwatch: one hand going round once every 12 turns, and the turn in figures below
+export function pocketwatch(c, turn, label) {
+  const TAU = Math.PI * 2, x = .5, y = .56;
+  ring(c, x, .085, .06, .06, .035, "#c98f2b"); R(c, x - .05, .11, .1, .09, .02, "#a87319");
+  O(c, x, y + .015, .415, .415, "#a87319"); O(c, x, y, .41, .41, "#f0bd55"); O(c, x, y, .345, .345, "#fffdf6");
+  for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, r = i % 3 ? .3 : .275; line(c, [[x + Math.sin(a) * .315, y - Math.cos(a) * .315], [x + Math.sin(a) * r, y - Math.cos(a) * r]], i % 3 ? .016 : .028, "#46536a"); }
+  const a = turn / 12 * TAU; line(c, [[x - Math.sin(a) * .05, y + Math.cos(a) * .05], [x + Math.sin(a) * .26, y - Math.cos(a) * .26]], .038, K.cp); O(c, x, y, .04, .04, K.cp);
+  T(c, label, x, 1.12, .27, K.ink);
+}
 export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; GUY ? drawGuy(c, GUY, o, { meter, key, T, ageBadge }) : person(c, o, K.dress); });
 export const charge = (ctx, x, y, s, n, max) => unit(ctx, x, y, s, (c) => (K.meter ? K.meter(c, 0, 0, .54, n, max) : meter(c, 0, 0, .54, n, max, K.green)));
 export const tag = (ctx, x, y, s, str) => unit(ctx, x, y, s, (c) => { R(c, .25, .79, .5, .25, .06, K.light ? "#fff" : "rgba(20,14,34,.9)"); T(c, str, .5, .915, .22, K.cp); });

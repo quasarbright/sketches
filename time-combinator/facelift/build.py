@@ -12,7 +12,7 @@ def sub(a, b, n=1):
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", live(f)))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, pocketwatch } from "./skins.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', 'const hueOf = (step) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN); return HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); };\nconst hueColor = (step, a = 1) => {')
@@ -104,10 +104,31 @@ i = m.index("function drawTimeline"); m = m[:i] + m[i:].replace("ctx.setTransfor
 sub('x = ev.clientX - r.left;\n  if (!tgeo)', 'x = (ev.clientX - r.left) / bigUI();\n  if (!tgeo)')
 sub('// the whole window is the world', 'const bigUI = () => (innerWidth >= 1800 && innerHeight >= 950 ? Math.min(innerWidth / 1500, innerHeight / 860) : 1);\n// the whole window is the world')
 sub('function sizeBoard() {', 'function sizeBoard() {\n  document.documentElement.style.setProperty("--z", bigUI());')
+# an open door's box hangs over whoever stands under it
+sub('  // copies still waiting inside the portal', '  if (doorTop) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "door" && f.open?.[Math.max(0, L.color?.[c.pos] ?? 0)]) doorTop(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color?.[c.pos], open: true });\n  // copies still waiting inside the portal')
+# and nobody's hair pokes out over the top of the box
+a = "    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== \"paradox\" && S.mode !== \"solved\" });"
+sub(a, "    const under = doorTop && L.tiles[Math.round(y) * L.w + Math.round(x)] === \"door\" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;\n    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }\n" + a + "\n    ctx.restore();")
+# the pocketwatch at the bottom middle: its hand follows the turn, and spins back when you go through a portal
+sub('function drawTimeline', """const watch = { at: 0, from: 0, to: 0, t0: 0, ms: 1 };
+function drawWatch(turn) {
+  const cv = $("watch"), w = cv.clientWidth; if (!w) return;
+  const t = performance.now();
+  if (turn !== watch.to) Object.assign(watch, { from: watch.at, to: turn, t0: t, ms: turn < watch.at - 1 ? Math.min(1100, 450 + 40 * (watch.at - turn)) : 160 });
+  const k = Math.min(1, (t - watch.t0) / watch.ms), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+  watch.at = watch.from + (watch.to - watch.from) * e;
+  const px = Math.round(w * bigUI() * (window.devicePixelRatio || 1)); if (cv.width !== px) { cv.width = px; cv.height = Math.round(px * 1.25); }
+  const c = cv.getContext("2d"); c.setTransform(px, 0, 0, px, 0, 0); c.clearRect(0, 0, 1, 1.25); pocketwatch(c, watch.at, `t=${Math.round(watch.at)}`);
+}
+function drawTimeline""")
+sub('ctx.fillText(`t=${turn}`', 'drawWatch(turn); ctx.fillText(`t=${turn}`')
+# this copy of the game warned about the past self during correct play; the live game no longer does
+m, n = re.subn(r"    if \(was != null && now == null\) return `<b style.*?\n", "", m); assert n == 1
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
 h = h.replace('href="favicon', 'href="../favicon').replace('../shared/', '../../shared/').replace('href="style.css"', 'href="style.css" />\n  <link rel="stylesheet" href="look.css"')
 h = h.replace('family=Space+Grotesk:wght@400;600;700&', 'family=Space+Grotesk:wght@400;600;700&family=Outfit:wght@400;600;700;800&family=Fredoka:wght@400;500;600;700&family=Bricolage+Grotesque:wght@400;600;700;800&')
 h = h.replace('<body>', '<body>\n  <canvas id="world" aria-hidden="true"></canvas>').replace('<title>Time Combinator</title>', '<title>Time Combinator facelift mock</title>\n  <meta name="robots" content="noindex" />')
+h = h.replace('        <button class="btn" data-act="restart"', '        <canvas id="watch" role="img" aria-label="Pocketwatch showing the turn"></canvas>\n        <button class="btn" data-act="restart"')
 (here / "index.html").write_text(h)
