@@ -30,10 +30,10 @@ for(const [id,given] of cases){
       await p.waitForTimeout(40); r=await p.evaluate(grab); // let the clock catch up with the turn
       if(last!=null&&r.vt<last)laps++;
       // which copies must slide this step
-      const need=await p.evaluate(([bt,at])=>{const sim=__tc.S.settle.sim,B=sim.frames[bt],A=sim.frames[at];const out=[];
-        if(at<bt){sim.copies.forEach(c=>{if(c.gone===bt+1&&B.copies[c.k].here)out.push([c.k,B.copies[c.k].pos])})}
-        else A.copies.forEach((c,i)=>{const p=B.copies[i];if(p&&p.here&&!c.here)out.push([c.k,p.pos])});return out},[last??0,r.vt]);
-      for(const [k,pos] of last==null?[]:need){n++;if(!r.moves.some(m=>m[1]===pos&&m[1]!==m[2]&&(m[0]===k||m[0]===k+1))){bad++;console.log(id,'SKIP: copy',k,'does not slide on the step to',r.turn);}}
+      const need=await p.evaluate(([bt,at])=>{const sim=__tc.S.settle.sim,B=sim.frames[bt],A=sim.frames[at];const out=[],two=__tc.S.L.sides>1; // two rooms: one of you can be standing there already
+        if(at<bt){sim.copies.forEach(c=>{if(c.gone===bt+1&&B.copies[c.k].here)out.push([c.k,B.copies[c.k].pos,two&&__tc.S.L.pins[c.via]===B.copies[c.k].pos])})}
+        else A.copies.forEach((c,i)=>{const p=B.copies[i];if(p&&p.here&&!c.here)out.push([c.k,p.pos,two&&p.pos===c.pos])});return out},[last??0,r.vt]);
+      for(const [k,pos,sits] of last==null?[]:need){n++;if(!r.moves.some(m=>m[1]===pos&&(m[1]!==m[2]||sits)&&(m[0]===k||m[0]===k+1))){bad++;console.log(id,'SKIP: copy',k,'does not slide on the step to',r.turn);}}
       if(!rep[r.turn]&&last!=null&&r.vt>last)rep[r.turn]=r; // the replay starts on the turn you finished, with no step to compare
       last=r.vt;
     }
