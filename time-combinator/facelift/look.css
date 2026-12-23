@@ -59,3 +59,4 @@ body.touch .tc-bar .btn { text-shadow: none; }
 #timeline-wrap { max-width: 760px; }
 mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }
 .tc-acts { align-items: center; }
+body:not(.look-lab):not(.touch) .tc-clock { grid-column: 1 / -1; grid-row: 2; justify-self: center; }

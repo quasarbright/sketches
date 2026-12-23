@@ -225,8 +225,8 @@ const lab = {
       if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
       R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : S.pale);
       for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
-      if (on) { labBattery(c, .485, .5, .6, o.power, o.max); return; }
-      const l = .185, w = .6, h = .324, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, "#0e1624");
+      if (on) { labBattery(c, .465, .5, .56, o.power, o.max); return; }
+      const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, "#0e1624");
       c.fillStyle = "#e0a526"; c.fillRect(l + .02, .5 - .08, .035, .16); c.fillRect(l + w - .055, .5 - .055, .035, .11); bolt(c, l + w / 2, .5, .24, S.mid); return;
     }
     if (type === "lock") {
