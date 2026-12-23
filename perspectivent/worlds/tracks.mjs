@@ -433,8 +433,8 @@ export function build(ctx) {
   const T = things(ctx, K), tz = HALL + 8, ez = -7.6, pick = new URLSearchParams(location.search).get("thing") ?? "a", railTop = 0.41 + RAIL_H;
   const engine = T.park(T.engine, { x: SIDE, y: railTop, z: ez, size: 3.6 });
   solid(SIDE - 1.35, SIDE + 1.35, 0, 3.4, ez - 4, ez + 1.4);
-  const show = T.place(pick === "a" ? T.gull : T.engine, { z: tz, from: start[2], size: pick === "a" ? 2.1 : 3, floor: railTop, eye: 2.06, near: 1.15 });
-  solid(-1.1, 1.1, 0.4, 2.4, tz - 0.6, tz + 0.6);
+  const show = T.place(pick === "a" ? T.gull : T.engine, { z: tz, from: start[2], size: pick === "a" ? 2.6 : 3, floor: railTop, eye: 2.06, near: 1 });
+  solid(-1.2, 1.2, 0.4, 2.9, tz - 0.6, tz + 0.6);
 
   // called every frame: the fine piece of track comes along with you, centered on a tie
   return (p, width) => {

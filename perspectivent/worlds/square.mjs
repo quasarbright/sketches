@@ -353,7 +353,7 @@ export function build(ctx) {
   // the turtle fountain: one near where you start, one at the end of the avenue
   const T = things(ctx, K), tz = -201.4, fx = 6.5, fz = -12.6;
   const nearby = T.park(T.turtles, { x: fx, y: 0, z: fz, size: 5.2, turn: -0.3 });
-  const show = T.place(T.turtles, { z: tz, from: start[2], floor: 0, eye: 1.65, size: 5, near: 1.3 });
+  const show = T.place(T.turtles, { z: tz, from: start[2], floor: 0, eye: 1.65, size: 5, near: 1.05 });
   for (const [x, z, q] of [[fx, fz, 2.7], [0, tz, 2.6]]) solid(x - q, x + q, 0, 3, z - q, z + q);
   return (pos, width) => { nearby(); show(pos, width); };
 }
