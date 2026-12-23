@@ -533,6 +533,7 @@ function stepSounds(before, after, wrap) {
   if (after.copies.some((c, i) => c.pos !== before.copies[i]?.pos && before.copies[i]?.here)) sfx.step();
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
   if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
+  if (S.replay == null && after.copies.some((c) => c.refused)) land(sfx.bump); // a shut locker
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
   // plates: something landing on one clicks it down, the last thing leaving lets it up
   const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
@@ -799,10 +800,21 @@ function drawWires(ctx, L, s, f) {
   cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
-// what a locker shows (locker.js): the battery that isn't there yet, one somebody put there, or the turn it's taken
+// what a locker shows (locker.js): the battery that isn't there yet, one somebody put there, or the last turn you can put
+// one there. In a replay it's all happened, so it's only a spot that a battery lies in (Mike)
 function lockerLook(i, f, sim) {
+  const plain = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
-  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when: took?.t };
+  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when: took && took.t - 1, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
+}
+const soften = (k) => k * k * (3 - 2 * k);
+// a shut locker rattles when someone comes with a battery it won't take
+const knocks = new Map();
+function rattle(i, f) {
+  const hit = f?.copies.some((c) => c.refused && c.pos === i) ? f.t : null, was = knocks.get(i), now = performance.now();
+  if (hit == null) { knocks.delete(i); return 0; }
+  if (was?.t !== hit) knocks.set(i, { t: hit, at: now });
+  const p = (now - knocks.get(i).at - STEP_MS * .6) / 260; return p > 0 && p < 1 ? .05 * (1 - p) * Math.sin(p * Math.PI * 5) : 0;
 }
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
@@ -1393,7 +1405,7 @@ const TOOLS = [
   ["door", "Door"], ["doorB", "Door, blue"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
-  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first"],
+  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it shuts"],
 ];
 function buildTools() {
   const box = $("tools"); box.replaceChildren();

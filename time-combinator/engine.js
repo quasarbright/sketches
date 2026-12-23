@@ -168,7 +168,9 @@ export class World {
     this.latched = L.lockN.map(() => false);
     // lockers: the battery in each and who put it there, and every time someone came with empty hands and should have
     // got one: { i, k, t, owed, by }. owed: there was none, so it came out of the future, or it wasn't there at all
-    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = [];
+    // closed: whether a locker has shut. It does once the self whose battery it is has come for it: from then on nothing
+    // put there could reach them, so nothing goes in (Mike: "it could like close")
+    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = []; this.closed = L.tiles.map(() => false);
     this.sealed = L.pins.map(() => false);
     // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
     this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? null : k; });
@@ -182,7 +184,7 @@ export class World {
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
+    w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -198,11 +200,13 @@ export class World {
   offers(i) { return this.credit && this.L.tiles[i] === "locker" && this.lent[i] == null && !this.opens.some((o) => o.i === i && o.owed); }
   useLocker(c, t) {
     const i = c.pos;
+    if (this.closed[i]) { c.refused = c.batts > 0; return; }
     if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } return; }
-    if (this.locker[i]) { this.opens.push({ i, k: c.k, t, owed: false, by: this.stocked[i] }); c.batts = this.locker[i]; this.locker[i] = 0; return; }
-    if (this.opens.some((o) => o.i === i && (o.owed || o.k === c.k)) || c.k !== (this.lent[i] ?? this.last)) return;
+    const mine = c.k === (this.lent[i] ?? this.last);
+    if (this.locker[i]) { this.opens.push({ i, k: c.k, t, owed: false, by: this.stocked[i] }); c.batts = this.locker[i]; this.locker[i] = 0; this.closed[i] = this.lent[i] === c.k; return; }
+    if (!mine || this.opens.some((o) => o.i === i && (o.owed || o.k === c.k))) return;
     if (this.offers(i) || (this.onLoan && this.lent[i] === c.k)) c.batts = FOREVER;
-    this.opens.push({ i, k: c.k, t, owed: true });
+    this.opens.push({ i, k: c.k, t, owed: true }); this.closed[i] = true;
   }
   pickUp(c, t = 0) {
     // everything happens by walking. You hold one key at most: stepping onto a key with empty hands
@@ -274,7 +278,7 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed"]) this[k].splice(0, this[k].length, ...w[k]);
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
@@ -282,7 +286,7 @@ export class World {
   // powered belts go by what was on when the turn started (on), not by a door assumed open
   step(t, actionOf, on = this.open) {
     const L = this.L, copies = this.copies;
-    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.belted = false; c.last = null; c.strain = false; c.belt = null; c.walled = false; }
+    for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.refused = false; c.belted = false; c.last = null; c.strain = false; c.belt = null; c.walled = false; }
     const from = copies.map((c) => c.pos);
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
@@ -421,9 +425,9 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
       copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
-        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, strain: c.strain, act: c.last })),
+        waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
   }
 }

@@ -1,7 +1,8 @@
 // Portals hold still (Mike asked twice): nothing about one pulses, flashes or fades, only its rim wavers. Plays levels
 // on a clock this script steps, and compares pictures of the middle of every portal and, where the floor round them is
 // bare, of that floor: once a step is over they must look just as they do seconds later, whoever went in or came out,
-// and a robot going in must never be see-through. Then the same in the replay and on the title screen.
+// and a robot going in must never be see-through. The rings that sink away in a portal are turned off for that, and
+// looked at on their own: together they never get brighter or darker. Then the same in the replay and on the title screen.
 // node portal.check.cjs <url> [level ids]
 const { chromium } = require("playwright");
 (async () => {
@@ -21,6 +22,10 @@ const { chromium } = require("playwright");
     window.diff = (a, b) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
     return new Promise((r) => raf(() => raf(r)));
   });
+  const rings = (on) => p.evaluate(async (on) => { (await import(performance.getEntriesByType("resource").find((e) => /\/rings\.js/.test(e.name)).name)).RINGS.on = on; }, on);
+  const swing = await p.evaluate(() => { __tc.playLevel(__tc.LEVELS.find((l) => l.id === "closing-time")); const i = __tc.S.L.tiles.indexOf("portal"), v = []; for (let n = 0; n < 30; n++) tick(16); for (let n = 0; n < 60; n++) { tick(150); const a = ring(i, 0, .3); v.push(a.reduce((x, y) => x + y, 0) / a.length); } return (Math.max(...v) - Math.min(...v)) / Math.max(...v); });
+  if (!(swing > 0 && swing < .03)) { bad++; console.log("BAD  the rings pulse:", swing); } else console.log(`ok   the rings don't pulse: the portal's brightness stays within ${(swing * 100).toFixed(1)}%`);
+  await rings(false);
   const all = await p.evaluate(() => __tc.LEVELS.filter((l) => /P/.test(l.map) || __tc.parseLevel?.(l.map).pins.length).map((l) => l.id)), only = process.argv.slice(3), ids = only.length ? only : all;
   for (const id of ids) {
     const out = await p.evaluate(async ([id, bare]) => {
