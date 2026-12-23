@@ -509,6 +509,43 @@ export const LEVELS = [
     ],
   },
   {
+    id: "no-way-back",
+    chapter: "Cracks",
+    name: "No Way Back",
+    map: `
+#########
+#S..x...#
+#...#.b.#
+#...x...#
+#.s.#####
+##D######
+##G######
+@ ∞`,
+    // the crumbling floor by itself, no portal: it holds you once, so go over by one and come back by the other
+    solution: [
+      [...rep("right", 4), "down", "right", "down", ...rep("left", 3), "down", "left", "down", "down"],
+    ],
+  },
+  {
+    id: "after-you",
+    chapter: "Cracks",
+    name: "After You",
+    map: `
+############
+#..........#
+#.########.#
+#S.....x.P.#
+######F#####
+######Gu####
+@ 5`,
+    // the door shuts a turn before you can walk there, and the portal is just past the crumbling floor. But you need that
+    // floor on the way back, and you're on it first, so your past self has to take the long way round
+    solution: [
+      ["up", "up", ...rep("right", 9), "down", "down", "left"],
+      ["left", "left", "left", "down", "down"],
+    ],
+  },
+  {
     id: "twin-locks-battery",
     chapter: "Paradoxes",
     name: "Twin Locks",

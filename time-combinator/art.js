@@ -4,6 +4,7 @@
 import { lockerArt } from "./locker.js?v=1798068058";
 import { rings } from "./rings.js?v=1798068058";
 import { K, STAND } from "./look.js?v=1798068058";
+import { crumbleArt } from "./crumble.js?v=1798068058";
 import { digitsOf } from "./turns.js?v=1798068058";
 import { exitBack } from "./exit.js?v=1798068058";
 
@@ -149,6 +150,7 @@ function piece(c, type, o) {
   }
   if (type === "goal") return exitBack(c);
   if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
+  if (type === "crumble") return crumbleArt(c, o);
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -252,7 +254,7 @@ function eyesOf(o) {
 }
 // a Z, for waiting: on a robot's face and on the timeline
 const zed = (c, x, y, w, h, lw, col) => { c.lineCap = c.lineJoin = "round"; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - w / 2, y - h / 2); c.lineTo(x + w / 2, y - h / 2); c.lineTo(x - w / 2, y + h / 2); c.lineTo(x + w / 2, y + h / 2); c.stroke(); };
-// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed,
+// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed, out (its eyes are crosses),
 // small (no chest or hands, for the timeline and level cards)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, [ex, ey] = eyesOf(o), top = .145;
@@ -266,7 +268,7 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   for (const s of [-1, 1]) {
     const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; const z = o.doze ?? 0;
     // waiting: the eyes shut and turn into Zs, which nod once for every turn waited
-    if (!o.crushed) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
+    if (!o.crushed && !o.out) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
     c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
   }
   if (o.small) return;
