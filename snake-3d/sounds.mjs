@@ -9,7 +9,7 @@ const SOUNDS = {
   pause: { takes: ["pause"], gain: 0.4 },
   wag: { takes: ["tongue-wave"], gain: 0.12 },
   poke: { takes: ["tongue-poke"], gain: 0.12 },
-  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 6.1] }, // the ends overlap, to hide the silence mp3 adds
+  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 1.55] }, // the ends overlap, to hide the silence mp3 adds
 };
 const LOUD = 0.6;                    // everything, so the loudest crash doesn't clip
 const ECHO = 0.16;                   // how much of the room you hear
@@ -55,7 +55,7 @@ function begin(name) {
   level.gain.value = loop ? 0 : gain;
   const pan = loop && ctx.createStereoPanner?.();
   if (pan) from.connect(level).connect(pan).connect(room); else from.connect(level).connect(room);
-  from.start(ctx.currentTime + delay, loop ? loop[0] : 0);
+  from.start(ctx.currentTime + delay, loop ? loop[0] + Math.random() * (loop[1] - loop[0]) : 0);
   return { from, level, pan };
 }
 export function play(name) {
@@ -70,7 +70,7 @@ export function slither(near, side, dt) {
   if (!slide) return;
   close += (near - close) * (1 - Math.exp(-dt * (near > close ? 40 : 7)));
   const now = ctx.currentTime;
-  slide.level.gain.setTargetAtTime(SOUNDS.slither.gain * close ** 2, now, 0.02);
+  slide.level.gain.setTargetAtTime(SOUNDS.slither.gain * close ** 1.3, now, 0.02);
   slide.from.playbackRate.setTargetAtTime(0.9 + 0.25 * close, now, 0.05);
   if (near > 0) slide.pan?.pan.setTargetAtTime(0.7 * side, now, 0.05);
 }
