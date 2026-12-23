@@ -37,11 +37,15 @@
     <div class="themes" id="themes"></div>
     <p id="about"></p>
     <div class="row"><button class="btn" id="run">Play a short run</button><p>a few moves, a plate, a door, a key, the portal and the goal, in a row</p></div>
+    <h2>Steps</h2>
+    <p>Four little whoops to walk with, played as eight steps in a row. A is in the game now.</p>
+    <div class="grid" id="steps"></div>
+    <h2>Everything else</h2>
     <div class="grid" id="grid"></div>
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798041825";
+    import { sfx, steps, STEP, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798041943";
     setMuted(false);
     const ABOUT = {
       pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
@@ -93,6 +97,14 @@
       b.innerHTML = `<b>${NAME[n]}</b><i aria-hidden="true">▶</i><span style="grid-column: 1 / -1">${WHEN[n] || ""}</span>`;
       b.onclick = () => play(n);
       grid.append(cards[n] = b);
+    }
+    const STEPS = { a: ["A: round", "soft and low"], b: ["B: small", "higher and quicker"], c: ["C: warm", "lower, a bit longer"], d: ["D: airy", "a little breath on top"] };
+    let walk = 0;
+    for (const [n, [name, what]] of Object.entries(STEPS)) {
+      const b = document.createElement("button"); b.className = "btn";
+      b.innerHTML = `<b>${name}</b><i aria-hidden="true">▶</i><span style="grid-column: 1 / -1">${what}${n === STEP ? ", in the game now" : ""}</span>`;
+      b.onclick = () => { clearInterval(walk); let i = 0; const go = () => { steps[n](); if (++i >= 8) clearInterval(walk); }; walk = setInterval(go, 210); go(); };
+      document.getElementById("steps").append(b);
     }
     // a short made-up run at the game's step pace (150ms a move)
     const RUN = ["plateDown", "open", "key", "lock", "portal", "back", "bump", "push", "close", "goal", "solved"];
