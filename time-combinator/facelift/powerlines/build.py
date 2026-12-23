@@ -22,4 +22,8 @@ sub("if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75,
 sub("let list = all[c.k].filter((d) => d.t <= upTo), xs;", 'let list = all[c.k].filter((d) => d.t <= upTo && (WAY === "now" || d.kind !== "plate")), xs;')
 sub("  clearTimeout(signTimer);\n", "  clearTimeout(signTimer);\n  pointed.col = s?.col ?? null;\n")
 sub("  for (const line of lines) line();\n", "  for (const line of lines) line();\n  showPointed(ctx, L, s, g);\n")
+# no scrubbing while you play (Mike): no handle, no hint, and a press only says what's under it. The line for now stays
+sub("  drawAhead(ctx, sim, nowT,", "  if (S.mode !== \"play\") drawAhead(ctx, sim, nowT,")
+sub("  ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();\n}", "  if (S.mode !== \"play\") { ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke(); }\n}")
+sub('tl.addEventListener("pointerdown", (e) => {\n', 'tl.addEventListener("pointerdown", (e) => {\n  if (S.mode === "play") { if (!S.editing && tgeo) pointAtSign(e, true); return; }\n')
 (here / "main.js").write_text(m)
