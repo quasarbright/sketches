@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1798068058" />
+  <link rel="stylesheet" href="style.css?v=1798070116" />
 </head>
 <body>
   <!-- the icons for undo, redo and restart, the same everywhere: undo is a circle arrow, redo its mirror image, restart the bar and two
@@ -23,7 +23,7 @@
     <symbol id="i-redo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" transform="matrix(-1 0 0 1 24 0)"><path d="M4 4v5.4h5.4"/><path d="M4.5 9.4A8.2 8.2 0 1 1 3.9 13.6"/></g></symbol>
     <symbol id="i-restart" viewBox="0 0 24 24"><g fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5v13" fill="none"/><path d="M12.6 6.8v10.4L7.6 12zM20.4 6.8v10.4L15.4 12z" stroke-width="2"/></g></symbol>
   </defs></svg>
-  <canvas id="world" aria-hidden="true"></canvas>
+  <canvas id="world" aria-hidden="true"></canvas><canvas id="split" hidden></canvas>
   <div id="stage">
     <header class="tc-head">
       <button class="btn tc-menu" id="to-levels" data-tooltip="Levels (Esc)" aria-label="Levels">
@@ -132,6 +132,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1798068058"></script>
+  <script type="module" src="main.js?v=1798070116"></script>
 </body>
 </html>

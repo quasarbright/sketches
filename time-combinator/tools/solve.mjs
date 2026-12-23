@@ -7,7 +7,7 @@
 //   node time-combinator/tools/solve.mjs <level id> [--copies N] [--secs S] [--strip]
 //   --strip: for every object in the level, remove it and check the level gets impossible
 //            (an object you don't need is a red herring)
-import { parseLevel, World, ACTIONS, FOREVER } from "../engine.js";
+import { parseLevel, sidesOf, World, ACTIONS, FOREVER } from "../engine.js";
 
 export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, how = {} } = {}) {
   const deadline = Date.now() + secs * 1000;
@@ -15,13 +15,15 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, how = {} } =
   // a battery that never runs out always carries the same charge; any other can be anywhere below its start
   const finite = charges.filter((b) => b !== FOREVER), carried = [0, ...Array.from({ length: Math.max(0, ...finite) }, (_, i) => i + 1), ...(finite.length < charges.length || L.tiles.includes("locker") ? [FOREVER] : [])];
   const keysTotal = L.keys.reduce((a, b) => a + b, 0);
-  // every way the past selves could go in: which portal (each portal once) and what they carry
+  // every way the past selves could go in: which portal (each portal once) and what they carry. With two rooms, each
+  // of them is two robots, and each of those goes into a portal on its own side
+  const sides = sidesOf(L), left = (i) => (i % L.w < L.w / 2 ? 0 : 1);
   const inv = [];
   for (let k = 0; k <= Math.min(1, keysTotal); k++) for (const b of carried) inv.push({ keys: k, batts: b });
   const orders = [];
   const perm = (used, acc) => {
-    if (acc.length === N - 1) { orders.push(acc); return; }
-    for (let p = 0; p < L.pins.length; p++) if (!used.has(p)) perm(new Set([...used, p]), [...acc, p]);
+    if (acc.length === (N - 1) * sides) { orders.push(acc); return; }
+    for (let p = 0; p < L.pins.length; p++) if (!used.has(p) && (sides === 1 || left(L.pins[p]) === acc.length % 2)) perm(new Set([...used, p]), [...acc, p]);
   };
   perm(new Set(), []);
   const guesses = [];
@@ -51,29 +53,29 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = 
   const keyOf = (W, t) => [Math.min(t, maxGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0 ? 1 : 0, c.gone >= 0 ? 1 : 0, c.goal >= 0 ? 1 : 0].join(",")).join(";"),
     W.keys.join(""), W.batts.join(""), W.power.join(""), W.latched.map(Number).join(""), W.sealed.map(Number).join(""), W.crates.join(","), W.broken.map(Number).join(""), W.queue.join(","), W.locker.join(""), W.closed.map(Number).join(""), W.stocked.join(","), W.opens.map((o) => [o.i, o.k, o.owed, o.by].join()).join(";")].join("|");
   const seen = new Set([keyOf(W0, 0)]);
-  let layer = [{ W: W0, tapes: W0.copies.map(() => []) }];
+  let layer = [{ W: W0, tapes: Array.from({ length: N }, () => []) }];
   let nodes = 0;
   for (let t = 0; t < maxDepth && layer.length; t++) {
     const next = [];
     for (const node of layer) {
       const present = node.W.copies.filter((c) => node.W.present(c));
-      const m = present.length;
+      const lives = [...new Set(present.map((c) => c.life))], m = lives.length;
       if (!m) continue;
       const combos = 5 ** m;
       for (let n = 0; n < combos; n++) {
         if ((++nodes & 1023) === 0 && Date.now() > deadline) return { found: false, timedOut: true, nodes };
         const pick = {};
         let x = n;
-        for (const c of present) { pick[c.k] = ACTIONS[x % 5]; x = Math.floor(x / 5); }
+        for (const k of lives) { pick[k] = ACTIONS[x % 5]; x = Math.floor(x / 5); }
         const W = node.W.clone();
-        W.turn(t, (c) => pick[c.k]);
+        W.turn(t, (c) => pick[c.life]);
         W.emerge(t + 1);
         if (!missed && W.opens.some((o) => o.owed)) continue;
         const paid = W.opens.some((o) => o.k === 0 && o.by > 0); if (unpaid && paid) continue;
         let bad = false, done = true;
         for (const c of W.copies) {
           if (c.dead >= 0) { bad = true; break; }
-          if (c.k < N - 1) {
+          if (c.life < N - 1) {
             if (c.goal >= 0) { bad = true; break; } // a past self that stops at the goal never goes in
             if (c.gone >= 0) {
               const a = arr[c.k];
