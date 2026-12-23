@@ -284,6 +284,7 @@ function startPlace(e) {
       const r = paint(cells, replace);
       const one = r.ids.length === 1 && (kind === "label" || kind === "pad");
       commit(r.design);
+      if (kind === "note" && r.ids.length) ring(lastPitch);
       if (one) { setTool("select"); selected = new Set(r.ids); refresh(); inspect(); $("#inspect input")?.focus(); }
     },
   };
@@ -319,7 +320,7 @@ function startSelect(e) {
         const id = h.part?.id;
         if (h.part?.kind === "switch" && !add && !sub) { press(id); selected = new Set(); refresh(); return inspect(); }
         if (add || sub) { if (id) { selected = new Set(selected); if (!selected.delete(id) && add) selected.add(id); } }
-        else selected = new Set(id ? [id] : []);
+        else { selected = new Set(id ? [id] : []); if (h.part?.kind === "note") ring(h.part.pitch); }
       } else if (!selected.size) region = null;
       refresh(); inspect();
     },
@@ -392,7 +393,7 @@ function startMove(e, h) {
   });
   const up = drag.up;
   // a plain click on one of several selected parts picks just that one
-  drag.up = () => { if (!moved && selected.size > 1) { selected = new Set([id]); region = null; } up(); };
+  drag.up = () => { if (!moved && h.part.kind === "note") ring(h.part.pitch); if (!moved && selected.size > 1) { selected = new Set([id]); region = null; } up(); };
 }
 
 function startCord(e) {
@@ -811,6 +812,11 @@ function hint() {
   const el = $("#hint");
   if (el.innerHTML !== s) el.innerHTML = s;
 }
+const pitchName = (i) => NAMES[i % 12];
+for (const on of ["pointerover", "pointerleave"]) $("#inspect").addEventListener(on, (e) => {
+  const k = on === "pointerover" && e.target.closest("[data-pitch]"), p = design.parts.get([...selected][0]), out = $("#pitch-name");
+  if (out && p) out.textContent = pitchName(k ? +k.dataset.pitch : p.pitch);
+});
 function inspect() {
   const el = $("#inspect");
   // let go of a group that was left on top of other parts
@@ -835,10 +841,11 @@ function inspect() {
   if (p?.kind === "note") {
     let white = 0;
     const keys = Array.from({ length: PITCHES }, (_, i) => { const black = NAMES[i % 12].length > 1, at = black ? white - 0.32 : white++; return `<button data-pitch="${i}" class="${black ? "black" : "white"} ${p.pitch === i ? "is-active" : ""}" style="--at:${at}" aria-label="${NAMES[i % 12]}${4 + Math.floor(i / 12)}"></button>`; });
-    s += `<div class="mc-field"><span>Pitch</span><div class="mc-keys" style="--n:${white}">${keys.join("")}</div></div>`;
+    s += `<div class="mc-field"><span>Pitch <em id="pitch-name">${pitchName(p.pitch)}</em></span><div class="mc-keys" style="--n:${white}">${keys.join("")}</div></div>`;
   }
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
+  el.classList.toggle("is-note", p?.kind === "note");
   el.innerHTML = s; el.hidden = false; el.dataset.for = p?.id ?? "many";
   const input = el.querySelector("input");
   if (input) {

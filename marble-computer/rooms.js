@@ -190,7 +190,7 @@ function museum() {
     for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(255,255,255,${0.015 + r() * 0.03})`; g.lineWidth = 1 + r() * 3; const x = r() * w, q = r() * h; g.beginPath(); g.moveTo(x, q); g.bezierCurveTo(x + 120 * r(), q + 60 * (r() - 0.5), x + 240 * r(), q + 90 * (r() - 0.5), x + 380 * r(), q + 120 * (r() - 0.5)); g.stroke(); }
   });
   R.top = R.flat(W, D, R.mat("#ffffff", { map: slate, roughness: 0.75 }), 0, -0.014, 0);
-  const brass = R.mat("#a98445", { metalness: 0.55, roughness: 0.38, envMapIntensity: 0.7 }), stand = "#232a33";
+  const brass = R.mat("#a98445", { metalness: 0.55, roughness: 0.38, envMapIntensity: 0.7 }), stand = R.lit("#414d5a", 0.2);
   for (const [w, d, x, z] of [[W + 2, 1, 0, D / 2 + 0.5], [W + 2, 1, 0, -D / 2 - 0.5], [1, D, W / 2 + 0.5, 0], [1, D, -W / 2 - 0.5, 0]]) R.box(w, 1.1, d, brass, x, -0.6, z);
   R.box(W + 1, 13.4, D + 1, stand, 0, low + 2, 0); R.box(W - 3, 2, D - 3, "#12161c", 0, low, 0);
   // the floor: big polished tiles
@@ -211,7 +211,7 @@ function museum() {
     // two glass cases, each lit from above
     for (const [x, kind] of [[-37, 0], [37, 1]]) {
       const z = back + 24; R.under(40, 26, x, low + 0.06, z, 0.7);
-      R.box(28, 17, 14, "#262d36", x, low, z); R.box(28, 0.5, 14, "#7a828c", x, low + 17, z);
+      R.box(28, 17, 14, R.lit("#4b5866", 0.25), x, low, z); R.box(28, 0.5, 14, "#7a828c", x, low + 17, z);
       if (kind) { R.can(3, 1, 5, brass, x, low + 17.5, z); R.add(new THREE.SphereGeometry(5.4, 32, 20), R.mat("#4d7182", { emissive: "#24404c", emissiveIntensity: 0.6 }), x, low + 27.5, z); R.add(new THREE.TorusGeometry(6.4, 0.3, 10, 48).rotateY(0.4), brass, x, low + 27.5, z); }
       else for (const [dx, r0, h] of [[-7, 3.2, 1.2], [0, 4.4, 1.2], [7.4, 2.4, 1.2]]) R.add(new THREE.CylinderGeometry(r0, r0, h, 20).rotateX(Math.PI / 2), brass, x + dx, low + 23.5, z);
       R.box(28, 17, 14, R.mat("#bcd6e4", { transparent: true, opacity: 0.09, roughness: 0.05, depthWrite: false }), x, low + 17.5, z);

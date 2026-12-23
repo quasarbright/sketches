@@ -15,7 +15,7 @@ import { drawAbout3D, FUNCTIONS, FUNCTION_PERIOD, sensorSweep, setEngine } from 
 import { SCENE3, axes } from "./render3d.mjs";
 import { drawGraphDemo, GRAPHS } from "./graph-demo.mjs";
 import { PHYS, COURSE, TOWER } from "./course.mjs";
-import { PLACES, nextPlace } from "./places.mjs";
+import { PLACES } from "./places.mjs";
 import { first, store, slowPlaces } from "./first.mjs";
 
 // Under ?background the shared lib removes the panel, so its controls aren't in the page. The
@@ -69,14 +69,70 @@ const lensUniforms = {
   // the angle lenses: x = 0 off, 1 lat-long, 2 fisheye; y and z = half the view's angular width
   // and height (radians)
   lensSphere: { value: new THREE.Vector3(0, 1, 1) },
-  // Switching kinds of lens blends the picture between them. lensW is how much of each kind is in
-  // the picture (the f(z) lens in the table, lat-long, fisheye), adding up to 1; a switch slides
-  // it from whatever mix is on screen to all of the new kind, so a switch mid-blend starts from
-  // what you see. lensLL and lensFE are the lat-long's and the fisheye's half width and height.
+  // Switching kinds of lens bends the picture from one to the other. lensW is how much of each kind
+  // is in the lens (the f(z) lens in the table, lat-long, fisheye), adding up to 1; a switch slides
+  // it from whatever mix is on screen to all of the new kind, so a switch mid-bend starts from
+  // what you see (see LENS_MIX). lensLL and lensFE are the lat-long's and the fisheye's half width and height.
   lensW: { value: new THREE.Vector3(1, 0, 0) },
   lensLL: { value: new THREE.Vector2(1, 1) },
   lensFE: { value: new THREE.Vector2(1, 1) },
+  lensFar: { value: new THREE.Vector2(0, 0) }, // how much wider the f(z) lens gets per meter, very far out (the sky)
 };
+
+// Partway between kinds of lens. The two angle lenses both put a direction somewhere on the picture,
+// so partway between them it's partway between the two spots (lensAngle). To mix in an f(z) lens,
+// think of it as "divide by how far the view reaches": a point x meters to the side lands at
+// x / reach, and an f(z) lens's reach is half the view times g(z). An angle lens has a reach at every
+// point too (x over where it lands), so the lens partway between has a reach partway between theirs.
+// That is also what slides between two f(z) lenses. Points behind you start past the edge of the
+// picture and come in from there.
+// v is a point from your eye (x right, y up, -z ahead); flatReach the f(z) lens's reach there.
+const LENS_MIX = /* glsl */`
+vec2 lensAngle(vec3 v) {
+  float s = length(v.xy), m = -v.z;
+  vec2 q = vec2(0.0);
+  if (lensW.y > 0.0) q += lensW.y * vec2(atan(v.x, m), atan(v.y, length(v.xz))) / lensLL;
+  if (lensW.z > 0.0 && s > 0.0) q += lensW.z * v.xy * (atan(s, m) / s) / lensFE;
+  return q / (lensW.y + lensW.z);
+}
+vec2 lensReach(vec3 v, vec2 flatReach) {
+  float s = length(v.xy), r = length(v), m = -v.z;
+  vec2 at = lensAngle(v);
+  // right in the middle that's 0 over 0: how fast the picture moves there instead
+  float ahead = max(m, 1e-3 * r), fish = s < 1e-5 * r ? 1.0 / ahead : atan(s, m) / s;
+  vec2 mid = (lensW.y + lensW.z) / (lensW.y / (lensLL * vec2(ahead, max(length(v.xz), 1e-3 * r))) + lensW.z * fish / lensFE);
+  vec2 q = vec2(abs(at.x) < 1e-4 ? mid.x : v.x / at.x, abs(at.y) < 1e-4 ? mid.y : v.y / at.y);
+  return lensW.x * flatReach + (1.0 - lensW.x) * q;
+}`;
+// The same lens the other way around: which direction a pixel looks, very far out. There's no
+// formula for it partway between two lenses, so it starts from a mix of the two lenses' own answers
+// and closes in on the direction that lands on this pixel (Newton's method; five steps get within a
+// pixel). p is the direction as a fisheye picture has it: angle from straight ahead, which way it leans.
+const LENS_UNMIX = /* glsl */`
+uniform vec3 lensW;
+uniform vec2 lensLL, lensFE, lensFar, lensHalf;
+${LENS_MIX}
+vec3 fishDir(vec2 p) { float a = length(p); return vec3(a < 1e-6 ? p : p * (sin(a) / a), -cos(a)); }
+vec2 fishOf(vec3 d) { float s = length(d.xy); return s < 1e-7 ? vec2(0.0) : d.xy * (atan(s, -d.z) / s); }
+vec2 unmixMiss(vec2 p, vec2 ndc) {
+  vec3 d = fishDir(p);
+  if (lensW.x <= 0.0) return lensAngle(d) - ndc;
+  return d.xy - ndc * lensReach(d, -d.z * lensHalf * lensFar);
+}
+vec3 unmix(vec2 ndc) {
+  vec2 p = lensW.x * fishOf(vec3(ndc * lensHalf * lensFar, -1.0)) + lensW.z * ndc * lensFE;
+  vec2 ll = ndc * lensLL;
+  if (lensW.y > 0.0) p += lensW.y * fishOf(vec3(cos(ll.y) * sin(ll.x), sin(ll.y), -cos(ll.y) * cos(ll.x)));
+  for (int i = 0; i < 5; i++) {
+    vec2 e = unmixMiss(p, ndc);
+    vec2 a = (unmixMiss(p + vec2(1e-3, 0.0), ndc) - e) * 1e3, b = (unmixMiss(p + vec2(0.0, 1e-3), ndc) - e) * 1e3;
+    float det = a.x * b.y - b.x * a.y;
+    if (abs(det) < 1e-9) break;
+    vec2 st = vec2(b.y * e.x - b.x * e.y, a.x * e.y - a.y * e.x) / det;
+    p -= st * min(1.0, 0.5 / max(length(st), 1e-9));
+  }
+  return fishDir(p);
+}`;
 
 const LENS_PARS = /* glsl */`
 uniform sampler2D lensLUT;
@@ -85,7 +141,8 @@ uniform vec4 lensRange;   // near, far, asinh(zMin/C), asinh(zMax/C)
 uniform float lensC;
 uniform float lensOn;
 uniform vec3 lensSphere, lensW;
-uniform vec2 lensLL, lensFE;
+uniform vec2 lensLL, lensFE, lensFar;
+${LENS_MIX}
 varying float vLensDepth;
 varying vec2 vLensSign;
 varying vec4 vLensDir;
@@ -160,32 +217,29 @@ vec4 lensOne(vec4 mv, vec3 sph) {
   if (w < 0.04 || abs(g.x) < 0.04) { vLensSign = vec2(0.0); return vec4(0.0, 0.0, 2.0, 1.0); }
   return vec4(mv.x / lensHalf.x * (w / g.x), sy * mv.y / lensHalf.y, zl * w, w);
 }
-// the picture partway between kinds of lens: each point is drawn at the mix of where each lens
-// draws it, so as the mix slides, the point slides in a straight line between them
+// the lens on screen: one kind, or partway between them (see LENS_MIX)
 vec4 lensProject(vec4 mv) {
   if (lensOn < 0.5) return lensOne(mv, vec3(0.0, 1.0, 1.0));
-  vec3 s0 = vec3(0.0, 1.0, 1.0), s1 = vec3(1.0, lensLL), s2 = vec3(2.0, lensFE);
-  if (lensW.x > 0.999) return lensOne(mv, s0);
-  if (lensW.y > 0.999) return lensOne(mv, s1);
-  if (lensW.z > 0.999) return lensOne(mv, s2);
-  vec2 ndc = vec2(0.0), sg = vec2(1.0);
-  float wsum = 0.0, dep = 0.0;
-  bool hide = false;
-  // a point any of the lenses can't draw (behind a flat lens, or too close) is dropped until the
-  // blend is done
-  for (int k = 0; k < 3; k++) {
-    float w = k == 0 ? lensW.x : k == 1 ? lensW.y : lensW.z;
-    if (w < 0.001) continue;
-    vec4 c = lensOne(mv, k == 0 ? s0 : k == 1 ? s1 : s2);
-    hide = hide || c.w <= 0.0 || abs(c.z) > c.w;
-    ndc += w * c.xy / max(c.w, 1e-6); wsum += w;
-    sg *= vLensSign; dep = vLensDepth; // (the angle lenses come last: their depth is the one kept)
+  if (lensW.x >= 1.0) return lensOne(mv, vec3(0.0, 1.0, 1.0));
+  if (lensW.y >= 1.0) return lensOne(mv, vec3(1.0, lensLL));
+  if (lensW.z >= 1.0) return lensOne(mv, vec3(2.0, lensFE));
+  float r = length(mv.xyz), z = -mv.z;
+  bool front = z >= lensRange.x;
+  if (lensW.x <= 0.0 && r >= lensRange.x) { // between the two angle lenses
+    vLensSign = vec2(1.0);
+    vLensDir = vec4(mv.xyz, atan(mv.x, z)); vLensP = fishAngles(mv.xyz);
+    vLensDepth = (r - lensRange.x) / (lensRange.y - lensRange.x);
+    return vec4(lensAngle(mv.xyz), 2.0 * vLensDepth - 1.0, 1.0);
   }
-  vLensSign = hide ? vec2(0.0) : sg;
-  vLensDepth = dep;
-  vLensDir = vec4(mv.xyz, atan(mv.x, -mv.z)); vLensP = fishAngles(mv.xyz);
-  if (hide) return vec4(0.0, 0.0, 2.0, 1.0);
-  return vec4(ndc / wsum, 2.0 * vLensDepth - 1.0, 1.0);
+  vec2 q = lensReach(mv.xyz, front ? lensHalf * lensG(z) : z * lensHalf * lensFar);
+  vec2 least = 0.04 * lensHalf;
+  vLensDir = vec4(mv.xyz, atan(mv.x, z)); vLensP = fishAngles(mv.xyz);
+  vLensDepth = (r - lensRange.x) / (lensRange.y - lensRange.x);
+  // too close, or behind you and not in the picture yet
+  if (r < lensRange.x || any(lessThan(front ? abs(q) : q, least))) { vLensSign = vec2(0.0); return vec4(0.0, 0.0, 2.0, 1.0); }
+  vLensSign = vec2(q.x < 0.0 ? -1.0 : 1.0, q.y < 0.0 ? -1.0 : 1.0); // (crossed rays: see lensOne)
+  float w = abs(q.y);
+  return vec4(mv.x * (w / q.x), vLensSign.y * mv.y, (2.0 * vLensDepth - 1.0) * w, w);
 }
 `;
 
@@ -343,7 +397,9 @@ const groundGeo = (() => {
   g.computeBoundingSphere();
   return g;
 })();
-const skyGeo = new THREE.PlaneGeometry(2, 2);
+// The sky and the earth fill the screen with one big triangle. Two triangles making a rectangle meet
+// along the screen's diagonal, and on some graphics cards that showed as a thin line across the sky.
+const skyGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 function makeWorld(id, look) {
   const group = new THREE.Group(), colliders = []; // { min: Vector3, max: Vector3 }
   const lens = (mat, extra) => lensify(mat, extra, lensUniforms, look.glsl, id);
@@ -375,11 +431,9 @@ let world = null; // the place you're in
 const SKY_R = 4500;
 const skyUniforms = {
   skyG: { value: new THREE.Vector2(1, 1) },     // the lens at SKY_R, x and y
-  skyHalf: { value: new THREE.Vector2(1, 1) },
   skyRot: { value: new THREE.Matrix3() },
-  skyW: { value: new THREE.Vector3(1, 0, 0) }, // the mix of lenses (see lensW)
-  skyLL: { value: new THREE.Vector2(1, 1) },
-  skyFE: { value: new THREE.Vector2(1, 1) },
+  lensW: lensUniforms.lensW, lensLL: lensUniforms.lensLL, lensFE: lensUniforms.lensFE,
+  lensFar: lensUniforms.lensFar, lensHalf: lensUniforms.lensHalf,
 };
 // a pixel's direction in the world for the sphere lens (sky and ground backdrop)
 const SPHERE_PIX = /* glsl */`
@@ -400,32 +454,25 @@ const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
     varying vec2 vNdc;
     void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform vec2 skyG, skyHalf;
+    uniform vec2 skyG;
     uniform mat3 skyRot;
-    uniform vec3 skyW;
-    uniform vec2 skyLL, skyFE;
+    ${LENS_UNMIX}
     ${SPHERE_PIX}
     ${glsl}
     varying vec2 vNdc;
-    vec3 skyColor(vec3 sph) {
+    void main() {
       vec3 c = wHaze(vec3(0.0, 0.0, -1.0));
-      bool sphere = sph.x > 0.5;
-      if (sphere || (abs(skyG.x) > 1e-6 && abs(skyG.y) > 1e-6)) { // (crossed rays come in with g < 0: flipped)
-        vec3 d = sphere ? spherePix(vNdc, sph, skyRot)
-          : skyRot * vec3(vNdc.x * skyHalf.x * skyG.x, vNdc.y * skyHalf.y * skyG.y, -${SKY_R.toFixed(1)});
-        c = wSky(normalize(d));
+      if (lensW.x >= 1.0) {
+        if (abs(skyG.x) > 1e-6 && abs(skyG.y) > 1e-6) // (crossed rays come in with g < 0: flipped)
+          c = wSky(normalize(skyRot * vec3(vNdc * lensHalf * skyG, -${SKY_R.toFixed(1)})));
+      } else {
+        // an angle lens, or partway to or from one: the sky bends along with everything else
+        c = wSky(normalize(lensW.y >= 1.0 ? spherePix(vNdc, vec3(1.0, lensLL), skyRot)
+          : lensW.z >= 1.0 ? spherePix(vNdc, vec3(2.0, lensFE), skyRot) : skyRot * unmix(vNdc)));
         // a fisheye pixel more than 180° from straight ahead has no direction of its own (it would
         // show the world a second time), so it's the page's dark instead
-        if (fishOut(vNdc, sph)) c = ${linHex(0x14161a)};
+        if (fishOut(vNdc, vec3(2.0, lensFE))) c = mix(c, ${linHex(0x14161a)}, smoothstep(0.5, 1.0, lensW.z));
       }
-      return c;
-    }
-    void main() {
-      // while switching lenses, the old lens's sky fades into the new one's
-      vec3 c = vec3(0.0);
-      if (skyW.x > 0.001) c += skyW.x * skyColor(vec3(0.0, 1.0, 1.0));
-      if (skyW.y > 0.001) c += skyW.y * skyColor(vec3(1.0, skyLL));
-      if (skyW.z > 0.001) c += skyW.z * skyColor(vec3(2.0, skyFE));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -440,9 +487,9 @@ const behind = (mat) => { const m = new THREE.Mesh(skyGeo, mat); m.renderOrder =
 const earthUniforms = {
   earthG: { value: new THREE.Vector2(0, 0) },   // the lens at the eye plane, x and y
   earthDG: { value: new THREE.Vector2(0, 0) },  // and how fast it changes with depth there
-  earthHalf: { value: new THREE.Vector2(1, 1) },
   earthWorld: { value: new THREE.Matrix4() },
-  earthSphere: { value: new THREE.Vector3(0, 1, 1) }, // the lat-long sphere lens (see lensSphere)
+  lensW: lensUniforms.lensW, lensLL: lensUniforms.lensLL, lensFE: lensUniforms.lensFE,
+  lensFar: lensUniforms.lensFar, lensHalf: lensUniforms.lensHalf,
 };
 const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
   uniforms: earthUniforms, depthTest: true, depthWrite: true,
@@ -450,20 +497,26 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
     varying vec2 vNdc;
     void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform vec2 earthG, earthDG, earthHalf;
+    uniform vec2 earthG, earthDG;
     uniform mat4 earthWorld;
-    uniform vec3 earthSphere;
+    ${LENS_UNMIX}
     ${SPHERE_PIX}
     ${glsl}
     varying vec2 vNdc;
     void main() {
-      // The sphere lens's rays all start at your eye, above the ground. There the earth is only a
-      // backdrop: the ground painted flat, behind everything, filling the spots right below you and
-      // straight behind you that the sphere can't draw as triangles.
-      bool sphere = earthSphere.x > 0.5;
-      if (sphere) {
-        vec3 sd = spherePix(vNdc, earthSphere, mat3(earthWorld));
-        if (sd.y > -1e-4 || fishOut(vNdc, earthSphere)) discard;
+      // Partway between kinds of lens the rays start partway between their starts.
+      vec4 start = earthWorld * vec4(lensW.x * vNdc * lensHalf * earthG, -${NEAR.toFixed(3)}, 1.0);
+      vec3 far = vec3(0.0); // where the pixel looks, far out
+      if (lensW.x < 1.0) far = lensW.y >= 1.0 ? spherePix(vNdc, vec3(1.0, lensLL), mat3(1.0))
+        : lensW.z >= 1.0 ? spherePix(vNdc, vec3(2.0, lensFE), mat3(1.0)) : unmix(vNdc);
+      // a hair above the surface counts, so no sliver shows where the real surface is clipped
+      if (start.y >= wFloorY(start.xyz) + 0.02) {
+        // An angle lens's rays all start at your eye, above the ground. There the earth is only a
+        // backdrop: the ground painted flat, behind everything, filling the spots right below you
+        // and straight behind you that the sphere can't draw as triangles.
+        if (lensW.x >= 1.0) discard;
+        vec3 sd = mat3(earthWorld) * far;
+        if (sd.y > -1e-4 || (lensW.z >= 1.0 && fishOut(vNdc, vec3(2.0, lensFE)))) discard;
         vec4 eye = earthWorld * vec4(0.0, 0.0, 0.0, 1.0);
         vec2 q;
         vec3 k = wBackdrop(eye.xyz, sd, q);
@@ -473,10 +526,9 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
         gl_FragDepth = 1.0;
         return;
       }
-      vec4 start = earthWorld * vec4(vNdc.x * earthHalf.x * earthG.x, vNdc.y * earthHalf.y * earthG.y, -${NEAR.toFixed(3)}, 1.0);
-      // a hair above the surface counts, so no sliver shows where the real surface is clipped
-      if (start.y >= wFloorY(start.xyz) + 0.02) discard;
-      vec3 dir = mat3(earthWorld) * vec3(vNdc.x * earthHalf.x * earthDG.x, vNdc.y * earthHalf.y * earthDG.y, -1.0);
+      vec2 lean = vNdc * lensHalf * earthDG;
+      if (lensW.x < 1.0) lean = lensW.x * (lean - vNdc * lensHalf * lensFar) + far.xy / max(-far.z, 0.05);
+      vec3 dir = mat3(earthWorld) * vec3(lean, -1.0);
       vec3 c = abs(dir.y) < 1e-5 ? wCut(start.xyz) : wPlan(start.xz - dir.xz * (start.y / dir.y));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
@@ -486,13 +538,13 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
 
 function updateSky() {
   skyUniforms.skyG.value.set(lutFn(shown, 0)(SKY_R), lutFn(shown, 1)(SKY_R));
-  skyUniforms.skyHalf.value.copy(lensUniforms.lensHalf.value);
+  const { x: fx, y: fy } = skyUniforms.skyG.value;
+  lensUniforms.lensFar.value.set(fx > 0 ? fx / SKY_R : 0, fy > 0 ? fy / SKY_R : 0);
   skyUniforms.skyRot.value.setFromMatrix4(camera.matrixWorld);
   const ex = lutFn(shown, 0)(NEAR), ey = lutFn(shown, 1)(NEAR);
   earthUniforms.earthG.value.set(Number.isFinite(ex) ? ex : 0, Number.isFinite(ey) ? ey : 0);
   const dx = (lutFn(shown, 0)(2 * NEAR) - ex) / NEAR, dy = (lutFn(shown, 1)(2 * NEAR) - ey) / NEAR;
   earthUniforms.earthDG.value.set(Number.isFinite(dx) ? dx : 0, Number.isFinite(dy) ? dy : 0);
-  earthUniforms.earthHalf.value.copy(lensUniforms.lensHalf.value);
   earthUniforms.earthWorld.value.copy(camera.matrixWorld);
 }
 
@@ -682,7 +734,7 @@ addEventListener("keydown", (e) => {
   const field = e.target.closest?.("input, textarea");
   if (field && (field.type !== "range" || e.code.startsWith("Arrow"))) return;
   if (e.code === "KeyF" && !e.repeat) { setMode(player.mode === "walk" ? "fly" : "walk"); return; }
-  if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) { goTo(nextPlace(going ?? world.id)); return; }
+  if ((e.code === "KeyP" || e.code === "KeyN") && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey) { stepLens(e.code === "KeyN" ? 1 : -1); return; }
   if (e.code === "KeyR" && !e.repeat && !e.metaKey && !e.ctrlKey) { resetPlayer(); return; }
   keys.add(e.code);
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
@@ -758,9 +810,9 @@ function updateHint() {
   } else if (!locked) {
     h = "Click the view to look around.";
   } else if (player.mode === "walk") {
-    h = `${kbd("WASD")} walk · ${kbd("Space")} jump · ${kbd("F")} fly · ${kbd("P")} next place · ${kbd("Esc")} free the mouse`;
+    h = `${kbd("WASD")} walk · ${kbd("Space")} jump · ${kbd("F")} fly · ${kbd("P")} ${kbd("N")} previous, next lens · ${kbd("Esc")} free the mouse`;
   } else {
-    h = `${kbd("WASD")} fly · ${kbd("Space")}/${kbd("Ctrl")} up and down · ${kbd("Shift")} fast · ${kbd("F")} walk · ${kbd("P")} next place`;
+    h = `${kbd("WASD")} fly · ${kbd("Space")}/${kbd("Ctrl")} up and down · ${kbd("Shift")} fast · ${kbd("F")} walk · ${kbd("P")} ${kbd("N")} previous, next lens`;
   }
   $("hint").innerHTML = h;
 }
@@ -835,6 +887,14 @@ for (const p of PRESETS) {
     else lines.push("M8 10a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M8 10H26", "M17 1V19", "M11 4Q17 8 23 4", "M11 16Q17 12 23 16");
     b.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 34 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="${lines.join("")}"/></svg>`);
   }
+}
+
+// the lens before or after the one in use, around and around; from a lens of your own, the one after
+// or before the last one you picked
+let lastChip = 0;
+function stepLens(by) {
+  const chips = [...chipsEl.children], on = chips.findIndex((b) => b.classList.contains("is-on"));
+  chips[((on < 0 ? lastChip : on) + by + chips.length) % chips.length].click();
 }
 
 function activeAxis() { return state.split ? state.active : "x"; }
@@ -916,6 +976,7 @@ function syncPanel() {
   const on = chipsEl.querySelector(".is-on");
   if (on && on !== shownChip && chipsEl.scrollWidth > chipsEl.clientWidth) chipsEl.scrollTo({ left: on.offsetLeft - (chipsEl.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
   shownChip = on;
+  if (on) lastChip = [...chipsEl.children].indexOf(on);
   const ss = sensorSpread();
   $("sRow").classList.toggle("pv-na", !ss);
   if (ss) { $("s").value = 2 * ss.A; $("sVal").textContent = ss.A < 1e-9 ? "a point (your eye)" : fmtD(2 * ss.A); }
@@ -1490,18 +1551,13 @@ function frame(now) {
   if (state.sphere && state.fish) lensUniforms.lensSphere.value.set(2, ...fishHalf());
   else lensUniforms.lensSphere.value.set(state.sphere ? 1 : 0, THREE.MathUtils.degToRad(state.aw / 2), THREE.MathUtils.degToRad(state.ah / 2));
   stepKindMorph(now);
-  skyUniforms.skyW.value.copy(lensUniforms.lensW.value);
-  skyUniforms.skyLL.value.copy(lensUniforms.lensLL.value);
-  skyUniforms.skyFE.value.copy(lensUniforms.lensFE.value);
   camera.updateMatrixWorld();
   updateSky();
   renderInset();
-  // the ground painted behind follows whichever lens the blend is closer to
-  earthUniforms.earthSphere.value.copy(kindSph(mainKind()));
   const newShadows = placeSun();
   renderer.shadowMap.needsUpdate = newShadows; // for the main view; the side view reuses it
   // the f(z) lenses only see what's in front of you
-  const flatOnly = lensUniforms.lensW.value.x > 0.999, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  const flatOnly = lensUniforms.lensW.value.x >= 1, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
   skipBlocks((b) => flatOnly && !newShadows && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius);
   renderer.render(scene, camera);
   if (swap) swapNow();
@@ -1511,7 +1567,7 @@ function frame(now) {
 }
 const skipBlocks = (skip) => { for (const m of world.blocks) m.visible = !skip(m.userData.ball); };
 let wasMorphing = false;
-// Switching between kinds of lens (an f(z) lens, lat-long, fisheye) blends from the mix on screen
+// Switching between kinds of lens (an f(z) lens, lat-long, fisheye) bends from the mix on screen
 // to all of the new kind, over the same time the f(z) lenses morph in (see lensProject). Within
 // one kind the lens changes as its sliders move.
 const kindFrom = new THREE.Vector3(1, 0, 0);
