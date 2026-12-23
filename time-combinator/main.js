@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798001469";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798001469";
-import { LEVELS } from "./levels.js?v=1798001469";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798002071";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798002071";
+import { LEVELS } from "./levels.js?v=1798002071";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -479,7 +479,7 @@ function showFailure(s, attempted, before) {
     const first = Math.max(0, s.cycle.findIndex((c) => c[k]));
     sims = s.cycle.map((_, i) => simulate(L, attempted.tapes, s.cycle[(first + i) % s.cycle.length]));
     refs = sims.map((_, i) => sims[(i + 1) % sims.length]);
-    line = s.cycle.some((c) => !c[k]) ? `If ${lifeName(k)} misses the portal, you never come back. But then nothing stops it, so it makes it after all.`
+    line = s.cycle.some((c) => !c[k]) ? `${LifeName(k)} misses the portal, so you could never have come back.`
       : `${LifeName(k)} does something different every time round, so the loop never settles.`;
   } else {
     // where it was meant to go: what it did last time the loop held, or for you, what you just played
@@ -1113,7 +1113,7 @@ function showClock(turn) {
   const now = performance.now(), el = $("clock");
   if (turn !== watch.to) {
     const back = turn < watch.to, far = watch.to - turn;
-    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: back && far > 1 ? Math.min(900, 350 + far * 30) : 130 });
+    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? Math.min(900, 350 + far * 30) : 130 });
     el.classList.toggle("back", back && far > 1);
   }
   const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
@@ -1276,7 +1276,7 @@ function render() {
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
-  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door") drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
+  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w = s * .8, h = s * .24, top = y + s * .7;
