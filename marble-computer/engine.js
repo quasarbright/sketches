@@ -282,8 +282,9 @@ export class Sim {
   }
   // can a pusher shove a marble back out of p? Only along a straight track.
   gives(p) { const [x, z] = DIRS[p.dir], q = this.design.at(p.x - x, p.y, p.z - z); return SHOVES.has(q?.kind) && q.dir === p.dir; }
-  // someone clicked a switch
+  // someone clicked a switch, or a source that only drops when it's told to
   press(id) {
+    if (this.design.parts.get(id)?.kind === "source") { this.owed.set(id, (this.owed.get(id) ?? 0) + 1); return; }
     if (!this.flipped.delete(id)) this.flipped.add(id);
     this.pressed.push(id);
   }

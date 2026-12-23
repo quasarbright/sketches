@@ -3,7 +3,7 @@
 export const PARTS = [
   { kind: "track", name: "Track", key: "1", does: "Rolls marbles the way it points. Click and drag to lay a path." },
   { kind: "ramp", name: "Ramp", key: "2", does: "Rolls marbles down one y-level. Drag to build a slope: down from where you start, or up if you start on the floor." },
-  { kind: "source", name: "Source", key: "3", does: "Drops marbles out of the bottom, on repeat, once, or when its cord is pulled. Select it to choose." },
+  { kind: "source", name: "Source", key: "3", does: "Drops marbles out of the bottom, on repeat, once, or when you click it or pull its cord. Select it to choose." },
   { kind: "lever", name: "Lever", key: "4", does: "Its flap shoves a marble out the open side and ends up covering that side, so the next one goes the other way." },
   { kind: "gate", name: "Gate", key: "5", does: "A seesaw. Marbles that drop on it roll off the low side. One that rolls in from the low side tips it over." },
   { kind: "plate", name: "Plate", key: "6", does: "Track with a plate in it. A marble rolls over the plate and pulls its cord." },

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Design, Sim, KINDS, DIRS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { counter, liftCounter, adder, multiplier, gym, GYM, EXAMPLES } from "./examples.js";
+import { counter, liftCounter, marbleCounter, marbleAdder, jars, adder, multiplier, gym, GYM, EXAMPLES } from "./examples.js";
 
 const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
 const number = (sim, levers) => levers.reduce((n, l, i) => n + (sim.bit(l) << i), 0);
@@ -385,4 +385,26 @@ test("the gym's signs are true", () => {
   const last = watch(13, 14).lawn.balls; assert.ok(Math.abs(last[0].vz) > 4 * Math.abs(last[0].vx) && Math.abs(last[1].vx) > 4 * Math.abs(last[1].vz), "the one going right goes forward now");
   v = balls(14, 40); assert.ok(v.every((q) => q.every((b) => b[2] >= 0 && b[0] < 4)));
   let hits = 0; watch(15, 60, (q) => { hits += q.lawn.shoves.length; }); assert.ok(hits > 3, `${hits}`);
+});
+
+const row = (d) => kind(d, "lever").sort((a, b) => b.x - a.x), worth = (s, d) => row(d).reduce((n, l, i) => n + (s.bit(l) << i), 0);
+test("the marble counter counts every marble, whatever the pace", () => {
+  for (const every of [1, 2, 3, 5, 8, 16]) {
+    const d = marbleCounter(); kind(d, "source")[0].every = every; const s = new Sim(d);
+    for (let i = 0; i < 150; i++) s.step();
+    kind(d, "source")[0].every = "cord"; s.owed.clear(); const n = s.nextId - 1; finish(s);
+    assert.equal(worth(s, d), n % 32, `${every}`); assert.equal(s.lawn.balls.length, 0);
+  }
+});
+test("the marble adder adds every pair, with the marbles dropped at any moment and in any order", () => {
+  let seed = 7; const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
+  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) for (let go = 0; go < 12; go++) {
+    const d = marbleAdder(), s = new Sim(d), when = jars(d, a, b).map((id) => [id, go ? rnd(go * 3) : 0]);
+    for (let i = 0; i < 40; i++) { for (const [id, t] of when) if (t === i) s.press(id); s.step(); }
+    finish(s); assert.equal(worth(s, d), a + b, `${a}+${b} ${JSON.stringify(when)}`); assert.equal(s.lawn.balls.length, 0); assert.equal(s.marbles.length, 0);
+  }
+  // clicking on: it keeps adding
+  const d = marbleAdder(), s = new Sim(d); let sum = 0;
+  for (let i = 0; i < 600; i++) { if (rnd(4) === 0) { const p = kind(d, "source")[rnd(6)]; s.press(p.id); sum += 1 << (-p.x / 2); } s.step(); }
+  finish(s); assert.equal(worth(s, d), sum % 16);
 });
