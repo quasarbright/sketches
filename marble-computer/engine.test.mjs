@@ -1,8 +1,8 @@
 // node --test marble-computer/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Design, Sim, KINDS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
-import { counter, liftCounter, adder, multiplier, EXAMPLES } from "./examples.js";
+import { Design, Sim, KINDS, DIRS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
+import { counter, liftCounter, adder, multiplier, gym, GYM, EXAMPLES } from "./examples.js";
 
 const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
 const number = (sim, levers) => levers.reduce((n, l, i) => n + (sim.bit(l) << i), 0);
@@ -78,11 +78,12 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch", "lift", "lift", "lift", "note", "note"];
   for (let round = 0; round < 80; round++) {
-    const d = new Design();
+    let d = new Design();
     for (let i = 0; i < 125; i++) {
       const y = rnd(6), k = kinds[rnd(kinds.length)];
       d.add(k, rnd(6), y, rnd(6), k === "source" ? { every: 1 + rnd(4) } : k === "pad" ? { tx: rnd(7) - 3, ty: 1 + rnd(5), tz: rnd(5) - 2 } : KINDS[k].turns ? { dir: rnd(4) } : {});
     }
+    d = Design.from(JSON.parse(JSON.stringify(d)));
     const ids = [...d.parts.keys()];
     for (let i = 0; i < 8; i++) d.toggleCord(ids[rnd(ids.length)], ids[rnd(ids.length)]);
     const s = new Sim(d), twin = new Sim(Design.from(JSON.parse(JSON.stringify(d))));
@@ -97,9 +98,14 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
       for (const c of new Set(cells)) {
         const n = cells.filter((x) => x === c).length, k = d.at(...c.split(",").map(Number))?.kind;
         assert.ok(n <= ({ track: 2, plate: 2, stopper: 2, note: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
-        assert.ok(!BLOCK.has(k), `inside a ${k}`);
+        assert.ok(k === "source" || !BLOCK.has(k), `inside a ${k}`);
       }
+      const walled = (c) => { const p = d.at(...c); return ["track", "plate", "stopper", "lever", "gate"].includes(p?.kind) && p; };
       for (const m of s.marbles) if (m.seg.kind === "roll") {
+        // it goes out of a side that's open, and in at one
+        const way = DIRS.findIndex(([x, z]) => x === m.seg.to[0] - m.seg.from[0] && z === m.seg.to[2] - m.seg.from[2]), out = walled(m.seg.from), into = walled(m.seg.to);
+        if (out) assert.ok(d.sides(out)[way], `out through the wall of a ${out.kind}`);
+        if (into && m.seg.to[1] === m.seg.from[1]) assert.ok(d.sides(into)[(way + 2) % 4], `in through the wall of a ${into.kind}`);
         const [dx, dy, dz] = m.seg.to.map((v, i) => v - m.seg.from[i]);
         assert.ok(Math.abs(dx) + Math.abs(dz) <= 1 && dy >= -1 && (dy <= 0 || (dy === 1 && !dx && !dz)));
       }
@@ -252,9 +258,23 @@ test("walls stop a marble on a track, and pushers send it back", () => {
   const w = line("wall"); run(w, 30); assert.equal(w.marbles[0].x, 5); assert.ok(w.done);
   const b = line("bumper"), xs = [];
   for (let i = 0; i < 40; i++) { b.step(); xs.push(b.marbles[0]?.x); }
-  assert.ok(xs.includes(5) && xs.lastIndexOf(1) > xs.indexOf(5), xs.join());
-  // it rolls back, stops at the far wall, turns around there and comes back again
-  assert.ok(xs.join("").includes("54321"), xs.join());
+  // back one cell, and then the track brings it forward again
+  assert.ok(xs.join("").includes("55455455"), xs.join()); assert.ok(!xs.includes(2));
+  // on one piece of track there's nowhere to go back to
+  const d = new Design(); d.add("track", 0, 0, 0, { dir: EAST }); d.add("bumper", 1, 0, 0); d.add("source", 0, 2, 0, once);
+  const s = new Sim(d); let hits = 0;
+  for (let i = 0; i < 20; i++) { s.step(); hits += s.shoves.filter((q) => !q.age).length; if (i > 3) assert.equal(s.marbles[0].x, 0); }
+  assert.ok(hits > 10);
+});
+
+test("nothing gets into a source: marbles land on its lid and stop at its side", () => {
+  const d = new Design();
+  d.add("source", 0, 2, 0, { every: "cord" }); d.add("source", 0, 6, 0, once); d.add("track", -1, 2, 0, { dir: EAST }); d.add("source", -1, 4, 0, once);
+  const s = new Sim(d); run(s, 20);
+  assert.deepEqual(s.marbles.map((m) => [m.x, m.y]).sort(), [[-1, 2], [0, 3]]);
+  // an old machine that threw marbles into one still works
+  const old = new Design(); old.add("source", 3, 5, 0, { every: "cord" }); old.add("track", 3, 2, 0); const p = old.add("pad", 0, 0, 0, { tx: 3, ty: 5, tz: 0 });
+  assert.equal(Design.from(old.toJSON()).parts.get(p.id).ty, 2);
 });
 
 test("only the panel a marble touches comes out, and two sides can be hit in the same beat", () => {
@@ -335,4 +355,34 @@ test("going back a beat and on again gives exactly the same machine", () => {
       s.step(); if (back < 119 && (back + 1) % 30 !== 8) assert.equal(look(), kept[back + 1][1], x.id);
     }
   }
+});
+
+test("the gym's signs are true", () => {
+  const all = gym(), signs = GYM.map(([text]) => text);
+  assert.deepEqual(kind(all, "label").map((l) => l.text), signs); assert.ok(signs.every((t) => t.length <= 80));
+  // each one alone, watched for a while
+  const watch = (i, beats, look) => {
+    const d = new Design(); GYM[i][1]((k, ...a) => d.add(k, ...a), (a, b) => d.toggleCord(a.id, b.id));
+    const s = new Sim(d); for (let n = 0; n < beats; n++) { s.step(); look?.(s, n); } return s;
+  };
+  let s, seen = [];
+  watch(4, 40, (q) => seen.push(q.marbles[0].x)); assert.ok(seen.join("").includes("33233233"));
+  assert.equal(watch(5, 60).blocked.size, 1);
+  s = watch(1, 60); assert.ok(s.blocked.size === 1 && s.marbles.length > 4, `${s.marbles.length}`);
+  const falls = (x) => { const ys = []; watch(0, 12, (q) => { const m = q.marbles.find((o) => o.seg.kind === "fall" && o.x === x); if (m) ys.push(m.seg.from[1] - m.seg.to[1]); }); return ys; };
+  assert.deepEqual(falls(0), [1, 3, 5]); assert.deepEqual(falls(4).slice(0, 2), [2, 4]);
+  seen = []; watch(6, 200, (q) => { for (const m of q.marbles) if (m.seg.kind === "roll" && m.x === 2 && m.z === 0) seen.push(m.seg.from[0]); });
+  assert.ok(seen.length > 20 && seen.slice(6).every((x, i, a) => !i || x !== a[i - 1]), seen.join());
+  let most = 0, through = 0; watch(7, 100, (q) => { const n = q.marbles.filter((m) => m.x > 0 && m.x < 4).length; most = Math.max(most, n); through += q.sunk.length; }); assert.ok(most <= 3 && through > 12, `${most} ${through}`);
+  through = 0; watch(2, 60, (q) => { through += q.sunk.length; }); assert.ok(through > 5);
+  s = watch(3, 80); assert.equal(s.stuck.size, 1); assert.equal(s.blocked.size, 1);
+  watch(8, 60, (q) => { const l = kind(q.design, "lamp"); assert.equal(q.lit(l[0]), q.lit(l[1])); });
+  watch(9, 60, (q) => { assert.ok(!q.lit(kind(q.design, "lamp")[0])); });
+  s = watch(10, 30); assert.deepEqual(s.marbles.map((m) => m.y), [1, 1]);
+  s = watch(11, 30); assert.deepEqual(s.marbles.map((m) => [m.x, m.y]).sort(), [[3, 1], [3, 2]]);
+  const balls = (i, beats) => { const v = []; watch(i, beats, (q) => { v.push(q.lawn.balls.map((b) => [b.x, b.z, b.vx, b.vz])); }); return v; };
+  let v = balls(12, 30); assert.ok(v.some((q) => q.length === 2 && q[0][2] > 0.3) && v.some((q) => q.length === 2 && q.some((b) => b[0] < 3 && b[2] < -0.2) && q.some((b) => b[0] > 3 && b[2] > 0.2)), "both turn around");
+  const last = watch(13, 14).lawn.balls; assert.ok(Math.abs(last[0].vz) > 4 * Math.abs(last[0].vx) && Math.abs(last[1].vx) > 4 * Math.abs(last[1].vz), "the one going right goes forward now");
+  v = balls(14, 40); assert.ok(v.every((q) => q.every((b) => b[2] >= 0 && b[0] < 4)));
+  let hits = 0; watch(15, 60, (q) => { hits += q.lawn.shoves.length; }); assert.ok(hits > 3, `${hits}`);
 });
