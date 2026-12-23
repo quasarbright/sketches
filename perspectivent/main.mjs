@@ -76,6 +76,7 @@ const lensUniforms = {
   lensW: { value: new THREE.Vector3(1, 0, 0) },
   lensLL: { value: new THREE.Vector2(1, 1) },
   lensFE: { value: new THREE.Vector2(1, 1) },
+  lensLine: { value: new THREE.Vector4(0, 1, 1, 0) }, // a straight lens: g = x + y z, and the depth z w + y (see lineLens)
   lensFar: { value: new THREE.Vector2(0, 0) }, // how much wider the f(z) lens gets per meter, very far out (the sky)
 };
 
@@ -250,12 +251,30 @@ vec4 lensProject(vec4 mv) {
 // before the ground ends 4 km out, so no edge shows, from the ground or from high up.
 const linHex = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
 const NO_HAZE = "vec3 wHaze(vec3 d) { return vec3(0.0); } float wHazeAmt(vec3 p, vec3 eye) { return 0.0; }"; // the About's little scene
+// A straight f(z) (perspective, orthographic and everything between) is an ordinary projection the
+// card can do by itself. The full version above writes each pixel's depth in the shader, and then the
+// card has to paint every surface, hidden or not. This one leaves depth to the card, which skips what's
+// hidden, so a long row of gates costs about as much as the first one. See lineLens for when it's used.
+function lensifyLine(sh, glsl) {
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nuniform float lensOn;\nuniform vec2 lensHalf;\nuniform vec4 lensLine;\nvarying vec3 vHazeW;")
+    .replace("#include <project_vertex>",
+      "vec4 pvHw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\npvHw = instanceMatrix * pvHw;\n#endif\nvHazeW = (modelMatrix * pvHw).xyz;\n" +
+      THREE.ShaderChunk.project_vertex.replace("gl_Position = projectionMatrix * mvPosition;",
+        "gl_Position = lensOn < 0.5 ? projectionMatrix * mvPosition : vec4(mvPosition.xy / lensHalf, lensLine.w - lensLine.z * mvPosition.z, lensLine.x - lensLine.y * mvPosition.z);"));
+  sh.fragmentShader = sh.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vHazeW;\n" + glsl)
+    .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + FAR_HAZE);
+}
+// the far haze (see worlds/), after the color space conversion so it converts too
+const FAR_HAZE = "gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(wHaze(normalize(vHazeW - cameraPosition)), 1.0)).rgb, wHazeAmt(vHazeW, cameraPosition));\n";
 function lensify(mat, extra, uniforms = lensUniforms, glsl = NO_HAZE, id = "") {
   // three.js caches compiled programs by onBeforeCompile's source text, which is the same for
   // every material here, so materials with extra shader code need their own key
   mat.customProgramCacheKey = () => `lens:${id}:` + (extra ? extra.toString() : "");
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
+    if (mat.defines?.PV_LINE) { lensifyLine(sh, glsl); if (extra) extra(sh); return; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\n" + LENS_PARS + "varying vec3 vHazeW;")
       .replace("#include <project_vertex>",
@@ -282,8 +301,7 @@ function lensify(mat, extra, uniforms = lensUniforms, glsl = NO_HAZE, id = "") {
         + " if (abs(atan(dd.x, -dd.z) - vLensDir.w) * max(length(dd.xz), 0.05) > 0.06) discard; }")
       .replace("#include <dithering_fragment>",
         "#include <dithering_fragment>\n"
-        // the far haze (see worlds/), after the color space conversion so it converts too
-        + "gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(wHaze(normalize(vHazeW - cameraPosition)), 1.0)).rgb, wHazeAmt(vHazeW, cameraPosition));\n"
+        + FAR_HAZE
         + "gl_FragDepth = vLensDepth < -0.5 ? gl_FragCoord.z : clamp(vLensDepth, 0.0, 1.0);");
     if (extra) extra(sh);
   };
@@ -326,6 +344,7 @@ const state = {
 };
 // what's currently on the GPU, possibly mid-morph between two lenses
 const shown = new Float32Array(LUT.N * 2);
+let lutVersion = 0; // goes up when the lens on screen changes
 // How wide the f(z) lens looks at the sky (H·g(z) / z very far out, across and up). While lenses
 // change, the sky slides by angle: 1.1^z reaches so wide out there that even a trace of it in the
 // mix would throw the whole sky away in the first frame.
@@ -355,7 +374,7 @@ function uploadShown() {
     lutData[4 * i] = shown[2 * i];
     lutData[4 * i + 1] = shown[2 * i + 1];
   }
-  lutTex.needsUpdate = true;
+  lutTex.needsUpdate = true; lutVersion++;
 }
 // the view's half height on screen, sliding with the lens while it morphs (state.H is where it's going)
 let shownH = 1.4;
@@ -418,7 +437,11 @@ const groundGeo = (() => {
 const skyGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 function makeWorld(id, look) {
   const group = new THREE.Group(), colliders = []; // { min: Vector3, max: Vector3 }
-  const lens = (mat, extra) => lensify(mat, extra, lensUniforms, look.glsl, id);
+  const w = { id, look, group, mats: new Set(), line: false };
+  const lens = (mat, extra) => { // (some arrive later, like the train tracks' signs)
+    w.mats.add(mat); if (w.line) mat.defines = { ...mat.defines, PV_LINE: 1 };
+    return lensify(mat, extra, lensUniforms, look.glsl, id);
+  };
   const groundMat = lens(new THREE.MeshLambertMaterial({ color: 0xffffff }), (sh) => {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
@@ -435,10 +458,14 @@ function makeWorld(id, look) {
   group.add(ground, sky, earth);
   const follow = look.build({ THREE, scene: group, lensify: lens, colliders, mulberry, COURSE, TOWER, fine, mergeGeometries, renderer, groundGeo, id });
   group.traverse((o) => { o.frustumCulled = false; }); // three.js would cull for its own camera, not the lens
+  // blocks that can be skipped when they're out of view
   const blocks = [];
-  group.traverse((o) => { if (o.userData.ball) blocks.push(o); });
-  return { id, look, group, colliders, rounds: look.rounds, ground, sky, earth, follow, blocks,
-    floorAt: look.floorAt ?? (() => 0), start: new THREE.Vector3(...look.start), sunDir: new THREE.Vector3(...look.sunDir).normalize() };
+  group.traverse((o) => {
+    if (o.userData.ball) blocks.push(o);
+  });
+  if (!look.water) ground.renderOrder = 8; // it's behind most things, so it goes after them (see nearFirst)
+  return Object.assign(w, { colliders, rounds: look.rounds, ground, sky, earth, follow, blocks,
+    floorAt: look.floorAt ?? (() => 0), start: new THREE.Vector3(...look.start), sunDir: new THREE.Vector3(...look.sunDir).normalize() });
 }
 let world = null; // the place you're in
 
@@ -467,7 +494,7 @@ vec3 spherePix(vec2 ndc, vec3 sph, mat3 rot) {
   return rot * vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
 }`;
 const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
-  uniforms: skyUniforms, depthTest: false, depthWrite: false,
+  uniforms: skyUniforms, depthTest: true, depthWrite: false,
   vertexShader: /* glsl */`
     varying vec2 vNdc;
     void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
@@ -494,8 +521,9 @@ const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
-}));
-const behind = (mat) => { const m = new THREE.Mesh(skyGeo, mat); m.renderOrder = -1; return m; };
+}), 9);
+// drawn after everything solid, so only the pixels nothing else covers are painted
+const behind = (mat, order) => { const m = new THREE.Mesh(skyGeo, mat); m.renderOrder = order; return m; };
 // The earth is solid. Every lens sends its rays out from your eye (a point for a normal camera,
 // a plane the size of the screen for orthographic), always centered on your eye so the eye is in
 // the same place for every lens. Rays that start below the ground are inside the earth, so they
@@ -553,7 +581,7 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
       #include <colorspace_fragment>
       gl_FragDepth = 0.0;
     }`,
-}));
+}), 10);
 
 function updateSky() {
   skyUniforms.skyG.value.set(...farShown.map((f) => THREE.MathUtils.clamp(f * SKY_R / shownH, -1e7, 1e7)));
@@ -1497,17 +1525,26 @@ const panelEl = $("hud");
 let uiScale = 1;
 const dctx = diag.getContext("2d");
 const _size = new THREE.Vector2();
-function renderInset() {
+const insetSeen = { t: -1e9, key: "" };
+const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4();
+// The side view draws the whole place a second time, so it's only drawn when something in it
+// changed, at most 30 times a second, and otherwise a few times a second (petals fall, a cat waves).
+function renderInset(now) {
   if (isBg) return;
+  const key = [world.id, lutVersion, innerWidth, innerHeight, renderer.getPixelRatio(), shownH, ...lensUniforms.lensW.value, state.aw, state.ah, ...camera.matrixWorld.elements].join();
+  if (now - insetSeen.t < (key === insetSeen.key ? 200 : 30)) return;
   const r = diag.getBoundingClientRect();
   if (!r.width || !r.height) return;
   const w = Math.round(r.width), h = Math.round(r.height), pr = renderer.getPixelRatio();
   const cw = Math.round(w * pr), ch = Math.round(h * pr);
   if (cw > renderer.domElement.width || ch > renderer.domElement.height) return;
+  insetSeen.t = now; insetSeen.key = key;
   updateInset(w / h);
   for (const m of fatMats) m.resolution.set(w, h);
   lensUniforms.lensOn.value = 0; world.sky.visible = world.earth.visible = false;
-  skipBlocks((b) => b.center.distanceTo(insetCam.position) - b.radius > insetFog.far); // lost in the haze
+  insetCam.updateMatrixWorld();
+  _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(insetCam.projectionMatrix, insetCam.matrixWorldInverse));
+  skipBlocks((b) => b.center.distanceTo(insetCam.position) - b.radius > insetFog.far || !_frustum.intersectsSphere(b)); // lost in the haze, or out of view
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
   renderer.render(scene, insetCam);
@@ -1547,6 +1584,50 @@ function renderInset() {
 }
 
 /* =====================================================================
+ * the quick way for straight lenses (see lensifyLine)
+ * ===================================================================== */
+// The lens on screen as g = a + b z, the same across and up, positive all the way out. Else null.
+function lineLens() {
+  if (morph || lensUniforms.lensW.value.x < 1) return null;
+  const g = lutFn(shown, 0), h = lutFn(shown, 1), b = (g(101) - g(1)) / 100, a = g(1) - b;
+  if (!(b >= -1e-9) || !(a + b * NEAR > 0)) return null;
+  for (const z of [0.2, 1, 3, 10, 40, 200, 1000, 4000]) {
+    const v = a + b * z;
+    if (!(Math.abs(g(z) - v) < 2e-3 * v) || !(Math.abs(h(z) - v) < 2e-3 * v)) return null;
+  }
+  return [a, b];
+}
+function useLine(w, on) {
+  if (w.line === on) return;
+  w.line = on;
+  for (const m of w.mats) { m.defines = { ...m.defines }; if (on) m.defines.PV_LINE = 1; else delete m.defines.PV_LINE; m.needsUpdate = true; }
+}
+let line = null, lineKey = "";
+const LINE_NEAR = 0.1;
+function pickLine() {
+  const key = morph || lensUniforms.lensW.value.x < 1 ? "" : `${lutVersion}`;
+  if (!key || key !== lineKey) { line = lineLens(); lineKey = key; }
+  useLine(world, !!line);
+  if (!line) return;
+  const [a, b] = line, n = LINE_NEAR, F = LUT.zMax, wn = a + b * n, wF = a + b * F, k = (wF + wn) / (F - n);
+  lensUniforms.lensLine.value.set(a, b, k, -wn - k * n);
+}
+// is a block outside the picture? (straight lenses: the picture's edges are flat planes)
+const _c = new THREE.Vector3();
+function outOfView(ball) {
+  _c.copy(ball.center).applyMatrix4(camera.matrixWorldInverse);
+  const z = -_c.z, r = ball.radius, { x: hx, y: hy } = lensUniforms.lensHalf.value, [a, b] = line;
+  return z < -r || Math.abs(_c.x) - hx * (a + b * z) > r * Math.hypot(1, hx * b) || Math.abs(_c.y) - hy * (a + b * z) > r * Math.hypot(1, hy * b);
+}
+// near blocks first, so what they hide is skipped
+function nearFirst() {
+  for (const m of world.blocks) if (!m.material.transparent) {
+    const d = m.userData.ball.center.distanceTo(camera.position) - m.userData.ball.radius;
+    m.renderOrder = d < 5 ? 0 : Math.min(7, 1 + Math.floor(d / 25));
+  }
+}
+
+/* =====================================================================
  * main loop
  * ===================================================================== */
 function resize() {
@@ -1577,12 +1658,13 @@ function frame(now) {
   stepKindMorph(now);
   camera.updateMatrixWorld();
   updateSky();
-  renderInset();
+  pickLine(); nearFirst();
+  renderInset(now);
   const newShadows = placeSun();
   renderer.shadowMap.needsUpdate = newShadows; // for the main view; the side view reuses it
   // the f(z) lenses only see what's in front of you
   const flatOnly = lensUniforms.lensW.value.x >= 1, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  skipBlocks((b) => flatOnly && !newShadows && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius);
+  skipBlocks((b) => !newShadows && (line ? outOfView(b) : flatOnly && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius));
   renderer.render(scene, camera);
   if (swap) swapNow();
   if (!morphing && morph === null && wasMorphing) syncPanel();
@@ -1625,7 +1707,7 @@ async function ready(id) {
   }
   const w = built.get(id);
   // compile its shaders before it's shown, so the picture never stalls on it
-  if (!w.compiled) { await renderer.compileAsync(w.group, camera, scene); w.compiled = true; }
+  if (!w.compiled) { for (const on of [true, false]) { useLine(w, on); await renderer.compileAsync(w.group, camera, scene); } w.compiled = true; }
   return w;
 }
 function enter(w) {
@@ -1669,16 +1751,16 @@ veil.addEventListener("transitionend", () => { veil.hidden = true; veil.width = 
 // How this device keeps up. When frames take too long the picture gets coarser, and if that isn't
 // enough, the place is left out of the random picks from then on (a link or a tap still opens it).
 const pace = {
-  n: 0, sum: 0, skip: 30,
-  reset() { this.n = this.sum = 0; this.skip = 30; },
+  n: 0, sum: 0, skip: 15,
+  reset() { this.n = this.sum = 0; this.skip = 15; },
   frame(ms) {
     if (document.hidden || going || ms > 400) return;
     if (this.skip-- > 0) return;
     this.sum += ms;
-    if (++this.n < 90) return;
+    if (++this.n < 90 && this.sum < 1200) return; // about a second is enough to tell
     const avg = this.sum / this.n, pr = renderer.getPixelRatio();
     this.n = this.sum = 0;
-    if (avg < 28) { if (slowPlaces().includes(world.id)) store.set("slow", slowPlaces().filter((p) => p !== world.id).join()); this.skip = 1e9; return; }
+    if (avg < 21) { if (slowPlaces().includes(world.id)) store.set("slow", slowPlaces().filter((p) => p !== world.id).join()); this.skip = 300; return; } // fine for now: look again in a while
     if (pr > 1) { renderer.setPixelRatio(Math.max(1, pr * 0.75)); resize(); this.skip = 10; }
     else { if (avg > 34 && !slowPlaces().includes(world.id)) store.set("slow", [...slowPlaces(), world.id].join()); this.skip = 1e9; }
   },
