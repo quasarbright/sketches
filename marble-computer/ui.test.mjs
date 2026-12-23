@@ -572,3 +572,24 @@ test("what the machine stands on grows to stay under it and shrinks back, in eve
   }
   assert.equal(await page.evaluate(() => localStorage.getItem("marble-computer:room")), "workshop");
 });
+
+test("a glow stays around what's lit: nothing far from it gets brighter, in any room", async () => {
+  for (const room of ["playroom", "museum", "workshop"]) {
+    await page.locator('[data-act="rooms"]').click(); await page.locator(`[data-room="${room}"]`).click(); await page.waitForTimeout(700);
+    const [far, lit] = await page.evaluate(async () => {
+      const M = window.marble, d = M.design; let id;
+      if (!d.parts.size) { id = d.add("switch", 0, 0, 0); for (const x of [2, 4]) { d.toggleCord(id.id, d.add("note", x, 0, 0).id); d.toggleCord(id.id, d.add("lamp", x, 0, 2).id); } }
+      M.world.setDesign(d); M.rig.dist = 30; M.rig.target.set(2, 0, 0);
+      const px = async (u) => { const i = await createImageBitmap(await (await fetch(u)).blob()), c = new OffscreenCanvas(i.width, i.height).getContext("2d"); c.drawImage(i, 0, 0); return c.getImageData(0, 0, i.width, i.height); };
+      while (M.world.lit || M.sim.rings.length) M.film(1);
+      const a = await px(M.film(0)); M.sim.press([...d.parts.values()][0].id); M.film(1);
+      let far = 0, lit = false;
+      for (const k of [0.6, 0.7]) {   // the cords, then the notes and the lamps
+        const b = await px(M.film(k)), spots = [...d.parts.values()].map((p) => M.screen(p.x + 0.5, 0.3, p.z + 0.5)), cell = b.height / (2 * M.rig.dist * Math.tan((M.rig.fov * Math.PI) / 360)); lit ||= M.world.lit;
+        for (let y = 0; y < b.height; y += 5) for (let x = 0; x < b.width; x += 5) if (spots.every((s) => Math.hypot(s.x * b.width / innerWidth - x, s.y * b.height / innerHeight - y) > 4 * cell)) { const i = (y * b.width + x) * 4; far = Math.max(far, Math.abs(a.data[i] - b.data[i]), Math.abs(a.data[i + 1] - b.data[i + 1])); }
+      }
+      return [far, lit];
+    });
+    assert.ok(lit); assert.ok(far < 8, `${room}: ${far}`);
+  }
+});

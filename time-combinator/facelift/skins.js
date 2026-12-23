@@ -188,9 +188,9 @@ const lab = {
   name: "Test Lab", light: !DARK, ink: LAB.ink, muted: LAB.muted, page: LAB.page, accent: LAB.accent, scrim: LAB.scrim,
   font: "Outfit", cp: LAB.cp, goal: LAB.goal, danger: LAB.danger, ringOff: .8,
   sets: [
-    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", cable: DARK ? "#0f7d74" : undefined, pale: "#d3fbf5", on: "#5eead4" },
-    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", cable: DARK ? "#3350cf" : undefined, pale: "#dde5ff", on: "#9db5ff" },
-    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", cable: DARK ? "#3c8420" : undefined, pale: "#e4f8d8", on: "#a6ec7f" },
+    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", off: "#123a3c", cable: DARK ? "#0f7d74" : undefined, pale: "#d3fbf5", on: "#5eead4" },
+    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", off: "#1c2a5c", cable: DARK ? "#3350cf" : undefined, pale: "#dde5ff", on: "#9db5ff" },
+    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", off: "#21401a", cable: DARK ? "#3c8420" : undefined, pale: "#e4f8d8", on: "#a6ec7f" },
   ],
   wireOff: 1, green: "#86d95f", meter: labBattery,
   world: {
@@ -243,7 +243,7 @@ const lab = {
       // a plate set flat in the floor with a battery-shaped hollow; with a battery in, the plate lights up
       const on = !!o.power;
       if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
-      R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : DARK ? S.dark : S.pale);
+      R(c, .07, .07, .86, .86, .13, DARK && !on ? S.cable : S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : DARK ? S.off : S.pale);
       for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
       if (on) { labBattery(c, .465, .5, .56, o.power, o.max); return; }
       const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, "#0e1624");

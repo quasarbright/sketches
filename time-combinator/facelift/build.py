@@ -55,7 +55,7 @@ m = m[:a] + '''      const pts = [];
         ctx.beginPath(); ctx.moveTo(...pts[0]);
         for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
         ctx.lineTo(...pts[pts.length - 1]);
-        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .2;
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .27;
         ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.globalAlpha = 1;
@@ -76,11 +76,11 @@ sub('const bt = f ? f.batts?.[i]', 'const bt = g ? g.batts?.[i]')
 sub('const k = t === "lock" ? 0 : f ? f.keys[i]', 'const k = t === "lock" ? 0 : g ? g.keys[i]')
 sub('  drawWires(ctx, L, s, f);\n  // copies', '  drawWires(ctx, L, s, g);\n  // copies')
 sub('    const c = m.c, fx = m.from', '    const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from')
-sub('    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;', '    // stepping through a door that is opening right now: wait a beat, then roll in under it\n    const e = m.late ? Math.pow(k, 2.2) : ease;\n    let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;')
+sub('    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;', '    // stepping through a door that is opening right now: wait a beat, then roll in under it\n    const e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : ease;\n    let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;')
 sub('  const crates = (after.crates || []).map(', '  const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);\n  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;\n  const crates = (after.crates || []).map(')
 # steps: rolling on without a stop while a key is held or in the replay, easing to a stop otherwise
 sub('const STEP_MS = 150;', 'const STEP_MS = 150; let lastAct = 0;\nS.beat = { on: 0, fill: 60, open: 80 };')
-sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };\n  const c0 = wrap ? 0 : rolling ? .4 : .28; S.beat = { on: now + dur * c0, fill: dur * .2, open: dur * .3 };')
+sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };\n  // the light starts as the wheel touches the edge of the plate, and the door is up before the next step\n  const c0 = wrap ? 0 : rolling ? .58 : .38; S.beat = { on: now + dur * c0, fill: dur * (rolling ? .16 : .2), open: dur * (rolling ? .2 : .3) };')
 sub('  const at = now + STEP_MS;', '  const at = now + dur;')
 sub('  const ease = 1 - (1 - k) * (1 - k);', '  const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);')
 # the floor and walls come from the world behind the board
@@ -161,6 +161,9 @@ sub("    drawCopy(ctx, c, x * s, y * s, s, {", "    upTo(y + STAND.at);\n    dra
 sub("  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === \"door\"", "  upTo(Infinity);\n  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === \"door\"")
 # no label peeking out from behind whoever stands on the portal
 sub('t === "portal" ? `t=', 't === "portal" ? onTile.has(i) ? "" : `t=')
+# the part still to come in each row, easier to see on a dark page
+sub('ctx.globalAlpha = .28; ctx.fillRect(xm', 'ctx.globalAlpha = K.light ? .28 : .6; ctx.fillRect(xm')
+sub('K.page + "8c"', 'K.page + (K.light ? "8c" : "4d")')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
