@@ -68,3 +68,21 @@ test("a machine can be changed while marbles are in it", () => {
     }
   }
 });
+
+test("a marble meets a pusher's panel without a jump, after a straight track or a curve, and never goes past it", () => {
+  for (const curve of [false, true]) {
+    const d = new Design();
+    if (curve) { d.add("track", 1, 0, 0, { dir: 1 }); d.add("track", 1, 0, 1, { dir: 0 }); } else d.add("track", 1, 0, 1, { dir: 0 });
+    d.add("track", 2, 0, 1, { dir: 0 }); d.add("bumper", 3, 0, 1); d.add("source", 1, 2, curve ? 0 : 1, { every: "once" });
+    const s = new Sim(d); let last = null, most = 0;
+    for (let i = 0; i < 10; i++) {
+      s.step();
+      for (let k = 0; k <= 20; k++) for (const m of s.marbles) {
+        const p = marbleAt(s, m, k / 20);
+        if (last) assert.ok(Math.hypot(...p.map((v, j) => v - last[j])) < 0.2, `beat ${i} ${k}`);
+        last = p; most = Math.max(most, p[0]);
+      }
+    }
+    assert.ok(Math.abs(most - (3.015 - 0.22)) < 0.01, `${most}`);
+  }
+});

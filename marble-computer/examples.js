@@ -84,6 +84,7 @@ export function adder(a = 5, b = 3) {
     const sources = xs.slice(0, bits).map((x, i) => {
       const on = (n >> i) & 1, g = d.add("gate", x, y, 1, { dir: on ? NORTH : SOUTH });
       tie(d, d.add("switch", x + 1, y, 1, on ? { on: true } : {}), g);
+      d.add("label", x + 1, y + 1, 1, { text: String(1 << i) });   // what it's worth
       return d.add("source", x, y + 1, 1, { every: "cord" });
     });
     d.add("label", xs[bits] + 1, y, 1, { text });
@@ -122,7 +123,7 @@ export function adder(a = 5, b = 3) {
   steps.push([loop("plate", back, 0, 3, NORTH), clear]);
   for (let z = 2; z >= 0; z--) loop("track", back, 0, z, NORTH);
   for (const [p, row] of steps) tie(d, p, ...row);
-  d.add("source", back, 2, 3, { every: "once" });   // it goes around once by itself
+  d.add("source", back, 2, 0, { every: "once" });   // it goes around once by itself
   tie(d, d.add("switch", back + 1, 0, 4), stop);
   d.add("label", back + 2, 0, 4, { text: "Go" });
   return d;

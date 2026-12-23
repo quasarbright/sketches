@@ -24,7 +24,7 @@ const SOUNDS = {
   pad: () => tone(190, 560, 0.16, 0.24),
   clack: () => tone(2100, 1500, 0.03, 0.07, "triangle"),
   plate: () => tone(760, 700, 0.05, 0.16, "triangle"),
-  bumper: () => tone(240, 420, 0.12, 0.26),
+  bumper: (at) => { tone(170, 75, 0.1, 0.42, "sine", at); tone(620, 380, 0.025, 0.12, "triangle", at); },   // a solid thunk
   stopper: () => tone(420, 380, 0.04, 0.14, "triangle"),
   switch: () => tone(900, 500, 0.04, 0.2, "square"),
   lamp: () => tone(1150, 1170, 0.09, 0.09),
@@ -35,9 +35,9 @@ const SOUNDS = {
 // what a beat sounds like: each kind of thing once, however many marbles did it
 export function sound(kind) { if (!muted && ac?.state === "running") SOUNDS[kind]?.(); }
 let thud = 0;
-export function beatSounds(sim) {
+export function beatSounds(sim, seconds) {   // how long a beat takes
   if (muted || !ac || ac.state !== "running") return;
   // a blocked source can go on for as long as the machine runs, so it's quiet and never a rattle
   if (sim.tried.size && ac.currentTime - thud > 0.3) { thud = ac.currentTime; SOUNDS.blocked(); }
-  for (const k of new Set([...sim.passed.map((p) => p.kind), ...[...sim.acted].map((id) => sim.design.parts.get(id)?.kind).filter((k) => k === "lamp"), (sim.lawn.clacks || sim.hits) && "clack"])) SOUNDS[k]?.();
+  for (const k of new Set([...sim.passed.map((p) => p.kind), ...[...sim.acted].map((id) => sim.design.parts.get(id)?.kind).filter((k) => k === "lamp"), (sim.lawn.clacks || sim.hits) && "clack"])) SOUNDS[k]?.(k === "bumper" ? Math.max(0, sim.shoves.find((s) => !s.age)?.at ?? 0) * seconds : 0);
 }

@@ -14,7 +14,7 @@ export const PARTS = [
   { kind: "switch", name: "Switch", key: "0", does: "Click it while the machine runs to pull its cord." },
   { kind: "drain", name: "Drain", key: "", does: "Marbles that roll or fall in are gone." },
   { kind: "wall", name: "Wall", key: "", does: "Marbles stop against it." },
-  { kind: "bumper", name: "Bumper", key: "", does: "Rubber. Marbles bounce off it and roll back the way they came, along straight track or on the floor." },
+  { kind: "bumper", name: "Pusher", key: "", does: "A spring panel on each side. The one a marble touches shoots out and shoves it back, on the floor or at the end of a straight track." },
   { kind: "label", name: "Label", key: "", does: "A sign with your own text. Marbles ignore it." },
 ];
 // parts from older machines. They still work, but can't be added.
