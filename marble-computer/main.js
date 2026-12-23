@@ -1138,8 +1138,8 @@ function frame(now) {
     } else stepping = false;
   }
   if (backing) { t -= step * Math.min(speed, 8); if (t <= 0) wentBack(); dirty = true; }
-  const rolls = (playing || stepping) && !sim.done ? rollers(sim) * Math.min(1, 26 / rig.dist) : 0;
-  if (rolls || rolled) { rolling(rolls, speed / 8); rolled = rolls; }
+  const rolls = (playing || stepping) && !sim.done ? rollers(sim) : 0;
+  if (rolls || rolled) { rolling(rolls, speed / 8, Math.min(1, 26 / rig.dist)); rolled = rolls; }
   if (hoverSoon) { hoverSoon = false; hover(); }
   if (!dirty) return;
   dirty = false;
