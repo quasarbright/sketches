@@ -49,7 +49,7 @@ export const ABOUT = (thumbs) => `
 <p>If two marbles want the same cell, one of them waits.</p>
 
 <div class="section-label">A lever remembers</div>
-<p>A <b>lever</b> has a flap that covers one of its two ways out, so a marble has to take the other one. On its way out it rolls over a plate, and its weight pushes the plate down and throws the flap over behind it. Now the other way is open. The next marble goes to the other side, so the lever remembers whether it has seen an odd or an even number of marbles. That's one bit of memory, and the flap has a 0 painted on one face and a 1 on the other.</p>
+<p>A <b>lever</b> has a flap that covers one of its two ways out, so a marble has to take the other one. It lands on a plate in the middle, and its weight sets off the flap, which swings up, shoves the marble out and comes down on the side it left by. Now the other way is open. The next marble goes to the other side, so the lever remembers whether it has seen an odd or an even number of marbles. That's one bit of memory, and the flap has a 0 painted on one face and a 1 on the other.</p>
 ${dia("split", "Marbles take turns, and each tally counts half of them.")}
 
 <div class="section-label">Counting</div>
@@ -58,14 +58,14 @@ ${dia("count", "The levers and the tally always agree. After 7, everything goes 
 <p>The adder works the same way. It drops a marble on the lever for each 1 in the second number, and the carries sort themselves out.</p>
 
 <div class="section-label">Looking without touching</div>
-<p>A lever always flips, so you can't check what it says without changing it. A <b>gate</b> has a flap too, but no plate to roll over, so marbles don't move it. It only flips when a marble somewhere else pulls a <b>cord</b> tied to it. A <b>trigger</b> is a part that does nothing except pull its cord.</p>
+<p>A lever always flips, so you can't check what it says without changing it. A <b>gate</b> has a flap too, but no plate, so marbles don't move it. It only flips when a marble somewhere else pulls a <b>cord</b> tied to it. A <b>trigger</b> is a part that does nothing except pull its cord.</p>
 ${dia("pull", "Every marble through the trigger on the right flips the gate on the left.")}
 <p>Parts on one cord flip together, so you can think of a cord as one bit that you can read in one place and change in another.</p>
 <p>A gate and a trigger together can set a bit to whatever you want. To set it to 1, send a marble through its gate. If the bit is already 1, you're done. If it's 0, the gate sends the marble on to a trigger that flips it.</p>
 ${dia("write", "The bit starts at 0, and the first marble goes through the trigger. That turns the gate to 1, so from then on the marble goes the other way and leaves it alone.")}
 
 <div class="section-label">Going around again</div>
-<p>Marbles only roll and fall, so a machine would end when they reach the floor. A <b>jump pad</b> throws a marble back up to a cell you choose, which makes a loop. The multiplier uses one: it counts the first number down by one, adds the second number, and throws the marble back to do it again until there's nothing left to count.</p>
+<p>Marbles only roll and fall, so a machine would end when they reach the floor and roll away. A <b>jump pad</b> throws a marble back up to a cell you choose, which makes a loop. The multiplier uses one: it counts the first number down by one, adds the second number, and throws the marble back to do it again until there's nothing left to count.</p>
 
 <div class="section-label">What you can build</div>
 <p>Follow one marble around a machine and its position works like a place in a program. Gates are the ifs, levers and triggers change the memory, and pads jump back to an earlier step. That's enough to run any program that fits in a fixed number of bits: a calculator, a traffic light, a game of tic-tac-toe, or a small processor if you have the patience.</p>

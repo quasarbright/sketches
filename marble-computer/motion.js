@@ -2,16 +2,21 @@
 // path that stays out of the walls. No drawing here, so it can be tested on its own.
 
 import { DIRS } from "./engine.js";
+import { R as RADIUS } from "./lawn.js";
 
-export const RADIUS = 0.22;
-const REST = { ramp: 0.98, lever: 0.52, gate: 0.52, pad: 0.5 };
+export { RADIUS };
+const REST = { ramp: 0.98, lever: 0.41, pad: 0.5 };
 const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
-const SOLID = new Set(["track", "ramp", "lever", "gate", "pad"]);
+const SOLID = new Set(["track", "ramp", "lever", "gate", "pad", "grass"]);
+// on the bottom level, anything a marble would fall out of leaves it on the grass
+const under = (design, c) => { const k = design.at(...c)?.kind; return c[1] === 0 && !SOLID.has(k) ? "grass" : k; };
 const isFall = (m) => m && !m[0] && !m[2];
 
 // Velocities (in cells per beat) at a cell, arriving by the move `a` and leaving by the move `b`.
 // A marble that drops onto something solid stops falling at once; everything else is smooth.
 function through(kind, a, b) {
+  if (kind === "lever") return { arrive: a && isFall(a) ? [0, -1.5, 0] : [0, 0, 0], leave: [0, 0, 0], hit: false };   // it stops on the plate
+  if (kind === "grass" && a) b = isFall(a) ? null : a;
   const solid = SOLID.has(kind);
   if (a && solid && isFall(a)) return { arrive: [0, -1.5, 0], leave: b ? [b[0] * 0.5, kind === "ramp" ? -0.5 : 0, b[2] * 0.5] : [0, 0, 0], hit: true };
   let v;
@@ -27,7 +32,7 @@ const hermite = (p, u, q, v, t) => {
   const s = 1 - t;
   return p * (1 + 2 * t) * s * s + u * t * s * s + q * t * t * (3 - 2 * t) - v * t * t * s;
 };
-const center = ([x, y, z], kind) => [x + 0.5, y + restY(kind), z + 0.5];
+const center = ([x, y, z], kind) => [x + 0.5, y === 0 && !SOLID.has(kind) ? RADIUS : kind === "grass" ? RADIUS : y + restY(kind), z + 0.5];
 
 // ---------- throws ----------
 // A throw is a real ballistic arc: steady sideways, falling at a constant rate. Into a part with
@@ -85,14 +90,30 @@ export function throwPath(design, pad) {
 export const throwHits = (design, pad) => (throwPath(design, pad), throws.get(design).get(pad.id).hits);
 export const arc = (design, pad, u) => along(throwPath(design, pad), u);
 
-// a lever or a gate holds a marble a little to the side it's about to leave by
+// a gate's flap holds a marble a little to the side it's about to leave by
 const ASIDE = 0.13;
 function aside(d, cell, flipped, q) {
   const p = d.at(...cell);
-  if (p?.kind !== "lever" && p?.kind !== "gate") return;
+  if (p?.kind !== "gate") return;
   const [x, z] = DIRS[p.dir], s = flipped.has(p.id) ? -ASIDE : ASIDE;
   q[0] += x * s; q[2] += z * s;
 }
+
+// ---------- the lever ----------
+// A marble rolls onto the plate and it sinks. That lets go of the flap, which comes up from one side,
+// catches the marble and shoves it out the other. The angle goes from FLAT (lying on the side the
+// marble can't take) to a half turn less FLAT, and is worked out from where the marble is, so the two
+// always touch.
+const WAIT = 0.24, LIFT = 0.29, FAR = 0.68;
+export const FLAT = 0.06;
+export const flapWith = (gone, t) => {
+  const rise = FLAT + (LIFT - FLAT) * Math.min(1, t / WAIT) ** 2, push = (x) => 2 * Math.atan(x / RADIUS);
+  if (gone < FAR) return Math.max(rise, push(gone));
+  const u = Math.min(1, (gone - FAR) / (0.97 - FAR));
+  return push(FAR) + (Math.PI - FLAT - push(FAR)) * u * u * (3 - 2 * u);
+};
+// how far a marble that's leaving has gone from the middle of the part it left
+export const gone = (m, at) => Math.hypot(at[0] - m.seg.from[0] - 0.5, at[2] - m.seg.from[2] - 0.5);
 
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {
@@ -115,8 +136,11 @@ export function marbleAt(sim, m, t) {
   const move = s.to.map((v, i) => v - s.from[i]);
   const to = s.to[1] < 0 ? [s.to[0], s.to[1] - 1, s.to[2]] : sim.next(...s.to);
   const next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
-  const from = through(kindAt(s.from), m.came, move), into = through(kindAt(s.to), move, next);
-  const p = [0, 1, 2].map((i) => hermite(a[i], from.leave[i], b[i], into.arrive[i], t));
+  const from = through(under(d, s.from), m.came, move), into = through(under(d, s.to), move, next);
+  // on a lever it waits for the flap to come up and shove it
+  const wait = kindAt(s.from) === "lever" ? WAIT : 0;
+  t = Math.max(0, (t - wait) / (1 - wait));
+  const p = [0, 1, 2].map((i) => hermite(a[i], from.leave[i], b[i], into.arrive[i] * (1 - wait), t));
   if (from.hit && t < 0.36) p[1] += 0.3 * (t / 0.36) * (1 - t / 0.36);   // a little bounce
   return p;
 }

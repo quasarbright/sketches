@@ -8,7 +8,7 @@ const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
 const number = (sim, levers) => levers.reduce((n, l, i) => n + (sim.bit(l) << i), 0);
 const finish = (sim, max = 5000) => { while (!sim.done && sim.beat < max) sim.step(); assert.ok(sim.done, "never finished"); };
 const run = (sim, n) => { for (let i = 0; i < n; i++) sim.step(); };
-const snap = (s) => JSON.stringify([s.beat, s.marbles, [...s.flipped].sort(), [...s.counts]]);
+const snap = (s) => JSON.stringify([s.beat, s.marbles, [...s.flipped].sort(), [...s.counts], s.lawn.balls.map((b) => [b.id, b.x, b.y, b.z])]);
 const once = { every: "once" };
 
 test("a lever sends marbles to alternate sides", () => {
@@ -88,9 +88,9 @@ test("marbles never share a cell, none go missing, and a copy does exactly the s
     const s = new Sim(d), twin = new Sim(Design.from(JSON.parse(JSON.stringify(d))));
     let alive = 0;
     for (let i = 0; i < 200; i++) {
-      const gone = s.marbles.filter((m) => m.y < 0).length, born = s.nextId;
+      const before = new Set(s.lawn.balls.map((b) => b.id)), born = s.nextId;
       s.step(); twin.step();
-      alive += s.nextId - born - gone;
+      alive += s.nextId - born - s.lawn.balls.filter((b) => !before.has(b.id)).length;
       assert.equal(s.marbles.length, alive);
       const cells = s.marbles.filter((m) => !m.fly).map((m) => [m.x, m.y, m.z].join());
       assert.equal(new Set(cells).size, cells.length);

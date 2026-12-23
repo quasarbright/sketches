@@ -3,7 +3,7 @@
 // the same machine always does the same thing. y is up and the floor is y = 0.
 //
 // In one beat a marble moves to a neighboring cell. The part it's in decides which:
-//   nothing     falls one cell (through the floor: it's gone)
+//   nothing     falls one cell. At the bottom it rolls off over the grass and is out of the machine
 //   track       rolls the way the track points
 //   ramp        rolls the way the ramp points; it takes marbles from above, or off the cell
 //               behind and above its high end
@@ -17,6 +17,8 @@
 // trigger), every lever and gate on it flips, every source on it drops a marble, and every tally
 // on it goes back to 0.
 // Two marbles never share a cell. If two want the same one, whoever has waited longest goes first.
+
+import { Lawn } from "./lawn.js";
 
 // the four ways a part can point: +x, +z, -x, -z
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -169,6 +171,7 @@ export class Sim {
 
   reset() {
     this.beat = 0;
+    this.lawn = new Lawn();     // marbles that have rolled off onto the grass
     this.marbles = [];          // { id, x, y, z, wait, fly, seg }
     this.flipped = new Set();   // levers and gates now leaning the other way from how they were built
     this.wasFlipped = new Set();   // the same, one beat ago
@@ -194,7 +197,7 @@ export class Sim {
 
   // nothing is moving and nothing will
   get done() {
-    if (this.beat === 0 || this.marbles.length) return false;
+    if (this.beat === 0 || this.marbles.length || this.lawn.moving) return false;
     for (const p of this.design.parts.values()) {
       if (p.kind === "source" && (typeof p.every === "number" || this.owed.get(p.id))) return false;
     }
@@ -206,7 +209,6 @@ export class Sim {
     this.wasFlipped = new Set(this.flipped);
     this.pulled = new Set();
     this.passed = [];
-    this.marbles = this.marbles.filter((m) => m.y >= 0);
 
     // 1. where every marble wants to go. All of them read the levers as they stood when the beat
     // began, so it doesn't matter what order they're looked at in.
@@ -265,8 +267,17 @@ export class Sim {
         if (p?.kind === "tally") this.counts.set(p.id, (this.counts.get(p.id) ?? 0) + 1);
         if (p?.kind === "lever" || p?.kind === "trigger") pulls.push(p);
       }
+      const s = m.seg.from, dx = to[0] - s[0], dz = to[2] - s[2], far = Math.hypot(dx, dz);
+      if (far) m.way = [dx / far, dz / far];   // the way it last went sideways
       [m.x, m.y, m.z] = to;
     }
+    // under the bottom level is grass
+    this.marbles = this.marbles.filter((m) => {
+      if (m.y >= 0) return true;
+      this.lawn.add(d, m.id, m.x, m.z, m.way ?? null, !m.came || m.came[1] < 0);
+      return false;
+    });
+    this.lawn.step(d);
     for (const m of this.marbles) { delete m.claim; if (!m.fly) taken.add(key(m.x, m.y, m.z)); }
 
     // 3. pull the cords. Two pulls on one cord in the same beat flip it there and back.

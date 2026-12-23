@@ -4,7 +4,8 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS } from "./engine.js";
-import { RADIUS, arc, throwPath, marbleAt } from "./motion.js";
+import { RADIUS, FLAT, arc, throwPath, marbleAt, flapWith, gone } from "./motion.js";
+import { ballAt, FADE } from "./lawn.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
@@ -72,6 +73,7 @@ function chevron(color) {
   const g = slab([[0.2, 0], [0, 0.17], [-0.12, 0.17], [0.08, 0], [-0.12, -0.17], [0, -0.17]], 0, 0.012, color);
   return g.rotateX(-Math.PI / 2).translate(0, 0.18, 0);
 }
+const feet = (s, top, color) => [-1, 1].map((k) => box(Math.min(s * 0.36, s * G), 0, Math.min(k * 0.36, k * G), Math.max(s * 0.36, s * G), top, Math.max(k * 0.36, k * G), color));
 const SHAPES = {
   track: (open) => tray(open, COLORS.track, true),
   ramp() {
@@ -85,13 +87,13 @@ const SHAPES = {
   lever: (open) => tray(open, COLORS.lever),
   // a gate has a dark band around it, because marbles can't move it
   gate: (open) => [...tray(open, COLORS.gate)],
-  trigger() {
+  trigger(legs) {
     const c = COLORS.trigger, w = dark(c, 0.86), out = [];
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const x = [sx * G, sx * 0.3].sort((a, b) => a - b), z = [sz * G, sz * 0.3].sort((a, b) => a - b);
       out.push(box(x[0], 0, z[0], x[1], 0.62, z[1], w));
     }
-    for (const s of [-1, 1]) {
+    if (!legs) for (const s of [-1, 1]) {
       const a = [s * G, s * 0.34].sort((p, q) => p - q);
       out.push(box(-0.3, 0, a[0], 0.3, 0.2, a[1], c), box(a[0], 0, -0.3, a[1], 0.2, 0.3, c));
     }
@@ -101,21 +103,24 @@ const SHAPES = {
     const c = COLORS.pad;
     return [box(-G, 0, -G, G, 0.12, G, dark(c, 0.8)), box(-0.18, 0.12, -0.18, 0.18, 0.2, 0.18, "#2b3340")];
   },
-  source() {
+  source(legs) {
     const c = COLORS.source, w = dark(c, 0.86), r = "#e2574a", out = [];
     for (const s of [-1, 1]) {
       const a = [s * G, s * 0.36].sort((p, q) => p - q), n = [s * 0.36, s * 0.24].sort((p, q) => p - q);
       out.push(box(-G, 0.42, a[0], G, 1 - 0.14, a[1], w), box(a[0], 0.42, -0.36, a[1], 1 - 0.14, 0.36, c));
       out.push(box(-G, 0.86, a[0], G, 0.985, a[1], r), box(a[0], 0.86, -0.36, a[1], 0.985, 0.36, r));
-      out.push(box(-0.36, 0.05, n[0], 0.36, 0.42, n[1], c), box(n[0], 0.05, -0.24, n[1], 0.42, 0.24, w));
+      if (legs) out.push(...feet(s, 0.5, w));
+      else out.push(box(-0.36, 0.05, n[0], 0.36, 0.42, n[1], c), box(n[0], 0.05, -0.24, n[1], 0.42, 0.24, w));
     }
     return out;
   },
-  tally() {
+  tally(legs) {
     const c = COLORS.tally, w = dark(c, 0.8), out = [];
     for (const s of [-1, 1]) {
       const a = [s * G, s * 0.33].sort((p, q) => p - q);
-      out.push(box(-G, 0.02, a[0], G, 0.985, a[1], c), box(a[0], 0.02, -0.33, a[1], 0.985, 0.33, w));
+      const low = legs ? 0.48 : 0.02;
+      out.push(box(-G, low, a[0], G, 0.985, a[1], c), box(a[0], low, -0.33, a[1], 0.985, 0.33, w));
+      if (legs) out.push(...feet(s, 0.48, w));
     }
     return out;
   },
@@ -150,28 +155,56 @@ function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, p
 // ---------- marbles ----------
 const marbleGeo = new THREE.SphereGeometry(RADIUS, 28, 18);
 const ROLL = new THREE.Vector3(), TURN = new THREE.Quaternion(), WHITE = new THREE.Color("#fff");
-// Glass marbles with swirls through them, in a few colors like a real bag of them: [glass, ribbons].
-// The colors don't mean anything, but they make it easier to follow one.
-const GLASS = [["#1450c8", "#ffffff", "#7fd4ff"], ["#0c8f86", "#ffffff", "#ffe14d"], ["#c81e4a", "#ffffff", "#ffb08a"], ["#6b2fc4", "#ffffff", "#ff8ad8"], ["#e0851a", "#fff6da", "#a3260f"]];
+// Kinds of marbles, after real ones. The looks don't mean anything, but they make one easy to follow.
+// Each is painted on a flat map of the ball: x goes around it (and wraps), y from pole to pole.
+const W = 512, H = 256;
+// ribbons from pole to pole, twisting on the way: [where, width, color], all in turns around the ball
+function ribbons(g, twist, list, wavy = 0.04) {
+  for (const [at, wide, color] of list) {
+    g.fillStyle = color;
+    for (let y = 0; y < H; y += 2) {
+      const v = y / H, x = (((at + twist * v + wavy * Math.sin(v * 9 + at * 20)) % 1) + 1) % 1, half = wide * (0.7 + 0.5 * wavy * 25 * Math.sin(v * 7 + at * 11) * 0.9);
+      for (const k of [-1, 0, 1]) g.fillRect((x + k - half) * W, y, 2 * half * W, 2.5);
+    }
+  }
+}
+const thirds = (at, wide, color, n = 3) => Array.from({ length: n }, (_, k) => [at + k / n, wide, color]);
+const LOOKS = [
+  // black glass with an electric blue swirl
+  ["#0b0d14", (g) => ribbons(g, 0.6, [...thirds(0, 0.075, "#0a4fd8"), ...thirds(0, 0.04, "#38b6ff"), ...thirds(0.15, 0.012, "#bfeaff")])],
+  // tiger: black stripes on amber
+  ["#f59a14", (g) => ribbons(g, 0.25, [...thirds(0.06, 0.03, "#ffd34d", 6), ...thirds(0, 0.036, "#1a0d05", 6)], 0.05)],
+  // galaxy: deep violet with clouds and stars
+  ["#0d0820", (g, r) => {
+    for (const [c, n] of [["#6a24d8", 9], ["#d22c9c", 6], ["#1f6bff", 6]]) for (let i = 0; i < n; i++) {
+      const x = r() * W, y = (0.2 + 0.6 * r()) * H, s = 25 + r() * 45;
+      for (const k of [-W, 0, W]) { const f = g.createRadialGradient(x + k, y, 0, x + k, y, s); f.addColorStop(0, c + "bb"); f.addColorStop(1, c + "00"); g.fillStyle = f; g.fillRect(x + k - s, y - s, 2 * s, 2 * s); }
+    }
+    g.fillStyle = "#fff"; for (let i = 0; i < 130; i++) { const s = 1.5 + r() * r() * 5; g.beginPath(); g.arc(r() * W, r() * H, s / 2 + 0.4, 0, 7); g.fill(); }
+  }],
+  // corkscrew: two colors wound around each other
+  ["#d3152f", (g) => ribbons(g, 1.5, [[0, 0.13, "#15100f"], [0.5, 0.13, "#15100f"]], 0)],
+  // cat's eye: pale clear glass with a colored blade inside
+  ["#b9e4dc", (g) => { const f = g.createLinearGradient(0, 0, 0, H); f.addColorStop(0, "#8fd0c4"); f.addColorStop(0.5, "#dcf7f0"); f.addColorStop(1, "#8fd0c4"); g.fillStyle = f; g.fillRect(0, 0, W, H); for (const [at, c, d] of [[0.12, "#0b7a3c", "#f4d21f"], [0.62, "#0b7a3c", "#f4d21f"]]) for (const [k, wide] of [[c, 0.12], [d, 0.045]]) { g.fillStyle = k; g.beginPath(); g.ellipse(at * W, H / 2, wide * W, H * 0.46, 0, 0, 7); g.fill(); } }],
+  // black with lava cracks
+  ["#120a0a", (g) => ribbons(g, -0.7, [...thirds(0, 0.05, "#c42207", 4), ...thirds(0, 0.024, "#ff8a1f", 4), ...thirds(0.12, 0.008, "#ffd257", 4)], 0.05)],
+  // the classic: white swirls in cobalt
+  ["#1450c8", (g) => ribbons(g, 0.55, [...thirds(0, 0.055, "#ffffff"), ...thirds(0.13, 0.03, "#7fd4ff")])],
+  // black and lime
+  ["#0c120c", (g) => ribbons(g, 1, [...thirds(0, 0.07, "#8fe31a", 2), ...thirds(0.09, 0.014, "#e9ffb0", 2), ...thirds(0.3, 0.02, "#2c7d17", 2)])],
+  // hot pink, purple and black
+  ["#f0318f", (g) => ribbons(g, 0.8, [...thirds(0, 0.06, "#23093f"), ...thirds(0.12, 0.03, "#8d35ff")])],
+];
 const glasses = [];
 function glass(id) {
-  const i = id % GLASS.length;
+  const i = (id - 1) % LOOKS.length;
   if (glasses[i]) return glasses[i];
-  const [base, one, two] = GLASS[i], w = 512, h = 256, c = document.createElement("canvas"); c.width = w; c.height = h;
-  const g = c.getContext("2d");
-  g.fillStyle = base; g.fillRect(0, 0, w, h);
-  // ribbons from pole to pole, twisting on the way. x wraps around.
-  const ribbon = (at, wide, twist, color, alpha) => {
-    g.fillStyle = color; g.globalAlpha = alpha;
-    for (let y = 0; y < h; y += 2) {
-      const v = y / h, x = (((at + twist * v + 0.04 * Math.sin(v * 9 + at * 20)) % 1) + 1) % 1, half = wide * (0.7 + 0.5 * Math.sin(v * 7 + at * 11));
-      for (const k of [-1, 0, 1]) g.fillRect((x + k - half) * w, y, 2 * half * w, 2.5);
-    }
-  };
-  for (const [k, a] of [[0, 1], [1, 1], [2, 1]]) { ribbon(k / 3, 0.085, 0.55, one, 0.35 * a); ribbon(k / 3, 0.055, 0.55, one, a); ribbon(k / 3 + 0.13, 0.03, 0.55, two, a); }
-  g.globalAlpha = 1;
+  const [base, paint] = LOOKS[i], c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d"); let seed = 11 + i;
+  g.fillStyle = base; g.fillRect(0, 0, W, H);
+  paint(g, () => (seed = (seed * 16807) % 2147483647) / 2147483647);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4;
-  return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 }));
+  return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.15 }));
 }
 const envs = new WeakMap();
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -310,7 +343,9 @@ export class World {
     if (p.dir !== undefined) turned.rotation.y = (-p.dir * Math.PI) / 2;
     group.add(turned);
     const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = look !== "faint"; m.receiveShadow = true; to.add(m); return m; };
-    add(shape(p.kind + (open ? open.map(Number).join("") : ""), () => SHAPES[p.kind](open)));
+    // on the grass, parts that marbles fall through stand on legs, so there's a way out at the bottom
+    const legs = p.y === 0 && this.grid && ["source", "tally", "trigger"].includes(p.kind);
+    add(shape(p.kind + (open ? open.map(Number).join("") : "") + (legs ? "-legs" : ""), () => SHAPES[p.kind](legs || open)));
     if (p.kind === "lever" || p.kind === "gate") {
       const c = COLORS[p.kind], pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
       o.bits = [];
@@ -318,17 +353,19 @@ export class World {
       const number = (side, to, x, w) => {
         const bit = (side > 0 ? p.dir : (p.dir + 2) % 4) >= 2 ? 1 : 0;
         const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: words(String(bit), { color: bit ? "#201400" : "#59606e", bg: bit ? "#ffcf3f" : "#f1f3f7", size: 160, fill: 1.02 }), transparent: true, depthWrite: false, opacity: see }));
-        f.position.set(x, 0.032, 0); f.userData.w = w; to.add(f); o.bits.push(f);
+        f.position.set(x, 0.024, 0); f.userData.w = w; to.add(f); o.bits.push(f);
       };
-      const r = new THREE.Group(); r.position.y = 0.235; turned.add(r);
-      add(shape(p.kind + "-page", () => [box(0, -0.028, -0.3, 0.46, 0.028, 0.3, pale), box(-0.045, -0.045, -0.47, 0.045, 0.045, 0.47, "#4a4038")]), r);
+      // the flap turns around the middle on two arms, so a marble can sit between them
+      const r = new THREE.Group(); r.position.y = 0.21; turned.add(r);
+      add(shape(p.kind + "-flap", () => [box(0.13, -0.02, -0.3, 0.475, 0.02, 0.3, pale), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
       const under = new THREE.Group(); under.rotation.z = Math.PI; r.add(under);
-      number(-1, r, 0.245, 0.41); number(1, under, -0.245, 0.41);
-      // the plate a marble presses on its way out, on both sides. A gate has none: marbles can't flip it.
-      const tread = p.kind === "gate" ? [] : [1, -1].map((s) => add(shape("lever-tread" + s, () => [box(s > 0 ? 0.13 : -0.45, 0, -0.29, s > 0 ? 0.45 : -0.13, 0.05, 0.29, "#ffb39d")])));
-      o.pose = (lean, press) => {
-        r.rotation.z = Math.PI / 2 + lean * (Math.PI / 2 - 0.05);
-        tread.forEach((m, k) => { const s = k ? -1 : 1; m.position.y = 0.155 + 0.05 * Math.max(0, lean * s) - (press === s ? 0.05 : 0) * 0.9; });
+      number(-1, r, 0.303, 0.33); number(1, under, -0.303, 0.33);
+      // the plate in the middle that a marble presses. A gate has none: marbles can't flip it.
+      const plate = p.kind === "lever" && add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
+      // `angle` is measured from the side it was lying on when it leaned `side`
+      o.pose = (side, angle, press) => {
+        r.rotation.z = side > 0 ? Math.PI - angle : angle;
+        if (plate) plate.position.y = 0.175 - 0.035 * press;
       };
     }
     if (p.kind === "pad") {
@@ -345,7 +382,8 @@ export class World {
       for (let i = 0; i < 4; i++) {
         const f = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 0.6), new THREE.MeshBasicMaterial({ transparent: true, opacity: see }));
         f.rotation.y = (i * Math.PI) / 2;
-        f.position.set(Math.sin(f.rotation.y) * 0.492, 0.5, Math.cos(f.rotation.y) * 0.492);
+        f.position.set(Math.sin(f.rotation.y) * 0.492, legs ? 0.735 : 0.5, Math.cos(f.rotation.y) * 0.492);
+        f.userData.k = legs ? 0.74 : 1; f.scale.x = f.userData.k;
         group.add(f); o.faces.push(f);
       }
     }
@@ -370,46 +408,57 @@ export class World {
     s.updateProjectionMatrix();
   }
 
+  marble(id, at, size, live) {
+    live.add(id);
+    let mesh = this.marbles.get(id);
+    if (!mesh) {
+      this.marbles.set(id, (mesh = new THREE.Mesh(marbleGeo, glass(id))));
+      mesh.castShadow = true; mesh.position.set(...at);
+      mesh.rotation.set(id * 1.7, id * 2.3, 0.6);
+      this.scene.add(mesh);
+    }
+    // it turns as it rolls
+    ROLL.set(at[2] - mesh.position.z, 0, mesh.position.x - at[0]);
+    const far = ROLL.length();
+    if (far > 1e-5 && far < 2) mesh.quaternion.premultiply(TURN.setFromAxisAngle(ROLL.divideScalar(far), far / RADIUS));
+    mesh.position.set(...at);
+    mesh.scale.setScalar(Math.max(0.001, size));
+  }
+
   // `span` is about how far away the camera is, for how much floor to draw
   update(sim, t, camera, span = 30) {
     const quarter = camera ? Math.round(Math.atan2(-camera.matrixWorld.elements[2], camera.matrixWorld.elements[0]) / (Math.PI / 2)) : 0;
     const beat = Math.sin(Math.PI * Math.min(1, t / 0.55));
     const passed = new Set(sim.passed.map((p) => p.id));
+    // the marble leaving each part, and the parts one is getting to or waiting in
+    const leaving = new Map(), coming = new Set(), on = new Set();
+    for (const m of sim.marbles) {
+      const from = sim.design.at(...m.seg.from), to = sim.design.at(...m.seg.to);
+      if (m.seg.kind === "roll") { if (from) leaving.set(from.id, m); if (to) coming.add(to.id); }
+      else if (m.seg.kind === "land") { if (to) coming.add(to.id); }
+      else if (!m.fly && from) on.add(from.id);
+    }
     for (const [id, o] of this.parts) {
       const p = o.part;
       if (o.pose) {
-        const now = sim.flipped.has(id) ? -1 : 1, was = sim.wasFlipped.has(id) ? -1 : 1;
-        o.pose(was + (now - was) * smooth(0.5, 0.88, t), passed.has(id) && t > 0.12 && t < 0.6 ? was : 0);
+        const now = sim.flipped.has(id), was = sim.wasFlipped.has(id), m = leaving.get(id), x = m && gone(m, marbleAt(sim, m, t));
+        const angle = now === was ? FLAT : m && p.kind === "lever" ? flapWith(x, t) : FLAT + (Math.PI - 2 * FLAT) * smooth(0.3, 0.85, t);
+        o.pose(was ? -1 : 1, angle, Math.max(m ? 1 - smooth(0.25, 0.5, x) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0));
         // the numbers turn to face whoever's looking
-        for (const f of o.bits) { const across = (quarter + p.dir) % 2; f.rotation.y = ((quarter + p.dir) * Math.PI) / 2; f.scale.set(across ? 0.42 : f.userData.w, 1, across ? f.userData.w : 0.42); }
+        for (const f of o.bits) { const across = (quarter + p.dir) % 2; f.rotation.y = ((quarter + p.dir) * Math.PI) / 2; f.scale.set(across ? 0.4 : f.userData.w, 1, across ? f.userData.w : 0.4); }
       }
       if (o.spring) o.spring.position.y = 0.2 + (passed.has(id) ? 0.22 * beat : 0);
       if (o.flap) o.flap.position.y = 0.3 - (passed.has(id) ? 0.18 * beat : 0);
       if (o.faces) {
         const n = sim.counts.get(id) ?? 0;
-        if (o.n !== n) { o.n = n; const tx = words(String(n), { color: "#fff", bg: "#35265c", pad: 24 }); for (const f of o.faces) { f.material.map = tx; f.material.needsUpdate = true; f.scale.y = Math.min(1, 1.43 / tx.userData.ratio); } }
+        if (o.n !== n) { o.n = n; const tx = words(String(n), { color: "#fff", bg: "#35265c", pad: 24 }); for (const f of o.faces) { f.material.map = tx; f.material.needsUpdate = true; f.scale.y = f.userData.k * Math.min(1, 1.43 / tx.userData.ratio); } }
       }
     }
     for (const c of this.cords.values()) c.mesh.material.color.set(c.color).lerp(WHITE, sim.pulled.has(c.a) || sim.pulled.has(c.b) ? 0.75 * Math.sin(Math.PI * t) : 0);
 
     const live = new Set();
-    for (const m of sim.marbles) {
-      live.add(m.id);
-      const at = marbleAt(sim, m, t);
-      let mesh = this.marbles.get(m.id);
-      if (!mesh) {
-        this.marbles.set(m.id, (mesh = new THREE.Mesh(marbleGeo, glass(m.id))));
-        mesh.castShadow = true; mesh.position.set(...at);
-        mesh.rotation.set(m.id * 1.7, m.id * 2.3, 0.6);
-        this.scene.add(mesh);
-      }
-      // it turns as it rolls
-      ROLL.set(at[2] - mesh.position.z, 0, mesh.position.x - at[0]);
-      const far = ROLL.length();
-      if (far > 1e-5 && far < 2) mesh.quaternion.premultiply(TURN.setFromAxisAngle(ROLL.divideScalar(far), far / RADIUS));
-      mesh.position.set(...at);
-      mesh.scale.setScalar(m.y < 0 ? Math.max(0.001, 1 - smooth(0.3, 1, t)) : m.seg.kind === "new" ? Math.max(0.001, smooth(0, 0.6, t)) : 1);
-    }
+    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0, 0.6, t) : 1, live);
+    for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 
     if (this.grid && camera) {

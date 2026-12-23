@@ -22,10 +22,11 @@ const SOUNDS = {
   gate: () => tone(300, 250, 0.05, 0.18, "triangle"),
   trigger: () => tone(1320, 1310, 0.35, 0.16),
   pad: () => tone(190, 560, 0.16, 0.24),
+  clack: () => tone(2100, 1500, 0.03, 0.07, "triangle"),
   tally: () => tone(880, 860, 0.05, 0.12, "triangle"),
 };
 // what a beat sounds like: each kind of thing once, however many marbles did it
 export function beatSounds(sim) {
   if (muted || !ac || ac.state !== "running") return;
-  for (const k of new Set(sim.passed.map((p) => p.kind))) SOUNDS[k]?.();
+  for (const k of new Set([...sim.passed.map((p) => p.kind), sim.lawn.clacks && "clack"])) SOUNDS[k]?.();
 }
