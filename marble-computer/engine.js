@@ -47,7 +47,7 @@ export const KINDS = {
   plate: { turns: true, cord: true }, stopper: { turns: true, cord: true }, switch: { cord: true }, lamp: { cord: true }, wall: {}, bumper: {},
   lift: { turns: true }, drain: {}, note: { turns: true, cord: true },
 };
-export const PITCHES = 25;   // a note can be any key in two octaves, from the C in the middle of a piano
+export const LOW = -36, HIGH = 47;   // a note can be any key from C1 to B7; 0 is C4, the C in the middle of a piano
 // what a marble can stand on; it falls through everything else
 export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift", "drain", "note"]);
 // what a marble can't get into at all
@@ -185,7 +185,7 @@ export class Design {
         Object.assign(props, { tx: a, ty: b, tz: c });
       }
       if ((kind === "lamp" || kind === "switch") && a === 1) props.on = true;
-      if (kind === "note") props.pitch = int(b) && b >= 0 && b < PITCHES ? b : 0;
+      if (kind === "note") props.pitch = int(b) && b >= LOW && b <= HIGH ? b : 0;
       if (kind === "label") props.text = String(a ?? "").slice(0, 60);
       d.nextId = id;
       d.add(kind, x, y, z, props);
@@ -212,6 +212,7 @@ export class Sim {
     this.counts = new Map();    // tally id -> marbles
     this.owed = new Map();      // source id -> marbles waiting to come out
     this.pulls = [];            // [puller, everything else on its cord], pulled this beat and acting in the next
+    this.wasPulls = [];         // the same, one beat ago, for drawing
     this.acted = new Set();     // parts a cord moved this beat
     this.pressed = [];          // switches clicked since the last beat
     this.blocked = new Set();   // sources with a marble to drop and no room for it
@@ -226,6 +227,13 @@ export class Sim {
     this.turn = 0;              // counts moves, for who got to a cell first
     this.hits = 0;              // marbles that bumped into each other this beat, for sounds
   }
+
+  // Everything about this moment, to come back to later with `load`. The machine itself isn't in it.
+  save() {
+    const { design, lawn, ...now } = this;
+    return structuredClone({ now, lawn: { ...lawn } });
+  }
+  load({ now, lawn }) { Object.assign(this, now); this.lawn = Object.assign(new Lawn(), lawn); }
 
   // the side a part leans now, and the bit that stands for: west or north is 1, east or south is 0
   lean(p) { return this.flipped.has(p.id) ? opposite(p.dir) : p.dir; }
@@ -278,7 +286,7 @@ export class Sim {
     const d = this.design, groups = d.groups();
     this.wasFlipped = new Set(this.flipped);
     const due = this.pulls;
-    this.pulls = []; this.acted = new Set();
+    this.wasPulls = due; this.pulls = []; this.acted = new Set();
     this.passed = [];
     this.hits = 0;
     this.shoves = this.shoves.filter((s) => ++s.age < 3);
