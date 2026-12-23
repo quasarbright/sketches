@@ -3,22 +3,24 @@
 // the same machine always does the same thing. y is up and the floor is y = 0.
 //
 // In one beat a marble moves to a neighboring cell. The part it's in decides which:
-//   nothing     falls one cell. At the bottom it rolls off over the grass and is out of the machine
+//   nothing     falls, faster every beat (see step). At the bottom it rolls off over the grass and is out of the machine
 //   track       rolls the way the track points
 //   ramp        rolls the way the ramp points; it takes marbles from above, or off the cell
 //               behind and above its high end
 //   lever       rolls to the side the lever leans, then the lever flips
-//   gate        rolls to the side the gate leans, and the gate stays put
+//   gate        a seesaw with one side down. A marble that drops on it rolls off the low side. One that
+//               rolls in from the low side goes straight over and tips it. From the high side it's shut.
 //   trigger     falls, and pulls its cord
 //   tally       falls, and counts it
 //   source      falls (and the source drops marbles of its own)
 //   pad         thrown to the pad's landing cell
 // Parts joined by cords act together: when a marble pulls the cord (by passing a lever or a
-// trigger), every lever and gate on it flips, every source on it drops a marble, and every tally
+// trigger, or tipping a gate), every lever and gate on it flips, every source on it drops a marble, and every tally
 // on it goes back to 0.
 // Two marbles never share a cell. If two want the same one, whoever has waited longest goes first.
 
 import { Lawn } from "./lawn.js";
+import { throwPath } from "./motion.js";
 
 // the four ways a part can point: +x, +z, -x, -z
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]];
@@ -29,12 +31,14 @@ export const KINDS = {
   source: { cord: true }, track: { turns: true }, ramp: { turns: true }, lever: { turns: true, cord: true },
   gate: { turns: true, cord: true }, trigger: { cord: true }, pad: {}, tally: { cord: true }, label: {},
 };
+// what a marble can stand on; it falls through everything else
+export const SOLID = new Set(["track", "ramp", "lever", "gate", "pad"]);
 const CODE = { source: "s", track: "k", ramp: "r", lever: "l", gate: "g", trigger: "t", pad: "p", tally: "n", label: "a" };
 const KIND = Object.fromEntries(Object.entries(CODE).map(([k, c]) => [c, k]));
 const key = (x, y, z) => x + "," + y + "," + z;
 
 export class Design {
-  constructor() { this.parts = new Map(); this.cells = new Map(); this.cords = []; this.nextId = 1; }
+  constructor() { this.parts = new Map(); this.cells = new Map(); this.cords = []; this.nextId = 1; this.version = 0; }
 
   at(x, y, z) { return this.parts.get(this.cells.get(key(x, y, z))); }
 
@@ -50,6 +54,7 @@ export class Design {
     Object.assign(p, props);
     this.parts.set(p.id, p);
     this.cells.set(key(x, y, z), p.id);
+    this.version++;
     return p;
   }
   remove(id) {
@@ -57,6 +62,7 @@ export class Design {
     if (!p) return;
     this.parts.delete(id);
     this.cells.delete(key(p.x, p.y, p.z));
+    this.version++;
     this.cords = this.cords.filter(([a, b]) => a !== id && b !== id);
   }
   // move a part to a free cell; a pad's landing cell stays where it was
@@ -67,6 +73,7 @@ export class Design {
     if (p.kind === "pad") this.aim(p, p.x + p.tx, p.y + p.ty, p.z + p.tz, x, y, z);
     p.x = x; p.y = y; p.z = z;
     this.cells.set(key(x, y, z), id);
+    this.version++;
     return true;
   }
   // point a pad at a cell (never its own)
@@ -163,8 +170,7 @@ export class Design {
   }
 }
 
-// how many beats a throw takes: about 2 cells a beat
-export const flightBeats = (pad) => Math.max(3, Math.ceil(Math.hypot(pad.tx, pad.ty, pad.tz) / 2));
+export const flightBeats = (design, pad) => throwPath(design, pad).beats;
 
 export class Sim {
   constructor(design) { this.design = design; this.reset(); }
@@ -186,14 +192,19 @@ export class Sim {
   lean(p) { return this.flipped.has(p.id) ? opposite(p.dir) : p.dir; }
   bit(p) { return this.lean(p) >= 2 ? 1 : 0; }
 
-  // the cell a marble in (x, y, z) goes to next: null if it's stuck, "fly" if it gets thrown
-  next(x, y, z) {
+  // the cell a marble in (x, y, z) goes to next: null if it's stuck, "fly" if it gets thrown. `via`
+  // is the way it rolled in, or null if it dropped.
+  next(x, y, z, via = null) {
     const p = this.design.at(x, y, z);
     if (p?.kind === "pad") return "fly";
-    if (p?.kind === "track" || p?.kind === "ramp") return this.design.over(x, y, z, p.dir);
-    if (p?.kind === "lever" || p?.kind === "gate") return this.design.over(x, y, z, this.lean(p));
-    return [x, y - 1, z];
+    if (!p || !SOLID.has(p.kind)) return [x, y - 1, z];
+    const dir = this.tips(p, via) ? via : p.kind === "lever" || p.kind === "gate" ? this.lean(p) : p.dir;
+    const to = this.design.over(x, y, z, dir), into = to && this.design.at(...to);
+    return into?.kind === "gate" && this.lean(into) === dir ? null : to;   // the high side of a gate is shut
   }
+
+  // does a marble that rolled into p tip it on the way out?
+  tips(p, via) { return p.kind === "gate" && via === opposite(this.lean(p)); }
 
   // nothing is moving and nothing will
   get done() {
@@ -215,16 +226,16 @@ export class Sim {
     const here = new Map(), claims = [];   // cell -> the marble in it
     for (const m of this.marbles) {
       const from = [m.x, m.y, m.z];
-      m.came = m.seg.kind === "roll" ? m.seg.to.map((v, i) => v - m.seg.from[i]) : null;   // its last move, for drawing
-      m.seg = { kind: "rest", from, to: from };
+      m.came = m.seg.kind === "roll" || m.seg.kind === "fall" ? m.seg.to.map((v, i) => v - m.seg.from[i]) : m.seg.kind === "land" ? [0, -1, 0] : null;   // its last move, for drawing
+      m.seg = { kind: "rest", from, to: from, low: m.low };
       if (m.fly) {
         if (m.fly.left > 1) { m.fly.left--; m.seg.kind = "fly"; } else claims.push({ m, to: m.fly.to });
         continue;
       }
-      const p = d.at(...from), to = this.next(...from);
+      const p = d.at(...from), to = this.next(...from, m.via);
       if (to === "fly") {
-        const beats = flightBeats(p);
-        m.fly = { from, to: [p.x + p.tx, p.y + p.ty, p.z + p.tz], beats, left: beats - 1 };
+        const q = throwPath(d, p);
+        m.fly = { from, to: [p.x + p.tx, p.y + p.ty, p.z + p.tz], q, left: q.beats - 1 };
         m.wait = 0;
         m.seg.kind = "fly";
         this.passed.push(p);
@@ -255,26 +266,63 @@ export class Sim {
     for (const c of claims) moves(c);
 
     const pulls = [], taken = new Set();
+    const leave = (p) => {
+      if (!p) return;
+      this.passed.push(p);
+      if (p.kind === "tally") this.counts.set(p.id, (this.counts.get(p.id) ?? 0) + 1);
+      if (p.kind === "trigger") pulls.push(p);
+    };
     for (const c of claims) {
       const { m, p, to } = c;
-      if (!c.ok) { m.wait++; if (m.fly) m.seg.kind = "hover"; continue; }
+      if (!c.ok) { m.wait++; m.speed = 0; if (m.fly) m.seg.kind = "hover"; continue; }
       const late = m.wait > 0;
       m.wait = 0;
-      if (m.fly) { m.seg = { kind: "land", from: m.fly.from, to, fly: m.fly, late }; m.fly = null; }
-      else {
-        m.seg = { kind: "roll", from: m.seg.from, to };
-        if (p) this.passed.push(p);
-        if (p?.kind === "tally") this.counts.set(p.id, (this.counts.get(p.id) ?? 0) + 1);
-        if (p?.kind === "lever" || p?.kind === "trigger") pulls.push(p);
+      if (m.fly) { m.seg = { kind: "land", from: m.fly.from, to, fly: m.fly, late }; m.via = null; }
+      else if (!p || !SOLID.has(p.kind)) {
+        m.seg = { kind: "fall", from: m.seg.from, to, speed: m.speed, low: m.low };
+        m.via = null;
+        leave(p);
+      } else {
+        const tip = this.tips(p, m.via);
+        m.via = DIRS.findIndex(([x, z]) => x === to[0] - m.x && z === to[2] - m.z);
+        m.seg = { kind: "roll", from: m.seg.from, to, tip };
+        this.passed.push(p);
+        if (p.kind === "lever" || tip) pulls.push(p);
       }
       const s = m.seg.from, dx = to[0] - s[0], dz = to[2] - s[2], far = Math.hypot(dx, dz);
       if (far) m.way = [dx / far, dz / far];   // the way it last went sideways
       [m.x, m.y, m.z] = to;
     }
+
+    // Falling speeds up by 2 cells a beat, every beat, the same as in a throw. From a standstill that's
+    // 1 cell, then 3, then 5. A marble that rolls off an edge has half a beat of falling behind it when
+    // it gets to the next cell, a quarter of a cell down (`low`), so it goes 2, then 4, then 6.
+    // The first cell was above; the rest are one at a time, lowest marbles first, so none are skipped.
+    const falling = this.marbles.filter((m) => m.seg.kind === "fall").sort((a, b) => a.y - b.y || a.id - b.id);
+    const full = new Set(this.marbles.filter((m) => !m.fly || m.seg.kind === "land").map((m) => key(m.x, m.y, m.z)));
+    const stands = (m) => SOLID.has(d.at(m.x, m.y, m.z)?.kind);
+    const down = new Set(falling);
+    for (let n = 1; down.size; n++) for (const m of down) {
+      if (m.y < 0 || stands(m) || n > m.speed) { down.delete(m); continue; }
+      if (full.has(key(m.x, m.y - 1, m.z))) { down.delete(m); m.speed = -2; continue; }   // on top of another marble
+      leave(d.at(m.x, m.y, m.z));
+      full.delete(key(m.x, m.y, m.z)); m.y--; full.add(key(m.x, m.y, m.z));
+    }
+    for (const m of this.marbles) {
+      const s = m.seg, ground = m.y === 0 ? 0.18 : 0;
+      s.to = [m.x, m.y, m.z];
+      if (m.fly && s.kind !== "land") continue;
+      if (stands(m)) m.speed = m.low = 0;
+      else if (s.kind === "fall") m.speed += 2;
+      else if (s.kind === "roll") { m.low = ground || 0.25; m.speed = ground ? 0 : 1; }
+      else if (s.kind === "land") { m.low = ground; m.speed = Math.round(2 * m.fly.q.beats - m.fly.q.v); }
+      if (s.kind === "land") m.fly = null;
+      s.end = m.low;
+    }
     // under the bottom level is grass
     this.marbles = this.marbles.filter((m) => {
       if (m.y >= 0) return true;
-      this.lawn.add(d, m.id, m.x, m.z, m.way ?? null, !m.came || m.came[1] < 0);
+      this.lawn.add(d, m.id, m.x, m.z, m.way ?? null, m.seg.from[1] + 0.18 - m.seg.low, m.seg.speed);
       return false;
     });
     this.lawn.step(d);
@@ -302,7 +350,7 @@ export class Sim {
       const at = [p.x, p.y, p.z];
       if (this.owed.get(p.id) && !taken.has(key(...at))) {
         this.owed.set(p.id, this.owed.get(p.id) - 1);
-        this.marbles.push({ id: this.nextId++, x: p.x, y: p.y, z: p.z, wait: 0, fly: null, seg: { kind: "new", from: at, to: at } });
+        this.marbles.push({ id: this.nextId++, x: p.x, y: p.y, z: p.z, wait: 0, fly: null, via: null, speed: 0, low: 0, seg: { kind: "new", from: at, to: at, low: 0 } });
       }
     }
     this.beat++;

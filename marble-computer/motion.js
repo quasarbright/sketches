@@ -1,55 +1,48 @@
 // Where marbles are between beats. The machine only knows cells; this turns each move into a smooth
 // path that stays out of the walls. No drawing here, so it can be tested on its own.
 
-import { DIRS } from "./engine.js";
+import { DIRS, SOLID } from "./engine.js";
 import { R as RADIUS } from "./lawn.js";
 
 export { RADIUS };
-const REST = { ramp: 0.98, lever: 0.41, pad: 0.5 };
+const REST = { ramp: 0.98, lever: 0.41, gate: 0.41, pad: 0.5 };
 const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
-const SOLID = new Set(["track", "ramp", "lever", "gate", "pad", "grass"]);
-// on the bottom level, anything a marble would fall out of leaves it on the grass
-const under = (design, c) => { const k = design.at(...c)?.kind; return c[1] === 0 && !SOLID.has(k) ? "grass" : k; };
 const isFall = (m) => m && !m[0] && !m[2];
 
-// Velocities (in cells per beat) at a cell, arriving by the move `a` and leaving by the move `b`.
-// A marble that drops onto something solid stops falling at once; everything else is smooth.
+// Velocities (in cells per beat) at a part or in the open, rolling in by the move `a` and out by `b`.
 function through(kind, a, b) {
-  if (kind === "lever") return { arrive: a && isFall(a) ? [0, -1.5, 0] : [0, 0, 0], leave: [0, 0, 0], hit: false };   // it stops on the plate
-  if (kind === "grass" && a) b = isFall(a) ? null : a;
-  const solid = SOLID.has(kind);
-  if (a && solid && isFall(a)) return { arrive: [0, -1.5, 0], leave: b ? [b[0] * 0.5, kind === "ramp" ? -0.5 : 0, b[2] * 0.5] : [0, 0, 0], hit: true };
+  if (kind === "lever") return { arrive: [0, 0, 0], leave: [0, 0, 0] };   // it stops on the plate
+  if (a && isFall(a)) return { leave: b ? [b[0] * 0.5, kind === "ramp" ? -0.5 : 0, b[2] * 0.5] : [0, 0, 0], hit: true };
+  if (!SOLID.has(kind)) return { arrive: kind === "grass" && a ? [a[0], 0, a[2]] : [0, -1, 0], leave: b ?? [0, 0, 0] };   // leaving one: the part was taken away mid-roll
   let v;
   if (a && b) v = a.map((n, i) => (n + b[i]) / 2);
-  else if (b) v = b.map((n) => n * (isFall(b) ? 0 : 0.3));
-  else v = (a ?? [0, 0, 0]).map((n) => n * 0.3);
-  if (kind === "ramp") v = [v[0], -Math.hypot(v[0], v[2]), v[2]];
-  else if (solid) v[1] = 0;
-  else if (a && b && isFall(b) && !isFall(a)) v = [a[0] * 0.5, -0.7, a[2] * 0.5];
-  return { arrive: v, leave: v, hit: false };
+  else v = (a ?? b ?? [0, 0, 0]).map((n) => n * 0.3);
+  v[1] = kind === "ramp" ? -Math.hypot(v[0], v[2]) : 0;
+  return { arrive: v, leave: v };
 }
 const hermite = (p, u, q, v, t) => {
   const s = 1 - t;
   return p * (1 + 2 * t) * s * s + u * t * s * s + q * t * t * (3 - 2 * t) - v * t * t * s;
 };
-const center = ([x, y, z], kind) => [x + 0.5, y === 0 && !SOLID.has(kind) ? RADIUS : kind === "grass" ? RADIUS : y + restY(kind), z + 0.5];
+// the middle of a marble in a cell; `low` is how far it has dropped below where it would stand
+const center = ([x, y, z], kind, low = 0) => [x + 0.5, y + restY(kind) - (SOLID.has(kind) ? 0 : low), z + 0.5];
 
 // ---------- throws ----------
-// A throw is a real ballistic arc: steady sideways, falling at a constant rate. Into a part with
-// walls it's aimed at the top of the opening, and the marble drops in from there. It's thrown as high
-// as it takes to clear those walls and whatever is in between.
+// A throw is a real ballistic arc: steady sideways, with the same gravity as every other fall. It
+// takes a whole number of beats, and the longer it takes, the higher it goes. Into a part with walls
+// it's aimed at the top of the opening, and the marble drops straight in from there. It's thrown as
+// high as it takes to clear those walls and whatever is in between.
 const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, lever: 0.72, gate: 0.72 };
 const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, lever: 0.62, gate: 0.62, ramp: 1, pad: 0.32 };
 const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, lever: 0.33, gate: 0.33 };
-function path(from, to, kind, g) {
-  const a = center(from, "pad"), b = center(to, kind), mouth = MOUTH[kind] === undefined ? b[1] : to[1] + MOUTH[kind];
-  const v = mouth - a[1] - g / 2, drop = mouth - b[1];    // how fast it's going at the mouth, and how far is left
-  return { a, b, g, mouth, v, u1: 1 / (1 + (1.5 * drop) / -v) };
+function path(from, to, kind, beats) {
+  const a = center(from, "pad"), b = center(to, kind, to[1] ? 0 : 0.18), v = (b[1] - a[1]) / beats + beats;
+  const up = MOUTH[kind] === undefined ? 0 : to[1] + MOUTH[kind] - a[1], under = v * v - 4 * up;
+  return { a, b, v, beats, mouth: !up ? beats : under > 0 ? Math.min(beats, (v + Math.sqrt(under)) / 2) : 0 };   // when it's at the opening
 }
-function along({ a, b, g, mouth, v, u1 }, u) {
-  if (u >= u1) return [b[0], u1 === 1 ? b[1] : hermite(mouth, (v * (1 - u1)) / u1, b[1], 0, (u - u1) / (1 - u1)), b[2]];
-  const n = u / u1;
-  return [a[0] + (b[0] - a[0]) * n, a[1] + (mouth - a[1] + g / 2) * n - (g / 2) * n * n, a[2] + (b[2] - a[2]) * n];
+function along({ a, b, v, beats, mouth }, u) {
+  const t = u * beats, n = Math.min(1, t / mouth);
+  return [a[0] + (b[0] - a[0]) * n, a[1] + v * t - t * t, a[2] + (b[2] - a[2]) * n];
 }
 // how many points of the path are inside something
 function hits(design, from, to, q) {
@@ -76,12 +69,15 @@ const throws = new WeakMap();   // design -> pad id -> { key, q }
 export function throwPath(design, pad) {
   let all = throws.get(design);
   if (!all) throws.set(design, (all = new Map()));
-  const key = [pad.x, pad.y, pad.z, pad.tx, pad.ty, pad.tz, design.parts.size].join();
+  const key = [pad.x, pad.y, pad.z, pad.tx, pad.ty, pad.tz, design.version].join();
   if (all.get(pad.id)?.key === key) return all.get(pad.id).q;
   const from = [pad.x, pad.y, pad.z], to = [pad.x + pad.tx, pad.y + pad.ty, pad.z + pad.tz], kind = design.at(...to)?.kind;
-  let best = null, g = 2 * Math.abs(pad.ty) + 5;
-  for (let i = 0; i < 16 && best?.n !== 0; i++, g *= 1.14) {
-    const q = path(from, to, kind, g), n = hits(design, from, to, q), cost = n + g / 20;   // if there's no clear way, don't go to the moon for it
+  let best = null;
+  const least = Math.max(2, Math.ceil(Math.sqrt(Math.max(0, pad.ty))), Math.ceil(Math.hypot(pad.tx, pad.tz) / 4));
+  for (let beats = least; beats < least + 12 && best?.n !== 0; beats++) {
+    const q = path(from, to, kind, beats);
+    if (!q.mouth || q.v < 1.5) continue;
+    const n = hits(design, from, to, q), cost = n + beats * 3;   // if there's no clear way, don't go to the moon for it
     if (!best || n === 0 || cost < best.cost) best = { q, n, cost };
   }
   all.set(pad.id, { key, q: best.q, hits: best.n });
@@ -90,14 +86,24 @@ export function throwPath(design, pad) {
 export const throwHits = (design, pad) => (throwPath(design, pad), throws.get(design).get(pad.id).hits);
 export const arc = (design, pad, u) => along(throwPath(design, pad), u);
 
-// a gate's flap holds a marble a little to the side it's about to leave by
-const ASIDE = 0.13;
-function aside(d, cell, flipped, q) {
+// ---------- the gate ----------
+// A V-shaped seesaw: two arms on a pivot in the middle of the floor, one flat and one standing. A
+// marble in it sits against both, ASIDE from the pivot on the low side. To cross, it rocks over the
+// pivot and the V tips with it.
+export const STAND = (55 * Math.PI) / 180, PIVOT = 0.18, THICK = 0.01;
+const NEST = RADIUS / Math.cos(STAND / 2), ASIDE = RADIUS * Math.tan(STAND / 2);
+// how far over the V is (0 to 1) when the marble crossing it is `s` past the pivot
+export const tipped = (s) => Math.min(1, Math.max(0, (Math.acos(Math.max(-1, Math.min(1, -s / NEST))) - (Math.PI - STAND) / 2) / STAND));
+export const rock = (s) => (Math.abs(s) < ASIDE ? Math.sqrt(NEST * NEST - s * s) - RADIUS : 0);
+export const cordTip = (t) => { t = Math.min(1, Math.max(0, (t - 0.4) / 0.45)); return t * t * (3 - 2 * t); };
+function aside(d, cell, flipped, q, k = 1) {
   const p = d.at(...cell);
   if (p?.kind !== "gate") return;
-  const [x, z] = DIRS[p.dir], s = flipped.has(p.id) ? -ASIDE : ASIDE;
+  const [x, z] = DIRS[p.dir], s = (flipped.has(p.id) ? -ASIDE : ASIDE) * k;
   q[0] += x * s; q[2] += z * s;
 }
+// one coming down lands on the standing arm and slides down it
+const slide = (d, cell, flipped, q) => aside(d, cell, flipped, q, Math.min(1, Math.max(0, (cell[1] + 0.63 - q[1]) / 0.22)));
 
 // ---------- the lever ----------
 // A marble rolls onto the plate and it sinks. That lets go of the flap, which comes up from one side,
@@ -119,28 +125,43 @@ export const gone = (m, at) => Math.hypot(at[0] - m.seg.from[0] - 0.5, at[2] - m
 export function marbleAt(sim, m, t) {
   const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
   if (s.kind === "fly" || s.kind === "land" || s.kind === "hover") {
-    const f = s.fly ?? m.fly;
-    const u = s.kind === "hover" || s.late ? 1 : s.kind === "land" ? (f.beats - 1 + t) / f.beats : (f.beats - f.left - 1 + t) / f.beats;
-    const [x, y, z] = f.from, pad = d.at(x, y, z);
-    // the pad may have been changed or taken away while the marble was in the air
-    return arc(d, { id: pad?.id ?? 0, x, y, z, tx: f.to[0] - x, ty: f.to[1] - y, tz: f.to[2] - z }, u);
+    const f = s.fly ?? m.fly, n = f.q.beats, late = s.kind === "hover" || s.late;
+    const p = along(f.q, late ? 1 : s.kind === "land" ? (n - 1 + t) / n : (n - f.left - 1 + t) / n);
+    if (late || (s.kind === "land" && f.q.v < 2 * (n - 1 + t))) slide(d, f.to, sim.flipped, p);
+    return p;
   }
-  const a = center(s.from, kindAt(s.from));
+  const a = center(s.from, kindAt(s.from), s.low);
+  if (s.kind === "fall") {
+    const end = center(s.to, kindAt(s.to), s.end)[1], drop = a[1] - end;
+    const hit = (Math.sqrt(s.speed * s.speed + 4 * drop) - s.speed) / 2;   // when it lands, or stops on another marble
+    a[1] = Math.max(end, a[1] - s.speed * t - t * t);
+    if (kindAt(s.to) === "gate") slide(d, s.to, sim.flipped, a);
+    else if (t > hit) a[1] += Math.max(0, (t - hit) * (Math.min(1 - hit, 0.45, 0.3 * (s.speed + 2 * hit)) - (t - hit)));   // a little bounce
+    return a;
+  }
   if (s.kind !== "roll") {
     const b = [...a];
     aside(d, s.from, sim.wasFlipped, a); aside(d, s.from, sim.flipped, b);
-    return a.map((v, i) => v + (b[i] - v) * t * t * (3 - 2 * t));
+    const k = cordTip(t), p = a.map((v, i) => v + (b[i] - v) * k), off = Math.hypot(p[0] - s.from[0] - 0.5, p[2] - s.from[2] - 0.5);
+    if (kindAt(s.from) === "gate") p[1] += rock(off);
+    return p;
   }
-  const b = center(s.to, kindAt(s.to));
+  const b = center(s.to, kindAt(s.to), s.end);
   aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
-  const move = s.to.map((v, i) => v - s.from[i]);
-  const to = s.to[1] < 0 ? [s.to[0], s.to[1] - 1, s.to[2]] : sim.next(...s.to);
-  const next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
-  const from = through(under(d, s.from), m.came, move), into = through(under(d, s.to), move, next);
+  const move = s.to.map((v, i) => v - s.from[i]), open = !SOLID.has(kindAt(s.to));
+  const to = open ? null : sim.next(...s.to, m.via), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
+  const from = through(kindAt(s.from), m.came, move), into = through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
   // on a lever it waits for the flap to come up and shove it
   const wait = kindAt(s.from) === "lever" ? WAIT : 0;
   t = Math.max(0, (t - wait) / (1 - wait));
   const p = [0, 1, 2].map((i) => hermite(a[i], from.leave[i], b[i], into.arrive[i] * (1 - wait), t));
-  if (from.hit && t < 0.36) p[1] += 0.3 * (t / 0.36) * (1 - t / 0.36);   // a little bounce
+  if (open && kindAt(s.from) !== "ramp") {   // level to the edge, then it falls
+    const off = Math.max(0, t - 0.5) ** 2;
+    p[1] = s.to[1] === 0 ? Math.max(b[1], a[1] - off) : a[1] + (b[1] + 0.25 - a[1]) * t - off;
+  }
+  if (s.tip) p[1] += rock(over(m, p));
+  if (from.hit && kindAt(s.from) !== "gate" && t < 0.4) p[1] += t * (0.4 - t);   // a little bounce
   return p;
 }
+// how far past the middle of the part it's leaving a marble is, along the way it's going
+export const over = (m, at) => (at[0] - m.seg.from[0] - 0.5) * (m.seg.to[0] - m.seg.from[0]) + (at[2] - m.seg.from[2] - 0.5) * (m.seg.to[2] - m.seg.from[2]);

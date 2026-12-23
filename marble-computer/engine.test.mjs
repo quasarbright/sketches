@@ -28,7 +28,7 @@ test("a gate stays put until its cord is pulled, however it's tied to the trigge
   d.add("source", 0, 9, 0, { every: 2 });
   d.add("source", 5, 9, 0, once);
   const s = new Sim(d);
-  run(s, 8);
+  run(s, 3);
   assert.equal(s.lean(g), WEST);
   run(s, 1);
   assert.equal(s.lean(g), EAST); assert.equal(s.lean(lev), WEST);
@@ -152,4 +152,24 @@ test("designs survive a round trip, and junk is skipped", () => {
   for (const junk of [null, {}, { p: 3 }, { p: [1, [1], [1, "zz", 0, 0, 0], [1, "constructor", 0, 0, 0], [2, "p", 0, 0, 0, 0, 0, 0], [3, "r", 1e99, 0, 0], [4, "k", 0, -1, 0]], c: [[1, 2], 5] }]) {
     assert.equal(Design.from(junk).parts.size, 0);
   }
+});
+
+test("a gate read from above stays put; rolled through from its low side it tips, and its high side is shut", () => {
+  const make = (dir) => {
+    const d = new Design();
+    d.add("source", -1, 1, 0, once); d.add("track", -1, 0, 0, { dir: EAST });
+    const g = d.add("gate", 0, 0, 0, { dir }), far = d.add("lever", 9, 0, 9);
+    d.add("track", 1, 0, 0, { dir: EAST }); d.toggleCord(g.id, far.id);
+    return { d, g, far, s: new Sim(d) };
+  };
+  const low = make(WEST); run(low.s, 5);
+  assert.equal(low.s.lean(low.g), EAST); assert.ok(low.s.flipped.has(low.far.id), "its cord goes with it");
+  assert.ok(low.s.marbles.length === 0 || low.s.marbles[0].x > 0);
+  const high = make(EAST); run(high.s, 20);
+  assert.equal(high.s.lean(high.g), EAST); assert.equal(high.s.marbles[0].x, -1);
+
+  const d = new Design(); d.add("source", 0, 3, 0, { every: 4 });
+  const g = d.add("gate", 0, 1, 0, { dir: NORTH }), t = d.add("tally", 0, 0, -1), s = new Sim(d);
+  run(s, 60);
+  assert.equal(s.lean(g), NORTH); assert.ok(s.counts.get(t.id) > 10);
 });

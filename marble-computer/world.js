@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS } from "./engine.js";
-import { RADIUS, FLAT, arc, throwPath, marbleAt, flapWith, gone } from "./motion.js";
+import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
 
 export const COLORS = {
@@ -85,7 +85,6 @@ const SHAPES = {
     return [slope, slab(side, -G, -0.33, w), slab(side, 0.33, G, w), ch];
   },
   lever: (open) => tray(open, COLORS.lever),
-  // a gate has a dark band around it, because marbles can't move it
   gate: (open) => [...tray(open, COLORS.gate)],
   trigger(legs) {
     const c = COLORS.trigger, w = dark(c, 0.86), out = [];
@@ -347,25 +346,44 @@ export class World {
     const legs = p.y === 0 && this.grid && ["source", "tally", "trigger"].includes(p.kind);
     add(shape(p.kind + (open ? open.map(Number).join("") : "") + (legs ? "-legs" : ""), () => SHAPES[p.kind](legs || open)));
     if (p.kind === "lever" || p.kind === "gate") {
-      const c = COLORS[p.kind], pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
+      const pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
       o.bits = [];
       // a number painted on a board. `side` is which way it leans when it's showing.
       const number = (side, to, x, w) => {
         const bit = (side > 0 ? p.dir : (p.dir + 2) % 4) >= 2 ? 1 : 0;
         const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: words(String(bit), { color: bit ? "#201400" : "#59606e", bg: bit ? "#ffcf3f" : "#f1f3f7", size: 160, fill: 1.02 }), transparent: true, depthWrite: false, opacity: see }));
         f.position.set(x, 0.024, 0); f.userData.w = w; to.add(f); o.bits.push(f);
+        return f;
       };
+      if (p.kind === "gate") {
+        // a V on a pivot: one arm flat, one standing. Only the flat one shows its number.
+        const v = new THREE.Group(), axle = "#26437c"; v.position.y = PIVOT; turned.add(v);
+        const arms = [1, -1].map((side) => {
+          const lift = new THREE.Group(); v.add(lift);
+          add(shape("gate-arm", () => [box(0, THICK - 0.035, -0.29, 0.46, THICK, 0.29, pale)]), lift).rotation.y = side < 0 ? Math.PI : 0;
+          const f = number(side, lift, side * 0.27, 0.34); f.position.y = THICK + 0.004;
+          return { lift, f };
+        });
+        add(shape("gate-axle", () => [box(-0.045, -0.045, -0.49, 0.045, 0.03, -0.29, axle), box(-0.045, -0.045, 0.29, 0.045, 0.03, 0.49, axle)]), v);
+        // `k` is how far it has gone from leaning `side` to leaning the other way
+        o.tip = (side, k) => {
+          const up = side > 0 ? k : 1 - k;   // how far up the arm on the +x side is
+          arms[0].lift.rotation.z = up * STAND; arms[1].lift.rotation.z = -(1 - up) * STAND;
+          arms[0].f.visible = up < 0.5; arms[1].f.visible = up >= 0.5;
+        };
+        return o;
+      }
       // the flap turns around the middle on two arms, so a marble can sit between them
       const r = new THREE.Group(); r.position.y = 0.21; turned.add(r);
-      add(shape(p.kind + "-flap", () => [box(0.13, -0.02, -0.3, 0.475, 0.02, 0.3, pale), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
+      add(shape("lever-flap", () => [box(0.13, -0.02, -0.3, 0.475, 0.02, 0.3, pale), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
       const under = new THREE.Group(); under.rotation.z = Math.PI; r.add(under);
       number(-1, r, 0.303, 0.33); number(1, under, -0.303, 0.33);
-      // the plate in the middle that a marble presses. A gate has none: marbles can't flip it.
-      const plate = p.kind === "lever" && add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
+      // the plate in the middle that a marble presses
+      const plate = add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
       // `angle` is measured from the side it was lying on when it leaned `side`
       o.pose = (side, angle, press) => {
         r.rotation.z = side > 0 ? Math.PI - angle : angle;
-        if (plate) plate.position.y = 0.175 - 0.035 * press;
+        plate.position.y = 0.175 - 0.035 * press;
       };
     }
     if (p.kind === "pad") {
@@ -435,15 +453,22 @@ export class World {
     for (const m of sim.marbles) {
       const from = sim.design.at(...m.seg.from), to = sim.design.at(...m.seg.to);
       if (m.seg.kind === "roll") { if (from) leaving.set(from.id, m); if (to) coming.add(to.id); }
-      else if (m.seg.kind === "land") { if (to) coming.add(to.id); }
+      else if (m.seg.kind === "land" || m.seg.kind === "fall") { if (to) coming.add(to.id); }
       else if (!m.fly && from) on.add(from.id);
     }
     for (const [id, o] of this.parts) {
       const p = o.part;
+      const now = sim.flipped.has(id), was = sim.wasFlipped.has(id), m = leaving.get(id);
+      if (o.tip) {
+        const k = m?.seg.tip ? tipped(over(m, marbleAt(sim, m, t))) * (now === was ? 1 - cordTip(t) : 1) : now === was ? 0 : cordTip(t);
+        o.tip(was ? -1 : 1, k);
+      }
       if (o.pose) {
-        const now = sim.flipped.has(id), was = sim.wasFlipped.has(id), m = leaving.get(id), x = m && gone(m, marbleAt(sim, m, t));
-        const angle = now === was ? FLAT : m && p.kind === "lever" ? flapWith(x, t) : FLAT + (Math.PI - 2 * FLAT) * smooth(0.3, 0.85, t);
+        const x = m && gone(m, marbleAt(sim, m, t));
+        const angle = now === was ? FLAT : m ? flapWith(x, t) : FLAT + (Math.PI - 2 * FLAT) * smooth(0.3, 0.85, t);
         o.pose(was ? -1 : 1, angle, Math.max(m ? 1 - smooth(0.25, 0.5, x) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0));
+      }
+      if (o.bits) {
         // the numbers turn to face whoever's looking
         for (const f of o.bits) { const across = (quarter + p.dir) % 2; f.rotation.y = ((quarter + p.dir) * Math.PI) / 2; f.scale.set(across ? 0.4 : f.userData.w, 1, across ? f.userData.w : 0.4); }
       }

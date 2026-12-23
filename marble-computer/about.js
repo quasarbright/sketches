@@ -42,10 +42,10 @@ const dia = (id, cap) => `<canvas class="mc-dia" data-dia="${id}"></canvas><p cl
 
 export const ABOUT = (thumbs) => `
 <h2 class="title">Marble Computer</h2>
-<p class="intro">A set of marble run parts that can compute. Marbles roll and fall one cell at a time, and the parts they pass remember things, make choices and count.</p>
+<p class="intro">A set of marble run parts that can compute. Marbles roll and fall through a grid of cells, and the parts they pass remember things, make choices and count.</p>
 
 <div class="section-label">The same every time</div>
-<p>A real marble bounces a little differently on every run. That's fine for a marble run, but a machine that adds wrong once in a hundred tries isn't much use. So here the world is a grid of cells, and on every beat each marble moves to a neighboring cell. Even a throw is planned: it always takes the same number of beats and lands in the cell you chose. The smooth motion you see is drawn between those moves. Build the same machine twice and it does exactly the same thing twice.</p>
+<p>A real marble bounces a little differently on every run. That's fine for a marble run, but a machine that adds wrong once in a hundred tries isn't much use. So here the world is a grid of cells, and on every beat each marble rolls to the next cell or falls, picking up speed the way things do. Even a throw is planned: it always takes the same number of beats and lands in the cell you chose. The smooth motion you see is drawn between those moves. Build the same machine twice and it does exactly the same thing twice.</p>
 <p>If two marbles want the same cell, one of them waits.</p>
 
 <div class="section-label">A lever remembers</div>
@@ -58,7 +58,7 @@ ${dia("count", "The levers and the tally always agree. After 7, everything goes 
 <p>The adder works the same way. It drops a marble on the lever for each 1 in the second number, and the carries sort themselves out.</p>
 
 <div class="section-label">Looking without touching</div>
-<p>A lever always flips, so you can't check what it says without changing it. A <b>gate</b> has a flap too, but no plate, so marbles don't move it. It only flips when a marble somewhere else pulls a <b>cord</b> tied to it. A <b>trigger</b> is a part that does nothing except pull its cord.</p>
+<p>A lever always flips, so you can't check what it says without changing it. A <b>gate</b> is a V-shaped seesaw with one side down. A marble that drops on it slides off the low side and leaves it as it was, so that's how you read it. To change it, roll a marble in from the low side: it goes over the middle and tips the V behind it. From the high side it's a closed door. A gate also tips when a marble somewhere else pulls a <b>cord</b> tied to it. A <b>trigger</b> is a part that does nothing except pull its cord.</p>
 ${dia("pull", "Every marble through the trigger on the right flips the gate on the left.")}
 <p>Parts on one cord flip together, so you can think of a cord as one bit that you can read in one place and change in another.</p>
 <p>A gate and a trigger together can set a bit to whatever you want. To set it to 1, send a marble through its gate. If the bit is already 1, you're done. If it's 0, the gate sends the marble on to a trigger that flips it.</p>

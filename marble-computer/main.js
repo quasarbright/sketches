@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Design, Sim, KINDS, EAST, opposite, flightBeats } from "./engine.js";
+import { Design, Sim, KINDS, EAST, opposite } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
@@ -406,7 +406,7 @@ function startErase(e) {
 }
 
 // ---------- handles on the selection ----------
-// Arrows move it along one axis, the curved arrow turns it, and the dots resize the box. They're
+// Arrows move it along one axis, the curved arrow turns it either way, and the dots resize the box. They're
 // drawn at a constant size on screen, on the sides facing the camera.
 const panels = () => [...document.querySelectorAll(".mc-head, .mc-rail, .mc-top, .mc-inspect, .mc-level, .mc-bar")].map((el) => el.getBoundingClientRect()).filter((r) => r.width);
 function gizmo() {
@@ -454,7 +454,7 @@ function gizmo() {
       });
       drag.grip = "spin";
       const up = drag.up;
-      drag.up = () => (moved ? up() : ((drag = null), turnSelection(1)));
+      drag.up = () => (moved ? up() : ((drag = null), turnSelection(Math.hypot(e.x - p.x, e.y - p.y) < Math.hypot(e.x - q.x, e.y - q.y) ? -1 : 1)));   // a click turns it toward the head it's on
     },
   });
   if (region && !moving) for (let axis = 0; axis < 3; axis++) for (const s of [-1, 1]) {
@@ -566,9 +566,12 @@ function drawOver() {
       const ux = dx / n, uy = dy / n, q = (f, w) => `${(g.b.x + ux * f - uy * w).toFixed(1)},${(g.b.y + uy * f + ux * w).toFixed(1)}`;
       s += `<g class="ax-${"xyz"[g.axis]} ${hot === id ? "on" : ""}"><line class="shaft" x1="${g.a.x}" y1="${g.a.y}" x2="${g.b.x}" y2="${g.b.y}"/><path d="M${q(13, 0)}L${q(-3, 8)}L${q(-3, -8)}Z" stroke="none"/></g>`;
     } else if (g.type === "spin") {
-      const a = g.pts.at(-1), b = g.pts.at(-3), n = Math.hypot(a.x - b.x, a.y - b.y) || 1, ux = (a.x - b.x) / n, uy = (a.y - b.y) / n;
-      const q = (f, w) => `${(a.x + ux * f - uy * w).toFixed(1)},${(a.y + uy * f + ux * w).toFixed(1)}`;
-      s += `<g class="${hot === "spin" ? "on" : ""}"><path class="spin" d="M${g.pts.map(pt).join("L")}"/><path class="spin-tip" d="M${q(12, 0)}L${q(-2, 8)}L${q(-2, -8)}Z"/></g>`;
+      const tip = (a, b) => {   // a head on each end: it turns both ways
+        const n = Math.hypot(a.x - b.x, a.y - b.y) || 1, ux = (a.x - b.x) / n, uy = (a.y - b.y) / n;
+        const q = (f, w) => `${(a.x + ux * f - uy * w).toFixed(1)},${(a.y + uy * f + ux * w).toFixed(1)}`;
+        return `M${q(12, 0)}L${q(-2, 8)}L${q(-2, -8)}Z`;
+      };
+      s += `<g class="${hot === "spin" ? "on" : ""}"><path class="spin" d="M${g.pts.map(pt).join("L")}"/><path class="spin-tip" d="${tip(g.pts.at(-1), g.pts.at(-3))}${tip(g.pts[0], g.pts[2])}"/></g>`;
     } else if (g.type === "grip") s += `<rect class="grip ${hot === g.id ? "on" : ""}" x="${g.at.x - 5}" y="${g.at.y - 5}" width="10" height="10" rx="2"/>`;
     else if (g.type === "aim") s += `<path class="aim ${hot === "aim" ? "on" : ""}" d="M${g.ring.map(pt).join("L")}Z"/>`;
   }
@@ -742,7 +745,7 @@ const K = (s) => `<kbd>${s}</kbd>`;
 function hint() {
   let s;
   if (drag?.grip === "aim") s = `Drag the ring to the cell where marbles should land, or onto a part to land in it. ${K("Esc")} puts it back.`;
-  else if (drag?.grip === "spin") s = `Drag along the arrow to turn it a quarter at a time. ${K("Esc")} puts it back.`;
+  else if (drag?.grip === "spin") s = `Drag along the arrow, either way, to turn it a quarter at a time. ${K("Esc")} puts it back.`;
   else if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
   else if (pasting) s = `Click to place it, as many times as you like. ${K("R")} turns, ${K("M")} mirrors, ${K("Esc")} finishes.`;
   else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;

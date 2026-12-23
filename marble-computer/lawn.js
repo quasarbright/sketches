@@ -4,8 +4,9 @@
 // It moves in beats like everything else, so pausing, stepping and copies all agree.
 export const R = 0.22;
 const STEPS = 12, DT = 1 / STEPS;
+export const GRAVITY = 2;       // cells per beat, per beat; the same for falls, throws and bounces
 const DRAG = 0.075;            // how much speed the grass takes, in cells per beat, per beat
-const G = 2.4, BOUNCE = 0.42;  // the little hops when one lands
+const G = GRAVITY, BOUNCE = 0.3;
 const MOST = 40, AGES = 160;   // how many can lie around, and for how many beats, before the oldest fades
 export const FADE = 4;
 const HALF = 0.485;
@@ -13,10 +14,12 @@ const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
 export class Lawn {
   constructor() { this.balls = []; this.clacks = 0; }
-  get moving() { return this.balls.some((b) => b.vx || b.vz || b.y || b.vy); }
+  get moving() { return this.balls.some((b) => b.go || b.vx || b.vz || b.y || b.vy); }
 
-  // a marble comes to the grass in cell (x, z), rolling the way `way`, or null if it dropped straight down
-  add(design, id, x, z, way, fell) {
+  // a marble comes to the grass in cell (x, z), rolling the way `way`, or null if it dropped straight down.
+  // It starts out `y` off the ground and falling at `drop`.
+  add(design, id, x, z, way, y = 0, drop = 0) {
+    const fell = y > 0 || drop > 0;
     const inside = design.at(x, 0, z), out = inside && inside.kind !== "label";
     let v = way && [...way], speed = fell ? 0.8 : 0.95;
     if (out) {
@@ -32,7 +35,7 @@ export class Lawn {
       if (!way) speed = 0.16;
       v = [v[0] * Math.cos(turn) - v[1] * Math.sin(turn), v[0] * Math.sin(turn) + v[1] * Math.cos(turn)];
     }
-    this.balls.push({ id, x: x + 0.5, z: z + 0.5, y: 0, vx: v ? v[0] * speed : 0, vz: v ? v[1] * speed : 0, vy: fell ? 1 : 0, home: inside ? [x, z] : null, still: 0, fade: 0, path: [] });
+    this.balls.push({ id, x: x + 0.5, z: z + 0.5, y, vx: 0, vz: 0, vy: -drop, go: v ? [v[0] * speed, v[1] * speed] : [0, 0], home: inside ? [x, z] : null, still: 0, fade: 0, path: [] });
   }
 
   step(design) {
@@ -50,16 +53,18 @@ export class Lawn {
   tick(design) {
     const all = this.balls;
     for (const b of all) {
+      if (b.go && !b.y) { [b.vx, b.vz] = b.go; b.go = null; }   // it rolls off once it's down
       b.x += b.vx * DT; b.z += b.vz * DT;
       const v = Math.hypot(b.vx, b.vz), k = Math.max(0, v - DRAG * DT) / (v || 1);
       if (v * k < 0.012) b.vx = b.vz = 0; else { b.vx *= k; b.vz *= k; }
       if (b.y || b.vy) {
-        b.y += b.vy * DT; b.vy -= G * DT;
+        b.y += b.vy * DT - (G / 2) * DT * DT; b.vy -= G * DT;
         if (b.y <= 0) { b.y = 0; b.vy = b.vy < -0.55 ? -b.vy * BOUNCE : 0; }
       }
     }
     for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
       const a = all[i], b = all[j];
+      if (Math.abs(a.y - b.y) > 0.35) continue;
       let dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);
       if (d >= 2 * R) continue;
       if (d < 1e-6) { dx = Math.cos(b.id * 2.4); dz = Math.sin(b.id * 2.4); d = 1; } else { dx /= d; dz /= d; }
@@ -76,6 +81,7 @@ export class Lawn {
   }
 
   walls(design, b) {
+    if (b.go) return;
     const x0 = Math.floor(b.x - R), x1 = Math.floor(b.x + R), z0 = Math.floor(b.z - R), z1 = Math.floor(b.z + R);
     if (b.home && (b.home[0] < x0 || b.home[0] > x1 || b.home[1] < z0 || b.home[1] > z1)) b.home = null;   // it's all the way out
     for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {

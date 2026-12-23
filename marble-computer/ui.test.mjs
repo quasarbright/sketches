@@ -166,8 +166,12 @@ test("dragging a selected part slides the selection, and Alt leaves a copy", asy
 test("the curved arrow turns the selection, by click and by drag", async () => {
   await press("1"); await dragTo(await mid(-2, 0.25, 0), await mid(2, 0.25, 0));
   await press("Control+a");
-  await click(await handle("spin"));
+  const head = (i) => page.evaluate((i) => window.marble.gizmo().find((h) => h.type === "spin").pts.at(i), i);
+  await click(await head(-1));
   assert.deepEqual((await parts()).map((p) => p.dir), [1, 1, 1, 1, 1]);
+  await click(await head(0));
+  assert.deepEqual((await parts()).map((p) => p.dir), [0, 0, 0, 0, 0]);
+  await click(await head(-1));
   assert.equal(new Set((await parts()).map((p) => p.x)).size, 1);
   for (let i = 0; i < 3; i++) await press("r");
   assert.deepEqual((await cells()), [-1, -2, 0, 1, 2].map((x) => `track ${x},0,0`).sort());
