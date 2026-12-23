@@ -236,8 +236,8 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
     const hand = (side, hold) => { const x = .5 + side * .33; R(c, Math.min(x, x + side * .13), .5, .13, .11, .03, col(-22)); hold(x + side * .1); };
     const grip = (x, y0, y1) => { R(c, x - .035, y0 - .035, .07, .085, .025, "#8fa0b8"); R(c, x - .035, y1 - .05, .07, .085, .025, "#8fa0b8"); };
     const front = D[0] < 0 ? -1 : 1;
-    if (o.batts > 0) hand(front, (x) => { const X = x + front * .2; meter(c, X, .555, .46, o.batts, o.max); grip(x + front * .045, .555 - .124, .555 + .124); });
-    if (o.keys > 0) hand(o.batts > 0 ? -front : front, (x) => { const sd = o.batts > 0 ? -front : front; key(c, x + sd * .04, .52, .46, .25 * sd); R(c, x + sd * .04 - .05, .525, .1, .07, .025, "#8fa0b8"); });
+    if (o.batts > 0) hand(front, (x) => { const X = .5 + front * .435; meter(c, X, .565, .42, o.batts, o.max); grip(X - front * .13, .565 - .113, .565 + .113); });
+    if (o.keys > 0) hand(o.batts > 0 ? -front : front, (x) => { const sd = o.batts > 0 ? -front : front; key(c, x - sd * .01, .53, .64, .2 * sd); R(c, x - sd * .02 - .06, .555, .12, .08, .025, "#8fa0b8"); });
     if (o.live) antenna(c, o); return;
   }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }

@@ -51,7 +51,7 @@ m = m[:a] + '''      const pts = [];
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local));
+      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])));
       ctx.globalAlpha = 1;
     }
 ''' + m[z:]
@@ -181,6 +181,17 @@ sub('  drawWorld(L, s);\n', """  drawWorld(L, s);
   light();
 """)
 sub('  if (LOOK_ID === "lab") wallClock(', '  light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab") wallClock(')
+# loose keys and batteries lie on top of cables and the line of time
+sub('    if (bt > 0) drawTile(ctx, "battery"', '    if (bt > 0 && LOOK_ID !== "lab") drawTile(ctx, "battery"')
+sub('    const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];\n    if (k > 0) {', '    const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];\n    if (k > 0 && LOOK_ID !== "lab") {')
+sub('  drawWires(ctx, L, s, g);\n', """  drawWires(ctx, L, s, g);
+  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {
+    const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, n = (g ?? L).batts?.[i], k = t === "lock" ? 0 : (g ?? L).keys[i];
+    if (n > 0) drawTile(ctx, "battery", x, y, s, { power: n });
+    if (k > 0) drawTile(ctx, "key", x, y, s);
+    if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x + s * .92, y + s * .3); }
+  });
+""")
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
