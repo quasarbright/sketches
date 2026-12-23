@@ -1,12 +1,12 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019952";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798019952";
-import { LEVELS } from "./levels.js?v=1798019952";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798019952";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019952";
-import { cables } from "./cables.js?v=1798019952";
-import { hueOf } from "./turns.js?v=1798019952";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798019952";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019952";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798020344";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798020344";
+import { LEVELS } from "./levels.js?v=1798020344";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798020344";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798020344";
+import { cables } from "./cables.js?v=1798020344";
+import { hueOf } from "./turns.js?v=1798020344";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798020344";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798020344";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -776,7 +776,7 @@ function drawWires(ctx, L, s, f) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks(o.who, x, y, s));
+  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s));
   else tile(ctx, type, x, y, s, o);
 }
 // the most charge any battery in the level starts with, which is what a full meter means
@@ -795,7 +795,7 @@ function glide(id, want, ms = 110) {
 const lasts = new Map();
 const thing = (id, val) => { if (val > 0) lasts.set(id, val); const k = glide(id, val > 0 ? 1 : 0); return { k: k * k * (3 - 2 * k), val: val > 0 ? val : k > 0 ? lasts.get(id) ?? 0 : 0 }; };
 // at a jump, whatever everyone holds is just there (or not), it doesn't grow in their hands
-const dropHeld = () => { for (const id of glides.keys()) if (/^(batt|key)\d/.test(id)) glides.delete(id); };
+const dropHeld = () => { for (const id of glides.keys()) if (/^(batt|key)(in)?\d/.test(id)) glides.delete(id); };
 // what a robot looks like; `age`, the turns it has lived, sets its color and can be part way between two
 const ageOf = (c) => lifeOffset(c.k) + (c.local ?? 0);
 const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "left" : to < from ? "up" : "down");
@@ -803,10 +803,11 @@ const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
   // on a trip through a portal its younger self is on the board too, so what it holds is its own, not shared by number
-  const own = c.trip, b = own ? { val: c.batts || 0, k: 1 } : thing("batt" + c.k, c.batts || 0), k = own ? { val: c.keys || 0, k: 1 } : thing("key" + c.k, c.keys || 0);
+  // (`slot`: the one frozen in a portal is also out walking, before it picked up what it carries in)
+  const own = c.trip, id = c.slot ?? c.k, b = own ? { val: c.batts || 0, k: 1 } : thing("batt" + id, c.batts || 0), k = own ? { val: c.keys || 0, k: 1 } : thing("key" + id, c.keys || 0);
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : c.k, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  return { who: own ? "trip" : id, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }) });
@@ -1862,4 +1863,4 @@ else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { derived, crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { derived, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
