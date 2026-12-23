@@ -1,10 +1,10 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798041943";
-import { K, STAND } from "./look.js?v=1798041943";
-import { digitsOf } from "./turns.js?v=1798041943";
-import { exitBack } from "./exit.js?v=1798041943";
+import { lockerArt } from "./locker.js?v=1798042101";
+import { K, STAND } from "./look.js?v=1798042101";
+import { digitsOf } from "./turns.js?v=1798042101";
+import { exitBack } from "./exit.js?v=1798042101";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -318,7 +318,7 @@ export function future(ctx, s, pts, over, colorOf, others, red) {
     for (const [amp, k, sp, w, a, white] of [[.045, 6, 2.6, .12, F.soft], [.05, 6, 2.6, .042, F.line], [.055, 8, 3.4, .013, F.core, true]]) {
       const at = (q) => { const o = amp * Math.min(1, q.along / .5, q.left / .3 + .1) * (Math.sin(q.d * k - t * sp) * .6 + Math.sin(q.d * (k + 3) - t * sp * 1.4) * .4); return [q.p[0] + q.n[0] * o, q.p[1] + q.n[1] * o]; };
       c.lineWidth = w;
-      for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.show) continue; c.strokeStyle = white ? "#fff" : colorOf(q.p[2]); c.globalAlpha = a * q.show; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); if (q.red) { c.strokeStyle = red; c.globalAlpha = Math.min(1, a * 1.8) * q.show * beat; if (!white) { c.lineWidth = w * 1.5; c.stroke(); c.lineWidth = w; } } }
+      for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.show) continue; c.strokeStyle = white ? "#fff" : colorOf(q.p[2]); c.globalAlpha = a * q.show; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); if (q.red) { c.strokeStyle = red; const glow = w > .1; c.globalAlpha = Math.min(1, a * (glow ? 1 : 1.3)) * q.show * beat; if (!white) { c.lineWidth = glow ? w : w * 1.6; c.stroke(); c.lineWidth = w; } } }
     }
   });
 }
