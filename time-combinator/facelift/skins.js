@@ -267,7 +267,9 @@ function jar(c, x, y, u, n, max, t) {
   c.save(); c.translate(x, y); c.scale(u, u); const f = Math.max(0, Math.min(1, n / (max || 1)));
   R(c, -.21, -.42, .42, .1, .03, "#a58a5e"); R(c, -.27, -.33, .54, .66, .13, "#f3f7e4"); R(c, -.235, -.295, .47, .59, .1, "#1c2a1c");
   c.save(); c.beginPath(); c.roundRect(-.235, -.295, .47, .59, .1); c.clip(); c.fillStyle = "#e2f36b"; c.fillRect(-.3, .295 - .59 * f, .6, .6); 
-  c.restore(); const mid = .295 - .59 * f < -.02; T(c, String(n), 0, .02, .42, mid ? "#1a210a" : "#f8ffd0"); c.restore();
+  c.restore(); T(c, String(n), 0, .02, .46, "#f8ffd0");
+  c.beginPath(); c.rect(-.3, .295 - .59 * f, .6, .6); c.clip(); c.beginPath(); c.roundRect(-.235, -.295, .47, .59, .1); c.clip();
+  c.fillStyle = "#e2f36b"; c.fillRect(-.3, .295 - .59 * f, .6, .6); T(c, String(n), 0, .02, .46, "#1a210a"); c.restore();
 }
 garden.meter = (c, x, y, w, n, max) => jar(c, x, y - .02, w * 1.15, n, max, 0);
 
