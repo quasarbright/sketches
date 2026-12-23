@@ -53,13 +53,15 @@ function strike(d, t, modes, click = 0.3, soft = 0.0006, bend = 0) {
   let low = 0; const k = 1 - Math.exp(-1 / (soft * RATE));
   for (let i = 0, n = Math.min(d.length - s, soft * 12 * RATE); i < n; i++) { low += (rnd() * 2 - 1 - low) * k; d[s + i] += click * low * Math.exp(-i / RATE / (soft * 2.5)) * 2; }
 }
+// takes out what's under 250 Hz or so, which booms on headphones
+function thin(d) { const k = Math.exp((-2 * Math.PI * 240) / RATE); for (let again = 0; again < 2; again++) for (let i = 0, was = 0, y = 0; i < d.length; i++) { const x = d[i]; y = k * (y + x - was); was = x; d[i] = y; } }
 const pitch = (modes, k, vol = 1, die = 1) => modes.map(([f, a, t]) => [f * k, a * vol, t * die]);
 const MAKE = {
   knock: [0.2, (d) => strike(d, 0, [[290, 0.6, 0.02], [520, 0.5, 0.015], [910, 0.3, 0.01], [1480, 0.12, 0.006]], 0.5, 0.001)],   // a marble dropping onto wood
 joint: [0.12, (d) => strike(d, 0, [[340, 0.6, 0.017], [610, 0.5, 0.013], [1080, 0.26, 0.008], [1750, 0.08, 0.005]], 0.16, 0.0013)],   // rolling over the gap between two pieces of wood
   // dropping onto the floor: a rubber mat, a woven rug, or stone
-  mat: [0.25, (d) => strike(d, 0, [[130, 0.7, 0.03], [270, 0.35, 0.018], [560, 0.1, 0.008]], 0.55, 0.0019)],
-  rug: [0.25, (d) => strike(d, 0, [[95, 0.7, 0.032], [190, 0.3, 0.018], [350, 0.06, 0.008]], 0.6, 0.0042)],
+  mat: [0.2, (d) => { strike(d, 0, [[360, 0.6, 0.016], [640, 0.34, 0.01], [1100, 0.1, 0.006]], 0.5, 0.0013); thin(d); }],
+  rug: [0.2, (d) => { strike(d, 0, [[310, 0.6, 0.014], [480, 0.3, 0.009], [760, 0.06, 0.005]], 0.55, 0.0024); thin(d); thin(d); }],
   stone: [0.2, (d) => strike(d, 0, [[420, 0.3, 0.008], [1150, 0.42, 0.009], [1980, 0.3, 0.006], [2900, 0.1, 0.004]], 0.55, 0.0005)],
   clack: [0.1, (d) => strike(d, 0, [[980, 0.35, 0.006], [1720, 0.4, 0.007], [2650, 0.16, 0.004]], 0.45, 0.0005)],   // two marbles, heard through the wood they sit on
   // the lever and the gate are made like the switch: a small click as the catch lets go, then a clunk as it hits its stop
@@ -73,7 +75,7 @@ joint: [0.12, (d) => strike(d, 0, [[340, 0.6, 0.017], [610, 0.5, 0.013], [1080, 
   lamp: [0.1, (d) => strike(d, 0, [[880, 0.3, 0.007], [1900, 0.22, 0.005], [3000, 0.08, 0.003]], 0.5, 0.0004)],               // the relay that turns it on
   lift: [0.12, (d) => strike(d, 0, [[560, 0.35, 0.01], [1240, 0.28, 0.007], [2300, 0.1, 0.004]], 0.5, 0.0006)],   // a tooth of the chain
   drain: [0.6, (d) => { for (let i = 0, t = 0; i < 5; i++, t += 0.075 * 0.78 ** i) strike(d, t, pitch([[340, 0.6, 0.03], [720, 0.35, 0.02], [1500, 0.12, 0.01]], 1 - i * 0.05, 0.75 ** i), 0.2 * 0.7 ** i, 0.0008); }],   // rattling down a pipe
-  blocked: [0.3, (d) => { strike(d, 0, [[185, 0.6, 0.024], [420, 0.3, 0.014]], 0.55, 0.0018); strike(d, 0.09, [[175, 0.4, 0.024], [400, 0.2, 0.014]], 0.4, 0.0018); }],
+  blocked: [0.3, (d) => { strike(d, 0, [[340, 0.6, 0.018], [720, 0.3, 0.011]], 0.5, 0.001); strike(d, 0.09, [[320, 0.4, 0.018], [690, 0.2, 0.011]], 0.36, 0.001); thin(d); }],
 };
 // a coil: overtones that aren't quite in line, all wobbling as it settles
 function spring(d, at, f, vol, die) {

@@ -593,3 +593,15 @@ test("a glow stays around what's lit: nothing far from it gets brighter, in any 
     assert.ok(lit); assert.ok(far < 8, `${room}: ${far}`);
   }
 });
+
+test("the marble adder opens adding two numbers, a click on a jar adds one more marble, and Restart clears it", async () => {
+  await page.locator('[data-example="marble-adder"]').click(); await page.waitForTimeout(300);
+  const dropped = () => page.evaluate(() => [...marble.sim.owed.values()].reduce((a, b) => a + b, 0) + marble.sim.nextId - 1);   // or about to be
+  assert.equal(await dropped(), 4);
+  await page.locator('[data-act="restart"]').click(); await page.waitForTimeout(300);
+  assert.equal(await dropped(), 0);
+  await page.waitForTimeout(900);
+  const jar = (await parts()).find((p) => p.kind === "source"); await click(await at(jar.x + 0.5, jar.y + 0.5, jar.z + 0.5)); await page.waitForTimeout(600);
+  assert.equal(await dropped(), 1); assert.equal(await selected(), 0);
+  await page.locator('[data-example="counter"]').click();
+});

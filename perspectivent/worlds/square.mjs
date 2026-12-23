@@ -2,6 +2,7 @@
 // awnings and window boxes, cafe tables, orange trees, fountains, an avenue of stone balls and a
 // round domed temple, the kind of place perspective drawing was invented on.
 import { NOISE, FLAT, kit } from "./kit.mjs";
+import { things } from "./things.mjs";
 
 export const fogColor = 0xf0d9b4;
 export const hemi = [0xb4d2f4, 0xd09a72, 1.65];
@@ -247,10 +248,7 @@ export function build(ctx) {
     K.add([box(3.4, 6.0, 0.3, 0xe2c99a, 0, 1, f), box(4.2, 0.5, 0.7, 0xf6ead0, 0, 7, f), box(2.3, 3.9, 0.2, 0xf6ead0, 0, 1, f + 0.12), box(1.86, 3.68, 0.2, 0xcfae78, 0, 1, f + 0.15), box(2.7, 0.24, 0.5, 0xf6ead0, 0, 4.9, f + 0.2),
       box(1.5, 3.5, 0.2, 0x2e5f63, 0, 1, f + 0.16), cyl(0.62, 0.62, 0.3, 0xf6ead0, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.1), cyl(0.46, 0.46, 0.3, 0x2e5f63, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.13),
       ...[-0.38, 0.38].flatMap((x) => [1.1, 1.8, 2.5, 3.2, 3.9].flatMap((y) => [box(0.58, 0.54, 0.06, 0x3d7c7c, x, y, f + 0.26, 0.3), box(0.42, 0.38, 0.04, 0x4f9390, x, y + 0.08, f + 0.29, 0.2), ball(0.035, 0xd9a54a, x, y + 0.27, f + 0.32, 20)])),
-      box(0.04, 3.5, 0.04, 0x173335, 0, 1, f + 0.25),
-      // a brass ring to knock with, at eye height: reverse blows up whatever is at the far end
-      ball(0.009, 0xf2cc78, 0, 1.677, f + 0.297, 24), K.paint(new THREE.TorusGeometry(0.02, 0.0036, 16, 56), 0xf2cc78).translate(0, 1.655, f + 0.302),
-      cyl(0.034, 0.036, 0.02, 0xb9803a, 0, -0.01, 0, 56).rotateX(Math.PI / 2).translate(0, 1.652, f + 0.28), ...Array.from({ length: 12 }, (_, i) => ball(0.0024, 0xf2cc78, Math.sin(i * Math.PI / 6) * 0.029, 1.652 + Math.cos(i * Math.PI / 6) * 0.029, f + 0.291, 12))], plain);
+      box(0.04, 3.5, 0.04, 0x173335, 0, 1, f + 0.25),], plain);
     solid(-9, 9, 0, 16, z - 9, z + 9);
   }
 
@@ -351,4 +349,9 @@ export function build(ctx) {
   // an aqueduct crossing far behind the temple
   const aq = []; for (let i = -34; i <= 34; i++) aq.push({ x: i * 15.4, z: -444, s: [2.6, 3.4, 5] });
   K.add([extrude(arch, 0.9, 0xd8b888, 0.9)], stone, aq);
+
+  // the thing to look at, at the end of the avenue
+  const T = things(ctx, K), tz = -201.4, o = { z: tz, from: start[2], floor: 0, eye: 1.65 };
+  solid(-2.6, 2.6, 0, 3, tz - 2.6, tz + 2.6);
+  return (new URLSearchParams(location.search).get("thing") ?? "a") === "a" ? T.place(T.turtles, { ...o, size: 5, near: 1.3 }) : T.place(T.mouth, { ...o, size: 4.6, near: 1.05 });
 }
