@@ -441,3 +441,14 @@ test("P and N step through the lenses, and the hints say so", () => {
   assert.equal(MAIN.match(/\$\{kbd\("P"\)\} \$\{kbd\("N"\)\} previous, next lens/g).length, 2);
   assert.doesNotMatch(MAIN + readFileSync(new URL("./index.html", import.meta.url), "utf8"), /next place|somewhere else \(P\)/);
 });
+
+// Mike, 2026-12-22: "i don't want something blocking the central sightline"
+test("nothing stands in the middle of the view down any place", () => {
+  for (const { id, look } of WORLDS) {
+    for (const o of look.rounds) assert.ok(Math.abs(o.x) > 1, `${id}: a round thing at x = ${o.x}`);
+    assert.doesNotMatch(readFileSync(new URL(`./worlds/${id}.mjs`, import.meta.url), "utf8"), /handcar|incense|red ball/);
+  }
+});
+test("the sky slides by angle between f(z) lenses, so a very wide one doesn't take it over at once", () => {
+  assert.match(MAIN, /farShown\[i\] = .*Math\.tan\(Math\.atan\(morph\.fromFar\[i\]\) \* \(1 - k\) \+ Math\.atan\(morph\.toFar\[i\]\) \* k\)/);
+});

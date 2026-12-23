@@ -105,8 +105,8 @@ export function build(ctx) {
   for (let i = 0; i < 34; i++) gates.push({ z: -3 - i * 3.2 });
   K.add(gate, lacquer, gates);
   for (const { z } of gates) for (const x of [-1.55, 1.55]) solid(x - 0.15, x + 0.15, 0, 3, z - 0.15, z + 0.15);
-  // a paper lantern under every other gate
-  const hang = gates.filter((_, i) => i % 2 === 0);
+  // a pair of paper lanterns under every other gate, off to the sides so the view down the middle is clear
+  const hang = gates.filter((_, i) => i % 2 === 0).flatMap((g) => [-0.95, 0.95].map((x) => ({ ...g, x })));
   K.add([K.paint(new THREE.SphereGeometry(0.2, 24, 18).scale(1, 1.08, 1), (x, y) => (Math.abs(Math.sin(y * 62)) < 0.22 ? 0xe89a58 : 0xffd9a0)).translate(0, 2.03, 0)], lensifyGlow(ctx), hang).castShadow = false;
   K.add([cyl(0.09, 0.09, 0.05, INK, 0, 1.79, 0, 16), cyl(0.09, 0.09, 0.05, INK, 0, 2.22, 0, 16)], plain, hang);
   // the big gate at the entrance, with its name board
@@ -124,19 +124,6 @@ export function build(ctx) {
   for (let i = 0; i < LAMP_N; i++) for (const x of [-LAMP_X, LAMP_X]) { lamps.push({ x, z: LAMP_Z0 - i * LAMP_GAP }); solid(x - 0.22, x + 0.22, 0, 1.6, LAMP_Z0 - i * LAMP_GAP - 0.22, LAMP_Z0 - i * LAMP_GAP + 0.22); }
   K.add(lamp, rock, lamps);
   K.add([box(0.27, 0.38, 0.27, 0xffffff, 0, 0.91, 0, 0.1)], K.light(0xffd08a), lamps).castShadow = false;
-
-  // a bronze incense burner on the path, low enough to see the gates over
-  {
-    const z = 7, B = 0x7d6a4a, D = 0x5d5242;
-    const smooth = (pts) => new THREE.SplineCurve(pts.map(([r, h]) => new THREE.Vector2(r, h))).getPoints(pts.length * 8).map((v) => [Math.max(0.0005, v.x), v.y]);
-    K.add([cyl(0.62, 0.66, 0.16, ST, 0, 0, z, 40, 0.15),
-      ...[0, 1, 2].map((i) => lathe([[0.001, 0], [0.09, 0], [0.07, 0.2], [0.12, 0.42], [0.001, 0.45]], D, Math.sin(i * 2.094) * 0.3, 0.16, z + Math.cos(i * 2.094) * 0.3, 14)),
-      lathe(smooth([[0.001, 0], [0.22, 0.02], [0.4, 0.14], [0.47, 0.3], [0.45, 0.44], [0.38, 0.54], [0.46, 0.6], [0.46, 0.66], [0.38, 0.66]]), B, 0, 0.5, z, 56),
-      lathe(smooth([[0.42, 0], [0.42, 0.04], [0.36, 0.14], [0.22, 0.24], [0.07, 0.28], [0.05, 0.33], [0.1, 0.39], [0.07, 0.47], [0.001, 0.5]]), D, 0, 1.16, z, 56),
-      lathe([[0.475, 0], [0.485, 0.03], [0.475, 0.06]], GOLD, 0, 0.78, z, 56), lathe([[0.465, 0], [0.475, 0.02], [0.465, 0.04]], GOLD, 0, 1.13, z, 56),
-      ...[-1, 1].map((s) => K.paint(new THREE.TorusGeometry(0.13, 0.03, 10, 28), GOLD).translate(s * 0.52, 1.14, z))], K.material("c *= 0.88 + 0.24 * wfbm(vec2(p.x * 5.0, p.y * 4.0));"));
-    rounds.push({ x: 0, z, r: 0.6, h: 1.6 });
-  }
 
   // a square roof with corners that sweep up
   function roof(w, h, lift, y, x = 0, z = 0, color = 0x4a4c66) {
@@ -191,6 +178,13 @@ export function build(ctx) {
     K.add(P, lacquer);
     K.add([box(2.2, 2.6, 0.1, 0xffffff, 0, 1.1, z + 3.04)], K.light(0xffc27c));
     K.add([box(0.07, 2.6, 0.1, 0x6b2d20, 0, 1.1, z + 3.1), box(2.2, 0.07, 0.1, 0x6b2d20, 0, 2.3, z + 3.1), ...[-0.55, 0.55].map((x) => box(0.05, 2.6, 0.1, 0x6b2d20, x, 1.1, z + 3.1))], wood);
+    // a china cat 10 cm tall on a shelf on the doors, at eye height: reverse blows up whatever is at the far end
+    const C = 0xf4ece4, f = z + 3.2, tip = (x, c, r, h) => K.paint(new THREE.ConeGeometry(r, h, 16), c).translate(x, 1.7, f);
+    K.add([box(0.24, 0.012, 0.09, 0xb8402c, 0, 1.588, f, 0.04), K.paint(new THREE.SphereGeometry(0.027, 28, 18).scale(1, 1.05, 0.9), C).translate(0, 1.627, f),
+      K.paint(new THREE.SphereGeometry(0.024, 28, 18).scale(1.12, 0.92, 0.95), C).translate(0, 1.672, f), tip(-0.016, C, 0.01, 0.022), tip(0.016, 0xd98a4a, 0.01, 0.022),
+      K.paint(new THREE.TorusGeometry(0.02, 0.004, 10, 32).rotateX(Math.PI / 2), RED).translate(0, 1.652, f), K.ball(0.006, GOLD, 0, 1.648, f + 0.021, 14),
+      ...[-1, 1].flatMap((s) => [K.paint(new THREE.SphereGeometry(0.0032, 12, 8).scale(1, 1.5, 0.6), INK).translate(s * 0.0095, 1.675, f + 0.0215), K.ball(0.0085, C, s * 0.012, 1.602, f + 0.02, 14)]),
+      K.ball(0.0025, 0xd9705c, 0, 1.669, f + 0.023, 10), K.paint(new THREE.CapsuleGeometry(0.008, 0.03, 6, 14), C).translate(0.029, 1.655, f + 0.005)], K.material("c *= 1.25;"));
     K.add(roof(17, 5, 1.2, 5.4, 0, z), roofM);
     solid(-5, 5, 0, 6, z - 3, z + 3);
   }

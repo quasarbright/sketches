@@ -1,6 +1,7 @@
 // small helpers the places share: colored parts merged into one mesh, instanced copies, and a
 // surface material that draws its detail (joints, grain) per pixel from the place in the world
 export const NOISE = /* glsl */`
+vec3 wRay = vec3(0.0, -1.0, 0.0); // which way the pixel looks, set by the earth before it asks for wPlan
 float wh(vec2 q) { q = fract(q * vec2(0.1031, 0.1030)); q += dot(q, q.yx + 33.33); return fract((q.x + q.y) * q.y); }
 float wn(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wh(i), wh(i + vec2(1, 0)), f.x), mix(wh(i + vec2(0, 1)), wh(i + vec2(1, 1)), f.x), f.y); }
@@ -85,7 +86,7 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
         put(m);
       }
     }
-    return { set castShadow(v) { for (const m of made) m.castShadow = v; } };
+    return { made, set castShadow(v) { for (const m of made) m.castShadow = v; } };
   }
   const light = (color) => lensify(new THREE.MeshBasicMaterial({ color }));
   return { paint, box, cyl, ball, lathe, extrude, material, add, light };

@@ -52,7 +52,7 @@ vec3 wGround(vec2 p) {
   float far = clamp(1.0 - length(fwidth(p)) * 0.8, 0.0, 1.0);
   c *= 1.0 + far * (0.12 * (wh(floor(p)) - 0.5) + 0.16 * (wfbm(p * 0.6) - 0.5));
   // past the square, dry fields
-  float out1 = smoothstep(0.0, 0.4, max(max(p.x - 60.0, -p.x - 60.0), max(p.y - 40.0, -p.y - 150.0)));
+  float out1 = smoothstep(0.0, 0.4, max(max(p.x - 60.0, -p.x - 60.0), max(p.y - 40.0, -p.y - 264.0)));
   vec3 field = mix(L3(196.0,164.0,96.0), L3(140.0,140.0,78.0), smoothstep(0.35, 0.65, wfbm(p * 0.012)));
   return mix(c, field, out1);
 }
@@ -118,31 +118,31 @@ export function build(ctx) {
   const roof = [new THREE.BoxGeometry(W, 0.16, 7.6, 12, 1, 14)].map((g) =>
     K.paint(g, 0xb4603c).rotateX(0.32).translate(0, H2 + 1.2, -3));
   const bays = [], PAINT = [0xe2ab5c, 0xd98f6c, 0xf0dcb0, 0xcf7d5a, 0xe8bd78, 0xd98f6c, 0xf0dcb0];
-  for (let i = 0; i < 19; i++) bays.push({ x: -13, z: 28 - i * W, r: Math.PI / 2, c: PAINT[Math.floor(i / 2) % PAINT.length] });
-  for (let i = 0; i < 19; i++) bays.push({ x: 48, z: 28 - i * W, r: -Math.PI / 2, c: PAINT[Math.floor(i / 2 + 4) % PAINT.length] });
+  for (let i = 0; i < 38; i++) bays.push({ x: -13, z: 28 - i * W, r: Math.PI / 2, c: PAINT[Math.floor(i / 2) % PAINT.length] });
+  for (let i = 0; i < 38; i++) bays.push({ x: 48, z: 28 - i * W, r: -Math.PI / 2, c: PAINT[Math.floor(i / 2 + 4) % PAINT.length] });
   const white = bays.map(({ c, ...o }) => o);
   K.add(stoneParts, stone, white); K.add(wall, plaster, bays); K.add(back, plaster, white); K.add(trim, stone, white); K.add(dark, plain, white); K.add(roof, tiles, white);
   for (const { x, z } of bays) for (const dz of [-3, 3]) {
     const back = x + Math.sign(x) * 0.9;
     solid(Math.min(x, back), Math.max(x, back), 0, 3.6, z + dz - 0.85, z + dz + 0.85);
   }
-  solid(-20, -18.8, 0, 12, -90, 40); solid(53.8, 55, 0, 12, -90, 40);
+  solid(-20, -18.8, 0, 12, -204, 40); solid(53.8, 55, 0, 12, -204, 40);
 
-  // the avenue: stone balls on short posts, every 6 m
+  // the avenue: two rows of stone balls on short posts, every 5 m, and outside them two rows of big
+  // ones on tall pedestals. Nothing stands in the middle: the view runs clear to the temple.
   const post = [box(0.62, 0.14, 0.62, TRAV2, 0, 0, 0, 0.2), box(0.5, 0.56, 0.5, TRAV, 0, 0.14, 0, 0.2),
-    box(0.62, 0.1, 0.62, 0xf6ead0, 0, 0.7, 0, 0.2), ball(0.33, 0xf2e4c8, 0, 1.1, 0)];
-  const posts = [];
-  for (let z = 8; z > -88; z -= 6) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); rounds.push({ x, z, r: 0.33, h: 1.4 }); }
-  K.add(post, plain, posts);
-
-  // the red ball in the middle
-  K.add([box(1.1, 0.16, 1.1, TRAV2, 0, 0, 7, 0.2), box(0.76, 0.82, 0.76, TRAV, 0, 0.16, 7, 0.2), box(0.96, 0.12, 0.96, 0xf6ead0, 0, 0.98, 7, 0.2)], plain);
-  K.add([ball(0.42, 0xd8402a, 0, 1.5, 7, 64)], plain);
-  rounds.push({ x: 0, z: 7, r: 0.55, h: 1.9 });
+    box(0.62, 0.1, 0.62, 0xf6ead0, 0, 0.7, 0, 0.2), ball(0.33, 0xf2e4c8, 0, 1.1, 0, 24)];
+  const big = [box(1.5, 0.22, 1.5, TRAV2, 0, 0, 0), box(1.26, 0.16, 1.26, 0xf6ead0, 0, 0.22, 0), box(1.02, 1.5, 1.02, TRAV, 0, 0.38, 0),
+    box(1.3, 0.14, 1.3, 0xf6ead0, 0, 1.88, 0), box(1.12, 0.12, 1.12, TRAV2, 0, 2.02, 0),
+    lathe([[0.42, 0], [0.3, 0.08], [0.26, 0.2], [0.34, 0.3]], 0xf6ead0, 0, 2.14, 0, 24), ball(0.72, 0xf2e4c8, 0, 3.08, 0, 36)];
+  const posts = [], bigs = [];
+  for (let z = 11; z > -196; z -= 5) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); rounds.push({ x, z, r: 0.33, h: 1.4 }); }
+  for (let z = -1.5; z > -200; z -= 10) for (const x of [-5.4, 5.4]) { bigs.push({ x, z }); solid(x - 0.7, x + 0.7, 0, 3.8, z - 0.7, z + 0.7); }
+  K.add(post, plain, posts); K.add(big, plain, bigs);
 
   // the round temple at the end
   {
-    const z = -106, parts = [], N = 16;
+    const z = -220, parts = [], N = 16;
     for (let i = 0; i < 4; i++) parts.push(cyl(15 - i * 0.7, 15 - i * 0.7, 0.25, i % 2 ? TRAV : 0xf6ead0, 0, i * 0.25, z, 96));
     parts.push(cyl(8.6, 8.6, 10, 0xeedfc0, 0, 1, z, 96));
     for (let i = 0; i < N; i++) {
@@ -159,12 +159,15 @@ export function build(ctx) {
     for (let k = 0; k <= 24; k++) { const t = k / 24 * Math.PI / 2; dome.push([Math.max(0.001, 7.9 * Math.cos(t)), 8.2 * Math.sin(t)]); }
     cap.push(lathe(dome, 0x5f9c8c, 0, 16.6, z, 96), lathe([[1.4, 0], [0.9, 0.9], [0.1, 1.6], [0.001, 1.7]], 0x5f9c8c, 0, 26.6, z, 32), ball(0.35, 0xe0b050, 0, 28.6, z));
 
-    K.add(cap, K.material(`float a = atan(p.x, p.z + 106.0) / 6.28318 * 24.0; c *= 1.0 - 0.28 * wline(fract(a + 0.5) - 0.5, 0.08); c *= 0.9 + 0.2 * wfbm(vec2(a, p.y) * 0.8);`));
+    K.add(cap, K.material(`float a = atan(p.x, p.z + 220.0) / 6.28318 * 24.0; c *= 1.0 - 0.28 * wline(fract(a + 0.5) - 0.5, 0.08); c *= 0.9 + 0.2 * wfbm(vec2(a, p.y) * 0.8);`));
     // the door, facing down the avenue
     const f = z + 8.62;
     K.add([box(3.4, 6.0, 0.3, 0xf6ead0, 0, 1, f), box(4.2, 0.5, 0.7, 0xf6ead0, 0, 7, f), box(2.5, 5.2, 0.2, 0x2e5f63, 0, 1, f + 0.14),
       ...[-0.62, 0.62].flatMap((x) => [1.35, 2.95, 4.55].map((y) => box(0.9, 1.3, 0.08, 0x3d7c7c, x, y, f + 0.27, 0.3))),
-      box(0.05, 5.2, 0.04, 0x173335, 0, 1, f + 0.25)], plain);
+      box(0.05, 5.2, 0.04, 0x173335, 0, 1, f + 0.25),
+      // a brass ring to knock with, at eye height: reverse blows up whatever is at the far end
+      ball(0.009, 0xf2cc78, 0, 1.677, f + 0.297, 24), K.paint(new THREE.TorusGeometry(0.02, 0.0036, 16, 56), 0xf2cc78).translate(0, 1.655, f + 0.302),
+      cyl(0.034, 0.036, 0.02, 0xb9803a, 0, -0.01, 0, 56).rotateX(Math.PI / 2).translate(0, 1.652, f + 0.28), ...Array.from({ length: 12 }, (_, i) => ball(0.0024, 0xf2cc78, Math.sin(i * Math.PI / 6) * 0.029, 1.652 + Math.cos(i * Math.PI / 6) * 0.029, f + 0.291, 12))], plain);
     solid(-9, 9, 0, 16, z - 9, z + 9);
   }
 
@@ -198,13 +201,13 @@ export function build(ctx) {
 
   // cypresses behind the buildings and around the temple
   const rnd = mulberry(5), trees = [];
-  for (let z = 30; z > -110; z -= 7) trees.push({ x: -25 - rnd() * 6, z: z + rnd() * 4, s: [1, 1.15 + rnd() * 0.6, 1] });
-  for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) trees.push({ x: sx * (17 + i * 4.6), z: -114 - rnd() * 16, s: [1 + rnd() * 0.3, 0.9 + rnd() * 0.6, 1 + rnd() * 0.3] });
-  for (let i = 0; i < 160; i++) trees.push({ x: (rnd() - 0.5) * 1100, z: -190 - rnd() * 560, s: [1.2, 0.8 + rnd() * 0.9, 1.2] });
+  for (let z = 30; z > -224; z -= 7) trees.push({ x: -25 - rnd() * 6, z: z + rnd() * 4, s: [1, 1.15 + rnd() * 0.6, 1] });
+  for (const sx of [-1, 1]) for (let i = 0; i < 7; i++) trees.push({ x: sx * (17 + i * 4.6), z: -228 - rnd() * 16, s: [1 + rnd() * 0.3, 0.9 + rnd() * 0.6, 1 + rnd() * 0.3] });
+  for (let i = 0; i < 160; i++) trees.push({ x: (rnd() - 0.5) * 1100, z: -304 - rnd() * 560, s: [1.2, 0.8 + rnd() * 0.9, 1.2] });
   const prof = []; for (let k = 0; k <= 30; k++) { const t = k / 30; prof.push([Math.max(0.001, 1.35 * Math.pow(Math.sin(Math.PI * Math.pow(t, 0.55)), 0.8) * (1 - 0.35 * t)), 0.5 + 13 * t]); }
   K.add([lathe(prof, 0x3d5f42, 0, 0, 0, 14), cyl(0.18, 0.24, 0.9, 0x5b4634, 0, 0, 0, 8)], leaf, trees);
 
   // an aqueduct crossing far behind the temple
-  const aq = []; for (let i = -34; i <= 34; i++) aq.push({ x: i * 15.4, z: -330, s: [2.6, 3.4, 5] });
+  const aq = []; for (let i = -34; i <= 34; i++) aq.push({ x: i * 15.4, z: -444, s: [2.6, 3.4, 5] });
   K.add([extrude(arch, 0.9, 0xd8b888, 0.9)], stone, aq);
 }
