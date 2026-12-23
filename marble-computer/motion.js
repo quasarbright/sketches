@@ -144,6 +144,29 @@ function pusherAhead(sim, m) {
 export const EJECT = -0.235;
 export const ejected = (x) => (x < 0.36 ? Math.max(EJECT, x - RADIUS) : EJECT + (0.36 - RADIUS - EJECT) * (1 - ease((x - 0.36) / 0.4)));
 
+// ---------- the drain ----------
+// It's a hole. A marble rolls until its middle is past the edge and then falls, and it keeps falling
+// into the next beat, when it's no longer in the machine.
+export const HOLE = 0.31;
+const DROP = 0.6;   // how fast it still goes sideways when it's over the middle
+const falls = (d, s) => d.at(...s.to)?.kind === "drain" && ((s.kind === "roll" && s.from[1] === s.to[1]) || (s.kind === "fall" && s.from[0] === s.to[0] && s.from[2] === s.to[2] && !s.off));
+// when in its beat a marble rolling in by `s` gets to the edge
+function edge(d, s, came) {
+  const kind = d.at(...s.from)?.kind, move = s.to.map((v, i) => v - s.from[i]), along = (v) => v[0] * move[0] + v[2] * move[2], wait = kind === "lever" ? WAIT : 0;
+  const from = -1 + (kind === "gate" ? (s.tip ? -ASIDE : ASIDE) : s.was ? along(s.was) : 0), v = along(through(kind, s.was ? null : came, move).leave);
+  let a = 0, b = 1;
+  for (let i = 0; i < 24; i++) { const m = (a + b) / 2; if (hermite(from, v, 0, DROP * (1 - wait), m) < -HOLE) a = m; else b = m; }
+  return wait + a * (1 - wait);
+}
+// the beat after: on down
+function sink(d, m, t) {
+  const s = m.seg.was, [x, y, z] = m.seg.from, top = y + restY("drain");
+  if (!s || !falls(d, s)) return [x + 0.5, top - t * t, z + 0.5];
+  if (s.kind === "fall") return [x + 0.5, s.from[1] + restY() - (s.low ?? 0) - s.speed * (1 + t) - (1 + t) ** 2, z + 0.5];
+  const on = Math.max(0, DROP * t * (1 - 5 * t));
+  return [x + 0.5 + (x - s.from[0]) * on, top - (1 + t - edge(d, s, m.came)) ** 2, z + 0.5 + (z - s.from[2]) * on];
+}
+
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {
   const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
@@ -164,7 +187,9 @@ export function marbleAt(sim, m, t) {
     }
     return p;
   }
-  if (s.kind === "sink") { const p = center(s.from, "drain"); p[1] -= 0.6 * Math.min(1, t * 1.6) ** 2; return p; }
+  if (s.kind === "sink") return sink(d, m, t);
+  const hole = falls(d, s), t0 = t;
+  if (hole && s.kind === "fall") return sink(d, { seg: { was: s, from: s.to } }, t - 1);
   const a = spot(s.from, s.low, s.was);
   if (s.kind === "fall") {
     const to = spot(s.to, s.end, s.off), end = to[1], drop = a[1] - end;
@@ -195,7 +220,7 @@ export function marbleAt(sim, m, t) {
   aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
   const move = s.to.map((v, i) => v - s.from[i]), open = !SOLID.has(kindAt(s.to));
   const to = open ? null : sim.next(...s.to, m.via, m.back), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : open ? null : pusherAhead(sim, m);
-  const from = through(kindAt(s.from), s.was ? null : m.came, move), into = s.off ? { arrive: [0, 0, 0] } : through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
+  const from = through(kindAt(s.from), s.was ? null : m.came, move), into = hole ? { arrive: move.map((v) => v * DROP) } : s.off ? { arrive: [0, 0, 0] } : through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
   // on a lever it waits for the flap to come up and shove it
   const wait = kindAt(s.from) === "lever" ? WAIT : 0;
   t = Math.max(0, (t - wait) / (1 - wait));
@@ -204,6 +229,7 @@ export function marbleAt(sim, m, t) {
     const off = Math.max(0, t - 0.5) ** 2;
     p[1] = s.to[1] === 0 ? Math.max(b[1], a[1] - off) : a[1] + (b[1] + 0.25 - a[1]) * t - off;
   }
+  if (hole) p[1] -= Math.max(0, t0 - edge(d, s, m.came)) ** 2;
   if (s.tip) p[1] += rock(over(m, p));
   if (from.hit && kindAt(s.from) !== "gate" && t < 0.4) p[1] += t * (0.4 - t);   // a little bounce
   return p;

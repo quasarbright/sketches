@@ -11,7 +11,8 @@
 //   gate        a seesaw with one side down. A marble that drops on it rolls off the low side. One that
 //               rolls in from the low side goes straight over and tips it. From the high side it's shut.
 //   plate       rolls the way the plate points, and pulls its cord
-//   stopper     the same as a track, but it holds a marble until its cord is pulled, then lets one go
+//   stopper     the same as a track, but it holds one marble until a second rolls in behind it, and then
+//               lets both go. (In older machines with cords, each pull lets one go instead.)
 //   trigger     falls, and pulls its cord (older machines only: a plate does this now)
 //   tally       falls, and counts it (older machines only: lamps show results now)
 //   source      falls out of the bottom (only its own marbles are ever in one)
@@ -50,6 +51,8 @@ export const KINDS = {
 export const LOW = -36, HIGH = 47;   // a note can be any key from C1 to B7; 0 is C4, the C in the middle of a piano
 // what a marble can stand on; it falls through everything else
 export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift", "drain", "note"]);
+// parts with a green side and a red side
+export const TWO_SIDED = new Set(["lever", "gate"]);
 // what a marble can't get into at all
 export const BLOCK = new Set(["wall", "bumper", "lamp", "switch", "source"]);
 // parts a pusher can shove a marble back in
@@ -78,6 +81,7 @@ export class Design {
     if (kind === "label") p.text = "";
     if (kind === "note") p.pitch = 0;
     Object.assign(p, props);
+    if (TWO_SIDED.has(kind)) p.on ??= p.dir >= 2;   // which color is up at the start: green if it's on
     this.parts.set(p.id, p);
     this.cells.set(key(x, y, z), p.id);
     this.version++;
@@ -174,7 +178,8 @@ export class Design {
     const parts = [...this.parts.values()].map((p) => {
       const r = [p.id, CODE[p.kind], p.x, p.y, p.z];
       if (KINDS[p.kind].turns) r.push(p.dir);
-      if (p.kind === "source") r.push(p.every);
+      if (TWO_SIDED.has(p.kind)) r.push(p.on ? 1 : 0);
+      if (p.kind === "source") { r.push(p.every); if (p.off) r.push(1); }
       if (p.kind === "pad") r.push(p.tx, p.ty, p.tz);
       if (p.kind === "label") r.push(p.text);
       if (p.kind === "note") r.push(p.pitch);
@@ -191,6 +196,8 @@ export class Design {
       if (!kind || !int(id) || id < 1 || !int(x) || !int(y) || y < 0 || !int(z) || d.parts.has(id) || d.at(x, y, z)) continue;
       const props = {};
       if (KINDS[kind].turns) props.dir = DIRS[a] ? a : EAST;
+      if (TWO_SIDED.has(kind) && (b === 0 || b === 1)) props.on = !!b;
+      if (kind === "source" && b === 1) props.off = true;
       if (kind === "source") props.every = a === "once" || a === "cord" || (int(a) && a > 0) ? a : 8;
       if (kind === "pad") {
         if (!int(a) || !int(b) || !int(c) || (!a && !b && !c) || y + b < 0) continue;
@@ -213,6 +220,8 @@ export class Design {
     for (const c of Array.isArray(data?.c) ? data.c : []) {
       if (Array.isArray(c) && !d.hasCord(c[0], c[1])) d.toggleCord(c[0], c[1]);
     }
+    // a source that waited for a cord or a click, and has no cord: that's one that's turned off now
+    for (const p of d.parts.values()) if (p.kind === "source" && p.every === "cord" && !d.cords.some((c) => c.includes(p.id))) { p.every = "once"; p.off = true; }
     return d;
   }
 }
@@ -241,6 +250,7 @@ export class Sim {
     this.shoves = [];           // pusher panels that are out: which side, when in its beat it was touched, and how many beats ago
     this.stuck = new Set();
     this.open = new Set();      // stoppers letting a marble go
+    this.pairs = new Map();     // stoppers letting two go -> how many are still to come
     this.passed = [];           // parts a marble went through this beat, for sounds and little movements
     this.nextId = 1;
     this.turn = 0;              // counts moves, for who got to a cell first
@@ -257,6 +267,8 @@ export class Sim {
   // the side a part leans now, and the bit that stands for: west or north is 1, east or south is 0
   lean(p) { return this.flipped.has(p.id) ? opposite(p.dir) : p.dir; }
   bit(p) { return this.lean(p) >= 2 ? 1 : 0; }
+  // is its green side up?
+  green(p) { return !!p.on !== this.flipped.has(p.id); }
 
   // the cell a marble in (x, y, z) goes to next: null if it's stuck, "fly" if it gets thrown. `via`
   // is the way it rolled in, or null if it dropped. `back` is set if a pusher just shoved it.
@@ -282,9 +294,8 @@ export class Sim {
   }
   // can a pusher shove a marble back out of p? Only along a straight track.
   gives(p) { const [x, z] = DIRS[p.dir], q = this.design.at(p.x - x, p.y, p.z - z); return SHOVES.has(q?.kind) && q.dir === p.dir; }
-  // someone clicked a switch, or a source that only drops when it's told to
+  // someone clicked a switch
   press(id) {
-    if (this.design.parts.get(id)?.kind === "source") { this.owed.set(id, (this.owed.get(id) ?? 0) + 1); return; }
     if (!this.flipped.delete(id)) this.flipped.add(id);
     this.pressed.push(id);
   }
@@ -299,7 +310,7 @@ export class Sim {
     if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length || this.shoves.length || this.rings.length) return false;
     if (this.marbles.some((m) => m.wait < 15)) return false;   // (a pad holds a marble for 12 at most)
     for (const p of this.design.parts.values()) {
-      if (p.kind === "source" && (typeof p.every === "number" || this.owed.get(p.id))) return false;
+      if (p.kind === "source" && !p.off && (typeof p.every === "number" || this.owed.get(p.id))) return false;
     }
     return true;
   }
@@ -317,7 +328,7 @@ export class Sim {
     const drained = (m) => !m.fly && d.at(m.x, m.y, m.z)?.kind === "drain";
     this.sunk = this.marbles.filter(drained);
     this.marbles = this.marbles.filter((m) => !drained(m));
-    for (const m of this.sunk) { m.seg = { kind: "sink", from: [m.x, m.y, m.z], to: [m.x, m.y, m.z] }; this.passed.push(d.at(m.x, m.y, m.z)); }
+    for (const m of this.sunk) { const was = { ...m.seg }; delete was.fly; m.seg = { kind: "sink", from: [m.x, m.y, m.z], to: [m.x, m.y, m.z], was }; this.passed.push(d.at(m.x, m.y, m.z)); }
 
     // 1. where every marble wants to go. All of them read the levers as they stood when the beat
     // began, so it doesn't matter what order they're looked at in.
@@ -336,6 +347,8 @@ export class Sim {
     }
     for (const line of here.values()) {
       line.sort((a, b) => a.order - b.order);
+      const h = line.length > 1 && d.at(line[0].x, line[0].y, line[0].z);
+      if (h && h.kind === "stopper" && !groups.has(h.id) && !this.pairs.has(h.id)) { this.pairs.set(h.id, 2); this.open.add(h.id); }
       for (const m of line.slice(1)) { m.claim = null; m.wait++; }   // only the first in line can go
       const m = line[0], from = [m.x, m.y, m.z], p = d.at(...from), to = this.next(...from, m.via, m.back);
       if (to === "fly") { pads.push({ m, p, line }); m.claim = null; m.wait++; continue; }
@@ -418,7 +431,8 @@ export class Sim {
         m.seg = { kind: "roll", from: m.seg.from, to, tip, was: m.seg.was };
         this.passed.push(p);
         if (p.kind === "lever" || p.kind === "plate" || tip) pulls.push(p);
-        this.open.delete(p.id);
+        const more = (this.pairs.get(p.id) ?? 1) - 1;
+        if (more) this.pairs.set(p.id, more); else { this.pairs.delete(p.id); this.open.delete(p.id); }
         m.back = false;   // one cell, and then the track takes it forward again
       }
       const s = m.seg.from, dx = to[0] - s[0], dz = to[2] - s[2], far = Math.hypot(dx, dz);
@@ -499,7 +513,7 @@ export class Sim {
     // 4. sources let marbles out, one at a time, when there's room
     this.blocked = new Set(); this.tried = new Set();
     for (const p of d.parts.values()) {
-      if (p.kind !== "source") continue;
+      if (p.kind !== "source" || p.off) continue;
       const due = this.acted.has(p.id) || (p.every === "once" ? this.beat === 0 : p.every !== "cord" && this.beat % p.every === 0);
       if (p.every === "once" ? this.beat === 0 : p.every !== "cord" && this.beat % p.every === 0) {
         this.owed.set(p.id, 1);   // one that's blocked doesn't save them up

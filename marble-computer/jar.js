@@ -33,6 +33,8 @@ function materials() {
     // red while it's blocked, with the grain and the shine still there
     woodRed: new THREE.MeshPhysicalMaterial({ map, color: "#ff6a5c", emissive: "#e0140c", emissiveIntensity: 0.42, roughness: 0.42, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.7 }),
     brassRed: new THREE.MeshStandardMaterial({ color: "#ff5040", emissive: "#d0100a", emissiveIntensity: 0.3, roughness: 0.24, metalness: 0.85, envMapIntensity: 1.5 }),
+    lit: new THREE.MeshStandardMaterial({ color: "#fff0b0", emissive: "#ffc94a", emissiveIntensity: 0.95, roughness: 0.2 }),
+    unlit: new THREE.MeshPhysicalMaterial({ color: "#2b2e33", roughness: 0.12, clearcoat: 1, envMapIntensity: 0.8 }),
     hole: new THREE.MeshBasicMaterial({ color: "#0b0806", shadowSide: THREE.DoubleSide }), glass,
   });
 }
@@ -82,18 +84,25 @@ function bell(legs) {
     glass: [lathe(prof)], pile: [legs ? 14 : 28, legs ? 0.105 : 0.118, b + 0.012, top, (y) => at(y) - 0.015],
   };
 }
+// where the middle of the bulb you click is, from the middle of the cell's floor
+export const bulbAt = (legs) => [0.365, legs ? 0.68 : 0.49, 0.365];
 const flat = (list) => mergeGeometries(list.map((g) => { const q = g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!["position", "normal", "uv"].includes(k)) q.deleteAttribute(k); return q; }));
 const cache = new Map();
 function make(legs) {
   if (cache.has(legs)) return cache.get(legs);
   const s = bell(legs), out = { glass: flat(s.glass), marbles: [] };
   if (legs) for (const x of [-1, 1]) for (const z of [-1, 1]) s.wood.push(turned([[0, 0], [0.035, 0], [0.045, 0.03], [0.03, 0.1], [0.05, 0.3], [0.055, 0.46], [0, 0.46]], 0.015).translate(x * 0.34, 0, z * 0.34));
+  // the bulb's brass socket, on an arm in a corner, and the plate that shuts the way out
+  const [lx, ly, lz] = bulbAt(legs);
+  s.brass.push(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 10).rotateZ(Math.PI / 2).rotateY(-Math.PI / 4).translate(lx - 0.045, ly - 0.15, lz - 0.045), new THREE.CylinderGeometry(0.052, 0.04, 0.09, 20).translate(lx, ly - 0.12, lz));
+  s.bulb = [new THREE.SphereGeometry(0.1, 24, 16).scale(1, 1.08, 1).translate(lx, ly, lz)];
+  s.shut = [new THREE.CylinderGeometry(0.232, 0.232, 0.018, 32).translate(0, legs ? 0.425 : 0.2, 0)];
   s.hole = [new THREE.CircleGeometry(0.24, 40).rotateX(Math.PI / 2).translate(0, legs ? 0.437 : 0.212, 0)];
-  for (const m of ["wood", "brass", "hole"]) if (s[m]) out[m] = flat(s[m]);
+  for (const m of ["wood", "brass", "hole", "bulb", "shut"]) if (s[m]) out[m] = flat(s[m]);
   const r = s.pile[1], by = new Map();
   pile(...s.pile).forEach((p, i) => { const l = [0, 1, 3, 6, 7, 8][(i * 5 + 2) % 6], g = new THREE.SphereGeometry(r, 20, 14).applyMatrix4(spin(i)).translate(...p); by.has(l) ? by.get(l).push(g) : by.set(l, [g]); });
   for (const [l, list] of by) out.marbles.push([l + 1, flat(list)]);
-  out.all = flat([out.wood, out.brass, ...out.marbles.map(([, g]) => g)]);
+  out.all = flat([out.wood, out.brass, out.bulb, ...out.marbles.map(([, g]) => g)]);
   cache.set(legs, out);
   return out;
 }
@@ -113,11 +122,14 @@ function looked(m, look) {
   return looks.get(k);
 }
 // Adds it to `group`. `glassOf(id)` is a marble's material. Gives back `full(on)`, which turns it red.
-export function addJar(group, { legs = false, glassOf, look }) {
+// `on` lights the bulb, and off shuts the way out.
+export function addJar(group, { legs = false, glassOf, look, on = true }) {
   const g = make(legs), M = materials(), here = look !== "faint";
   const add = (geo, mat) => { const m = new THREE.Mesh(geo, looked(mat, look)); group.add(m); return m; };
   const hard = ["wood", "brass"].map((k) => { const m = add(g[k], M[k]); m.castShadow = here; m.receiveShadow = true; return [m, m.material, M[k + "Red"]]; });
   add(g.hole, M.hole).castShadow = here;
+  add(g.bulb, on ? M.lit : M.unlit).castShadow = here;
+  if (!on) add(g.shut, M.brass);
   for (const [id, geo] of g.marbles) add(geo, glassOf(id)).receiveShadow = true;
   if (look !== "faint" && look !== "bad") { const m = new THREE.Mesh(g.glass, M.glass); m.renderOrder = 1; group.add(m); }
   if (here) { const m = new THREE.Mesh(g.all, M.hole); m.layers.set(1); group.add(m); }   // what hides a glow behind it, in one piece

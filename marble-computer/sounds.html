@@ -74,13 +74,13 @@
     import { Sim } from "./engine.js";
     const $ = (s) => document.getElementById(s);
     const MARBLES = { knock: ["Lands on a part", "a marble drops onto wood"], mat: ["Lands on the mat", "the workshop's floor"], rug: ["Lands on the rug", "the playroom's floor"], stone: ["Lands on stone", "the museum's floor"], clack: ["Marbles touch", "two of them bump"], joint: ["Crosses a gap", "rolling from one piece of track to the next"] };
-    const PARTS = { lever: ["Lever", "the flap slaps over"], gate: ["Gate", "the V tips"], plate: ["Plate", "a marble rolls over it"], stopper: ["Stopper", "it lets a marble go"], bumper: ["Pusher", "a panel shoots out"], pad: ["Jump Pad", "a throw"], lift: ["Lift", "one step up"], switch: ["Switch", "you click it"], lamp: ["Lamp", "it goes on or off"], drain: ["Drain", "a marble rattles down"], blocked: ["Blocked Source", "it tries to drop a marble and can't"] };
+    const PARTS = { lever: ["Flipper", "the flap slaps over"], gate: ["Seesaw", "the V tips"], stopper: ["Stopper", "it lets a marble go"], bumper: ["Pusher", "a panel shoots out"], lift: ["Lift", "one step up"], drain: ["Drain", "a marble rattles down"], blocked: ["Blocked Source", "it tries to drop a marble and can't"] };
     // how loud each fall is in the machine
     const drop = (knock, floor) => ({ knock, mat: floor, rug: floor, stone: floor });
     const FALLS = [["1 cell", drop(0.67, 0.49)], ["4 cells", drop(0.99, 0.77)], ["9 cells", drop(1, 1)]];
     let under = "wood", hard = FALLS[1][1], last = null, timer = 0, sim = null;
     const bps = () => +$("speed").value;
-    const GOOD = new Set(["switch", "pad", "bumper", "drain"]);
+    const GOOD = new Set(["bumper", "drain"]);
     let n = 0;
     function card(kind, [name, when], to) {
       const b = document.createElement("button"); b.className = "sb-card"; b.dataset.kind = kind; b.innerHTML = `<i>${++n}</i><b>${name}</b><span>${when}</span>${GOOD.has(kind) ? "<em>Approved</em>" : "<em class=\"new\">New</em>"}`;
@@ -97,7 +97,7 @@
       for (const [k, name] of Object.entries(LATCHES)) { const b = document.createElement("button"); b.dataset.latch = k; b.textContent = name; b.onclick = async () => { await wake(); setLatch(kind, k); show(); last = document.querySelector(`[data-kind="${kind}"]`); play(last); }; seg.append(b); }
       show(); row.append(seg); $("latches").append(row);
     }
-    const missing = KINDS.filter((k) => !MARBLES[k] && !PARTS[k]); if (missing.length) console.error("no button for " + missing);
+    const missing = KINDS.filter((k) => !MARBLES[k] && !PARTS[k] && !["plate", "pad", "switch", "lamp"].includes(k)); if (missing.length) console.error("no button for " + missing);
 
     // one clock: the repeated sound, or a whole machine
     function loop() {

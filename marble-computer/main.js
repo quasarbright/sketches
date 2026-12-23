@@ -1,9 +1,10 @@
 import * as THREE from "three";
-import { Design, Sim, KINDS, LOW, HIGH, EAST, opposite } from "./engine.js";
-import { EXAMPLES } from "./examples.js";
+import { Design, Sim, KINDS, TWO_SIDED, LOW, HIGH, EAST, opposite } from "./engine.js";
+import { EXAMPLES, OLD_EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
-import { World, Rig, FLOOR, anchor } from "./world.js";
-import { PARTS, ALL_PARTS, PART } from "./parts.js";
+import { World, Rig, FLOOR } from "./world.js";
+import { PARTS, ALL_PARTS, PART, isOld } from "./parts.js";
+import { bulbAt } from "./jar.js";
 import { Wheel } from "./wheel.js";
 import { beatSounds, sound, ring, rolling, rollers, setFloor, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
 import { ROOMS } from "./rooms.js";
@@ -19,7 +20,6 @@ const svg = (d, cls = "") => `<svg viewBox="0 0 24 24" class="${cls}" aria-hidde
 const ICON = {
   select: svg('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/>'),
   frame: svg('<path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/>'),
-  cord: svg('<circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M6 8c2 9 10 9 12 0"/>'),
   erase: svg('<path d="M7 21l-4.3-4.3a1.5 1.5 0 0 1 0-2.1L13 4.3a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L10.5 21H21"/><path d="M8 9.5l7 7"/>'),
   undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redo: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'),
   fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), room: svg('<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
@@ -38,8 +38,7 @@ const ICON = {
 const TOOLS = [
   { id: "select", name: "Box Select", key: "V", tip: "drag a box around parts in 3D, then move, turn or copy them" },
   { id: "frame", name: "Screen Select", key: "G", tip: "drag a frame and select every part you see inside it" },
-  { id: "cord", name: "Cord", key: "C", tip: "drag from one part to another so they act together" },
-  { id: "erase", name: "Erase", key: "X", tip: "drag over parts or cords to remove them" },
+  { id: "erase", name: "Erase", key: "X", tip: "drag over parts to remove them" },
 ];
 
 // ---------- what's on screen ----------
@@ -193,6 +192,24 @@ function ray(e) {
   const v = new THREE.Vector3((e.x / innerWidth) * 2 - 1, 1 - (e.y / innerHeight) * 2, 0.5).unproject(rig.camera).sub(rig.camera.position).normalize();
   return { o: rig.camera.position.toArray(), v: v.toArray() };
 }
+// the source whose light bulb the pointer is on
+function bulb(e) {
+  let best = null, near = Math.max(9, 0.17 * rig.cell(innerHeight));
+  for (const p of design.parts.values()) if (p.kind === "source" && !(level !== null && p.y > level)) {
+    const [x, y, z] = bulbAt(p.y === 0), at = [p.x + 0.5 + x, p.y + y, p.z + 0.5 + z], s = screen(...at), d = Math.hypot(s.x - e.x, s.y - e.y);
+    if (d >= near) continue;
+    // a sign in front doesn't cover it, but any other part does
+    const { o, v } = ray(e), q = E.pick(unsigned(), o, v, level, true);
+    if (q?.part && q.part.id !== p.id && q.t < v.reduce((n, k, i) => n + k * (at[i] - o[i]), 0) - 0.3) continue;
+    best = p; near = d;
+  }
+  return best;
+}
+let bare = null, bareOf = null;
+function unsigned() {
+  if (bareOf !== design) { bareOf = design; bare = E.remove(design, [...design.parts.values()].filter((p) => p.kind === "label").map((p) => p.id)); }
+  return bare;
+}
 const hit = (e, d = design) => { const { o, v } = ray(e); return E.pick(d, o, v, level); };
 // the same for tools that work on what's there: a raised grid doesn't cover the parts below it
 const see = (e) => { const { o, v } = ray(e); return E.pick(design, o, v, level, true); };
@@ -242,8 +259,8 @@ const topLevel = () => Math.max(0, ...[...design.parts.values()].map((p) => p.y)
 
 function placeDir(cell) { return (E.autoDir(design, kind, ...cell, EAST) + turnBy) % 4; }
 function placeAt(h, replace) { return replace && h.part ? h.cell : h.next; }
-let lastEvery = 8, lastPitch = 0;
-const newProps = () => (kind === "source" ? { every: lastEvery } : kind === "pad" ? { tx: 0, ty: 4, tz: 0 } : kind === "note" ? { pitch: lastPitch } : {});
+let lastEvery = 8, lastPitch = 0, lastOn = false;   // what the next source, note, and flipper or seesaw starts out as
+const newProps = () => (kind === "source" ? { every: lastEvery } : TWO_SIDED.has(kind) ? { on: lastOn } : kind === "note" ? { pitch: lastPitch } : {});
 
 function paint(cells, replace) {
   const c = cells[0], dir = KINDS[kind].turns ? placeDir(c) : 0;
@@ -264,7 +281,9 @@ function hover() {
   }
   if (before || shown || hadHover !== hoverId) refresh();
   const g = !pasting && tool !== "place" && gizmoAt(mouse);
-  canvas.style.cursor = g ? "grab" : pasting || tool === "place" ? "copy" : tool === "cord" ? (design.canCord(hoverId) ? "pointer" : "default")
+  const light = !g && !pasting && tool === "select" && mouse.over && !glide && bulb(mouse);
+  canvas.title = light ? (light.off ? "Turn it on" : "Turn it off") : "";
+  canvas.style.cursor = light ? "pointer" : g ? "grab" : pasting || tool === "place" ? "copy"
     : tool === "erase" ? "crosshair" : hoverId ? (selected.has(hoverId) ? "move" : "pointer") : "crosshair";
 }
 function pasteAt(h) {
@@ -285,7 +304,7 @@ function startPlace(e) {
   if (!h) return;
   if (e.altKey) {   // pick up the kind you clicked on
     h = see(e);
-    if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; if (h.part.kind === "note") lastPitch = h.part.pitch; setTool("place", h.part.kind); }
+    if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; if (h.part.kind === "note") lastPitch = h.part.pitch; if (TWO_SIDED.has(h.part.kind)) lastOn = h.part.on; setTool("place", h.part.kind); }
     return;
   }
   const replace = e.metaKey || e.ctrlKey, first = placeAt(h, replace), over = kind === "lift" ? tower(e, first) : slider(e, h, first);
@@ -302,7 +321,7 @@ function startPlace(e) {
     },
     up() {
       const r = paint(cells, replace);
-      const one = r.ids.length === 1 && (kind === "label" || kind === "pad");
+      const one = r.ids.length === 1 && kind === "label";
       commit(r.design);
       if (kind === "note" && r.ids.length) ring(lastPitch);
       if (one) { setTool("select"); selected = new Set(r.ids); refresh(); inspect(); $("#inspect input")?.focus(); }
@@ -314,8 +333,9 @@ function startPlace(e) {
 function startSelect(e) {
   const g = gizmoAt(e);
   if (g) return g.start(e);
-  const h = see(e);
+  const h = see(e), light = !e.shiftKey && bulb(e);
   if (!h) return;
+  if (light) { drag = { move() {}, up() { toggle(light.id); } }; return; }
   const add = e.shiftKey && !e.altKey, sub = e.shiftKey && e.altKey;
   if (h.part && selected.has(h.part.id) && !e.shiftKey) return startMove(e, h);
   const base = add || sub ? new Set(selected) : new Set(), a = h.cell, over = slider(e, h, a);
@@ -416,21 +436,6 @@ function startMove(e, h) {
   drag.up = () => { if (!moved && h.part.kind === "note") ring(h.part.pitch); if (!moved && selected.size > 1) { selected = new Set([id]); region = null; } up(); };
 }
 
-function startCord(e) {
-  const a = see(e)?.part;
-  if (!a || !design.canCord(a.id)) return;
-  drag = {
-    from: a, to: null, at: e,
-    move(ev) { const b = see(ev)?.part; drag.to = b && b !== a && design.canCord(b.id) ? b : null; drag.at = ev; dirty = true; },
-    up() {
-      const b = drag.to;
-      if (!b) return refresh();
-      const d = E.clone(design);
-      d.toggleCord(a.id, b.id);
-      commit(d);
-    },
-  };
-}
 function cordAt(e) {
   for (const [k, c] of world.cords) for (let i = 1; i < c.points.length; i++) {
     const p = screen(...c.points[i - 1].toArray()), q = screen(...c.points[i].toArray());
@@ -610,16 +615,6 @@ function drawOver() {
     if (p) s += boxEdges([p.x, p.y, p.z], [p.x, p.y, p.z], "cell");
   }
   if (drag?.frame) { const f = drag.frame; s += `<rect class="frame" x="${f.x0}" y="${f.y0}" width="${f.x1 - f.x0}" height="${f.y1 - f.y0}"/>`; }
-  if (tool === "cord") {
-    for (const p of design.parts.values()) if (KINDS[p.kind].cord && (level === null || p.y <= level)) {
-      const a = screen(...anchor(p).toArray()), on = p === drag?.from || p === drag?.to || p.id === hoverId;
-      s += `<circle class="tie" cx="${a.x}" cy="${a.y}" r="${on ? 9 : 5}"/>`;
-    }
-    if (drag?.from) {
-      const a = screen(...anchor(drag.from).toArray()), b = drag.to ? screen(...anchor(drag.to).toArray()) : drag.at;
-      s += `<path class="cord" d="M${pt(a)}Q${(a.x + b.x) / 2},${Math.max(a.y, b.y) + 26} ${pt(b)}"/>`;
-    }
-  }
   if (tool === "erase" && !drag && mouse.over) { const c = cordAt(mouse); if (c) s += `<path class="cut" d="M${c.points.map((p) => pt(screen(...p.toArray()))).join("L")}"/>`; }
   for (const g of gizmo()) {
     if (g.type === "arrow") {
@@ -740,29 +735,43 @@ function escape() {
   if (tool !== "select") return setTool("select");
   selected = new Set(); region = null; refresh(); inspect();
 }
-// throw a switch. If everything had come to rest, it happens right now and not at the end of a beat.
+// Turn a source on or off. One that drops a single marble at the start does it again from the start.
+function toggle(id) {
+  const d = E.clone(design), p = d.parts.get(id), over = ended();
+  if (p.off) delete p.off; else p.off = true;
+  commit(d); sound("switch");
+  if (p.every === "once") { rewind(); sim.step(); t = 0; if (over) playing = true; }
+}
+// throw a switch (older machines have them). If everything had come to rest, it happens right now and not at the end of a beat.
 function press(id) {
   if (sim.done) t = 1;
   sim.press(id); sound("switch"); dirty = true;
-  if (!playing) toast(design.parts.get(id).kind === "source" ? "Paused. Its marble waits until you press play" : "Paused. Its cord waits until you press play");
+  if (!playing) toast("Paused. Its cord waits until you press play");
 }
-// A switch, or a source that drops a marble when it's told to and has no cord to tell it. Clicking one works it.
-const clickable = (p) => p?.kind === "switch" || (p?.kind === "source" && p.every === "cord" && !design.cords.some((c) => c.includes(p.id)));
-// a machine with something to click is never over: it waits for the next click
+const clickable = (p) => p?.kind === "switch";
+// a machine with a switch is never over: it waits for the next click
 const ended = () => { if (!sim.done) return false; for (const p of design.parts.values()) if (clickable(p)) return false; return true; };
-// some examples start by clicking a few things themselves
-const first = () => { const x = EXAMPLES.find((q) => q.id === doc); if (x?.first) for (const id of x.first(design)) sim.press(id); };
 function flip(id) {
   const d = E.clone(design), p = d.parts.get(id);
-  p.dir = opposite(p.dir);
+  p.dir = opposite(p.dir); p.on = !p.on;   // the same part, turned over
   // a finished machine still shows its answer; changing the start takes it back to the start
+  if (ended()) { rewind(); t = 1; playing = false; toast("Back at the start"); }
+  commit(d);
+}
+// the other side up, still open the same way: what's about to be placed, or what's selected
+function recolor(on) {
+  if (tool === "place") { if (TWO_SIDED.has(kind)) { lastOn = !lastOn; hover(); } return; }
+  const d = E.clone(design), two = [...selected].map((id) => d.parts.get(id)).filter((p) => TWO_SIDED.has(p.kind) || p.kind === "lamp");
+  if (!two.length) return;
+  for (const p of two) p.on = on ?? !p.on;
+  if (two.length === 1 && two[0].kind !== "lamp") lastOn = two[0].on;
   if (ended()) { rewind(); t = 1; playing = false; toast("Back at the start"); }
   commit(d);
 }
 function setProps(id, props) { const d = E.clone(design); Object.assign(d.parts.get(id), props); commit(d); }
 
 let toastTimer = 0;
-function toast(s) { const el = $("#toast"); el.textContent = s; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 1800); }
+function toast(s, ms = 1800) { const el = $("#toast"); el.textContent = s; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), ms); }
 
 // ---------- panels ----------
 const thumbs = {};
@@ -770,7 +779,7 @@ const tip = (name, key, does) => `${name}${key ? ` (${key})` : ""}${does ? `: ${
 const ico = (act, icon, label, key, does, cls = "") => `<button class="mc-ico ${cls}" data-act="${act}" data-tooltip="${tip(label, key, does)}" aria-label="${label}">${ICON[icon]}</button>`;
 const shiftZ = mac ? "⇧⌘Z" : "Ctrl Shift Z";
 function build() {
-  $("#examples").innerHTML = [...EXAMPLES, SHARED].map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("");
+  $("#examples").innerHTML = [...EXAMPLES, ...OLD_EXAMPLES, SHARED].map((x) => `<button data-example="${x.id}" data-tooltip="${x.name}: ${x.tip}">${x.name}</button>`).join("");
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
@@ -780,8 +789,8 @@ function build() {
   $("#level").innerHTML = `<span class="name">Y-level</span>${ico("levelup", "up", "Y-level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Y-level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every y-level (\\)">Show all</button>`;
   $("#bar").innerHTML = `<div class="mc-group">${ico("back", "back", "Back One Beat", ",", "put every marble back where it was")}${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
-    + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put every lever back")}${ico("about", "about", "About", "?")}</div>`;
-  $('#bar [data-act="restart"]').dataset.tooltip = "Restart (N): clear the marbles and put every lever back";
+    + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put everything back")}${ico("about", "about", "About", "?")}</div>`;
+  $('#bar [data-act="restart"]').dataset.tooltip = "Restart (N): clear the marbles and put everything back";
   $("#about").innerHTML = "";
 }
 function buttons() {
@@ -792,7 +801,7 @@ function buttons() {
 // opening one never touches another, and changes to an example are still there when you come back.
 const SHARED = { id: "shared", name: "Shared", tip: "the machine from the last link you opened", hint: "" };
 const EMPTY_JSON = JSON.stringify(new Design()), histories = {};
-let doc = "counter", about = null;   // the machine that's open, and the one its hint is about (it may have been changed a little)
+let doc = "marble-counter", about = null;   // the machine that's open, and the one its hint is about (it may have been changed a little)
 const original = (id) => EXAMPLES.find((x) => x.id === id)?.json ?? EMPTY_JSON;
 const read = (s) => { try { return s ? JSON.stringify(Design.from(JSON.parse(s))) : null; } catch { return null; } };
 const historyOf = (id) => (histories[id] ??= new E.History(read(store.get("doc:" + id)) ?? original(id)));
@@ -806,6 +815,7 @@ function showButtons() {
   about = x && alike(history.now, x) ? doc : null;
   reset.hidden = !x || doc === "yours" || history.now === x.json;
   if (x) reset.dataset.tooltip = `Put the ${x.name} back the way it came. Undo brings your changes back`;
+  for (const o of OLD_EXAMPLES) $(`[data-example="${o.id}"]`).hidden = doc !== o.id && !store.get("doc:" + o.id);
   $('[data-example="shared"]').hidden = doc !== "shared" && historyOf("shared").now === EMPTY_JSON;
   for (const b of document.querySelectorAll("[data-example]")) b.classList.toggle("is-active", b.dataset.example === doc);
   hint();
@@ -825,9 +835,8 @@ function hint() {
   else if (drag?.grip === "spin") s = `Drag along the arrow, either way, to turn it a quarter at a time. ${K("Esc")} puts it back.`;
   else if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
   else if (pasting) s = `Click to place it, as many times as you like. ${K("R")} turns, ${K("M")} mirrors, ${K("Esc")} finishes.`;
-  else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;
-  else if (tool === "cord") s = `Drag from one part to another to tie them together. Do it again to untie them.<br>When a marble or a switch pulls the cord, levers, gates and lamps on it flip, sources drop a marble, and stoppers let one go.`;
-  else if (tool === "erase") s = "Click or drag over parts and cords to remove them.";
+  else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${TWO_SIDED.has(kind) ? `${K("C")} changes the color it starts with. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;
+  else if (tool === "erase") s = "Click or drag over parts to remove them.";
   else if (covering().length) s = `This covers ${count(covering().length)}. Move it off and they come back; leave it here and they're replaced.`;
   else if (selected.size) s = `Drag it, or pull an arrow. Arrow keys nudge it too, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.${region ? " The white dots resize the box." : ""}<br>${K("R")} turns, ${K("M")} mirrors, ${K(CMD + "D")} duplicates, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.`;
   else {
@@ -853,15 +862,16 @@ function inspect() {
   const typing = el.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && el.dataset.for === String(p?.id);
   if (typing) return;   // don't rebuild the box out from under the keyboard
   let s = p ? `<h2><img src="${thumbs[p.kind]}" alt="">${PART[p.kind].name}</h2><p>${PART[p.kind].does}</p>` : `<h2>${count(selected.size)}</h2>`;
-  if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field"><span>Way it leans</span><div class="mc-seg"><button data-act="flip" data-tooltip="Lean the other way (double-click it)">Flip</button></div></div>`;
+  if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field" data-tips="below"><span>Starts</span><div class="mc-seg">${[["", "Red"], ["1", "Green"]].map(([k, n]) => `<button data-lit="${k}" class="mc-${n.toLowerCase()} ${!!p.on === !!k ? "is-active" : ""}" data-tooltip="${n} side up, open the same way (C)">${n}</button>`).join("")}</div><div class="mc-seg"><button data-act="flip" data-tooltip="The other side up, and open the other way (double-click it)">Flip It Over</button></div></div>`;
   if (p?.kind === "lamp") s += `<div class="mc-field"><span>Starts</span><div class="mc-seg">${[["", "Off"], ["1", "On"]].map(([k, n]) => `<button data-lit="${k}" class="${!!p.on === !!k ? "is-active" : ""}">${n}</button>`).join("")}</div></div>`;
   if (p?.kind === "source") {
     const mode = typeof p.every === "number" ? "every" : p.every;
-    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ["cord", "When told"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
+    s += `<div class="mc-field"><span>Light bulb</span><div class="mc-seg">${[["", "Off"], ["1", "On"]].map(([k, n]) => `<button data-bulb="${k}" class="${!p.off === !!k ? "is-active" : ""}">${n}</button>`).join("")}</div></div>`;
+    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ...(mode === "cord" ? [["cord", "On its cord"]] : [])].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
     if (mode === "every") s += `<div class="mc-step">Every ${ico("less", "minus", "Fewer", "")}<b>${p.every}</b>${ico("more", "plus", "More", "")} beats</div>`;
     s += `</div>`;
-    if (mode === "once") s += `<p>One marble at the start. A cord drops more.</p>`;
-    if (mode === "cord") s += `<p>${clickable(p) ? "Each time you click it. If you tie a cord to it, the cord does it instead." : "Each time its cord is pulled, by a marble or a switch."}</p>`;
+    if (mode === "once") s += `<p>One marble at the start.</p>`;
+    if (mode === "cord") s += `<p>Each time its cord is pulled.</p>`;
   }
   if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
   if (p?.kind === "note") {
@@ -932,7 +942,7 @@ function bump(n) {
 }
 function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
 function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
-function restart() { if (ended()) playing = true; rewind(); first(); sim.step(); t = 0; dirty = true; }
+function restart() { if (ended()) playing = true; rewind(); sim.step(); t = 0; dirty = true; }
 // Every beat is kept, so you can go back through them one at a time.
 let past = [], backing = false;
 function rewind() { sim.reset(); past = []; backing = false; }
@@ -960,7 +970,7 @@ canvas.addEventListener("pointerdown", (e) => {
     return;
   }
   glide = null;
-  ({ select: startSelect, frame: startFrame, cord: startCord, erase: startErase, place: startPlace })[tool](point(e));
+  ({ select: startSelect, frame: startFrame, erase: startErase, place: startPlace })[tool](point(e));
   shownNow();
 });
 const shownNow = () => { dirty = true; };
@@ -1038,17 +1048,19 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
   else if (b.dataset.room) { setRoom(b.dataset.room); showRooms(false); }
-  else if (b.dataset.lit !== undefined) setProps([...selected][0], { on: !!b.dataset.lit });
+  else if (b.dataset.lit !== undefined) recolor(!!b.dataset.lit);
+  else if (b.dataset.bulb !== undefined) { const p = design.parts.get([...selected][0]); if (!p.off !== !!b.dataset.bulb) toggle(p.id); }
   else if (b.dataset.pitch) { lastPitch = +b.dataset.pitch; setProps([...selected][0], { pitch: lastPitch }); ring(lastPitch); }
   else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
   if (!b.closest(".cohesion-modal")) b.blur();
 });
+const olden = () => { if (isOld(design)) toast("This machine uses older parts. They still work, but you can't add more of them", 5000); };
 function open(id) {
   doc = id; history = historyOf(id); store.set("open", id); world.centered = false;
   selected = new Set(); region = null; pasting = null; shown = null; load = null; tool = "select";
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
-  refresh(); showButtons(); inspect(); buttons(); restart();
+  refresh(); showButtons(); inspect(); buttons(); restart(); olden();
   glideTo(start);
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
@@ -1080,7 +1092,7 @@ addEventListener("keydown", (e) => {
     apply({ dx: x, dz: z });
   });
   const f = {
-    r: () => turn(e.shiftKey ? -1 : 1), m: mirror, f: ACT.fit, t: ACT.top, "[": ACT.leveldown, "]": ACT.levelup, "\\": ACT.levelall, n: ACT.restart,
+    r: () => turn(e.shiftKey ? -1 : 1), c: () => recolor(), m: mirror, f: ACT.fit, t: ACT.top, "[": ACT.leveldown, "]": ACT.levelup, "\\": ACT.levelall, n: ACT.restart,
     Delete: erase, Backspace: erase, ".": ACT.step, ",": ACT.back, "-": ACT.slower, "=": ACT.faster, "+": ACT.faster, "?": ACT.about,
   }[k];
   if (f) run(f);
@@ -1172,11 +1184,11 @@ world = new World(renderer, { room: place }); setFloor(ROOMS[place].floor); show
 let linked = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) linked = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
-doc = [...EXAMPLES, SHARED].find((x) => x.id === store.get("open"))?.id;
+doc = [...EXAMPLES, ...OLD_EXAMPLES.filter((x) => store.get("doc:" + x.id)), SHARED].find((x) => x.id === store.get("open"))?.id;
 if (!doc) {
   // there used to be one place for everything: what's in it goes to the example it's a version of, or to Yours
   const old = read(store.get("design"));
-  doc = !old || old === EMPTY_JSON ? "counter" : EXAMPLES.find((x) => x.json === old)?.id ?? EXAMPLES.find((x) => alike(old, x))?.id ?? "yours";
+  doc = !old || old === EMPTY_JSON ? "marble-counter" : EXAMPLES.find((x) => x.json === old)?.id ?? EXAMPLES.find((x) => alike(old, x))?.id ?? "yours";
   if (old && old !== EMPTY_JSON) { histories[doc] = new E.History(old); save(); }
 }
 if (linked && linked !== EMPTY_JSON) {
@@ -1188,11 +1200,11 @@ store.set("open", doc);
 history = historyOf(doc);
 design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
+resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect(); olden();
 requestAnimationFrame(frame);
 
 // for tests
-window.marble = {
+window.marble = { bulbAt,
   get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
   rig, renderer, world, screen, gizmo, EXAMPLES, get grabbed() { return grabbed; }, over(p) { const { o, v } = ray(p), d = new THREE.Vector3(...v); world.touch(rig.camera, d, E.along(design, o, v, level)); return see(p)?.part?.id ?? 0; },
