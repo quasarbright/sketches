@@ -20,7 +20,7 @@ const G = 0.485;
 export const PULSE = 2.4;     // seconds from red to red
 export const PAINT = {
   track: "#d9a566", boosted: "#3f9e63", wall: "#c08a4e", floor: "#e6c48f", stopper: "#a284e6", drain: "#4a5468",
-  lever: "#d8c9ae", gate: "#8fa6bf", on: "#86cf3c", off: "#b3231f", stripe: "#dff5b8", turn: "#f0b429", brass: "#d8a545",
+  lever: "#d8c9ae", gate: "#8fa6bf", turn: "#f0b429", brass: "#d8a545",
 };
 const dark = (c, k) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 function paint(g, color) {
@@ -138,10 +138,6 @@ const cache = new Map();
 const keep = (k, make) => { if (!cache.has(k)) { const g = make(); cache.set(k, Array.isArray(g) ? mergeGeometries(g) : g); } return cache.get(k); };
 const rails = (open, c) => [box(-G, 0, -G, G, LOW, G, c), ...[-1, 1].map((k) => box(-G, LOW, Math.min(k * 0.31, k * G), G, TOP, Math.max(k * 0.31, k * G), dark(c, 0.92))), ...[0, 2].filter((i) => !open[i]).map((i) => { const k = i ? -1 : 1; return box(Math.min(k * 0.44, k * G), LOW, -0.31, Math.max(k * 0.44, k * G), TOP, 0.31, dark(c, 0.92)); })];
 const brass = new THREE.MeshStandardMaterial({ color: PAINT.brass, roughness: 0.3, metalness: 0.85, envMapIntensity: 1.2 });
-const flap = (up, under) => [
-  box(0.13, 0, -0.3, 0.475, 0.02, 0.3, up), box(0.13, -0.02, -0.3, 0.475, 0, 0.3, under),
-  ...[[up, 0.02, 0.024], [under, -0.024, -0.02]].filter(([c]) => c === PAINT.on).map(([, a, b]) => box(0.17, a, -0.035, 0.44, b, 0.035, PAINT.stripe)),
-  ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.44), 0.05, 0.05, Math.max(k * 0.29, k * 0.44), "#4a4038"))];
 const barGeo = (long) => () => {
   const y = ARM[0], h = ARM[1] - ARM[0], s = new THREE.Shape(), l = REACH - HALF;
   s.moveTo(0.1, -HALF); s.lineTo(l, -HALF); s.absarc(l, 0, HALF, -Math.PI / 2, Math.PI / 2); s.lineTo(0.1, HALF);
