@@ -22,6 +22,13 @@ function meter(c, x, y, w, n, max, green) {
   if (f > 0) { c.beginPath(); c.rect(x - w / 2, y - h / 2, .02 + (w - .04) * f, h); c.clip(); R(c, x - w / 2 + .02, y - h / 2 + .02, (w - .04) * f, h - .04, .035, green); T(c, String(n), x, y, h * .82, "#0d1a0b"); }
   c.restore();
 }
+// ?lock=tray, barrel or hatch: new looks for the lock a key goes in; old is the one that is in the game now
+const LOCK = new URLSearchParams(location.search).get("lock") ?? "barrel";
+function keyShape(c, x, y, u, ang, edge, fill) {
+  c.save(); c.translate(x, y); c.rotate(ang); c.scale(u, u);
+  const go = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.arc(0, -.22, .15, 0, 7); c.moveTo(0, -.06); c.lineTo(0, .38); c.moveTo(0, .36); c.lineTo(.14, .36); c.moveTo(0, .2); c.lineTo(.12, .2); c.stroke(); };
+  go(.27, edge); go(.2, fill); c.restore();
+}
 function key(c, x, y, u, ang = .5) {
   c.save(); c.translate(x, y); c.rotate(ang); c.scale(u, u);
   const go = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.arc(0, -.22, .15, 0, 7); c.moveTo(0, -.06); c.lineTo(0, .38); c.moveTo(0, .36); c.lineTo(.14, .36); c.moveTo(0, .2); c.lineTo(.12, .2); c.stroke(); };
@@ -248,6 +255,31 @@ const lab = {
       if (on) { labBattery(c, .465, .5, .56, o.power, o.max); return; }
       const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, "#0e1624");
       c.fillStyle = "#e0a526"; c.fillRect(l + .02, .5 - .08, .035, .16); c.fillRect(l + w - .055, .5 - .055, .035, .11); bolt(c, l + w / 2, .5, .24, S.mid); return;
+    }
+    if (type === "lock" && LOCK !== "old") {
+      const key_ = !!o.inside, lit = !!o.on || key_, dim = DARK ? S.off : S.pale, rim = DARK && !lit ? S.cable : S.main, hollow = "#0e1624";
+      const glow = (r) => { if (!lit) return; const k = (o.on ? .55 : .3) + Math.sin(t * 3) * .08, g = c.createRadialGradient(.5, .5, .36, .5, .5, r); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); };
+      if (LOCK === "tray") {
+        // the battery socket's sister: a flat plate with a key-shaped hollow the key lies down in
+        glow(.66); R(c, .07, .07, .86, .86, .13, rim); R(c, .115, .115, .77, .77, .095, lit ? S.on : dim);
+        for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, rim);
+        c.save(); c.translate(.5, .485); c.scale(1, -1); // lying on its side, teeth down, like the battery
+        if (key_) { key(c, 0, 0, .78, -Math.PI / 2); c.restore(); return; }
+        keyShape(c, 0, 0, .78, -Math.PI / 2, S.dark, hollow); O(c, -.172, 0, .04, .04, S.mid); c.restore();
+        c.fillStyle = "#e0a526"; c.fillRect(.735, .46, .03, .05); return;
+      }
+      if (LOCK === "barrel") {
+        // the face of a lock barrel let into the floor: turn the key and the ring around it lights
+        glow(.62); O(c, .5, .5, .43, .43, LAB.base); O(c, .5, .5, .41, .41, LAB.rim); O(c, .5, .5, .345, .345, S.dark); O(c, .5, .5, .325, .325, lit ? S.on : rim); O(c, .5, .5, .235, .235, S.dark); O(c, .5, .5, .215, .215, DARK ? "#8494ad" : "#d9e0e9"); O(c, .5, .485, .19, .19, DARK ? "#9aa9c0" : "#eef2f6");
+        for (const a of [0, 1, 2, 3]) { const q = Math.PI / 4 + a * Math.PI / 2; O(c, .5 + Math.cos(q) * .378, .5 + Math.sin(q) * .378, .018, .018, LAB.base); }
+        c.save(); c.translate(.5, .5); if (key_) R(c, -.045, -.03, .09, .09, .025, hollow); else { O(c, 0, -.055, .062, .062, hollow); } if (!key_) P(c, [[-.028, -.03], [.028, -.03], [.05, .12], [-.05, .12]], hollow); c.restore();
+        if (key_) { R(c, .47, .3, .06, .22, .02, "#7a5210"); ring(c, .5, .24, .13, .13, .12, "#7a5210"); R(c, .482, .3, .036, .21, .01, "#ffcf4d"); ring(c, .5, .24, .13, .13, .065, "#ffcf4d"); } return;
+      }
+      // a round hatch bolted shut on four sides; the key draws the bolts back
+      glow(.66); R(c, .07, .07, .86, .86, .2, LAB.base); R(c, .085, .085, .83, .83, .185, LAB.rim); O(c, .5, .5, .375, .375, hollow);
+      for (const a of [0, 1, 2, 3]) { c.save(); c.translate(.5, .5); c.rotate(a * Math.PI / 2); R(c, lit ? .2 : .27, -.06, .15, .12, .025, lit ? S.main : DARK ? "#a3b3c9" : "#4b5a72"); c.restore(); }
+      O(c, .5, .5, .285, .285, S.dark); O(c, .5, .5, .26, .26, lit ? S.on : DARK ? S.cable : S.mid);
+      if (key_) key(c, .5, .46, .56, 0); else { O(c, .5, .44, .078, .078, hollow); P(c, [[.47, .46], [.53, .46], [.56, .64], [.44, .64]], hollow); } return;
     }
     if (type === "lock") {
       R(c, .07, .13, .86, .84, .1, LAB.base); R(c, .07, .05, .86, .82, .1, LAB.rim); R(c, .14, .12, .72, .68, .07, S.mid);
