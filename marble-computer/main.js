@@ -66,7 +66,7 @@ function refresh() {
   dirty = true;
 }
 function use(d) {
-  design = d; sim.design = d;
+  design = d; sim.design = d; grabbed = null;
   selected = new Set([...selected].filter((id) => d.parts.has(id)));
   if (!selected.size) region = null;
 }
@@ -118,7 +118,7 @@ function glideTo(set) {
   set();
   const to = { yaw: rig.yaw, pitch: rig.pitch, dist: rig.dist, target: rig.target.clone() };
   Object.assign(rig, { yaw: from.yaw, pitch: from.pitch, dist: from.dist }); rig.target.copy(from.target);
-  glide = { from, to, start: performance.now() };
+  glide = { from, to, start: performance.now() }; grabbed = null;
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
 const home = () => Object.assign(rig, ["adder", "multiplier", "marble-counter", "marble-adder"].includes(doc) ? { yaw: 0, pitch: 0.5 } : doc === "gym" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
@@ -141,20 +141,25 @@ function reveal(ids, also) {
   if (out) glideTo(() => rig.fit(E.boundsOf(design, [...ids, ...also]), v, rig.dist));
 }
 // Looking around, panning and zooming all work on the spot under the pointer: it's what you turn
-// around, what stays in your fingers, and what you get closer to. It's picked when a gesture starts.
-let grabbed = null;   // { at, does, x, y, time }
+// around, what stays in your fingers, and what you get closer to. It's picked once, and kept for as long
+// as the pointer stays there, however long you wait and whatever swings in front of it.
+let grabbed = null;   // { at, on, does, x, y, time }
 function grab(e, now, does, keep = 200) {
-  // the same gesture still going, or the slide at the end of one
-  if (grabbed?.does === does && now - grabbed.time < keep && Math.hypot(e.x - grabbed.x, e.y - grabbed.y) < 24) { grabbed.time = now; return; }
+  if (grabbed) {
+    const off = Math.hypot(e.x - grabbed.x, e.y - grabbed.y), going = now - grabbed.time < keep;   // or the slide at the end of a gesture
+    // turning and zooming both hold the spot still, so one can take over from the other. Panning moves it.
+    const same = grabbed.does === does || (grabbed.on && does !== "pan" && grabbed.does !== "pan");
+    if (same && off < (going ? 24 : 3) && (going || does !== "pan")) { grabbed.time = now; return; }
+  }
   glide = null;
-  const { o, v } = ray(e), h = see(e), b = design.bounds(), g = h?.part ? null : world.floorAt(o, v);
+  const { o, v } = ray(e), b = design.bounds(), dir = new THREE.Vector3(...v);
   const mid = (q) => new THREE.Vector3(...q.min.map((n, i) => (n + q.max[i] + 1) / 2));
-  // a part or the floor, whichever is there. A wall or the sky isn't something to turn around.
-  const on = h?.part ? h : g;
-  let at = on ? new THREE.Vector3(...v).multiplyScalar(on.t).add(rig.camera.position) : selected.size ? mid(E.boundsOf(design, selected)) : b && does === "orbit" ? mid(b) : null;
+  // what you see there, a part or the floor. A wall or the sky isn't something to turn around.
+  const far = world.touch(rig.camera, dir, E.along(design, o, v, level)) ?? world.floorAt(o, v)?.t;
+  let at = far ? dir.multiplyScalar(far).add(rig.camera.position) : selected.size ? mid(E.boundsOf(design, selected)) : b && does === "orbit" ? mid(b) : null;
   if (at && !rig.focus(at)) at = null;
   // or the middle of the view
-  grabbed = { at: at ?? rig.target.clone(), does, x: e.x, y: e.y, time: now };
+  grabbed = { at: at ?? rig.target.clone(), on: !!(at && far), does, x: e.x, y: e.y, time: now };
 }
 function orbit(dx, dy) { rig.orbit(grabbed.at, -dx * 0.006, dy * 0.006); dirty = true; }
 function pan(dx, dy) {
@@ -947,7 +952,7 @@ canvas.addEventListener("pointerdown", (e) => {
   document.activeElement?.blur?.();
   track(e); mouse.over = true;
   canvas.setPointerCapture(e.pointerId);
-  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey, right: e.button === 2 || (mac && e.ctrlKey), x: e.clientX, y: e.clientY, at: e.timeStamp }; grabbed = null; grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); canvas.style.cursor = "grabbing"; return; }
+  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey, right: e.button === 2 || (mac && e.ctrlKey), x: e.clientX, y: e.clientY, at: e.timeStamp }; grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); canvas.style.cursor = "grabbing"; return; }
   if (e.button || drag) return;
   if (pasting) {
     const h = hit(e = point(e));
@@ -981,7 +986,7 @@ function free() { if (locked()) document.exitPointerLock(); }
 document.addEventListener("pointerlockchange", () => { if (locked() && !look) free(); });   // let go before it was held
 const release = (e) => {
   if (look) {
-    const l = look; look = grabbed = null; hoverSoon = true; free();
+    const l = look; look = null; if (l.pan) grabbed = null; hoverSoon = true; free();
     if (!l.right || l.moved) lastRight = null;
     else if (lastRight && e.timeStamp - lastRight.at < 500 && Math.hypot(l.x - lastRight.x, l.y - lastRight.y) < 10) { lastRight = null; centerOn({ x: l.x, y: l.y }); }
     else lastRight = { x: l.x, y: l.y, at: e.timeStamp };
@@ -1022,7 +1027,7 @@ canvas.addEventListener("wheel", (e) => {
 }, { passive: false });
 // Safari sends a pinch as its own kind of event
 let pinch = 1;
-canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; grabbed = null; });
+canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; });
 canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); grab(mouse, e.timeStamp, "zoom", 1e9); zoom(pinch / e.scale); pinch = e.scale; });
 
 document.addEventListener("click", (e) => {
@@ -1190,7 +1195,7 @@ requestAnimationFrame(frame);
 window.marble = {
   get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
-  rig, renderer, world, screen, gizmo, EXAMPLES,
+  rig, renderer, world, screen, gizmo, EXAMPLES, get grabbed() { return grabbed; }, over(p) { const { o, v } = ray(p), d = new THREE.Vector3(...v); world.touch(rig.camera, d, E.along(design, o, v, level)); return see(p)?.part?.id ?? 0; },
   floor(p) { const { o, v } = ray(p); return world.floorAt(o, v); },
   record, rolling, rollers, beatSounds, ring,
   freeze(on) { playing = !on; },

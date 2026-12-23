@@ -380,7 +380,8 @@ const eye = () => page.evaluate(() => window.marble.rig.camera.position.toArray(
 
 test("turning, panning and zooming hold on to the spot under the pointer", async () => {
   await tab("multiplier"); await page.waitForTimeout(600);
-  const spot = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].find((q) => q.kind === "tally" || q.kind === "gate"); return [p.x + 0.5, p.y + 0.62, p.z + 0.5]; });
+  const gate = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].find((q) => q.kind === "gate"); return [p.x + 0.5, p.y + 0.3, p.z + 0.5]; });
+  await swipe(await at(...gate), 1, { deltaX: 0.01, deltaY: 0.011 }); const spot = await page.evaluate(() => window.marble.grabbed.at.toArray());   // where it really touches the gate
   const off = async (p) => { const q = await at(...spot); return Math.hypot(q.x - p.x, q.y - p.y); };
   for (const [name, n, o] of [["turn", 20, { deltaX: 9, deltaY: 4 }], ["tilt", 14, { deltaX: 0.5, deltaY: -9.5 }], ["zoom in", 12, { deltaY: -9.5, ctrlKey: true }], ["zoom out", 20, { deltaY: 9.5, ctrlKey: true }]]) {
     await pause();
@@ -440,6 +441,25 @@ test("with the mouse on the floor, turning and zooming keep that spot of the flo
     assert.ok(Math.hypot(q.x - p.x, q.y - p.y) < 6, `${JSON.stringify(p)} ${JSON.stringify(how)} went to ${q.x},${q.y}`);
   }
   assert.ok(far > 0);
+});
+
+test("turning holds on to the exact spot under the pointer until it moves, through pauses and with things swinging in front", async () => {
+  await tab("adder"); await page.waitForTimeout(600);
+  const spot = () => page.evaluate(() => window.marble.grabbed?.at.toArray()), over = (p) => page.evaluate(([x, y]) => window.marble.over({ x, y }), [p.x, p.y]);
+  const goal = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].find((q) => q.kind === "drain"); return [p.x + 0.5, p.y + 0.1, p.z + 0.5]; });
+  const p = await at(...goal); p.x = Math.round(p.x); p.y = Math.round(p.y); await move(p);
+  const held = async (what) => { const g = await spot(); assert.deepEqual(g, first, what); const q = await at(...g); assert.ok(Math.hypot(q.x - p.x, q.y - p.y) < 0.5, `${what}: ${q.x - p.x},${q.y - p.y}`); };
+  await swipe(p, 1, { deltaX: 3, deltaY: 0 });
+  const first = await spot(), seen = new Set(), took = await page.evaluate(([x, y]) => { const a = performance.now(); for (let i = 0; i < 20; i++) window.marble.over({ x, y }); return (performance.now() - a) / 20; }, [p.x, p.y]);
+  assert.ok(took < 30, `${took} ms`);
+  for (let i = 0; i < 12; i++) { await page.waitForTimeout(i % 3 ? 260 : 900); await swipe(p, 8, { deltaX: 14, deltaY: i % 2 ? 2 : -2 }); await held("swipe " + i); seen.add(await over(p)); }
+  assert.ok(seen.size > 2, `other things came in front: ${[...seen]}`);
+  await pause(); await swipe(p, 4, { deltaY: 5, ctrlKey: true }); await held("zoom");
+  // the same with a right-drag, let go and started again
+  for (let i = 0; i < 2; i++) await page.evaluate(([x, y]) => { const v = document.querySelector("#view"), go = (t, dx, o) => v.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 2, clientX: x + dx, clientY: y, pointerId: 1, ...o })); v.setPointerCapture = () => {}; go("pointerdown", 0); for (let k = 1; k < 9; k++) go("pointermove", k * 12); go("pointermove", 0); go("pointerup", 0); }, [p.x, p.y]).then(settle);
+  await held("drag");
+  // somewhere else is a new spot
+  await swipe({ x: p.x + 90, y: p.y - 60 }, 1, { deltaX: 3, deltaY: 0 }); assert.notDeepEqual(await spot(), first);
 });
 
 test("a double right-click only moves over, it never zooms", async () => {
