@@ -293,6 +293,13 @@ function lensify(mat, extra, uniforms = lensUniforms, glsl = NO_HAZE, id = "") {
 const RAIL_H = 0.17;   // how far the rails stand above the ties you walk on (worlds/tracks.mjs), the tallest thing underfoot in any place
 const EYE = 1.65;     // your eye, above whatever you stand on
 
+// how much wider the lens on screen has gotten z meters away than it is up close, before the spread:
+// 1 for orthographic, far below 1 for reverse, big for a normal camera
+function lensWidth(z) {
+  const i = Math.round((Math.asinh(z / LUT.C) - LUT.a0) / (LUT.a1 - LUT.a0) * (LUT.N - 1)), w = lensUniforms.lensW.value.x;
+  return w * Math.min(Math.abs(lutData[4 * i]), Math.abs(lutData[4 * i + 1])) + (1 - w) * z;
+}
+
 /* =====================================================================
  * lens state (what the panel edits)
  * ===================================================================== */
@@ -740,7 +747,6 @@ function update(dt) {
   // the ground grid follows you in 8 m steps (its lines are drawn in world space)
   const { ground } = world;
   ground.position.set(Math.round(player.pos.x / 8) * 8, 0, Math.round(player.pos.z / 8) * 8);
-  world.follow?.(player.pos, ground);
   // the hint on small screens goes once you've got going
   if (!moved && Math.hypot(player.pos.x - world.start.x, player.pos.z - world.start.z) > 1.5) { moved = true; document.body.classList.add("pv-moved"); }
 }
@@ -1563,6 +1569,7 @@ function frame(now) {
   const morphing = stepMorph(now);
   if (!morph) shownH = state.H;
   lensUniforms.lensHalf.value.set(shownH * camera.aspect, shownH);
+  world.follow?.(player.pos, lensWidth); // after the lens is set: the shrine's cat takes its size from it
   // the window's shape changed: keep an undistorted sphere undistorted
   if (state.sphere && state.ahFit && Math.abs(undistortedAh() - state.ah) > 0.01) syncPanel();
   if (state.sphere && state.fish) lensUniforms.lensSphere.value.set(2, ...fishHalf());

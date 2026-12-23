@@ -1,6 +1,6 @@
 // A shrine garden at night under a full moon: a long tunnel of red gates down a stone path, strings
 // of paper lanterns, raked gravel around mossy islands, cherry trees in blossom, clipped pines,
-// tea houses with lit paper doors, a pagoda, and the shrine far ahead, where a lucky cat waves.
+// tea houses with lit paper doors, a pagoda, and the shrine far ahead, where one lucky cat waves.
 import { NOISE, FLAT, kit } from "./kit.mjs";
 
 export const fogColor = 0x8f86c0;
@@ -292,8 +292,8 @@ export function build(ctx) {
   // ---- the lucky cat, 1 m tall and facing +z. Its raised arm is separate, so it can wave.
   const catM = K.material("c *= vec3(1.75, 1.5, 1.3);");
   const at = (g, c, x, y, z, sx = 1, sy = 1, sz = 1) => paint(g.scale(sx, sy, sz), c).translate(x, y, z);
-  const S = (r, n = 28) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
-  const arc = (r, t, len, turn) => new THREE.TorusGeometry(r, t, 8, 20, len).rotateZ(turn);
+  const S = (r, n = 64) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
+  const arc = (r, t, len, turn) => new THREE.TorusGeometry(r, t, 16, 64, len).rotateZ(turn);
   const CAT = 0xfaf4ee, PINK = 0xf58f95, CAL = 0xe8923e;
   const catBody = [
     cyl(0.36, 0.38, 0.07, GOLD, 0, 0, 0, 40, 0.2), cyl(0.34, 0.34, 0.05, 0xc8281e, 0, 0.07, 0, 40, 0.2),
@@ -304,21 +304,22 @@ export function build(ctx) {
       paint(arc(0.026, 0.007, Math.PI, Math.PI), 0x33243a).translate(s * 0.026, 0.655, 0.279),
       ...[-0.16, 0.08, 0.3].map((t) => box(0.15, 0.008, 0.008, 0x54405a, 0, 0, 0, 0.1).rotateZ(-s * t).translate(s * 0.29, 0.69 - t * 0.1, 0.2)),
       at(S(0.1, 20), CAT, s * 0.17, 0.17, 0.2, 1, 0.75, 1.25), ...[-0.035, 0, 0.035].map((q) => ball(0.014, PINK, s * 0.17 + q, 0.175 - Math.abs(q) * 0.3, 0.32, 10))]),
-    ball(0.02, PINK, 0, 0.69, 0.277, 14),
+    ball(0.02, PINK, 0, 0.69, 0.277, 48),
     at(S(0.12, 20), CAL, 0.2, 0.8, -0.02, 0.8, 1.1, 1.3), at(S(0.13, 20), INK, -0.2, 0.82, -0.05, 0.8, 1, 1.3),
-    paint(new THREE.TorusGeometry(0.215, 0.032, 12, 44).rotateX(Math.PI / 2), 0xd8281e).translate(0, 0.52, 0.01), ball(0.055, GOLD, 0, 0.485, 0.235, 20), box(0.07, 0.01, 0.02, 0x7a4a1c, 0, 0.462, 0.28, 0.1),
+    paint(new THREE.TorusGeometry(0.215, 0.032, 20, 96).rotateX(Math.PI / 2), 0xd8281e).translate(0, 0.52, 0.01), ball(0.055, GOLD, 0, 0.485, 0.235, 20), box(0.07, 0.01, 0.02, 0x7a4a1c, 0, 0.462, 0.28, 0.1),
     // the gold coin it holds, with its lines of writing, and the paw that holds it
     at(S(0.13, 32), GOLD, 0.02, 0.32, 0.27, 0.78, 1.15, 0.28), paint(new THREE.TorusGeometry(0.118, 0.009, 8, 40).scale(0.78, 1.15, 1), 0xb9741e).translate(0.02, 0.32, 0.292),
     ...[[0, 0.055, 0.07, 0.014], [0, 0.02, 0.09, 0.014], [0, -0.02, 0.07, 0.014], [0, -0.06, 0.09, 0.014], [0, 0, 0.014, 0.15]].map(([x, y, w, h]) => box(w, h, 0.012, 0x8a4f16, 0.02 + x, 0.32 + y - h / 2, 0.302, 0.1)),
     paint(new THREE.CapsuleGeometry(0.062, 0.16, 6, 16), CAT).rotateZ(-0.9).translate(0.19, 0.4, 0.17), ball(0.07, CAT, 0.115, 0.34, 0.26, 20),
   ];
-  const catArm = [paint(new THREE.CapsuleGeometry(0.068, 0.3, 8, 18), CAT).translate(0, 0.18, 0), at(S(0.092, 22), CAT, 0, 0.4, 0.025, 1, 1, 1), at(S(0.045, 16), PINK, 0, 0.385, 0.092, 1.1, 0.85, 0.5),
-    ...[-0.048, 0, 0.048].map((q) => ball(0.019, PINK, q, 0.445 - Math.abs(q) * 0.35, 0.098, 12))];
+  const catArm = [paint(new THREE.CapsuleGeometry(0.068, 0.3, 8, 18), CAT).translate(0, 0.18, 0), at(S(0.092, 22), CAT, 0, 0.4, 0.025, 1, 1, 1), at(S(0.045, 40), PINK, 0, 0.385, 0.106, 1.1, 0.85, 0.5),
+    ...[-0.048, 0, 0.048].map((q) => ball(0.019, PINK, q, 0.445 - Math.abs(q) * 0.35, 0.101, 24))];
   const bodyG = ctx.mergeGeometries(catBody), armG = ctx.mergeGeometries(catArm), arms = [];
+  let lucky, fitCat;
   function cat(x, y, z, s, side = -1) {
     const g = new THREE.Group(), b = new THREE.Mesh(bodyG, catM), a = new THREE.Mesh(armG, catM);
-    a.position.set(side * 0.27, 0.45, 0.03); g.add(b, a); g.position.set(x, y, z); g.scale.setScalar(s);
-    b.castShadow = b.receiveShadow = s > 0.5; scene.add(g); arms.push({ a, side, off: arms.length * 1.1 });
+    a.position.set(side * 0.25, 0.45, 0.05); g.add(b, a); g.position.set(x, y, z); g.scale.setScalar(s);
+    b.castShadow = b.receiveShadow = true; scene.add(g); lucky = g; arms.push({ a, side, off: arms.length * 1.1 });
   }
 
   // ---- the shrine at the end of the path
@@ -342,12 +343,21 @@ export function build(ctx) {
     K.add([...roof(29, 17, 2.6, 1.6, 6, 0, z), ...roof(20, 9.5, 5, 1.6, 9.2, 0, z)], roofM); K.add([box(16, 2.4, 5, CREAM, 0, 7.4, z, 1), ...[-8, -5, -2, 2, 5, 8].map((x) => box(0.3, 2.4, 5.2, RED, x, 7.4, z, 1))], lacquer);
     solid(-15, 15, 0, 1, z - 8.5, z + 8.5); solid(-10.2, 10.2, 0, 9, z - 3, z + 3.2);
     for (const x of [-10, -7.4, -4.8, -2.3, 2.3, 4.8, 7.4, 10]) solid(x - 0.25, x + 0.25, 0, 6, z + 5.15, z + 5.65);
-    // two big cats beside the doors, and one 5 cm tall on a shelf between them at eye height, which
-    // the reverse lens blows up to fill the picture
-    cat(-0.93, 1, z + 3.7, 1.0, -1); cat(0.93, 1, z + 3.7, 1.0, 1);
-    for (const x of [-0.93, 0.93]) solid(x - 0.4, x + 0.4, 1, 2.1, z + 3.3, z + 4.1);
-    K.add([box(0.2, 0.012, 0.06, 0xc8382a, 0, 1.61, z + 3.0, 0.04), ...[[0.047, 0xffc850, 0], [0.041, 0xe8402a, 0.001], [0.036, 0xffd877, 0.002]].map(([q, c, o]) => cyl(q, q, 0.004, c, 0, 0, 0, 64).rotateX(Math.PI / 2).translate(0, 1.652, z + 2.975 + o))], catM);
-    cat(0, 1.622, z + 3.01, 0.046, -1);
+    // One lucky cat in the middle of the doors, dead ahead of where you start, its middle at eye
+    // height. Lenses that zoom in on the far end differ by a factor of 30 in how much they see there
+    // (orthographic 1.7 m, reverse 5 cm), so no one size shows in all of them. The cat takes its size
+    // from the lens: 90 cm, or smaller where a bigger one wouldn't fit. The size is worked out from
+    // the starting spot, so walking up to it still changes how big it looks the way the lens says.
+    const cz = z + 4.1, far = start[2] - cz;
+    cat(0, 0, cz, 1, -1);
+    lucky.add(new THREE.Mesh(ctx.mergeGeometries([[0.52, 0.56, GOLD], [0.44, 0.52, 0xc8281e], [0, 0.44, 0xffd98a]].map(([a, b, c]) => paint(new THREE.RingGeometry(a, b, 128, 2), c).translate(0, 0.56, -0.41))), catM));
+    const stand = new THREE.Mesh(ctx.mergeGeometries([box(1.1, 0.4, 0.9, INK, 0, 0, 0, 0.2), box(1.0, 0.6, 0.84, 0xc8281e, 0, 0.4, 0, 0.2)]), catM);
+    scene.add(stand);
+    fitCat = (width) => {
+      const s = 0.9 * Math.min(1, Math.max(0.003, width(far))), y = 1.655 - 0.6 * s;
+      lucky.scale.setScalar(s); lucky.position.y = y; stand.position.set(0, 1, cz); stand.scale.set(s, y - 1, s);
+    };
+    solid(-0.45, 0.45, 1, 2.1, cz - 0.4, cz + 0.4);
   }
 
   // ---- the jumping course: lacquered columns, each a step taller, with plank decks
@@ -439,7 +449,8 @@ export function build(ctx) {
   const fall = new THREE.InstancedMesh(petal, lensify(new THREE.MeshBasicMaterial({ color: 0xffc4dc, side: THREE.DoubleSide })), N), seeds = Array.from({ length: N }, () => [rnd() * 26, rnd() * 7, rnd() * 26, rnd() * 6.3, 0.5 + rnd() * 0.6]);
   scene.add(fall);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one3 = V(1, 1, 1), at3 = V(0, 0, 0), wrap = (v, c, w) => c + ((v - c) % w + 1.5 * w) % w - w / 2;
-  return (pos) => {
+  return (pos, width) => {
+    fitCat(width);
     const t = performance.now() / 1000;
     for (const { a, off } of arms) a.rotation.x = 0.28 + 0.42 * Math.sin(t * 3.4 + off);
     seeds.forEach(([x, y, z, r, v], i) => {
