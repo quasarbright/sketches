@@ -1,8 +1,8 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798019077";
-import { digitsOf } from "./turns.js?v=1798019077";
+import { K, STAND } from "./look.js?v=1798019356";
+import { digitsOf } from "./turns.js?v=1798019356";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -331,8 +331,7 @@ export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
     }
     c.restore();
   };
-  if (kind === "plate") { O(c, .5, .56, .5, .4, K.slot); O(c, .5, .56, .45, .35, S.main); O(c, .5, .47, .32, .22, S.on); }
-  else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
+  if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
   else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
   else if (kind === what) thing(.5, .5, .95);
   else {

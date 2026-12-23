@@ -1,10 +1,11 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019077";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798019077";
-import { LEVELS } from "./levels.js?v=1798019077";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798019077";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019077";
-import { cables } from "./cables.js?v=1798019077";
-import { hueOf } from "./turns.js?v=1798019077";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019356";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798019356";
+import { LEVELS } from "./levels.js?v=1798019356";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798019356";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019356";
+import { cables } from "./cables.js?v=1798019356";
+import { hueOf } from "./turns.js?v=1798019356";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019356";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -55,7 +56,7 @@ function rowsOf(real, mine, expected, me) {
   const past = (k) => expected && k < me, n = Math.max(mine.frames.length, expected?.frames.length ?? 0), at = (sim, t) => sim.frames[Math.min(t, sim.frames.length - 1)];
   const rows = {
     copies: mine.copies.map((c, k) => ({ ...(past(k) ? expected.copies[k] : c), dead: real.copies[k]?.dead ?? -1 })),
-    frames: Array.from({ length: n }, (_, t) => ({ ...at(mine, t), copies: mine.copies.map((_, k) => at(past(k) ? expected : mine, t).copies[k]) })),
+    frames: Array.from({ length: n }, (_, t) => ({ ...at(mine, t), copies: mine.copies.map((_, k) => at(past(k) ? expected : mine, t).copies[k]), stood: at(mine, t).copies })),
   };
   deeds.set(rows, mine.copies.map((_, k) => deedsOf(past(k) ? expected : mine)[k]));
   return rows;
@@ -1010,6 +1011,7 @@ function render() {
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
   for (const line of lines) line();
+  showPointed(ctx, L, s);
   // loose keys and batteries lie on top of the cables
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
@@ -1161,7 +1163,6 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
       if (list.every((d, i) => Math.abs(xs[i] - X(d.t)) <= z)) break;
     }
     const lit = (d) => (d.t <= head + .5 ? 1 : .5);
-    list.forEach((d, i) => { if (d.kind !== "plate") return; const x1 = X(Math.min(d.to, upTo)), h = tight ? 2 : 3, top = y - th / 2 - h; if (x1 <= xs[i]) return; ctx.globalAlpha = lit(d); ctx.fillStyle = K.sign.held(K.sets[d.col]); ctx.fillRect(xs[i], top, x1 - xs[i], h); });
     list.forEach((d, i) => {
       const w = z * markWidth(d.kind), x = xs[i] - w / 2; ctx.globalAlpha = lit(d); mark(ctx, x, up - z / 2, z, d.kind, d.col);
       signs.push({ x0: x, x1: x + w, y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
@@ -1171,7 +1172,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
 }
 function deedText(d, upTo) {
   const color = ["teal", "blue", "green"][d.col], to = Math.min(d.to, upTo);
-  return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { plate: `stood on the ${color} plate`, batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
+  return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];
 }
 // a sign says what it is when you point at it, or tap it
@@ -1180,13 +1181,13 @@ let signTimer = 0;
 function pointAtSign(ev, tap) {
   const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width, y = (ev.clientY - r.top) * tgeo.W / r.width, pad = tap ? 5 : 1;
   const s = ev.type === "pointerleave" ? null : signs.find((s) => x >= s.x0 - pad && x <= s.x1 + pad && y >= s.y0 && y < s.y1), wrap = $("timeline-wrap");
-  clearTimeout(signTimer);
+  clearTimeout(signTimer); pointed.col = s?.col ?? null;
   if (!s) { signTip.hidden = true; if (wrap.dataset.tipOff && !grip) { wrap.dataset.tooltip = wrap.dataset.tipOff; delete wrap.dataset.tipOff; } return; }
   if (wrap.dataset.tooltip) { wrap.dataset.tipOff = wrap.dataset.tooltip; delete wrap.dataset.tooltip; }
   signTip.textContent = s.text; signTip.hidden = false;
   const w = signTip.offsetWidth, cx = r.left + (s.x0 + s.x1) / 2 * r.width / tgeo.W;
-  signTip.style.left = Math.max(6, Math.min(innerWidth - w - 6, cx - w / 2)) + "px"; signTip.style.top = r.top + s.y0 * r.width / tgeo.W - signTip.offsetHeight - 6 + "px";
-  if (tap) signTimer = setTimeout(() => (signTip.hidden = true), 2500);
+  signTip.style.left = Math.max(6, Math.min(innerWidth - w - 6, cx - w / 2)) + "px"; signTip.style.top = r.top + s.y0 * r.width / tgeo.W - signTip.offsetHeight - (tap ? 14 : 6) + "px";
+  if (tap) signTimer = setTimeout(() => { signTip.hidden = true; pointed.col = null; }, 2500);
 }
 // how many turns a level's timeline starts with: 20, or a bit more than its usual solve takes
 const roomFor = (id, L) => { const lv = LEVELS.find((l) => l.id === id); return Math.max(20, ...(lv?.solution ?? []).map((t) => Math.ceil(t.length * 1.25) + 1)); };
@@ -1197,7 +1198,7 @@ function drawTimeline(sim, turn, nowT) {
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
-  const tight = rows > 5, rowH = tight ? 18 : 26, top = 2, bottom = 4;
+  const tight = rows > 5, rowH = tight ? 18 : 26, top = 2 + linesHeight(S.L), bottom = 4;
   const W = wrap.offsetWidth, H = top + rows * rowH + bottom;
   if (tl.width !== Math.round(W * dpr) || tl.height !== Math.round(H * dpr)) { tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr); tl.style.height = H + "px"; }
   const ctx = tctx;
@@ -1223,6 +1224,7 @@ function drawTimeline(sim, turn, nowT) {
   
   const laneTop = top, laneBot = top + rows * rowH, px = X(scale.head);
   tgeo = { lab, last, W, end, rightPad, px };
+  const lineSigns = drawLines(ctx, S.L, sim, { X, end, px, top: 1 });
   const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];
   for (const c of sim.copies) {
     const y = barAt(c.k), mid = laneTop + (c.k + .5) * rowH, isLive = c.k === S.game.live;
@@ -1249,9 +1251,10 @@ function drawTimeline(sim, turn, nowT) {
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
   if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
-  if (sim.copies.length > 1 || nowT != null) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  if (sim.copies.length > 1 || nowT != null) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, 1, 1.5, laneTop - 1 + sim.copies.length * rowH); }
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, barAt, rowH, th, lab, W, rightPad, end, tight });
-  if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
+  signs.push(...lineSigns);
+  if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, 1, X(end) - x, laneBot - 1); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, 1, 3, laneBot - 1); }
   // where you are is the thin line through the lanes. When it can be dragged it has a round handle, like a video
   // player's. The screen on the wall says which turn it is
   if (nowT != null) return;
@@ -1261,19 +1264,18 @@ function drawTimeline(sim, turn, nowT) {
 }
 
 // What each of you did, for the signs on the timeline: a list for every copy of { t, kind, col, to }. `to` is the
-// last turn of something that goes on for a while (standing on a plate, pushing a crate)
+// last turn of something that goes on for a while (pushing a crate). Plates are on the lines above (lines.js)
 const deeds = new WeakMap();
 function deedsOf(sim) {
   if (deeds.has(sim)) return deeds.get(sim);
   const L = S.L, F = sim.frames, out = sim.copies.map(() => []);
   sim.copies.forEach((_, k) => {
     const add = (t, kind, col) => out[k].push({ t, to: t, kind, col });
-    let plate = null, push = null;
+    let push = null;
     for (let t = 0; t < F.length; t++) {
       const c = F[t].copies[k], b = F[t - 1]?.copies[k];
       if (!c) continue;
       const col = Math.max(0, L.color[c.pos] ?? 0), type = L.tiles[c.pos], live = c.here || c.gone || c.done;
-      if (c.here && type === "plate") { if (plate?.pos === c.pos) plate.d.to = t; else { add(t, "plate", col); plate = { pos: c.pos, d: out[k].at(-1) }; } } else plate = null;
       if (!b?.here || !live) continue;
       for (const [n, what, at] of [["batts", "batt", "socket"], ["keys", "key", "lock"]]) if (!c.gone) {
         if (c[n] > 0 && !b[n]) add(t, type === at ? what + "Out" : what, col);
