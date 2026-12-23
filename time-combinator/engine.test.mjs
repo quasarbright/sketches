@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 import { hueOf, digitsOf } from "./turns.js";
+import { solve } from "./tools/solve.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -204,7 +205,7 @@ test("a level needs a start and a goal (a portal is optional); there are no exit
 
 // Breadth-first search over everything you could do alone, never stepping into a portal.
 function soloReachesGoal(L, maxDepth = 60) {
-  const keyOf = (f) => { const c = f.copies[0]; return [c.pos, c.keys, c.batts, f.keys.join(""), f.batts.join(""), f.power.join(""), f.latched.join(""), f.open.join(""), f.crates.join(",")].join("|"); };
+  const keyOf = (f) => { const c = f.copies[0]; return [c.pos, c.keys, c.batts, f.keys.join(""), f.batts.join(""), f.power.join(""), f.latched.join(""), f.open.join(""), f.crates.join(","), f.locker.join("")].join("|"); };
   let layer = [[]];
   const seen = new Set();
   for (let d = 0; d < maxDepth && layer.length; d++) {
@@ -212,7 +213,7 @@ function soloReachesGoal(L, maxDepth = 60) {
     for (const tape of layer) for (const a of ["up", "down", "left", "right", "wait"]) {
       const t = tape.concat([a]);
       const s = simulate(L, [t], [], { live: 0 });
-      if (s.copies[0].gone >= 0) continue;
+      if (s.copies[0].gone >= 0 || s.opens.some((o) => o.owed)) continue; // nor taking a battery nobody has put in the locker
       if (s.copies[0].goal >= 0) return true;
       const k = keyOf(s.frames.at(-1));
       if (seen.has(k)) continue;
@@ -742,4 +743,39 @@ test("turns are always shown two digits wide and roll over at 100, and so do the
   assert.deepEqual([0, 7, 9, 10, 99, 100, 109, 110, 200].map(digitsOf), [" 0", " 7", " 9", "10", "99", " 0", " 9", "10", " 0"]);
   assert.equal(hueOf(100), hueOf(0));
   for (let t = 0; t < 250; t++) { const d = Math.abs(hueOf(t + 1) - hueOf(t)); assert.ok(Math.abs(Math.min(d, 360 - d) - 3.6) < 1e-9); }
+});
+
+// ---- lockers ----
+const go = (s) => s.split(" "), lockers = LEVELS.filter((l) => l.map.includes("J")), borrow = LEVELS.find((l) => l.id === "borrow");
+const ends = (map, tapes) => { const L = parseLevel(map), { g, events } = play(L, tapes); return { L, g, last: events.at(-1) }; };
+test("locker: in its level the past self takes what the older one put there", () => {
+  for (const lv of lockers) { const { g } = ends(lv.map, lv.solution); assert.ok(g.solved, lv.name); assert.deepEqual(g.solved.sim.opens.map((o) => [o.k, o.by, o.owed]), [[0, 1, false]], lv.name); }
+});
+test("locker: walking out alone is a paradox, and in it the locker is empty", () => {
+  const { g, last } = ends(borrow.map, [go("right right right right right right right right right down left down down")]);
+  assert.equal(g.solved, null); assert.equal(last.settle.reason, "empty"); assert.equal(last.settle.owed.t, 6);
+  assert.ok(last.settle.sim.frames.every((f) => f.copies[0].batts === 0 && !f.open[0]));
+});
+test("locker: the battery nobody put there is there once, and you can put it back and take it again", () => {
+  const L = parseLevel("#####\n#SJ.#\n#.sG#\n#####"); let g = newGame(L);
+  const at = (a) => { g = press(L, g, a).game; return liveSim(L, g).frames.at(-1); };
+  assert.equal(liveSim(L, g).frames[0].offer[7], true);
+  let f = at("right"); assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.offer[7], false);
+  at("right"); f = at("left"); assert.equal(f.copies[0].batts, 0); assert.equal(f.locker[7], FOREVER);
+  at("right"); f = at("left"); assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.locker[7], 0);
+  at("down"); f = at("up"); assert.equal(f.copies[0].batts, 0, "left in the socket, so there's nothing to take");
+});
+test("locker: a past self who gets there before anyone put one in finds nothing, and putting it in late is a paradox", () => {
+  const slow = go("right right right right right right right right right down wait wait wait wait wait wait wait wait up down left left down"), L = parseLevel(borrow.map);
+  let g = newGame(L); for (const a of slow) g = press(L, g, a).game; assert.equal(g.live, 1);
+  for (const a of go("wait wait wait wait wait wait wait")) g = press(L, g, a).game;
+  assert.equal(liveSim(L, g).frames.at(-1).copies[0].batts, 0);
+  const { last } = ends(borrow.map, [borrow.solution[0], go("up right wait wait wait down up right up down left down down")]);
+  assert.notEqual(last.settle.ok && last.type === "goal", true);
+});
+// an older you could once shove your past self round the locker and hand over the battery through a socket. Now each
+// level's locker is the only way through, and this looks at every timeline two selves could make
+test("locker: no way to win without putting the battery back", () => {
+  for (const lv of lockers) { const r = solve(parseLevel(lv.map), { copies: 2, secs: 60, how: { unpaid: true } }); assert.equal(r.timedOut, false); assert.equal(r.found, false, lv.name); }
+  assert.ok(solve(parseLevel("############\n#S.....J..s#\n#..........#\n#.....P..D##\n#########G##\n############"), { copies: 2, secs: 60, how: { unpaid: true } }).found, "the check itself works");
 });

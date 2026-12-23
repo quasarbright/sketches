@@ -60,7 +60,11 @@ function spots(L, segs, lane) {
 // a cable moved off the middle, to cross another color's, still has to reach what it plugs into (lane)
 function shape(L, r, at, isPiece, lane) {
   const P = r.path.map(at), n = P.length;
-  const pull = (i, a, b) => { if (!isPiece(i)) return; const d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (REACH[L.tiles[i]] ?? .42) / d; a[0] += (b[0] - a[0]) * k; a[1] += (b[1] - a[1]) * k; a[Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1] -= lane; };
+  // the row or column it lies in may have moved over to hug a wall, so how far it reaches counts from the piece's middle
+  const pull = (i, a, b) => {
+    if (!isPiece(i)) return; const ax = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1, mid = [i % L.w + .5, Math.floor(i / L.w) + .5][ax];
+    a[0] -= lane; a[1] -= lane; if (Math.abs(a[ax] - mid) > .1) a[ax] = mid; a[ax] += Math.sign(b[ax] - a[ax]) * (REACH[L.tiles[i]] ?? .42);
+  };
   const first = [...P[0]], last = [...P[n - 1]]; pull(r.path[0], first, P[1]); pull(r.path.at(-1), last, P[n - 2]);
   const Q = [first, ...P.slice(1, -1), last], pts = [first];
   for (let i = 1; i < n - 1; i++) {

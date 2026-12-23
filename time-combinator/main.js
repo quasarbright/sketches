@@ -2,7 +2,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798021156";
 import { LEVELS } from "./levels.js?v=1798021156";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798021156";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798021156";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798021156";
 import { cables } from "./cables.js?v=1798021156";
 import { hueOf } from "./turns.js?v=1798021156";
 import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798021156";
@@ -525,6 +525,11 @@ function stepSounds(before, after, wrap) {
   if (after.copies.some((c, i) => before.copies[i] && c.keys > before.copies[i].keys) || after.copies.some((c, i) => before.copies[i] && c.batts > before.copies[i].batts)) land(sfx.key);
   if (after.keys.some((k, i) => L.tiles[i] === "lock" && k !== before.keys[i])) land(sfx.lock);
   if (after.power.some((p, i) => p > (before.power[i] || 0) + 1)) land(sfx.battery);
+  // a locker: the pickup sound with a portal's over it, coming out as you take the battery and going in as you put it back (Mike)
+  if (L.tiles.includes("locker")) {
+    if (after.copies.some((c, i) => L.tiles[c.pos] === "locker" && c.batts > (before.copies[i]?.batts ?? 0))) land(sfx.back);
+    if (after.locker.some((b, i) => b && !before.locker[i])) { land(sfx.key); land(sfx.portal); }
+  }
   if (after.open.some((o, c) => o && !before.open[c])) land(sfx.open);
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
   if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
@@ -561,18 +566,21 @@ function showFailure(s, attempted, before) {
   if (turn == null && sims[1]) { ref = sims[1]; turn = firstDifference(sim, ref, k); }
   const last = sim.frames.length - 1, there = ref.frames.findIndex((f) => f.copies[k]?.gone || f.copies[k]?.done);
   turn = Math.min(turn ?? last, last);
-  const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  let end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  // an empty locker is the picture: it stops as soon as whoever wanted something steps off it
+  if (s.owed) { turn = Math.min(last, s.owed.t); const off = sim.frames.findIndex((f, t) => t > turn && f.copies[k]?.pos !== s.owed.i); end = off < 0 ? last : off; }
   // on course right up to the portal, but someone already used it
   const blocker = turn === there && !sim.frames[turn].copies[k]?.gone ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c?.gone && c.via === ref.frames[there].copies[k].via) : -1;
   // the words say what the picture shows, short enough for one line on a folded phone
   const me = sim.frames[end].copies[k], who = lifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
-  const why = s.reason === "nogoal" ? "next time, you don't reach the exit"
+  const why = s.reason === "empty" ? `${who} ${many ? "find" : "finds"} the locker empty`
+    : s.reason === "nogoal" ? "next time, you don't reach the exit"
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
     : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
     : `${who} ${many ? "get" : "gets"} to the portal another way`;
-  S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, blocker: blocker >= 0 ? blocker : null } };
+  S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
   setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
@@ -675,8 +683,10 @@ function hintText() {
 const STACKED = matchMedia("(max-width: 560px) and (orientation: portrait)");
 let geo = { s: 32, ox: 0, oy: 0 };
 let fitCache = { key: "", s: 0 };
+// where a button is when nobody's pressing it: it sinks a little when pressed, and the room mustn't move for that
+const atRest = (b) => { const r = b.getBoundingClientRect(), y = new DOMMatrix(getComputedStyle(b).transform).m42; return new DOMRect(r.left, r.top - y, r.width, r.height); };
 function fitUnderButtons(wrap, r, L, s0) {
-  const btns = [...document.querySelectorAll("#bar .btn:not(.tc-next)")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  const btns = [...document.querySelectorAll("#bar .btn:not(.tc-next)")].map(atRest).filter((b) => b.width > 0);
   const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
   if (fitCache.key === key) return fitCache;
   // the room is its open tiles with walls round them; the biggest size, nearest the middle, where no button touches it
@@ -772,6 +782,11 @@ function drawWires(ctx, L, s, f) {
   cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
+// what a locker shows (locker.js): the battery that isn't there yet, one somebody put there, or the turn it's taken
+function lockerLook(i, f, sim) {
+  const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
+  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when: took?.t };
+}
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
@@ -820,7 +835,7 @@ const theBreak = () => S.settle?.break;
 // who is in the way
 function ghostAt(L, turn) {
   const b = S.mode === "paradox" ? theBreak() : null;
-  if (!b || turn < b.turn) return null;
+  if (!b || turn < b.turn || b.locker != null) return null;
   const at = (t) => b.ref.frames[Math.max(0, Math.min(t, b.ref.frames.length - 1))]?.copies[b.copy], was = at(turn), from = at(turn - 1);
   if (!was || was.pos < 0) return null;
   const k = S.anim?.before ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, p = from?.pos >= 0 ? from.pos : was.pos;
@@ -838,7 +853,7 @@ function drawBreak(ctx, L, s, f, turn) {
   }
   if ((turn === b.turn || turn === b.end) && c && c.pos >= 0) {
     // round the robot, wherever it is in its step
-    const at = S.drawn.find((d) => d.k === b.copy) ?? { x: c.pos % L.w, y: Math.floor(c.pos / L.w) };
+    const at = b.locker != null ? { x: b.locker % L.w, y: Math.floor(b.locker / L.w) } : S.drawn.find((d) => d.k === b.copy) ?? { x: c.pos % L.w, y: Math.floor(c.pos / L.w) };
     const x = (at.x + .5) * s, y = (at.y + .5) * s, a = g?.k ?? 1;
     ctx.strokeStyle = C.danger; ctx.lineWidth = s * .09; ctx.globalAlpha = a;
     ctx.beginPath(); ctx.arc(x, y, s * .56, 0, 7); ctx.stroke();
@@ -970,7 +985,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) }) });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
@@ -982,7 +997,7 @@ function render() {
   const lines = [], middle = (x, y) => [x + .5, y + STAND.mid];
   const whereNow = (c) => { const p = S.anim && poses.get(c.k); return p?.L === L ? middle(p.x, p.y) : middle(c.pos % L.w, Math.floor(c.pos / L.w)); };
   if (d) {
-    const set = L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2]));
+    const set = L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate", "locker"].includes(q[2]));
     for (const c of f.copies) {
       const F = d.expected?.frames, was = F?.[Math.min(turn, F.length - 1)]?.copies[c.k];
       if (c.k >= S.game.live || !was?.here) continue;
@@ -1183,6 +1198,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
   ctx.globalAlpha = 1;
 }
 function deedText(d, upTo) {
+  if (d.col === LOCKER) return `t=${d.t}: ${d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
   const color = ["teal", "blue", "green"][d.col], to = Math.min(d.to, upTo);
   return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];
@@ -1287,9 +1303,9 @@ function deedsOf(sim) {
     for (let t = 0; t < F.length; t++) {
       const c = F[t].copies[k], b = F[t - 1]?.copies[k];
       if (!c) continue;
-      const col = Math.max(0, L.color[c.pos] ?? 0), type = L.tiles[c.pos], live = c.here || c.gone || c.done;
+      const type = L.tiles[c.pos], col = type === "locker" ? LOCKER : Math.max(0, L.color[c.pos] ?? 0), live = c.here || c.gone || c.done;
       if (!b?.here || !live) continue;
-      for (const [n, what, at] of [["batts", "batt", "socket"], ["keys", "key", "lock"]]) if (!c.gone) {
+      for (const [n, what, at] of [["batts", "batt", type === "locker" ? "locker" : "socket"], ["keys", "key", "lock"]]) if (!c.gone) {
         if (c[n] > 0 && !b[n]) add(t, type === at ? what + "Out" : what, col);
         if (!c[n] && b[n] > 0 && type === at) add(t, what + "In", col);
       }
@@ -1358,6 +1374,7 @@ const TOOLS = [
   ["door", "Door"], ["doorB", "Door, blue"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
+  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first"],
 ];
 function buildTools() {
   const box = $("tools"); box.replaceChildren();
@@ -1450,7 +1467,7 @@ function openEditor(text) {
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
-  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r" };
+  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r", locker: "J" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
 const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with
