@@ -34,7 +34,7 @@ test("a locker gives something on credit once, and keeps what is put in", () => 
   assert.ok(r.game);
 });
 test("Both Ways: you can walk out alone, and it's a paradox", () => {
-  const solo = go("down right down up up right right right right right down right down left left left down up up up right right right up right right");
+  const solo = go("down right right down up up right right right right down right down left left left down up up up right right right up right right");
   const { last } = play(LEVELS[2].map, [solo]);
   assert.equal(last?.type, "goal"); assert.equal(last.settle.reason, "debt");
 });
@@ -43,4 +43,9 @@ test("the locker works once: a battery brought back late stays in your hand", ()
   for (const a of go("right right left")) g = press(L, g, a).game;
   const f = liveSim(L, g).frames.at(-1);
   assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.locker[2], 0);
+});
+// a playtester's way round it: your past self put the battery in on the way back from the socket, then took it out again
+test("you can't pay your own debt by putting it in and taking it out", () => {
+  const { last } = play(borrow.map, [go("down right right right right right right right right right up left left left left right left down down"), go("up right right right right up down left down down")]);
+  assert.notEqual(last?.type === "goal" && last.settle.ok, true);
 });

@@ -755,7 +755,7 @@ function drawWires(ctx, L, s, f) {
 function lockerAt(i, f, sim) {
   const o = sim?.opens.find((q) => q.i === i), full = glide("locker" + i, f?.locker?.[i] ? 1 : 0, 150);
   const paid = !!o && !o.owed && f && f.t >= o.t; // put in and taken out again: it's just empty
-  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, o || f?.locker?.[i] ? 0 : 1, 150) };
+  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, (o && !paid) || f?.locker?.[i] ? 0 : 1, 150), done: !!paid };
 }
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
