@@ -2,7 +2,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798008963";
 import { LEVELS } from "./levels.js?v=1798008963";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798008963";
-import { room, tile, robot, usedPortal, portalStep, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798008963";
+import { room, tile, robot, usedPortal, portalStep, ghost, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798008963";
 import { cables } from "./cables.js?v=1798008963";
 
 // ---------- look ----------
@@ -308,8 +308,7 @@ function undo() {
 
 // ---------- what's on screen ----------
 function shownSim() {
-  if (S.mode === "paradox") return S.settle.sims[(S.replay?.laps ?? 0) % S.settle.sims.length];
-  if ((S.mode === "fail" || S.mode === "solved") && S.settle) return S.settle.sim;
+  if ((S.mode === "fail" || S.mode === "solved" || (S.mode === "paradox" && (S.replay || S.viewTurn != null))) && S.settle) return S.settle.sim;
   if (S.viewTurn != null && S.mode === "play") return derived().forecast;
   return derived().live;
 }
@@ -488,37 +487,40 @@ function showShift(s) {
   card("", `<h2>The timeline shifted</h2><p>What you played wasn't consistent, so it settled into a version that is. You're playing in that one.</p>`,
     [{ label: "ok", primary: true, run: hideCard }]);
 }
-// You finished (or went into a portal) in a timeline that can't hold. Nothing interrupts you before
-// that (Mike). The loop plays again in red, stops for a moment where the timeline breaks, and carries
-// on from there. S.settle.breaks says where: { turn, copy, ref }, `ref` being the timeline that copy was
-// supposed to follow
+// You finished (or went into a portal) in a timeline that can't hold. Nothing interrupts you before that (Mike).
+// Then ONE timeline plays in red, the same one every lap (Mike: two in a row was confusing): the one where you
+// came back. At `turn` your past self (`copy`) goes the wrong way, with a faint ghost of where it had to go
+// (`ref`), up to `end`, where the ghost gets there. S.settle.break holds these
 function showFailure(s, attempted, before) {
   setTimeout(sfx.paradox, STEP_MS);
   const L = S.L, a = liveSim(L, attempted), d = derived();
-  let k = s.copy ?? 0, sims = [s.sim], refs, line;
+  let k = s.copy ?? 0, sims = [s.sim];
   if (s.reason === "cycle") {
-    // it flips between versions forever, so each lap plays the next one
-    k = s.cycle[0].findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(s.cycle[1 % s.cycle.length][i]));
-    if (k < 0) k = 0;
-    // start with a version where you did come back, and got in the way
+    k = Math.max(0, s.cycle[0].findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(s.cycle[1 % s.cycle.length][i])));
+    // the versions it flips between, first the one where you did come back, and got in the way
     const first = Math.max(0, s.cycle.findIndex((c) => c[k]));
     sims = s.cycle.map((_, i) => simulate(L, attempted.tapes, s.cycle[(first + i) % s.cycle.length]));
-    refs = sims.map((_, i) => sims[(i + 1) % sims.length]);
-    line = s.cycle.some((c) => !c[k]) ? `${LifeName(k)} misses the portal, so you could never have come back.`
-      : `${LifeName(k)} does something different every time round, so the loop never settles.`;
-  } else {
-    // where it was meant to go: what it did last time the loop held, or for you, what you just played
-    refs = [k < S.game.live && d.expected ? d.expected : a];
-    line = s.reason === "vanish" ? (s.sim?.copies[k]?.dead >= 0 ? `A door closes on ${lifeName(k)}, so you could never have come back.` : `${LifeName(k)} never ${k >= S.game.live ? "reach" : "reaches"} the portal, so you could never have come back.`)
-      : s.reason === "nogoal" ? "Next time round the loop, you don't make it to the flag."
-      : s.reason === "stuck" ? "Someone never leaves the portal, so you could never have come out of it."
-      : "The loop comes out different every time round, so it never settles.";
   }
-  const breaks = sims.map((sim, i) => ({ turn: firstDifference(sim, refs[i], k), copy: k, ref: refs[i] }));
-  S.mode = "paradox"; S.settle = { ...s, sims, sim: sims[0], breaks };
+  // where it had to go: what it did last time the loop held, or for you, what you just played
+  const known = k < S.game.live && d.expected ? d.expected : a;
+  let sim = sims[0], ref = known, turn = firstDifference(sim, ref, k);
+  // a version where it does go wrong; if none does, compare the versions with each other
+  if (turn == null) { sim = sims.find((x) => firstDifference(x, known, k) != null) ?? sims[0]; turn = firstDifference(sim, ref, k); }
+  if (turn == null && sims[1]) { ref = sims[1]; turn = firstDifference(sim, ref, k); }
+  const last = sim.frames.length - 1, there = ref.frames.findIndex((f) => f.copies[k]?.gone || f.copies[k]?.done);
+  turn = Math.min(turn ?? last, last);
+  const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  // the card says what the picture shows
+  const me = sim.frames[end].copies[k], who = LifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
+  const line = s.reason === "nogoal" ? "Next time round the loop, you don't make it to the exit."
+    : me?.dead ? `A door closes on ${lifeName(k)}, so you could never have come back.`
+    : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal, so you could never have come back.`
+    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "go" : "goes"} into the portal ${me.keys || me.batts ? "carrying something else" : "with empty hands"}, so the loop can't close.`
+    : `${who} ${many ? "get" : "gets"} to the portal another way, so the loop can't close.`;
+  S.mode = "paradox"; S.settle = { ...s, sim, break: { turn, end, copy: k, ref } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
-  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { S.viewTurn = 0; S.anim = null; S.replay = { t0: performance.now(), laps: 0 }; updateHint(); } }, STEP_MS + 350);
+  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
   card("bad paradox", `<h2>Paradox</h2><p>${line}</p>`, DEAD_END);
 }
 // the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
@@ -526,7 +528,7 @@ function firstDifference(sim, ref, k) {
   const at = (f) => { const c = f?.copies[k]; return c ? [c.here, c.here && c.pos, c.gone, c.keys, c.batts].join() : ""; };
   const n = Math.min(sim.frames.length, ref.frames.length);
   for (let t = 0; t < n; t++) if (at(sim.frames[t]) !== at(ref.frames[t])) return t;
-  return Math.max(0, n - 1);
+  return null;
 }
 // the level after this one, if there is one (none for your own levels)
 function nextLevel() { const i = LEVELS.findIndex((l) => l.id === S.levelId); return i >= 0 ? LEVELS[i + 1] : null; }
@@ -750,9 +752,11 @@ const thing = (id, val) => { if (val > 0) lasts.set(id, val); const k = glide(id
 // what a robot looks like; `age`, the turns it has lived, sets its color and can be part way between two
 const ageOf = (c) => lifeOffset(c.k) + (c.local ?? 0);
 const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "left" : to < from ? "up" : "down");
+// in a paradox, whoever goes the wrong way turns red as they do
+const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
   const b = thing("batt" + c.k, c.batts || 0), k = thing("key" + c.k, c.keys || 0);
-  return { show: chest(c), roll: (px + py) / s, hue: hueOf(age), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  return { show: chest(c), roll: (px + py) / s, hue: hueOf(age) + (355 - hueOf(age)) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size;
@@ -760,7 +764,7 @@ function drawCopy(ctx, c, px, py, s, o) {
 }
 
 // where the paradox on screen breaks
-const theBreak = () => S.settle?.breaks?.[(S.replay?.laps ?? 0) % S.settle.breaks.length];
+const theBreak = () => S.settle?.break;
 // The room turns red (style.css): faintly until the timeline breaks, strongly after. The one who goes wrong gets a
 // ring and a crack where it happens, and from then on a dashed ghost shows where it should have been
 function drawBreak(ctx, L, s, f, turn) {
@@ -768,11 +772,11 @@ function drawBreak(ctx, L, s, f, turn) {
   ctx.save();
   if (broken) {
     const mid = (p) => [(p % L.w + .5) * s, (Math.floor(p / L.w) + .5) * s];
-    const was = b.ref.frames[Math.min(turn, b.ref.frames.length - 1)]?.copies[b.copy], c = f.copies[b.copy];
-    if (was?.here && !(c?.here && c.pos === was.pos)) {
-      const [x, y] = mid(was.pos);
-      ctx.strokeStyle = C.text; ctx.globalAlpha = .75; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .09, s * .07]);
-      rr(ctx, x - s * .36, y - s * .36, s * .72, s * .72, s * .2); ctx.stroke(); ctx.setLineDash([]);
+    const at = (t) => b.ref.frames[Math.max(0, Math.min(t, b.ref.frames.length - 1))]?.copies[b.copy], was = at(turn), from = at(turn - 1), c = f.copies[b.copy];
+    // where it had to go, as a faint robot making the same steps as everyone else
+    if (was && was.pos >= 0) {
+      const k = S.anim?.before ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, p0 = from?.pos >= 0 ? from.pos : was.pos, x = p0 % L.w + (was.pos % L.w - p0 % L.w) * k, y = Math.floor(p0 / L.w) + (Math.floor(was.pos / L.w) - Math.floor(p0 / L.w)) * k;
+      ghost(ctx, x * s, y * s, s, { ...looks({ ...was, k: "ghost", local: 0 }, x * s, y * s, s, ageOf({ k: b.copy, local: was.local })), show: ageOf({ k: b.copy, local: was.local }), alpha: turn === b.turn ? k : 1 });
     }
     if (turn === b.turn && c && c.pos >= 0) {
       // round the robot, whose body rises above the middle of its tile
@@ -848,9 +852,9 @@ function render() {
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
-    const sim = shownSim(), end = loopEnd(sim), brk = S.mode === "paradox" ? theBreak() : null;
-    // a paradox holds still where it breaks, and again at the end, where the loop can't close
-    const holds = brk ? [[brk.turn, 1100], [end, 700]] : [];
+    const sim = shownSim(), brk = S.mode === "paradox" ? theBreak() : null, end = brk ? brk.end : loopEnd(sim);
+    // a paradox holds still for a moment where it breaks, then longer once the ghost is where it had to be
+    const holds = brk ? [[brk.turn, 600], [end, 1500]] : [];
     let ms = performance.now() - S.replay.t0, t = 0;
     for (; t <= end; t++) { ms -= REPLAY_TURN + holds.reduce((n, [at, hold]) => n + (at === t ? hold : 0), 0); if (ms < 0) break; }
     const before = shownFrame();
@@ -858,7 +862,7 @@ function render() {
     if (S.viewTurn !== t) {
       S.viewTurn = t;
       const now = shownSim();
-      if (brk && t === 0) S.anim = null; // it doesn't carry on into itself, so it cuts
+      if (brk && t === 0) cutTo(before); // it doesn't carry on into itself, so it fades back to the start
       else showStep(before, now.frames[t], now);
       if (brk && t === brk.turn) sfx.bump();
       updateHint();
