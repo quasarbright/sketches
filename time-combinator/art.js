@@ -3,6 +3,7 @@
 // Every color comes from look.js.
 import { lockerArt } from "./locker.js?v=1798069633";
 import { rings } from "./rings.js?v=1798069633";
+import { melt } from "./goo.js?v=1798069633";
 import { K, STAND } from "./look.js?v=1798069633";
 import { digitsOf } from "./turns.js?v=1798069633";
 import { exitBack } from "./exit.js?v=1798069633";
@@ -121,7 +122,7 @@ export function wallClock(ctx, L, s, t) {
 }
 
 // ---------- pieces ----------
-// a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
+// a portal: a dark hole with a burning purple edge
 const PR = .385;
 const portalHole = (c, t) => {
   const g = c.createRadialGradient(.5, .5, PR, .5, .5, .5); g.addColorStop(0, `rgba(${K.portal.glow},.55)`); g.addColorStop(1, `rgba(${K.portal.glow},0)`);
@@ -150,7 +151,7 @@ const bloom = (c, f, k, cut) => faded(c, k * .72, () => { c.shadowColor = f; c.s
 function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
-    portalHole(c, t ?? 0); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
+    portalHole(c, t ?? 0); if (o.tlabel) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
   }
   if (type === "goal") return exitBack(c);
   if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
@@ -282,15 +283,14 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const tuck = o.tuck ?? 0, held = (n, side, x, y, draw) => { if (!(n > 0)) return; const k = 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
   held(o.batts, 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
-// A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly, and wavy rings sink away in it (rings.js), as in a locker.
-const DIM = .45; // how much someone inside a portal is dimmed
-// the part of a robot that's in the hole: dimmed as one picture, by laying some of the hole's color over it, so its
-// parts don't show through each other, and behind the rim
-const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0, 7); c.clip(); robot(c, dx, dy, 1, o); c.globalAlpha = DIM; O(c, .5, .5, PR, PR, K.portal.hole); c.restore(); portalEdge(c, performance.now() / 1000); };
-// a portal someone went into, with that self inside it, where they always stand
-export const usedPortal = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); });
+// A portal looks the same all the time it's open and nothing about it pulses or fades (Mike, twice); only its rim wavers,
+// slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
+// gone in it melts into goo over them (goo.js). k: how far along that is, 0 to 1; o: who went in
+export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => melt(c, () => PR, K.portal.goo, k, seed, () => {
+  const t = performance.now() / 1000; portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t);
+}));
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
-// they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
+// they are. Dimming them on the way in looked like a fade (Mike)
 export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });
 // where someone had to go, when they went another way: a see-through robot with a dashed edge
 export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {

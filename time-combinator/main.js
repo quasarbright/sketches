@@ -2,7 +2,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798069633";
 import { LEVELS } from "./levels.js?v=1798069633";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798069633";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069633";
+import { room, tile, robot, closedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069633";
 import { cables } from "./cables.js?v=1798069633";
 import { hueOf } from "./turns.js?v=1798069633";
 import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798069633";
@@ -207,7 +207,7 @@ function showScreen(name) {
 }
 // Behind the menus, your latest solve plays, just as you did it (Mike). It's kept with the level it was in, and
 // played again here to be sure it still works: the level or the rules may have changed since. If you haven't solved
-// one, or it doesn't work any more, there's a robot in a portal, which gives nothing away
+// one, or it doesn't work any more, there's a robot that just came out of a portal, which gives nothing away
 const LAST = "tc:last-solve";
 function saveSolve() {
   try { localStorage.setItem(LAST, JSON.stringify({ id: S.levelId, name: S.name, map: levelToText(S.L), tapes: S.game.tapes })); } catch {}
@@ -223,11 +223,11 @@ function startDemo() {
   } catch {}
   loadLevel("scene", SCENE, ""); S.scene = true; document.title = "Time Combinator";
 }
-// a robot that has gone through a portal, just as in a level: looking into the past, its time stands still (Mike)
+// a robot standing on the portal it came out of, just as at the start of a stretch in a level, and quite still
 const SCENE = "#####\n#...#\n#.P.#\n#S..#\n#####", SCENE_AGE = 8;
 function drawScene(L, s, ctx) {
   const big = 2.3, x = (2.5 - big / 2) * s, y = (2.6 - big / 2) * s;
-  usedPortal(ctx, x, y, big * s, { show: SCENE_AGE, hue: hueOf(SCENE_AGE), face: "down" });
+  tile(ctx, "portal", x, y, big * s); robot(ctx, x, y, big * s, { show: SCENE_AGE, hue: hueOf(SCENE_AGE), face: "down" });
 }
 function renderLevelSelect() {
   const box = $("chapters");
@@ -682,6 +682,16 @@ function setHintText() {
   const h = $("hint"), text = hintText();
   if (h.now !== text) { h.now = text; h.innerHTML = text; } // written once, so the word pops in once
 }
+// A past self you knocked into the portal another of your past selves still has to use. There's no way back from that, so
+// it's said right then, and you can play on, undo or restart (Mike)
+function stolenPortal() {
+  const d = derived(), f = d.live.frames.at(-1); if (!d.expected) return null;
+  for (const c of f.copies) if (c.gone && !isYou(c.k)) {
+    const of = d.expected.copies.findIndex((e) => e.gone >= 0 && e.via === c.via);
+    if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return `${lifeName(c.k)} used up ${lifeName(of)}'s portal`;
+  }
+  return null;
+}
 function hintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
@@ -693,7 +703,8 @@ function hintText() {
   if (S.mode === "solved") return S.settle.said ?? "&nbsp;";
   if (S.mode === "paradox") return endWords("Paradox", S.settle.why);
   if (S.mode === "fail") return endWords("Crushed", S.settle.why);
-  const g = S.game;
+  const g = S.game, theft = stolenPortal();
+  if (theft) return endWords("Paradox", theft);
   if (S.shifted === g) return SHIFT_HINT;
   if (g.live === 0 && g.tapes[0].length === 0) return goalHint();
   if (g.live > 0 && g.tapes[g.live].length === 0) return BACK_HINT;
@@ -828,7 +839,7 @@ function rattle(i, f) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s));
+  else if (type === "portal" && o.shut) closedPortal(ctx, x, y, s, o.shut.k, o.shut.seed, o.shut.who && looks({ ...o.shut.who, slot: "in" + o.shut.who.k }, x, y, s));
   else tile(ctx, type, x, y, s, o);
 }
 // the most charge any battery in the level starts with, which is what a full meter means
@@ -897,14 +908,21 @@ function drawBreak(ctx, L, s, f, turn) {
   }
   ctx.restore();
 }
-// whoever has gone into portal p by this frame (not while they're still sliding into it)
-// the past self whose portal p is, as it goes in: it's in there from t=0 on, frozen at that moment (Mike)
-const ownerOf = (f, p) => {
-  const k = f?.owner?.[p]; if (k == null) return null;
-  const sim = S.mode === "play" || S.mode === "fail" ? derived().expected : S.mode === "paradox" && theBreak()?.copy === k ? theBreak().ref : S.settle?.sim;
-  return sim?.frames.find((q) => q.copies[k]?.gone)?.copies[k] ?? null;
-};
-const inPortal = (f, p) => f?.copies.find((c) => c.gone && c.via === p && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) ?? null;
+// How far each used portal has melted, as { k, who, seed }, or null while it's open. It melts once whoever went in has slid all
+// the way in, and only when time goes on after that: when the view jumps straight back to t=0 with them (your own trip, or
+// one on a replay's last turn) it's the same open portal they come back out of, so they stay in sight until the jump (Mike)
+const MELT_MS = 520; let shuts = { L: null, at: {} };
+function portalShut(i, f, sim) {
+  if (shuts.L !== S.L) shuts = { L: S.L, at: {} };
+  const p = S.L.pairOf[i], sliding = !!S.anim?.moves.some((m) => m.into && m.to === i), now = performance.now(), at = shuts.at;
+  if (!f?.sealed?.[p] || sliding) { at[i] = sliding ? "sliding" : null; return null; }
+  const who = f.copies.find((c) => c.gone && c.via === p), settled = sim === S.settle?.sim;
+  const jumps = settled ? sim.copies[who.k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(who.k);
+  if (jumps) return { k: 0, who, seed: i };
+  if (at[i] === "sliding") at[i] = now; // seen going in just now; otherwise it melted a while ago
+  const k = at[i] == null ? 1 : Math.min(1, (now - at[i]) / MELT_MS);
+  return { k, who: k < 1 ? who : null, seed: i };
+}
 // a point `e` of the way along a line of squares, and the squares still ahead of it
 function along(path, e) {
   let left = path.reduce((n, p, i) => (i ? n + Math.hypot(p[0] - path[i - 1][0], p[1] - path[i - 1][1]) : 0), 0) * Math.min(1, e);
@@ -991,10 +1009,6 @@ function render() {
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
-  // on your way in for the first time: you're not in there yet
-  // (in the replay they've been in there since t=0, so they just become the one inside)
-  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
-  const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
   // a socket is full or empty, nothing between; a lock lights up
@@ -1015,7 +1029,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) }) });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", shut: t === "portal" ? portalShut(i, f, sim) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
