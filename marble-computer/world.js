@@ -104,7 +104,7 @@ function chevron(color) {
 }
 // The painted side of a flipper or a seesaw. The green one has a shallow divot in the middle, so its shading
 // tells it from the red one without seeing color.
-const GREEN = "#17692f", RED = "#b3231f", ARM = "#efe6d2", DIVOT = 0.145;
+const GREEN = "#17692f", RED = "#b3231f", ARM = "#efe6d2", DIVOT = 0.05;
 // a board with the round opening of a divot through it
 function drilled(x0, x1, y0, y1, color) {
   const s = new THREE.Shape([[x0, -0.29], [x1, -0.29], [x1, 0.29], [x0, 0.29]].map((p) => new THREE.Vector2(...p)));
@@ -112,14 +112,15 @@ function drilled(x0, x1, y0, y1, color) {
   return paintGeo(new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2).translate(0, y0, 0), color);
 }
 // the divot itself, `deep` into the face at `y`, which looks up or down. It gets a little darker toward the bottom.
+// Far smaller than a marble, or it looks like a cup to hold one. Red and blue fade faster, so the shine does not turn it gray.
 function divot(x, y, up, deep) {
   const R = (DIVOT ** 2 + deep ** 2) / (2 * deep), a = Math.asin(DIVOT / R), pts = [];
   for (let i = 0; i <= 10; i++) { const q = (i / 10) * a; pts.push(new THREE.Vector2(R * Math.sin(q), R - deep - R * Math.cos(q))); }
-  const g = new THREE.LatheGeometry(pts.reverse(), 36), at = g.attributes.position, dim = Array.from({ length: at.count }, (_, i) => 1 - 0.42 * Math.min(1, -at.getY(i) / deep)), c = new THREE.Color(GREEN);
-  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(dim.flatMap((k) => [c.r * k, c.g * k, c.b * k])), 3)); g.deleteAttribute("uv");
+  const g = new THREE.LatheGeometry(pts.reverse(), 36), at = g.attributes.position, dim = Array.from({ length: at.count }, (_, i) => 1 - 0.4 * Math.min(1, -at.getY(i) / deep)), c = new THREE.Color(GREEN);
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(dim.flatMap((k) => [c.r * k ** 4, c.g * k, c.b * k ** 3])), 3)); g.deleteAttribute("uv");
   return (up ? g : g.rotateX(Math.PI)).translate(x, y, 0).toNonIndexed();
 }
-const face = (on, x0, x1, y0, y1, deep = 0.032) => (on ? [drilled(x0, x1, y0, y1, GREEN), divot((x0 + x1) / 2, y1 > 0 ? y1 : y0, y1 > 0, deep)] : [box(x0, y0, -0.29, x1, y1, 0.29, RED)]);
+const face = (on, x0, x1, y0, y1, deep = 0.016) => (on ? [drilled(x0, x1, y0, y1, GREEN), divot((x0 + x1) / 2, y1 > 0 ? y1 : y0, y1 > 0, deep)] : [box(x0, y0, -0.29, x1, y1, 0.29, RED)]);
 const feet = (s, top, color) => [-1, 1].map((k) => box(Math.min(s * 0.36, s * G), 0, Math.min(k * 0.36, k * G), Math.max(s * 0.36, s * G), top, Math.max(k * 0.36, k * G), color));
 const SHAPES = {
   track: (open) => tray(open, COLORS.track, true),
@@ -472,11 +473,11 @@ export class World {
         const arms = [1, -1].map((side) => {
           const lift = new THREE.Group(), on = side < 0 === !!p.on; v.add(lift);
           const arm = new THREE.Group(); arm.rotation.y = side < 0 ? Math.PI : 0; lift.add(arm);
-          const board = on ? drilled : (x0, x1, y0, y1, color) => box(x0, y0, -0.29, x1, y1, 0.29, color);
-          add(shape("gate-arm" + on, () => [board(0, 0.46, THICK - 0.035, THICK - 0.008, ARM), board(0, 0.46, THICK - 0.041, THICK - 0.035, on ? GREEN : RED), ...(on ? [divot(0.23, THICK - 0.041, false, 0.016)] : [])]), arm);
-          lift.userData.paint = add(shape("gate-paint" + on, () => face(on, 0, 0.46, THICK - 0.012, THICK, 0.02)), arm);
-          // lying flat it's plain wood, with no divot
-          if (on) lift.userData.plug = add(shape("gate-plug", () => [can(DIVOT + 0.004, DIVOT + 0.004, THICK - 0.012, THICK - 0.0079, ARM).translate(0.23, 0, 0)]), arm);
+          const plain = () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.008, 0.29, ARM), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED)];
+          lift.userData.wood = add(shape("gate-arm" + on, plain), arm);
+          // the divot only opens once the arm stands, so lying flat it's an unmarked board
+          if (on) lift.userData.cut = add(shape("gate-cut", () => [drilled(0, 0.46, THICK - 0.035, THICK - 0.008, ARM), drilled(0, 0.46, THICK - 0.041, THICK - 0.035, GREEN), divot(0.23, THICK - 0.041, false, 0.016)]), arm);
+          lift.userData.paint = add(shape("gate-paint" + on, () => face(on, 0, 0.46, THICK - 0.012, THICK, 0.016)), arm);
           return lift;
         });
         add(shape("gate-axle", () => [box(-0.045, -0.045, -0.49, 0.045, 0.03, -0.29, axle), box(-0.045, -0.045, 0.29, 0.045, 0.03, 0.49, axle)]), v);
@@ -484,7 +485,7 @@ export class World {
         o.tip = (side, k) => {
           const up = side > 0 ? k : 1 - k;   // how far up the arm on the +x side is
           arms[0].rotation.z = up * STAND; arms[1].rotation.z = -(1 - up) * STAND;
-          [up, 1 - up].forEach((q, i) => { const { paint, plug } = arms[i].userData; if (plug) plug.visible = q < 0.9; paint.visible = q > 0.01; paint.scale.x = Math.max(0.01, q); });
+          [up, 1 - up].forEach((q, i) => { const { paint, wood, cut } = arms[i].userData; if (cut) { cut.visible = q >= 0.9; wood.visible = !cut.visible; } paint.visible = q > 0.01; paint.scale.x = Math.max(0.01, q); });
         };
         return o;
       }
