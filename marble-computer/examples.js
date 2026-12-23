@@ -3,7 +3,7 @@
 import { Design, EAST, SOUTH, WEST, NORTH } from "./engine.js";
 import { gates } from "./gates.js";
 
-// what each column is worth, on a sign in front of its part
+// what each column is worth, on a sign by its part
 const worth = (d, parts, y, z) => parts.forEach((p, i) => d.add("label", p.x, y, z, { text: String(1 << i) }));
 
 // A row of flippers holding a number, ones on the right. The first marble turns a flipper green and
@@ -22,7 +22,7 @@ export function counter(bits = 5) {
   for (let x = 0; x > end; x--) d.add("track", x, 0, 1, { dir: WEST });
   d.add("track", end, 0, 1, { dir: NORTH });
   d.add("drain", end, 0, 0);
-  worth(d, flippers, 0, 2);
+  worth(d, flippers, 2, -1);
   d.add("source", 0, 4, 0, { every: 16 });
   return d;
 }

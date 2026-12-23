@@ -49,7 +49,7 @@ const { chromium } = require("playwright");
   // a paradox, all the way through its replay
   const par = await p.evaluate(() => {
     const S = __tc.S, found = new Set(); __tc.playLevel(__tc.LEVELS.find((l) => l.id === "one-plate")); window.looked = 0;
-    for (const a of "right right wait wait wait wait down down left left right down up down down up down wait down".split(" ")) { __tc.act(a); for (let i = 0; i < 20; i++) for (const f of tick(16)) found.add(f); }
+    for (const a of "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" ")) { __tc.act(a); for (let i = 0; i < 20; i++) for (const f of tick(16)) found.add(f); }
     const mode = S.mode; if (mode === "paradox") { S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; for (let i = 0; i < 3000 && S.replay.laps < 2; i++) for (const f of tick(16)) found.add(f); }
     return { mode, found: [...found], looked };
   });

@@ -94,17 +94,21 @@ test("if older fills only one lock, the door never opens", () => {
   assert.ok(!g.solved);
 });
 
-test("grandfather: stepping back into your own portal before your past self uses it seals it, a paradox", () => {
+test("a portal your past self uses is taken from t=0: you bump into it, and your past self still goes in", () => {
   const L = parseLevel(`
 #######
 #S.P..#
 #######`);
   const young = ["wait", "wait", "right", "right"];
-  const older = ["right", "left"]; // you come out on the portal, step off and straight back in
+  const older = ["right", "left"]; // you come out on the portal, step off and try to step straight back in
   const s = settle(L, [young, older], [0], { upTo: 1 });
-  assert.equal(s.ok, false);
-  assert.equal(s.reason, "cycle");
-  assert.deepEqual(s.cycle, [[{ keys: 0, batts: 0, via: 0 }], [null]]);
+  assert.equal(s.ok, true);
+  assert.deepEqual(s.sim.frames.map((f) => f.owner[0]), s.sim.frames.map(() => 0));
+  assert.equal(s.sim.copies[0].gone, 4);
+  const me = s.sim.frames[2].copies[1];
+  assert.ok(me.failed && me.pos % L.w === 4);
+  // the first time through nobody has used it yet, so it's open
+  assert.deepEqual(simulate(L, [young], []).frames.map((f) => f.owner[0]), rep(null, 5));
 });
 
 test("a nudge that young recovers from settles", () => {

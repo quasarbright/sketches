@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798017548";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798017548";
-import { LEVELS } from "./levels.js?v=1798017548";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798017548";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798017548";
-import { cables } from "./cables.js?v=1798017548";
-import { hueOf } from "./turns.js?v=1798017548";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019077";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798019077";
+import { LEVELS } from "./levels.js?v=1798019077";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798019077";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019077";
+import { cables } from "./cables.js?v=1798019077";
+import { hueOf } from "./turns.js?v=1798019077";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -112,7 +112,7 @@ function setAsideOldEdits() {
 if (Object.keys(EDITS).length) setAsideOldEdits();
 
 function loadLevel(id, text, name) {
-  S.levelId = id; S.name = name; S.hintText = ""; S.scene = false;
+  S.levelId = id; S.name = name; S.par = null; S.hintText = ""; S.scene = false;
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
@@ -122,13 +122,59 @@ function loadLevel(id, text, name) {
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
 }
-function playLevel(lv) {
+// A level you've beaten opens on your shortest solve, as if you'd just finished it; restart plays it again (Mike).
+// `fresh` skips that
+function playLevel(lv, fresh = false) {
   if (S.editing) setEditing(false, true);
   hashSeq++; // drop a link that's still being packed
   history.replaceState(null, "", location.pathname + location.search);
   loadLevel(lv.id, mapOf(lv), lv.name);
   showScreen(null);
+  const past = fresh ? null : playBack(S.L, bestOf()?.tapes);
+  if (!past) return;
+  S.game = past.game; S.hist = past.hist; S.lastShown = null; S.anim = null;
+  enterSolved();
+  S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = 0;
+  updateHint();
 }
+
+// ---------- your shortest solve of each level ----------
+// Kept with its presses, and played again when it's needed, since the level or the rules may have changed: one that
+// doesn't work any more is as good as gone. An edited level has its own, apart from the real one's
+const BEST = JSON.parse(localStorage.getItem("tc:best") || "{}");
+const bestKey = (id = S.levelId) => (isEdited(id) ? id + ":edited" : id);
+const loopTurns = (sim) => loopEnd(sim);
+const turns = (n) => `${n} turn${n === 1 ? "" : "s"}`;
+// play a solve's presses: the game it ends in and every one before it (for undo), or null if it doesn't get there.
+// Without `hist`, only the last press of each stretch is checked, which is all it takes to know if it works
+function playBack(L, tapes, withHist = true) {
+  try {
+    let g = newGame(L); const hist = [];
+    for (const [k, tape] of tapes.entries()) {
+      if (g.solved || g.live !== k) return null;
+      if (!withHist) { g = press(L, { ...g, tapes: g.tapes.slice(0, k).concat([tape.slice(0, -1)]) }, tape.at(-1)).game; continue; }
+      for (const a of tape) { hist.push(g); g = press(L, g, a).game; }
+    }
+    return g.solved ? { game: g, hist } : null;
+  } catch { return null; }
+}
+// { n: how long the loop is, tapes }, if it still works in the level as it is now
+const checked = new Map();
+function bestOf(id = S.levelId, L = S.L) {
+  const b = BEST[bestKey(id)]; if (!b) return null;
+  const text = levelToText(L), was = checked.get(b); if (was?.text === text) return was.best;
+  const p = playBack(L, b.tapes, false), best = p ? { n: loopTurns(p.game.solved.sim), tapes: b.tapes } : null;
+  checked.set(b, { text, best });
+  return best;
+}
+// you just solved it: the length of this loop, and of your best before it
+function keepSolve() {
+  const n = loopTurns(S.game.solved.sim), before = bestOf()?.n ?? null;
+  if (before == null || n <= before) { BEST[bestKey()] = { tapes: S.game.tapes }; try { localStorage.setItem("tc:best", JSON.stringify(BEST)); } catch {} }
+  return before;
+}
+// the last solve from before there was one per level
+try { const last = JSON.parse(localStorage.getItem("tc:last-solve")); if (last && builtIn(last.id) && !BEST[bestKey(last.id)]) BEST[bestKey(last.id)] = { tapes: last.tapes }; } catch {}
 
 // ---------- menus ----------
 function showScreen(name) {
@@ -139,7 +185,7 @@ function showScreen(name) {
   if (name === "levels") renderLevelSelect();
   if (name === "title") $("t-play").textContent = S.solved.size ? "continue" : "play";
   document.body.classList.toggle("on-title", name === "title"); document.body.classList.toggle("on-levels", name === "levels");
-  if (name) { hideCard(); startDemo(); }
+  if (name) startDemo();
 }
 // Behind the menus, your latest solve plays, just as you did it (Mike). It's kept with the level it was in, and
 // played again here to be sure it still works: the level or the rules may have changed since. If you haven't solved
@@ -178,9 +224,10 @@ function renderLevelSelect() {
       if (lv.chapter !== ch) return;
       const b = document.createElement("button");
       const open = isOpen(i), solved = S.solved.has(lv.id);
+      const best = solved || isEdited(lv.id) ? bestOf(lv.id, parseLevel(mapOf(lv))) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? turns(best.n) : ""}</span>`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
       requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
@@ -215,7 +262,7 @@ function restart(keepHistory = false) {
   S.game = newGame(S.L); S.mode = "play"; S.settle = null;
   S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null; S.flashes = [];
   cutTo(before);
-  hideCard(); updateHint();
+  updateHint();
 }
 // A level in a link: the map text deflated and written in base64url, behind "#z=". Old "#map="
 // links (the plain text) still open.
@@ -254,12 +301,11 @@ function act(a) {
   if (a === "redo") return redo();
   if (!redoing) S.redo = [];
   if (a === "restart") return restart(true);
-  if (a === "next") { const n = nextLevel(); if (n && S.mode === "solved") playLevel(n); return; }
+  if (a === "next") { if (S.mode === "solved") onward().run(); return; }
   if (!S.playable || S.editing) return;
   // rewound on the timeline: a move undoes back to that turn, then moves from there (Mike)
   if (S.viewTurn != null && !S.replay && !rewindTo(S.viewTurn)) return comeBack();
-  if (S.mode !== "play") return; // a result card is up: undo first
-  hideCard();
+  if (S.mode !== "play") return; // it has ended: undo first
   S.viewTurn = null; S.replay = null;
   const before = shownFrame();
   const r = press(S.L, S.game, a);
@@ -272,38 +318,36 @@ function act(a) {
     S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
     showStep(before, shownFrame(), r.event.sim);
     const me = r.event.sim.frames.at(-1)?.copies[S.game.live], what = me && S.L.tiles[me.pos] === "gate" ? "gate" : "door";
-    card("bad", `<h2>Crushed</h2><p>The ${what} closed while you were standing in it.</p>`,
-      DEAD_END);
+    S.settle.why = `the ${what} closed on you`;
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
       showStep(before, shownFrame(), s.sim);
-      if (s.rounds.length > 1) showShift(s);
+      S.shifted = s.rounds.length > 1 ? S.game : null;
     } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
     if (s.ok) {
-      S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
+      S.hist.push(S.game); S.game = r.game;
       // an edited level might be easier, so solving it doesn't tick the real one
       if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       saveSolve();
+      const was = keepSolve();
+      enterSolved(was);
       showStep(before, shownFrame(), s.sim);
-      showSolved(s);
+      afterWin();
     } else showFailure(s, r.game, before);
   }
   updateHint();
 }
 
-// what you can do about being crushed or a paradox (Mike: undo and restart, not just undo)
-const icon = (n) => `<svg class="tc-ico" width="18" height="18" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-const DEAD_END = [{ label: icon("undo") + "undo", primary: true, run: () => undo() }, { label: icon("restart") + "restart", run: () => restart(true) }, { label: "look", run: () => hideCard() }];
 const liveTurn = () => derived().live.frames.length - 1;
 // back to turn t of this stretch of you, dropping what came after. False if there's nothing to drop
 // in a level you've finished
 function rewindTo(t) {
   if (S.mode !== "play" && t >= liveTurn() && S.mode === "solved") return false;
-  if (S.mode !== "play") { S.mode = "play"; S.settle = null; hideCard(); }
+  if (S.mode !== "play") { S.mode = "play"; S.settle = null; }
   const live = S.game.live;
   while (liveTurn() > t && S.hist.length && S.hist.at(-1).live === live) S.game = S.hist.pop();
   S.viewTurn = null; S.anim = null;
@@ -322,17 +366,19 @@ function redo() {
 function undo() {
   S.replay = null; S.viewTurn = null;
   if (S.mode === "paradox" || S.mode === "fail") {
-    S.redo.push(S.tried); S.mode = "play"; S.settle = null; hideCard(); updateHint(); return; }
+    S.redo.push(S.tried); S.mode = "play"; S.settle = null; updateHint(); return; }
   if (!S.hist.length) return;
-  if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
   const before = shownFrame();
+  if (S.mode === "solved") { S.mode = "play"; S.settle = null; }
   const prev = S.hist.pop(), now = S.game;
   // the press that got from there to here: an earlier restart, or the last one on that stretch's tape
   S.redo.push(now.live === 0 && !now.tapes[0].length ? "restart" : now.tapes[prev.live].at(-1));
   const sameLife = prev.live === S.game.live && prev.tapes[prev.live].length === S.game.tapes[S.game.live].length - 1;
   S.game = prev;
+  // back past a restart to the solve before it: its replay again
+  if (S.game.solved) { enterSolved(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; cutTo(before); updateHint(); return; }
   if (sameLife) showStep(before, shownFrame(), null); else cutTo(before);
-  hideCard(); updateHint();
+  updateHint();
 }
 
 // ---------- what's on screen ----------
@@ -484,27 +530,12 @@ function stepSounds(before, after, wrap) {
   if (after.copies.some((c, i) => c.dead && !before.copies[i]?.dead)) land(sfx.crush);
 }
 
-// ---------- cards ----------
-let cardFade = 0;
-function hideCard() { clearTimeout(cardFade); $("card").classList.remove("fading"); $("card").hidden = true; }
-// fade the card out, leaving whatever is behind it (the replay) playing
-function fadeCard() { const el = $("card"); el.classList.add("fading"); clearTimeout(cardFade); cardFade = setTimeout(hideCard, 250); }
-function card(cls, html, buttons) {
-  const el = $("card");
-  clearTimeout(cardFade);
-  el.className = "tc-card " + cls;
-  el.innerHTML = html + `<div class="btn-row">${buttons.map((b, i) => `<button class="btn ${b.primary ? "btn-primary" : ""}" data-i="${i}">${b.label}</button>`).join("")}</div>`;
-  el.querySelectorAll("button").forEach((btn) => (btn.onclick = () => buttons[+btn.dataset.i].run()));
-  el.hidden = false;
-}
+// ---------- how it ends ----------
+// No popups (Mike): solved, a paradox and being crushed are all a colored word under the level's name, with a few
+// words after it, and the replay goes on in full view (hintText)
 // it's all one life: earlier stretches of it are "your past self", numbered only when there are several
 const pastCount = () => Math.max(S.game.live, S.settle?.sim?.copies?.length ? S.settle.sim.copies.length - 1 : 0);
 const lifeName = (k) => (k >= S.game.live && S.mode !== "solved" ? "you" : pastCount() <= 1 ? "your past self" : `your past self #${k + 1}`);
-const LifeName = (k) => { const n = lifeName(k); return n[0].toUpperCase() + n.slice(1); };
-function showShift(s) {
-  card("", `<h2>The timeline shifted</h2><p>What you played wasn't consistent, so it settled into a version that is. You're playing in that one.</p>`,
-    [{ label: "ok", primary: true, run: hideCard }]);
-}
 // You finished (or went into a portal) in a timeline that can't hold. Nothing interrupts you before that (Mike).
 // Then ONE timeline plays in red, the same one every lap (Mike: two in a row was confusing): the one where you
 // came back. At `turn` your past self (`copy`) goes the wrong way, with a faint ghost of where it had to go
@@ -530,19 +561,18 @@ function showFailure(s, attempted, before) {
   const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
   // on course right up to the portal, but someone already used it
   const blocker = turn === there && !sim.frames[turn].copies[k]?.gone ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c?.gone && c.via === ref.frames[there].copies[k].via) : -1;
-  // the card says what the picture shows
-  const me = sim.frames[end].copies[k], who = LifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
-  const line = s.reason === "nogoal" ? "Next time round the loop, you don't make it to the exit."
-    : me?.dead ? `A door closes on ${lifeName(k)}, so you could never have come back.`
-    : blocker >= 0 ? `${LifeName(blocker)} used up the portal, so ${lifeName(k)} can't go in.`
-    : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal, so you could never have come back.`
-    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "go" : "goes"} into the portal ${me.keys || me.batts ? "carrying something else" : "with empty hands"}, so the loop can't close.`
-    : `${who} ${many ? "get" : "gets"} to the portal another way, so the loop can't close.`;
-  S.mode = "paradox"; S.settle = { ...s, sim, break: { turn, end, copy: k, ref, blocker: blocker >= 0 ? blocker : null } };
+  // the words say what the picture shows, short enough for one line on a folded phone
+  const me = sim.frames[end].copies[k], who = lifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
+  const why = s.reason === "nogoal" ? "next time, you don't reach the exit"
+    : me?.dead ? `a door closes on ${who}`
+    : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
+    : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
+    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come" : "comes"} back ${me.keys || me.batts ? "holding something else" : "empty-handed"}`
+    : `${who} ${many ? "get" : "gets"} to the portal another way`;
+  S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
   setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
-  card("bad paradox", `<h2>Paradox</h2><p>${line}</p>`, DEAD_END);
 }
 // the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
 function firstDifference(sim, ref, k) {
@@ -553,30 +583,28 @@ function firstDifference(sim, ref, k) {
 }
 // the level after this one, if there is one (none for your own levels)
 function nextLevel() { const i = LEVELS.findIndex((l) => l.id === S.levelId); return i >= 0 ? LEVELS[i + 1] : null; }
-function showSolved(s) {
+// solved: S.game is the one that got there. `was` is your best before this, if you just did it now
+function enterSolved(was = null) {
+  S.mode = "solved"; S.settle = S.game.solved; S.replay = null; S.viewTurn = null;
+  S.wonAt = performance.now();
+  const n = loopTurns(S.settle.sim), best = bestOf()?.n ?? n;
+  const builtin = LEVELS.some((l) => l.id === S.levelId);
+  const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} under the ${S.par} to beat` : n === S.par ? ", the same as its maker" : `, ${S.par} to beat`)
+    : best < n ? `, your best is ${best}` : was != null && n < was ? ", your best yet" : "";
+  S.settle.said = `<b class="tc-end tc-good">Solved</b> in ${turns(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}`;
+  $("next-label").textContent = onward().label;
+}
+// where you go from a solved level: the button beside undo, and Space
+function onward() {
+  const n = nextLevel();
+  return n ? { label: "next level", run: () => playLevel(n) } : builtIn() ? { label: "levels", run: () => showScreen("levels") } : { label: "edit level", run: () => setEditing(true) };
+}
+// the replay carries on from the turn you finished on. With turns still to come it follows straight on from your
+// last step; if you finished on the last one, you see that before it jumps back to t=0
+function afterWin() {
   setTimeout(sfx.solved, STEP_MS);
-  const i = LEVELS.findIndex((l) => l.id === S.levelId);
-  const next = i >= 0 ? LEVELS[i + 1] : null;
-  const allDone = LEVELS.every((l) => S.solved.has(l.id));
-  // the replay carries on behind the card from the turn you finished on; "hide" just gets the
-  // card out of the way. With turns still to come it follows straight on from your last step; if you
-  // finished on the last one, the goal flash lands before it jumps back to t=0
-  const g0 = S.game;
-  const more = liveEndTurn(S.settle.sim) < loopEnd(S.settle.sim);
-  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS + (more ? 0 : 500));
-  const watch = { label: "hide", run: () => { fadeCard(); if (!S.replay) startReplay(); } };
-  const levels = { label: "levels", run: () => showScreen("levels") };
-  if (S.levelId === "custom") return card("good", `<h2>Solved</h2>`, [{ ...watch, primary: true }, { label: "edit", run: () => setEditing(true) }]);
-  if (isEdited()) {
-    const edit = { label: "edit", run: () => setEditing(true) };
-    return card("good", `<h2>Solved</h2>`, next ? [{ label: "next level", primary: true, run: () => playLevel(next) }, watch, edit] : [{ ...watch, primary: true }, edit, levels]);
-  }
-  if (!next && allDone) {
-    return card("good", `<h2>That's every level</h2><p>Thanks for playing. The level editor on the title screen has every piece in the game, if you want to make your own.</p>`,
-      [{ ...watch, primary: true }, levels]);
-  }
-  if (!next) return card("good", `<h2>Solved</h2>`, [{ ...levels, primary: true }, watch]);
-  card("good", `<h2>Solved</h2>`, [{ label: "next level", primary: true, run: () => playLevel(next) }, watch, levels]);
+  const g0 = S.game, more = liveEndTurn(S.settle.sim) < loopEnd(S.settle.sim);
+  setTimeout(() => { if (S.game === g0 && S.mode === "solved" && !S.replay && S.viewTurn == null) startReplay(); }, STEP_MS + (more ? 0 : 700));
 }
 
 // ---------- hint line ----------
@@ -601,7 +629,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const texts = [startHint(), BACK_HINT, "<b>The timeline breaks at t=99.</b>", SOLVED_HINT, watchHint()];
+    const bad = (w, y) => endWords(w, y), texts = [startHint(), BACK_HINT, SHIFT_HINT, bad("Paradox", "your past self #2 comes back holding something else"), `<b class="tc-end tc-good">Solved</b> in 99 turns, your best is 99`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -609,39 +637,34 @@ function updateHint() {
 }
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
-const SOLVED_HINT = `<b>Solved.</b>`;
+const SHIFT_HINT = `<b>The timeline shifted</b> to one that holds together.`;
+const endWords = (word, why) => `<b class="tc-end tc-bad">${word}:</b> ${why}`;
 const touch = () => document.body.classList.contains("touch");
 // the first level says what you're trying to do; after that, the flag speaks for itself
 const startHint = () => S.levelId === LEVELS[0].id ? "<b>Get to the exit</b> before the door shuts." : "&nbsp;";
-const watchHint = () => `<b>Watching the loop.</b>`;
+// at the start of a level you've beaten before, or someone's level with a time to beat
+const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `${turns(S.par)} to beat` : b ? `Your best is ${turns(b.n)}` : startHint(); };
 function setHintText() {
-  const h = $("hint");
   if (!S.L) return;
+  const h = $("hint"), text = hintText();
+  if (h.now !== text) { h.now = text; h.innerHTML = text; } // written once, so the word pops in once
+}
+function hintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
     const how = document.body.classList.contains("touch") ? "Paint with a tool. Use the arrow to select, move, or set a battery's charge." : "Click a tool and paint. Right click erases, Shift-drag fills a box, Alt-click picks a piece. Scroll over a battery to set its charge.";
-    h.innerHTML = S.note ? `<b class="tc-warn">${S.note}</b>`
+    return S.note ? `<b class="tc-warn">${S.note}</b>`
       : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.slice(2)).join(" or ")}.</b> Add ${missing.join(" and ")} so it can be played.` : `${how} Press <b>play</b> to try it.`;
-    return;
   }
-  if (!S.playable) { { const m = checkLevel(S.L); h.innerHTML = `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; } return; }
+  if (!S.playable) { const m = checkLevel(S.L); return `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; }
+  if (S.mode === "solved") return S.settle.said ?? "&nbsp;";
+  if (S.mode === "paradox") return endWords("Paradox", S.settle.why);
+  if (S.mode === "fail") return endWords("Crushed", S.settle.why);
   const g = S.game;
-  if (S.mode === "paradox") {
-    const b = theBreak(), t = S.viewTurn ?? 0;
-    h.innerHTML = S.viewTurn != null && t >= b.turn ? `<b class="tc-warn">The timeline breaks at t=${b.turn}.</b>` : `<b class="tc-warn">Paradox.</b>`;
-    return;
-  }
-  if (S.replay) { h.innerHTML = watchHint(); return; }
-  if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
-  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b>`; return; }
-  if (S.viewTurn != null) {
-    h.innerHTML = `Looking at turn ${S.viewTurn}. Move to carry on from here.`;
-    return;
-  }
-  const turn = derived().live.frames.length - 1;
-  if (g.live === 0 && g.tapes[0].length === 0) { h.innerHTML = startHint(); return; }
-  if (g.live > 0 && g.tapes[g.live].length === 0) { h.innerHTML = BACK_HINT; return; }
-  h.innerHTML = "&nbsp;";
+  if (S.shifted === g) return SHIFT_HINT;
+  if (g.live === 0 && g.tapes[0].length === 0) return goalHint();
+  if (g.live > 0 && g.tapes[g.live].length === 0) return BACK_HINT;
+  return "&nbsp;";
 }
 
 // ---------- drawing ----------
@@ -822,6 +845,12 @@ function drawBreak(ctx, L, s, f, turn) {
   ctx.restore();
 }
 // whoever has gone into portal p by this frame (not while they're still sliding into it)
+// the past self whose portal p is, as it goes in: it's in there from t=0 on, frozen at that moment (Mike)
+const ownerOf = (f, p) => {
+  const k = f?.owner?.[p]; if (k == null) return null;
+  const sim = S.mode === "play" || S.mode === "fail" ? derived().expected : S.mode === "paradox" && theBreak()?.copy === k ? theBreak().ref : S.settle?.sim;
+  return sim?.frames.find((q) => q.copies[k]?.gone)?.copies[k] ?? null;
+};
 const inPortal = (f, p) => f?.copies.find((c) => c.gone && c.via === p && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) ?? null;
 // a point `e` of the way along a line of squares, and the squares still ahead of it
 function along(path, e) {
@@ -888,7 +917,7 @@ function render() {
   }
   // the level is over: no moving, so the move buttons go away (undo is on the card and Z)
   document.body.classList.toggle("ended", S.mode === "solved");
-  document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing && !!nextLevel());
+  document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing);
   // nothing to take back, or to bring back: the button stays where it is, dimmed
   const able = (a, on) => { const b = document.querySelector(`#bar [data-act=${a}]`); if (b.disabled === on) b.disabled = !on; };
   able("undo", S.hist.length > 0 || S.mode === "paradox" || S.mode === "fail"); able("redo", S.redo.length > 0);
@@ -913,6 +942,8 @@ function render() {
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
+  // on your way in for the first time: you're not in there yet
+  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -935,7 +966,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
@@ -1139,7 +1170,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
   ctx.globalAlpha = 1;
 }
 function deedText(d, upTo) {
-  const color = ["teal", "blue"][d.col], to = Math.min(d.to, upTo);
+  const color = ["teal", "blue", "green"][d.col], to = Math.min(d.to, upTo);
   return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { plate: `stood on the ${color} plate`, batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];
 }
@@ -1312,7 +1343,7 @@ const TOOLS = [
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
-  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"],
+  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
 ];
 function buildTools() {
   const box = $("tools"); box.replaceChildren();
@@ -1378,12 +1409,13 @@ function setEditing(on, leaving = false) {
 let levelLink = "";
 function packLink() {
   const L = S.L;
-  packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}`; }).catch(() => {});
+  packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}${bestOf() ? `&turns=${bestOf().n}` : ""}`; }).catch(() => {});
 }
 // the header's pencil (while playing) and the editor's reset (built-in levels)
 function showEditButtons() {
   packLink();
   $("edit-level").hidden = S.editing;
+  const best = S.playable ? bestOf() : null; $("v-best").textContent = best ? turns(best.n) : "not solved yet";
   $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
   showEditBar();
 }
@@ -1404,7 +1436,7 @@ function openEditor(text) {
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
-  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
+  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
 const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with
@@ -1571,6 +1603,7 @@ function timeTravel(from, to) {
 function putLevel(text) {
   if (builtIn()) storeEdit(S.levelId, text);
   else { localStorage.setItem("tc:custom", text); setLevelHash(text); }
+  S.par = null;
   if (!builtIn() && S.name !== "Your level") { S.name = "Your level"; $("level-name").textContent = S.name; document.title = `${S.name} · Time Combinator`; }
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
@@ -1707,12 +1740,20 @@ document.addEventListener("keydown", (e) => {
 for (const id of ["editor-panel", "edbar"]) $(id).addEventListener("click", (e) => { if (e.detail > 0) e.target.closest("button")?.blur(); });
 
 // ---------- wiring ----------
-const HOLD_MS = 240; let lastKeyAct = 0;
+const HOLD_MS = 240; let lastKeyAct = 0, lastSpace = 0, goneOn = false;
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); const now = performance.now(); if (e.repeat && now - lastKeyAct < HOLD_MS) return; lastKeyAct = now; if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
   if (e.target.closest("input, textarea, select")) return;
   const a = e.shiftKey && e.key.toLowerCase() === "z" ? "redo" : PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
-  if (!a && e.key === "Enter" && !S.screen && S.mode === "solved" && nextLevel() && !e.target.closest("button")) { e.preventDefault(); return act("next"); }
+  // solved: Space goes on (Mike), and Enter. Only a new press, once you've seen you won and stopped waiting
+  if (!e.repeat) goneOn = false; else if (goneOn) return e.preventDefault();
+  if (!S.screen && S.mode === "solved" && !S.editing && (e.key === " " || (e.key === "Enter" && !e.target.closest("button")))) {
+    const now = performance.now(), calm = now - S.wonAt > 700 && now - lastSpace > 400;
+    e.preventDefault(); if (e.key === " ") lastSpace = now;
+    if (!e.repeat && calm) { goneOn = true; act("next"); }
+    return;
+  }
+  if (e.key === " ") lastSpace = performance.now();
   if (!a) return;
   e.preventDefault();
   if (S.screen) return;
@@ -1803,9 +1844,9 @@ const fromHash = await levelFromHash();
 // replace yours unless you edit it; a refresh while editing a built-in level goes back to that
 const wasEditing = builtIn(sessionStorage.getItem("tc:editing"));
 if (fromHash && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
-else if (fromHash) loadLevel("custom", fromHash, "Their level");
+else if (fromHash) { loadLevel("custom", fromHash, "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); }
 else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { derived, crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel, showScreen };
+window.__tc = { derived, crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };

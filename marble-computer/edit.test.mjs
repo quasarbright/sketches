@@ -83,7 +83,7 @@ test("a box reaches up to the tallest thing standing in it", () => {
   const d = counter(), b = boxFrom(d, [[0, 0, 1], [-2, 0, -1]]);
   assert.deepEqual(b, { min: [-2, 0, -1], max: [0, 4, 1] });
   assert.ok(idsInBox(d, b).length > 6);
-  assert.equal(boxFrom(d, [[0, 0, 1], [-2, 0, -1]], 2).max[1], 1);
+  assert.equal(boxFrom(d, [[0, 0, 1], [-2, 0, -1]], 2).max[1], 2);
 });
 
 test("a box started high up reaches down to what's under it", () => {

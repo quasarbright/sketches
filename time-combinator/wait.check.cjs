@@ -20,8 +20,7 @@ const url = process.argv[2] || "http://localhost:8765/time-combinator/";
     ok("holding Z takes them back one at a time", (await tape()).length < 2 + held - 2, true);
     if (touch) { await q.evaluate(() => __tc.act("restart")); const r = await (await q.$(".tc-wait")).boundingBox(); await q.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await q.mouse.down(); await q.waitForTimeout(1300); await q.mouse.up(); const n = (await tape()).length; ok("holding the wait button keeps waiting", n >= 4, true); }
     await q.evaluate(() => { const l = __tc.LEVELS.find((l) => l.id === "one-plate"); __tc.playLevel(l); for (const a of l.solution.flat()) __tc.act(a); }); await q.waitForTimeout(900);
-    await q.click("#card >> text=hide"); await q.waitForTimeout(400);
-    await drag(5, 3); ok("dragging a solved replay looks at a turn", await view(), 3); await q.mouse.up(); await q.close();
+    await drag(5, 5); await q.mouse.up(); await drag(await view(), 3); ok("dragging a solved replay looks at a turn", await view(), 3); await q.mouse.up(); await q.close();
   }
   await b.close(); console.log(bad ? `${bad} failed` : "OK"); process.exit(bad ? 1 : 0);
 })();

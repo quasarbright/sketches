@@ -497,47 +497,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "courier",
-    chapter: "Heirlooms",
-    name: "Courier",
-    map: `
-############
-#S.....D..k#
-#.#p####.###
-#P######.u##
-#######P.F2#
-##########E#
-##########G#
-@ 4`,
-    // three stretches of you. The first holds the plate so the second can fetch the key and carry it
-    // into the far portal; the third comes out of that portal at t=0 holding it, in time to beat the gate
-    solution: [
-      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
-      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
-      ["right", "right", "right", "down", "down"],
-    ],
-  },
-  {
-    id: "courier-battery",
-    chapter: "Heirlooms",
-    name: "Courier ∞",
-    map: `
-############
-#S.....D..b#
-#.#p####.###
-#P######.u##
-#######P.Ft#
-##########E#
-##########G#
-@ ∞ 4`,
-    // the battery version of the level before it (Mike plays both, then decides on keys)
-    solution: [
-      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
-      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
-      ["right", "right", "right", "down", "down"],
-    ],
-  },
-  {
     id: "ballast",
     chapter: "Heirlooms",
     name: "Ballast",
@@ -555,25 +514,6 @@ export const LEVELS = [
     solution: [
       ["right", "down", "down", ...rep("wait", 8), "down", "down", ...rep("right", 6), ...rep("up", 4)],
       [...rep("left", 5), "wait", "down", "down", "right", "right"],
-    ],
-  },
-  {
-    id: "daisy-chain",
-    chapter: "Paradoxes",
-    name: "Daisy Chain",
-    map: `
-#######
-#S.Dq##
-#P#####
-#.p.P##
-###E###
-###G###`,
-    // the loops chain backwards: your middle self holds the teal door open for your first self, on
-    // the way in and back, so your first self can hold the blue plate that opens the exit for you
-    solution: [
-      [...rep("right", 6), ...rep("left", 3), "down"],
-      ["down", "right", ...rep("wait", 9), "right", "right"],
-      ["left", ...rep("wait", 3), "down", "down"],
     ],
   },
   {
@@ -716,7 +656,7 @@ export const LEVELS = [
   {
     id: "all-hands",
     chapter: "Paradoxes",
-    name: "All Hands",
+    name: "Most Hands",
     map: `
 ##########
 #P.S...sP#
@@ -732,6 +672,88 @@ export const LEVELS = [
       ["left", "down", "down", ...rep("wait", 14), "down", "down", ...rep("right", 7), ...rep("up", 4)],
       ["left", ...rep("wait", 14), "left", "right", ...rep("left", 6)],
       ["wait", "wait", ...rep("right", 5), "down", "up", ...rep("left", 4), "down", "down", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "daisy-chain",
+    chapter: "Paradoxes",
+    name: "Daisy Chain",
+    map: `
+#######
+#S.Dq##
+#P#####
+#.p.P##
+###E###
+###G###`,
+    // the loops chain backwards: your middle self holds the teal door open for your first self, on
+    // the way in and back, so your first self can hold the blue plate that opens the exit for you
+    solution: [
+      [...rep("right", 6), ...rep("left", 3), "down"],
+      ["down", "right", ...rep("wait", 9), "right", "right"],
+      ["left", ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "courier",
+    chapter: "Paradoxes",
+    name: "Courier",
+    map: `
+############
+#S.....D..k#
+#.#p####.###
+#P######.u##
+#######P.F2#
+##########E#
+##########G#
+@ 4`,
+    // three stretches of you. The first holds the plate so the second can fetch the key and carry it
+    // into the far portal; the third comes out of that portal at t=0 holding it, in time to beat the gate
+    solution: [
+      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "courier-battery",
+    chapter: "Paradoxes",
+    name: "Courier ∞",
+    map: `
+############
+#S.....D..b#
+#.#p####.###
+#P######.u##
+#######P.Ft#
+##########E#
+##########G#
+@ ∞ 4`,
+    // the battery version of the level before it (Mike plays both, then decides on keys)
+    solution: [
+      ["right", "right", "down", ...rep("wait", 6), "up", "left", "left", "down", "down"],
+      ["up", "up", ...rep("right", 9), "left", "left", "down", "down", "down", "left"],
+      ["right", "right", "right", "down", "down"],
+    ],
+  },
+  {
+    id: "all-hands-3",
+    chapter: "Paradoxes",
+    name: "All Hands",
+    map: `
+###########
+#P.S....sP#
+##.####t#.#
+#<<DEFG##.#
+#.#######.#
+#b>>.r....#
+###########
+@ ∞`,
+    // Most Hands with a third door. The first of you still jams the belt, but the new belt along the bottom is one way,
+    // so the battery can't go in the green socket until after that: the last of you waits between the doors for it.
+    // A complete search found no way with two selves, and none with green powered before you're in the first door
+    solution: [
+      ["left", "down", "down", ...rep("wait", 15), "down", "down", ...rep("right", 3), "wait", "wait", "wait", "left", ...rep("right", 5), ...rep("up", 4)],
+      ["left", ...rep("wait", 16), "left", "right", ...rep("left", 7)],
+      ["wait", "wait", ...rep("right", 6), "down", "up", ...rep("left", 5), "down", "down", "right", "right", ...rep("wait", 5), "right", "right"],
     ],
   },
 ];

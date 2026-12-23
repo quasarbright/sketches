@@ -1,4 +1,4 @@
-import { K, STAND } from "./look.js?v=1798017548";
+import { K, STAND } from "./look.js?v=1798019077";
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
@@ -31,7 +31,7 @@ function plan(L, segs) {
     }
     // a color only leaves the middle of the tile where another color's cable shares the way
     const crowded = [...touched[col]].some((i) => touched.some((o, c) => c !== col && o.has(i))), lane = crowded ? (col - 1) * .17 : 0;
-    const at = spots(L, segs.filter((s) => s[0] === col), lane); for (const r of runs) if (r.col === col) shape(L, r, at, isPiece);
+    const at = spots(L, segs.filter((s) => s[0] === col), lane); for (const r of runs) if (r.col === col) shape(L, r, at, isPiece, lane);
   }
   // upstream first, so light can carry on from one run into the next within a frame
   const depth = (r, n = 0) => (n > 40 ? n : Math.max(0, ...runs.filter((q) => q.col === r.col && q.to === r.from).map((q) => 1 + depth(q, n + 1))));
@@ -57,9 +57,10 @@ function spots(L, segs, lane) {
   return (i) => [i % L.w + .5 + off("x" + i) + lane, Math.floor(i / L.w) + .5 + off("y" + i) + lane];
 }
 // the run as a fine polyline in tile units, corners rounded, stopping at the edge of what it plugs into
-function shape(L, r, at, isPiece) {
+// a cable moved off the middle, to cross another color's, still has to reach what it plugs into (lane)
+function shape(L, r, at, isPiece, lane) {
   const P = r.path.map(at), n = P.length;
-  const pull = (i, a, b) => { if (!isPiece(i)) return; const d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (REACH[L.tiles[i]] ?? .42) / d; a[0] += (b[0] - a[0]) * k; a[1] += (b[1] - a[1]) * k; };
+  const pull = (i, a, b) => { if (!isPiece(i)) return; const d = Math.hypot(b[0] - a[0], b[1] - a[1]), k = (REACH[L.tiles[i]] ?? .42) / d; a[0] += (b[0] - a[0]) * k; a[1] += (b[1] - a[1]) * k; a[Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1] -= lane; };
   const first = [...P[0]], last = [...P[n - 1]]; pull(r.path[0], first, P[1]); pull(r.path.at(-1), last, P[n - 2]);
   const Q = [first, ...P.slice(1, -1), last], pts = [first];
   for (let i = 1; i < n - 1; i++) {

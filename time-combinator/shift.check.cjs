@@ -1,9 +1,9 @@
-// Nothing on the page may move when a result card comes up, when you look past it, or when you undo out of it.
+// Nothing on the page may move when a level ends (solved, a paradox, crushed), as its replay goes on, or when you undo out of it.
 // node shift.check.cjs <url> [folder for screenshots]
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/";
 const SIZES = [["computer", 1440, 900], ["small window", 900, 640], ["short window", 1100, 520], ["narrow window", 520, 700], ["big screen", 2560, 1440], ["folded", 386, 534, 1], ["phone", 375, 640, 1], ["unfolded", 669, 755, 1], ["unfolded, on its side", 871, 553, 1]];
-const PARADOX = "right right wait wait wait wait down down left left right down up down down up down wait down".split(" ");
+const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" ");
 const CASES = [["solved", "head-start", null], ["solved", "one-plate", null], ["solved", "hold-the-door", null], ["paradox", "one-plate", PARADOX], ["crushed", "head-start", "left right right right right right".split(" ")]];
 // where everything you can see is; things that hide or show don't count, things that move do
 const measure = () => {
@@ -35,7 +35,7 @@ const measure = () => {
       const mode = await q.evaluate(() => __tc.S.mode), want = { solved: "solved", paradox: "paradox", crushed: "fail" }[kind];
       if (mode0 !== "play" || mode !== want) { bad++; console.log(`BAD ${id}: expected ${want}, got ${mode0} then ${mode}`); }
       if (process.argv[3]) await q.screenshot({ path: `${process.argv[3]}/${name}-${kind}-${id}.png` });
-      await q.click(`#card button:text-is("${kind === "solved" ? "hide" : "look"}")`); await q.waitForTimeout(500); await diff("looking past the card");
+      await q.waitForTimeout(500); await diff("as the replay goes on");
       if (process.argv[3]) await q.screenshot({ path: `${process.argv[3]}/${name}-${kind}-${id}-past.png` });
       await q.keyboard.press("z"); await q.waitForTimeout(500);
       await diff("after undo");
