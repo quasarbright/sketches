@@ -143,25 +143,21 @@ function piece(c, type, o) {
     portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
   }
   if (type === "locker") {
-    // a square hatch with a portal's edge. `full`: a battery is in it. `want`: nobody has put it in yet, and someone
-    // takes it at that turn. `soon`: nobody has opened it: the battery in there is still in the future
-    const P0 = K.portal, st = soft(o.stood || 0), q = .1, box = (d, r) => { c.beginPath(); c.roundRect(q + d, q + d, 1 - 2 * (q + d), 1 - 2 * (q + d), r); };
-    c.save(); c.shadowColor = P0.rim[1]; c.shadowBlur = px(c) * .16; box(0, .16); c.fillStyle = P0.hole; c.fill(); c.restore();
-    box(0, .16); c.fillStyle = P0.hole; c.fill();
-    const w = t * .4; for (const [i, wide, k, sp] of [[0, .1, 5, 2.6], [1, .055, 7, -3.2], [2, .02, 6, 3.8]]) {
-      c.beginPath(); const h = .5 - q, r = .15;
-      for (let n = 0; n <= 120; n++) { const an = n / 120 * Math.PI * 2, cx = Math.cos(an), sy = Math.sin(an), e = 5, m = (Math.abs(cx) ** e + Math.abs(sy) ** e) ** (-1 / e), d = h * m + [.016, .012, .007][i] * (Math.sin(an * k + w * sp) * .6 + Math.sin(an * (k + 4) - w * sp * 1.4) * .4); c.lineTo(.5 + cx * d, .5 + sy * d); }
-      c.closePath(); c.strokeStyle = P0.rim[i]; c.lineWidth = wide; c.lineJoin = "round"; c.stroke();
-    }
+    // a steel locker with a portal's purple round its opening. `shut`: nobody has opened it, so its door is closed, with a
+    // battery on it. `full`: a battery is in it. `want`: nobody has put it in yet, and this is the last turn that's soon enough
+    const P0 = K.portal, M = K.steel, st = soft(o.stood || 0), shut = soft(o.shut || 0), box = (d, r) => { c.beginPath(); c.roundRect(d, d, 1 - 2 * d, 1 - 2 * d, r); };
+    R(c, .035, .035, .93, .93, .1, M.side); R(c, .035, .035, .93, .9, .1, M.rim);
+    box(.13, .06); c.save(); c.shadowColor = P0.rim[1]; c.shadowBlur = px(c) * .14; c.fillStyle = P0.hole; c.fill(); c.restore();
+    c.strokeStyle = P0.rim[0]; c.lineWidth = .07; c.stroke(); c.strokeStyle = P0.rim[1]; c.lineWidth = .035; c.stroke();
     faded(c, 1 - st, () => {
-      const bat = () => battery(c, .485, .5, .46, 999, 1);
-      faded(c, o.full || 0, bat);
-      if (o.soon) { faded(c, o.soon, bat); faded(c, o.soon * .5, () => { c.fillStyle = P0.hole; c.fillRect(.2, .3, .6, .4); }); }
-      if (o.want != null) faded(c, 1 - (o.full || 0), () => {
-        c.strokeStyle = "#fff"; c.lineWidth = .026; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .27, .44, .25, .05); c.stroke(); c.setLineDash([]); R(c, .715, .345, .04, .1, .015, "#fff");
-        T(c, `t=${o.want}`, .5, .68, .2, P0.text);
+      const full = o.full || 0; faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
+      if (o.want != null) faded(c, 1 - full, () => {
+        c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26, .05); c.stroke(); c.setLineDash([]); R(c, .715, .33, .04, .1, .015, "#fff");
+        T(c, `by t=${o.want}`, .5, .68, .175, P0.text);
       });
     });
+    // the door slides up, as every door here does
+    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); bolt(c, .47, .425, .18, P0.rim[2]); c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
     return;
   }
   if (type === "goal") {

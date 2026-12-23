@@ -1,7 +1,7 @@
 // node --test time-combinator/jinn/test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLevel, levelToText, newGame, press, FOREVER } from "./engine.js";
+import { parseLevel, levelToText, newGame, press, liveSim, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 const play = (map, tapes) => { const L = parseLevel(map); let g = newGame(L), last = null; for (const a of tapes.flat()) { const r = press(L, g, a); g = r.game; if (r.event) last = r.event; } return { L, g, last }; };
 const [borrow, delivery] = LEVELS, go = (s) => s.split(" ");
@@ -32,4 +32,15 @@ test("a locker gives something on credit once, and keeps what is put in", () => 
   const { g, L } = play("#####\n#SJ.#\n#..G#\n#####", [go("right right left")]);
   let r = press(L, g, "left"); r = press(L, r.game, "right"); // put back in, then taken out again: still owed
   assert.ok(r.game);
+});
+test("Both Ways: you can walk out alone, and it's a paradox", () => {
+  const solo = go("down right down up up right right right right right down right down left left left down up up up right right right up right right");
+  const { last } = play(LEVELS[2].map, [solo]);
+  assert.equal(last?.type, "goal"); assert.equal(last.settle.reason, "debt");
+});
+test("the locker works once: a battery brought back late stays in your hand", () => {
+  const L = parseLevel("######\n#SJ.G#\n######"); let g = newGame(L);
+  for (const a of go("right right left")) g = press(L, g, a).game;
+  const f = liveSim(L, g).frames.at(-1);
+  assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.locker[2], 0);
 });
