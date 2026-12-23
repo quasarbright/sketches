@@ -1,6 +1,6 @@
 // The railroad: a straight track to the horizon with a signal, telegraph poles, distance signs, a
 // suburb on the left and a small city on the right.
-import { NOISE } from "./kit.mjs";
+import { NOISE, kit } from "./kit.mjs";
 
 const COL = {
   ground: 0x5f8a43, ballast: 0x8c877e, tie: 0x6b513c, rail: 0xc3c8cf, pole: 0x7a5f45,
@@ -14,8 +14,9 @@ export const fogColor = 0xdde8f1;
 export const hemi = [0xcfe2f5, 0x4a5a32, 1.5];
 export const sun = [0xfff1dc, 2.2];
 export const sunDir = [0.45, 1, 0.3];
-export const rayColor = 0xffd23f;
-export const rounds = [];
+export const rayColor = 0x1b2447;
+const CAR_Z = 8.4;
+export const rounds = [{ x: 0, z: CAR_Z, r: 1.25, h: 1.6 }]; // the handcar: you slide around it
 export const start = [0, 0.41, 16];
 // the track bed is a low ledge you step onto
 export function floorAt(x, z) {
@@ -248,6 +249,28 @@ export function build(ctx) {
     addBox(0.46, 1.1, 0.24, 0, top - 1.4, z, 0x1d1f23);
     for (const [y, c] of [[3.08, 0xd8362b], [2.62, 0x2fb45a]])
       addBox(0.24, 0.24, 0.04, 0, y - 0.12, z + 0.13, 0, { mat: lensify(new THREE.MeshBasicMaterial({ color: c })) });
+  }
+
+  // a red handcar on the rails, with a lantern at eye height: the one thing orthographic and
+  // reverse, which only see a few meters around the middle, can always find at the start
+  {
+    const K = kit(ctx), z = CAR_Z, RED = 0xd8402a, DARK = 0x2a2c31, WOOD = 0x9a6b3f, BRASS = 0xd9a63f, P = [];
+    const across = (r, len, c, x, y, zz, n = 28) => K.cyl(r, r, len, c, 0, 0, 0, n, 0.2).translate(0, -len / 2, 0).rotateZ(Math.PI / 2).translate(x, y, zz);
+    for (const dz of [-0.62, 0.62]) {
+      P.push(across(0.045, 1.5, DARK, 0, 0.84, z + dz, 12));
+      for (const sx of [-1, 1]) P.push(across(0.26, 0.09, DARK, sx * GAUGE / 2, 0.84, z + dz), across(0.3, 0.03, DARK, sx * (GAUGE / 2 - 0.06), 0.84, z + dz), across(0.1, 0.13, RED, sx * GAUGE / 2, 0.84, z + dz));
+    }
+    P.push(K.box(1.7, 0.14, 2.1, RED, 0, 1.0, z, 0.25), K.box(1.56, 0.05, 1.96, WOOD, 0, 1.14, z, 0.25));
+    // the frame in the middle and the pump beam, one handle down and the other up
+    for (const sx of [-1, 1]) P.push(K.box(0.1, 0.86, 0.1, RED, 0, 0, 0, 0.2).rotateZ(sx * 0.3).translate(sx * 0.3, 1.17, z));
+    P.push(K.box(0.42, 0.1, 0.16, RED, 0, 1.95, z, 0.2));
+    P.push(K.box(0.09, 0.1, 1.9, DARK, 0, -0.05, 0, 0.2).rotateX(0.22).translate(0, 1.82, z));
+    for (const e of [-1, 1]) P.push(across(0.035, 1.15, WOOD, 0, 1.82 - e * 0.95 * Math.sin(0.22), z + e * 0.93, 12));
+    // the lantern on top
+    P.push(K.cyl(0.13, 0.15, 0.06, BRASS, 0, 2.05, z, 24), K.cyl(0.05, 0.15, 0.1, BRASS, 0, 2.33, z, 24),
+      K.paint(new THREE.TorusGeometry(0.07, 0.014, 8, 24), BRASS).translate(0, 2.48, z));
+    K.add(P, K.material(""));
+    K.add([K.cyl(0.115, 0.115, 0.22, 0xffffff, 0, 2.11, z, 24, 0.1)], K.light(0xffdf9a));
   }
 
   // distance signs on the right of the track, all the same size, so far ones are only readable

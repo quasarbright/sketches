@@ -71,7 +71,8 @@
     /* buttons on the scene */
     #hud .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 14px; border: 0; border-radius: 6px;
       font: 600 15px var(--font-ui); white-space: nowrap; color: #fff; background: rgba(24,26,32,.62); cursor: pointer; }
-    #hud .btn:hover { background: rgba(24,26,32,.85); }
+    #hud .btn { transition: background .12s, color .12s; }
+    @media (hover: hover) { #hud .btn:hover { background: #fff; color: #17181c; } }
     #hud .btn svg { width: 17px; height: 17px; flex: none; }
     .pv-bar { right: var(--in); top: 26px; display: flex; gap: 8px; }
 
@@ -115,7 +116,7 @@
     .pv-na input[type=range] { opacity: .4; } .pv-na .value { opacity: .8; }
     .pv-chips { left: var(--in); right: var(--in); bottom: 48px; height: 40px; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,.35); }
     .pv-chip { position: relative; height: 40px; display: flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; color: rgba(255,255,255,.88); font: 500 16px var(--font-ui); white-space: nowrap; cursor: pointer; }
-    .pv-chip:hover { color: #fff; } .pv-chip svg { width: 27px; height: 16px; flex: none; opacity: .85; }
+    .pv-chip:hover { color: #fff; } .pv-chip:not(.is-on):hover::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: rgba(255,255,255,.6); } .pv-chip svg { width: 27px; height: 16px; flex: none; opacity: .85; }
     .pv-chip.is-on { color: #fff; font-weight: 750; }
     .pv-chip.is-on::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: #fff; }
     .side { right: var(--in); top: 80px; width: 280px; height: 158px; border-radius: 8px; }
