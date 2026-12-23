@@ -21,7 +21,7 @@ const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
 function antenna(c, o, behind, X = .5, y = -.035, z = 1) {
   const t = performance.now() / 1000;
-  if (YOU.has("lamp") && o.noShadow && !o.big && X === .5 && y === -.035) { if (behind) return; O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
+  if (YOU.has("lamp") && o.noShadow && !o.big && X === .5 && y === -.035) { if (behind) return; O(c, .5, -.005, .045, .045, NIGHT ? "#ffd486" : "#ffb020"); return; } // the little one beside the timeline
   if (YOU.has("lamp") && behind) { // the bloom goes behind the head, so the face stays clear
     // a small warm bulb with just a breath of bloom around it
     const k = .92 + Math.sin(t * 3) * .08, r = .27 * z, a = NIGHT ? .42 : .5, f = NIGHT ? "255,186,84" : "255,170,30", w = c.createRadialGradient(X, y, 0, X, y, r);
@@ -29,7 +29,7 @@ function antenna(c, o, behind, X = .5, y = -.035, z = 1) {
     return;
   }
   if (YOU.has("lamp")) {
-    O(c, X, y, .088 * z, .088 * z, NIGHT ? "#d99a35" : "#e08e0b"); O(c, X, y, .064 * z, .064 * z, NIGHT ? "#ffd486" : "#ffd98a");
+    const r = X === .5 && y === -.035 ? .045 : .046; O(c, X, r === .045 ? -.005 : y, r, r, NIGHT ? "#ffd98f" : "#ffab1a"); // the same size as when it's off: only the light changes
   }
   if (YOU.has("arrow") && !behind) {
     const b = Math.sin(t * 4.5) * .035, Y = -.17 + b; c.lineJoin = "round";
@@ -82,7 +82,7 @@ export const GUYS = {
       const a = (o.roll || 0) * 8, W = .705, r = .105;
       if (D[0]) { O(c, .5, W, r, r, this.tire); O(c, .5, W, r * .62, r * .62, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .022; for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * r * .6, W - Math.sin(q) * r * .6); c.lineTo(.5 + Math.cos(q) * r * .6, W + Math.sin(q) * r * .6); c.stroke(); } }
       else { c.save(); c.beginPath(); c.roundRect(.42, .6, .16, .21, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(.4, .58, .2, .25); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.445, .6 + (k + f) * .055, .11, .02); c.restore(); }
-      R(c, .205, .4, .07, .15, .03, col(-20)); R(c, .725, .4, .07, .15, .03, col(-20)); R(c, .48, .1, .04, .09, .015, "#3d4a5f"); if (!o.live) O(c, .5, .115, .035, .035, col(12));
+      R(c, .205, .4, .07, .15, .03, col(-20)); R(c, .725, .4, .07, .15, .03, col(-20)); R(c, .48, .1, .04, .09, .015, "#3d4a5f"); O(c, .5, .1, .046, .046, col(12));
       R(c, .255, .15, .49, .515, .14, col(-14, 88)); R(c, .255, .15, .49, .475, .14, col(2, 88));
       R(c, .335, .385, .33, .18, .04, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .475, .135, o.showColor || LIT, UNLIT);
       if (D[1] < 0) { for (const y of [.225, .275, .325]) R(c, .39, y, .22, .024, .012, col(-18)); return; }
@@ -100,6 +100,7 @@ export const GUYS = {
       c.save(); c.beginPath(); c.roundRect(-.37, -.085, .74, .17, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(-.4, -.1, .8, .2); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * (dx + dy)) % 1) + 1) % 1; for (let k = -1; k < 13; k++) c.fillRect(-.38 + (k + f) * .062, -.055, .022, .11); c.restore();
       for (const s of [-1, 1]) R(c, -.09, s * .285 - .035, .18, .07, .03, col(-20));
       O(c, 0, 0, .295, .295, col(-16)); O(c, 0, 0, .27, .27, col(3));
+      if (!o.live) O(c, -.25, 0, .046, .046, col(14));
       // the visor wraps round the front
       c.beginPath(); c.arc(0, 0, .245, -.95, .95); c.arc(0, 0, .125, .8, -.8, true); c.closePath(); c.fillStyle = FACE; c.fill();
       const blink = o.crushed || performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .15, s * .08 - .026, blink ? .02 : .07, .052, .022, "#eafcff"); c.restore();
@@ -108,7 +109,7 @@ export const GUYS = {
   },
   // up on a pole: only a wheel and a thin pole on its own tile
   tall: {
-    screen: true, up: [.1, -.5, .8], lamp: () => [.5, -.528, .8],
+    screen: true, up: [.1, -.5, .8], lamp: () => [.5, -.504, .8],
     shape: () => new Path2D(),
     paint(c, D, col, o) {
       const a = (o.roll || 0) * 8, W = .52, r = .105; R(c, .468, .02, .064, .5, .02, "#3d4a5f"); R(c, .478, .02, .02, .48, .01, "#7f90ad");

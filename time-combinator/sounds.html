@@ -36,15 +36,12 @@
     <p>Pick a sound theme, then tap a sound to hear it. The theme you pick here is the one the game plays. <a href="./">Back to the game</a></p>
     <div class="themes" id="themes"></div>
     <p id="about"></p>
-    <h2>Pickup candidates</h2>
-    <p>Tap one to hear it. The last one you tap is what the game plays when you pick something up (Glass theme).</p>
-    <div class="themes" id="pickups"></div>
     <div class="row"><button class="btn" id="run">Play a short run</button><p>a few moves, a plate, a door, a key, the portal and the goal, in a row</p></div>
     <div class="grid" id="grid"></div>
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted, PICKUPS, getPickup, setPickup, sample } from "./sound.js?v=1798006615";
+    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798008963";
     setMuted(false);
     const ABOUT = {
       pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
@@ -86,14 +83,6 @@
       tbar.append(b);
     }
     show();
-    const picks = document.getElementById("pickups");
-    const showPicks = () => { for (const b of picks.children) b.setAttribute("aria-pressed", b.dataset.p === getPickup()); };
-    Object.entries(PICKUPS).forEach(([id, name], i) => {
-      const b = document.createElement("button"); b.className = "btn"; b.dataset.p = id; b.textContent = `${i + 1}. ${name}`;
-      b.onclick = () => { setPickup(id); showPicks(); sample(id, 0.8); };
-      picks.append(b);
-    });
-    showPicks();
     const grid = document.getElementById("grid");
     const cards = {};
     // light a card briefly while its sound plays, so a quiet one still shows it fired
