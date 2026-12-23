@@ -1200,9 +1200,9 @@ function render() {
       tlabel: t === "portal" ? onTile.has(i) ? "" : `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = g ? g.batts?.[i] : L.batts?.[i];
-    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
+    if (bt > 0 && LOOK_ID !== "lab") drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
     const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];
-    if (k > 0) {
+    if (k > 0 && LOOK_ID !== "lab") {
       drawTile(ctx, "key", x * s, y * s, s);
       if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
     }
@@ -1224,10 +1224,9 @@ function render() {
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local));
+      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])));
       ctx.globalAlpha = 1;
     }
-    if (LOOK_ID === "lab") L.tiles.forEach((_, i) => { const n = g ? g.batts?.[i] : L.batts?.[i]; if (n > 0) drawTile(ctx, "battery", (i % L.w) * s, Math.floor(i / L.w) * s, s, { power: n }); });
     // knocked off course: a dashed outline where it was last time
     if (d.expected) for (const c of f.copies) {
       if (c.k >= S.game.live) continue;
@@ -1264,6 +1263,12 @@ function render() {
   if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
+  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {
+    const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, n = (g ?? L).batts?.[i], k = t === "lock" ? 0 : (g ?? L).keys[i];
+    if (n > 0) drawTile(ctx, "battery", x, y, s, { power: n });
+    if (k > 0) drawTile(ctx, "key", x, y, s);
+    if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x + s * .92, y + s * .3); }
+  });
   // copies, tweened from the last frame shown
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
