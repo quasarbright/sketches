@@ -45,7 +45,8 @@
     <div class="sb-row"><span style="color:var(--muted)">Falling from</span><div class="sb-seg" id="fall" role="group" aria-label="How high it falls from"></div></div>
     <div class="sb-grid" id="marbles"></div>
     <h2>Rolling</h2>
-    <p>This one never stops while something rolls. It gets higher as the machine goes faster, and louder with more marbles.</p>
+    <p>Three new ones, all glass on wood. The one you pick here is the one the machines below and the game itself use.</p>
+    <div class="sb-row"><div class="sb-seg" id="which" role="group" aria-label="Which roll"></div><span id="whichSay" style="color:var(--muted)"></span></div>
     <div class="sb-row">
       <button id="roll" aria-pressed="false">Roll</button>
       <label>Speed <input id="pace" type="range" min="1" max="30" value="8" /> <output id="paceOut"></output></label>
@@ -62,7 +63,7 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sound, wake, ring, rolling, rollers, beatSounds, NAMES, noteName, KINDS } from "./sound.js";
+    import { sound, wake, ring, rolling, rollers, ROLLS, rollNow, setRoll, beatSounds, NAMES, noteName, KINDS } from "./sound.js";
     import { EXAMPLES } from "./examples.js";
     import { Sim } from "./engine.js";
     const $ = (s) => document.getElementById(s);
@@ -100,7 +101,13 @@
     FALLS.forEach(([name, v]) => { const b = document.createElement("button"); b.textContent = name; b.ariaPressed = v === hard; b.onclick = async () => { await wake(); hard = v; for (const q of $("fall").children) q.ariaPressed = q === b; const k = last?.dataset.kind; play(k === "floor" ? last : document.querySelector('[data-kind="knock"]')); }; $("fall").append(b); });
 
     const roll = () => { const on = $("roll").ariaPressed === "true"; if (!sim) rolling(on ? Math.sqrt($("many").value * 0.32) : 0, $("pace").value / 8); };
-    $("roll").onclick = async () => { await wake(); stop(); $("roll").ariaPressed = $("roll").ariaPressed !== "true"; roll(); };
+    const SAY = ["", "made here, like the other sounds", "from a sound model, crisp", "from a sound model, more hollow"];
+    const which = () => { for (const b of $("which").children) b.ariaPressed = +b.dataset.roll === rollNow(); $("whichSay").textContent = SAY[rollNow()]; };
+    for (let i = 1; i <= ROLLS; i++) { const b = document.createElement("button"); b.dataset.roll = i; b.textContent = "Roll " + "ABC"[i - 1]; b.onclick = async () => { await wake(); setRoll(i); which(); if (!sim) { $("roll").ariaPressed = true; keep(); } }; $("which").append(b); }
+    which();
+    // a sound file can take a moment to arrive
+    let kept = 0; const keep = () => { clearInterval(kept); roll(); if ($("roll").ariaPressed === "true") kept = setInterval(() => ($("roll").ariaPressed === "true" && !sim ? roll() : clearInterval(kept)), 150); };
+    $("roll").onclick = async () => { await wake(); stop(); $("roll").ariaPressed = $("roll").ariaPressed !== "true"; keep(); };
     $("pace").oninput = $("many").oninput = () => { say(); roll(); };
 
     // machines

@@ -238,7 +238,7 @@ function dinosaur() {
     const g = new THREE.CylinderGeometry(r, r, a.distanceTo(b), 9, 4), q = new THREE.Quaternion().setFromUnitVectors(UP, b.clone().sub(a).normalize()), m = a.clone().lerp(b, 0.5);
     keep(g.applyQuaternion(q).translate(m.x, m.y, m.z)); ball(a, end); ball(b, end);
   };
-  const spine = new THREE.CatmullRomCurve3([[-66, 5], [-52, 8], [-38, 15], [-24, 24], [-12, 30], [0, 32], [11, 31], [20, 35], [29, 44], [36, 55], [42, 63], [48, 66]].map((p) => V(...p)));
+  const spine = new THREE.CatmullRomCurve3([[-66, 5], [-52, 8], [-38, 15], [-24, 24], [-12, 30], [0, 32], [11, 31], [20, 34], [30, 37.5], [39, 38], [47, 34.5], [53, 28.5]].map((p) => V(...p)));
   const n = 74, size = (u) => 0.35 + 1.25 * Math.sin(Math.PI * Math.min(1, u * 1.05)) ** 1.3 + (u > 0.8 ? 0.25 : 0);
   for (let i = 0; i <= n; i++) {
     const u = i / n, p = spine.getPointAt(u), t = spine.getTangentAt(u), r = size(u), a = Math.atan2(t.y, t.x);
@@ -261,10 +261,12 @@ function dinosaur() {
     bone(arm, elbow, 0.9, 1.5); bone(elbow, hand, 0.68, 1.1); bone(elbow.clone().add(V(-0.8, 0, s * 0.6)), hand.clone().add(V(-0.7, 0, s * 0.4)), 0.36, 0.55);
     for (const f of [foot, hand]) for (const w of [-1, 0, 1]) bone(f.clone(), V(f.x + 3, 0.6, f.z + w * 1.3), 0.45, 0.62);
   }
-  // the head: a snout, a brow with an eye hole, and a jaw
+  // the head: a snout, a brow with an eye hole, and a jaw. It bends down to look at what's on show.
+  const body = all.length;
   ball(V(49.5, 66.3), 2.1, 1.25, 0.95, 0.85); ball(V(53, 65), 1.6, 1.5, 0.62, 0.85);
   for (const s of [-1, 1]) { keep(new THREE.TorusGeometry(0.85, 0.3, 8, 16).translate(50.2, 66.9, s * 1.75)); bone(V(48.6, 64, s * 1.2), V(54.4, 62.9, s * 0.6), 0.36, 0.5); }
   for (let i = 0; i < 6; i++) keep(new THREE.ConeGeometry(0.16, 0.8, 6).rotateX(Math.PI).translate(51.4 + i * 0.68, 63.8, i % 2 ? 0.8 : -0.8));
+  for (const g of all.slice(body)) g.translate(-48, -66, 0).scale(1.25, 1.25, 1.25).rotateZ(-0.62).translate(53, 28.5, 0);
   for (const g of all) g.deleteAttribute("uv");
   return mergeGeometries(all);
 }
@@ -324,10 +326,10 @@ function museum() {
     }
     for (const x of [-140, -70, 0, 70, 140]) column(x, back + 9);
     // the big one, on its own stand
-    const z = back + 33, k = 0.6; R.under(100, 34, 9, low + 0.07, z, 0.6);
-    R.box(86, 5, 18, green, 9, low, z); R.box(87, 0.8, 19, brass, 9, low + 5, z); R.box(85, 0.3, 17, "#a8957a", 9, low + 5.6, z);
-    R.add(dinosaur().scale(k, k, k), R.mat("#cdb98f", { roughness: 0.7, emissive: "#6b5a38", emissiveIntensity: 0.25 }), 14, low + 5.9, z);
-    for (const x of [-10, 12]) R.can(0.3, 0.3, 24 * k, "#3b3f45", 14 + x * k, low + 5.9, z);   // what holds it up
+    const z = back + 30, k = 0.48, x = 3; R.under(86, 34, x, low + 0.07, z, 0.6);
+    R.box(74, 5, 16, green, x, low, z); R.box(75, 0.8, 17, brass, x, low + 5, z); R.box(73, 0.3, 15, "#a8957a", x, low + 5.6, z);
+    R.add(dinosaur().scale(k, k, k), R.mat("#a9aaa6", { roughness: 0.7, emissive: "#55585c", emissiveIntensity: 0.25 }), x, low + 5.9, z);
+    for (const q of [-7, 9]) R.can(0.3, 0.3, 30 * k, "#3b3f45", x + q * k, low + 5.9, z);   // what holds it up
   });
   // glass cases along the sides, and pictures over them
   for (const s of [-1, 1]) R.side([-s, 0], -side + 50, () => {
