@@ -192,6 +192,15 @@ sub('  drawWires(ctx, L, s, g);\n', """  drawWires(ctx, L, s, g);
     if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x + s * .92, y + s * .3); }
   });
 """)
+# the color of the moment runs smoothly from one turn's to the next
+import re as _re
+m = m.replace("const colorOf = (k) => colorAt(k, 0);", """const colorOf = (k) => colorAt(k, 0);
+const aged = (c) => {
+  const b = S.anim?.before?.copies[c.k], now = c.local ?? 0; if (!b?.here || b.local == null) return lifeOffset(c.k) + now;
+  return lifeOffset(c.k) + now + (b.local - now) * (1 - Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur));
+};""", 1)
+for a, z in [("hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0))", "hueOf(aged(o.who))"), ("hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face,", "who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face,"), ("hueOf(lifeOffset(c.k) + (here?.local ?? 0))", "hueOf(here ? aged(here) : lifeOffset(c.k))"), ("const col = colorAt(c.k, here?.local ?? 0);", "const col = here ? hueColor(aged(here)) : colorAt(c.k, 0);"), ("fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local),", "fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)),"), ('batts: 0, noShadow: true });', 'batts: 0, noShadow: true, icon: true });')]:
+    sub(a, z)
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
