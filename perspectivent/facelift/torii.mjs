@@ -218,10 +218,10 @@ export function build(ctx) {
   const trunk = () => lathe(Array.from({ length: 40 }, (_, i) => [0.52 * Math.pow(1 - i / 41, 0.55) + (i < 2 ? 0.25 - i * 0.12 : 0), i * 0.62]), 0x6d5560, 0, 0, 0, 10);
   const tint = new THREE.Color(), dk = new THREE.Color(0x24443f), lt = new THREE.Color(0x517a60);
   function tier(r, h, y, dx, dz, seed) {
-    const g = new THREE.ConeGeometry(1, 1, 26, 5, true), p = g.attributes.position, shade = [];
+    const g = new THREE.ConeGeometry(1, 1, 20, 3, true), p = g.attributes.position, shade = [];
     for (let i = 0; i < p.count; i++) {
       const t = 0.5 - p.getY(i), a = Math.atan2(p.getX(i), p.getZ(i)); // t: 0 at the tip, 1 at the rim
-      const k = Math.round((a / (2 * Math.PI) + 0.5) * 26) % 26, odd = k % 2;
+      const k = Math.round((a / (2 * Math.PI) + 0.5) * 20) % 20, odd = k % 2;
       const j = Math.sin(k * 12.9898 + seed * 78.233) * 43758.5453, rnd1 = j - Math.floor(j);
       const out = r * (0.12 * t + 0.88 * Math.pow(t, 1.25)) * (1 + t * t * ((odd ? 0.14 : -0.2) + (rnd1 - 0.5) * 0.36));
       p.setXYZ(i, Math.sin(a) * out + dx, y + h * (1 - t) - t * t * t * (0.35 + 0.9 * rnd1 + (odd ? 0.45 : 0)), Math.cos(a) * out + dz);
