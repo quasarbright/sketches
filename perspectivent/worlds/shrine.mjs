@@ -184,7 +184,7 @@ export function build(ctx) {
       K.paint(new THREE.SphereGeometry(0.024, 28, 18).scale(1.12, 0.92, 0.95), C).translate(0, 1.672, f), tip(-0.016, C, 0.01, 0.022), tip(0.016, 0xd98a4a, 0.01, 0.022),
       K.paint(new THREE.TorusGeometry(0.02, 0.004, 10, 32).rotateX(Math.PI / 2), RED).translate(0, 1.652, f), K.ball(0.006, GOLD, 0, 1.648, f + 0.021, 14),
       ...[-1, 1].flatMap((s) => [K.paint(new THREE.SphereGeometry(0.0032, 12, 8).scale(1, 1.5, 0.6), INK).translate(s * 0.0095, 1.675, f + 0.0215), K.ball(0.0085, C, s * 0.012, 1.602, f + 0.02, 14)]),
-      K.ball(0.0025, 0xd9705c, 0, 1.669, f + 0.023, 10), K.paint(new THREE.CapsuleGeometry(0.008, 0.03, 6, 14), C).translate(0.029, 1.655, f + 0.005)], K.material("c *= 1.25;"));
+      K.ball(0.0025, 0xd9705c, 0, 1.669, f + 0.023, 10), K.paint(new THREE.CapsuleGeometry(0.008, 0.03, 6, 14), C).translate(0.029, 1.655, f + 0.005)], K.material("c *= vec3(2.7, 2.1, 1.55);"));
     K.add(roof(17, 5, 1.2, 5.4, 0, z), roofM);
     solid(-5, 5, 0, 6, z - 3, z + 3);
   }
