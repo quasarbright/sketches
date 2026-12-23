@@ -60,6 +60,17 @@ export function pick(design, o, v, level = null, through = false) {
   return best;
 }
 
+// every part whose box a ray goes through, nearest first
+export function along(design, o, v, level = null) {
+  const hits = [];
+  for (const p of design.parts.values()) {
+    if (level !== null && p.y > level) continue;
+    const h = rayBox(o, v, [p.x, p.y, p.z], [p.x + 1, p.y + 1, p.z + 1]);
+    if (h) hits.push({ id: p.id, t: h.t });
+  }
+  return hits.sort((a, b) => a.t - b.t).map((h) => h.id);
+}
+
 // ---------- brush ----------
 
 // which way a new part should point: on from whatever already feeds this cell, or `fallback`

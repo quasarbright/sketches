@@ -229,16 +229,23 @@ sub('  // the editor: a see-through ghost of the tool', '  if (up3) view3.draw({
 # what slid to a socket's corner, and the exit's sign, over whatever is next to them
 sub("  // whoever a door crushed stays there", "  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });\n  // whoever a door crushed stays there")
 # the line of what's to come: from where the robot is this moment, each part in the color it will have there
-sub('      const pts = [];\n      for (let t = turn; t < d.forecast', """      const pts = [], mv = NEW && S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
-      if (mv && mv.from !== mv.to && !mv.fadeIn) { const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), at = (i) => [i % L.w, Math.floor(i / L.w)], [a, b] = [at(mv.from), at(mv.to)]; pts.push([(a[0] + (b[0] - a[0]) * e + .5) * s, (a[1] + (b[1] - a[1]) * e + .52) * s, aged(c)]); }
+sub('      const pts = [];\n      for (let t = turn; t < d.forecast', """      const pts = [], from = NEW && whereNow(c);
+      if (from?.[2]) pts.push([from[0] * s, from[1] * s, aged(c)]);
       for (let t = turn; t < d.forecast""")
 sub('(Math.floor(fc.pos / L.w) + STAND.track) * s; const q', '(Math.floor(fc.pos / L.w) + (NEW ? .52 : STAND.track)) * s; const q')
 sub('pts.push([X, Y]);\n        if (!fc.here) break;', 'pts.push([X, Y, lifeOffset(c.k) + (fc.local ?? 0)]);\n        if (!fc.here) break;')
 sub('fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])));', 'fate(ctx, s, pts.map(([x, y, a]) => [x / s, y / s, a]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])), hueColor);')
 # over the cables, under the robots. Its own robot's tile doesn't cut it, so it runs all the way in
 sub("      if (pts.length > 1) fate(ctx, s, pts.map(", "      if (pts.length > 1) lines.push(() => fate(ctx, s, pts.map(")
-sub('.includes(q[2])), hueColor);', '.includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor));')
-sub("  // where the ghosts are headed if you wait\n", "  // where the ghosts are headed if you wait\n  const lines = [];\n")
+sub('.includes(q[2])), hueColor);', '.includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor, f.copies.filter((q) => q !== c && q.here).map(whereNow)));')
+sub("  // where the ghosts are headed if you wait\n", """  // where the ghosts are headed if you wait\n  const lines = [];
+  // the middle of a robot this moment, in squares, and whether it's on its way somewhere
+  const whereNow = (c) => {
+    const at = (i) => [i % L.w + .5, Math.floor(i / L.w) + .52], mv = S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
+    if (!mv || mv.from === mv.to || mv.fadeIn) return [...at(c.pos), false];
+    const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), [a, b] = [at(mv.from), at(mv.to)];
+    return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, true];
+  };\n""")
 sub("  drawWires(ctx, L, s, g);\n", "  drawWires(ctx, L, s, g);\n  for (const line of lines) line();\n")
 # no rings pulsing on the exit
 sub("  if (S.levelId === LEVELS[0].id && S.mode", "  if (!NEW && S.levelId === LEVELS[0].id && S.mode")

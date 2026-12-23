@@ -378,6 +378,21 @@ export class World {
     const h = ray.intersectObjects(seen, false)[0];
     return h && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5 ? { t: h.distance, at: h.point } : null;
   }
+  // how far along a ray from the camera the first of these parts really is: its shape, not its cell
+  touch(camera, dir, ids) {
+    const ray = new THREE.Raycaster(camera.position, dir, 0.6);
+    ray.camera = camera;   // signs always face it
+    let best;
+    for (const id of ids) {
+      const group = this.parts.get(id)?.group, seen = [];
+      if (!group) continue;
+      group.updateWorldMatrix(true, true);
+      group.traverseVisible((m) => { if ((m.isMesh || m.isSprite) && m.layers.test(ray.layers)) seen.push(m); });
+      const h = ray.intersectObjects(seen, false)[0];
+      if (h && !(best < h.distance)) best = h.distance;
+    }
+    return best;
+  }
   // Another machine goes in the middle of the room. After that the room only grows to stay under what's
   // built, a few cells past it, and comes back in when that's gone.
   stretch(design) {

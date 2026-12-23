@@ -117,7 +117,7 @@ export function makeFlat({ LAB, labBattery, labKey, digits, DARK, R, O, P, T, li
     R(c, .27, .505, .46, .225, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show % 100).padStart(2), X, .6175, .165, o.crushed ? "#ff7a8c" : "#8df3ff", "#1b2f44");
     // what it holds: a battery always in one hand and a key always in the other, whichever way it's going
     const hand = (sd) => R(c, X + sd * .21 - .04, .64, .08, .1, .035, col(-18));
-    if (o.batts > 0) { labBattery(c, .92, .69, .4, o.batts, o.max); hand(1); }
+    if (o.batts > 0) { labBattery(c, .87, .69, .4, o.batts, o.max); hand(1); }
     if (o.keys > 0) { labKey(c, .11, .64, .52, -.12); hand(-1); }
   }
 
