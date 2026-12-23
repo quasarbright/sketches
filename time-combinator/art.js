@@ -1,9 +1,10 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798041622";
-import { digitsOf } from "./turns.js?v=1798041622";
-import { exitBack } from "./exit.js?v=1798041622";
+import { lockerArt } from "./locker.js?v=1798041466";
+import { K, STAND } from "./look.js?v=1798041466";
+import { digitsOf } from "./turns.js?v=1798041466";
+import { exitBack } from "./exit.js?v=1798041466";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -144,6 +145,7 @@ function piece(c, type, o) {
     portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
   }
   if (type === "goal") return exitBack(c);
+  if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -321,9 +323,10 @@ export function future(ctx, s, pts, over, colorOf, others, red) {
 // A small sign for something that happened, on a row of the timeline, `h` high and markWidth times as wide. They're
 // drawn here on their own, so they stay simple and readable at 12 pixels. A plain battery or key was picked up; with
 // an arrow down into a slot of its color it was put in, and with one up out of it, taken out
+export const LOCKER = 3; // the "color" of a sign for a locker: its own green
 export const markWidth = (kind) => (/In$|Out$/.test(kind) ? 1.6 : 1);
 export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
-  const S = K.sets[col] ?? K.sets[0], what = kind.replace(/In$|Out$/, "");
+  const S = col === LOCKER ? { ...K.sets[0], main: K.locker.rim[1], on: K.locker.rim[1] } : K.sets[col] ?? K.sets[0], what = kind.replace(/In$|Out$/, "");
   const thing = (x, y, u) => {
     c.save(); c.translate(x, y); c.scale(u, u);
     if (what === "batt") { R(c, -.5, -.32, .92, .64, .14, K.slot); R(c, .4, -.15, .14, .3, .05, K.slot); R(c, -.38, -.2, .68, .4, .06, K.battery.charge); }

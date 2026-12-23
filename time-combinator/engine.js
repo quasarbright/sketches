@@ -32,6 +32,10 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   s / t  socket (A / B): stepping on it with a battery uses the battery up and opens its doors
 //          while it has charge. With several sockets of a color, all of them have to be powered at once
 //   A / B  a socket (A / B) that starts with a battery in it (its charge comes from the "@" line)
+//   J  locker: a spot with a battery out of the future on it, one that never runs out. The first of you to come with
+//      empty hands takes it, though nobody has put one there yet. From then on it's an ordinary spot: empty until
+//      somebody puts a battery on it, also for your past self when it gets there again. So an older you has to put
+//      one there first; if your past self finds it empty, the loop can't hold
 //   r  green socket: like s and t, for the battery doors (F)
 //   F  battery door: open while a battery cell (u) has charge, or while the green sockets (r) are powered
 //   u  battery cell: a battery built into the wall with N turns of charge (N from the "@" line, in
@@ -65,6 +69,7 @@ export function parseLevel(text, meta = {}) {
     if (c === "#") t = "wall";
     else if (c === "S") start = i;
     else if (c === "G") { t = "goal"; goal = i; }
+    else if (c === "J") t = "locker";
     else if (c === "P") { t = "portal"; pins.push(i); }
     else if (c === "k") keys[i] = 1;
     else if (c === "b") batts[i] = meta.gates?.[gi++] ?? POWER; // a battery's charge, in turns
@@ -97,7 +102,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -143,8 +148,8 @@ function infoOf(L) {
 // The state of one timeline at one moment, and the rules that move it on one turn. simulate() runs
 // a whole timeline with it; a search can clone it to try several presses from the same moment.
 export class World {
-  constructor(L, arrivals, n) {
-    this.L = L;
+  constructor(L, arrivals, n, credit = true, lent = {}) {
+    this.L = L; this.last = n - 1; this.credit = credit; this.lent = lent;
     if (!L) return; // clone() fills the rest in
     arrivals = arrivals.map(arrival);
     // who exists: copy k exists if every earlier copy went in (according to the arrivals guess)
@@ -159,6 +164,9 @@ export class World {
     this.keys = L.keys.slice(); this.batts = (L.batts || L.keys.map(() => 0)).slice();
     this.power = L.tiles.map((t, i) => (t === "cell" || t === "socket" ? Math.max(0, L.gateT?.[i] ?? 0) : 0));
     this.latched = L.lockN.map(() => false);
+    // lockers: the battery in each and who put it there, and every time someone came with empty hands and should have
+    // got one: { i, k, t, owed, by }. owed: there was none, so it came out of the future, or it wasn't there at all
+    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = [];
     this.sealed = L.pins.map(() => false);
     // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
     this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? null : k; });
@@ -172,7 +180,7 @@ export class World {
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.exists = this.exists;
+    w.L = this.L; w.last = this.last; w.credit = this.credit; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -183,7 +191,18 @@ export class World {
   present(c) { return c.emerged >= 0 && c.gone < 0 && c.goal < 0 && c.dead < 0; }
   occupant(i) { return this.copies.find((c) => c.pos === i && this.present(c)); }
   crateAt(i) { return this.crates.indexOf(i); }
-  pickUp(c) {
+  // does locker i still have its battery out of the future? It's for the one who's living now, once: lent says which
+  // past self already took it (simulate)
+  offers(i) { return this.credit && this.L.tiles[i] === "locker" && this.lent[i] == null && !this.opens.some((o) => o.i === i && o.owed); }
+  useLocker(c, t) {
+    const i = c.pos;
+    if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } return; }
+    if (this.locker[i]) { this.opens.push({ i, k: c.k, t, owed: false, by: this.stocked[i] }); c.batts = this.locker[i]; this.locker[i] = 0; return; }
+    if (this.opens.some((o) => o.i === i && (o.owed || o.k === c.k)) || c.k !== (this.lent[i] ?? this.last)) return;
+    if (this.offers(i)) c.batts = FOREVER;
+    this.opens.push({ i, k: c.k, t, owed: true });
+  }
+  pickUp(c, t = 0) {
     // everything happens by walking. You hold one key at most: stepping onto a key with empty hands
     // picks it up; stepping onto an empty lock with a key puts it in; onto a full lock with empty
     // hands takes it back out
@@ -195,6 +214,7 @@ export class World {
     // burns a turn of charge each turn; onto a socket with a battery in it with empty hands takes it
     // back out, with whatever charge it has left
     if (this.batts[c.pos] > 0 && c.batts === 0) { c.batts = this.batts[c.pos]; this.batts[c.pos] = 0; }
+    if (L.tiles[c.pos] === "locker") this.useLocker(c, t);
     if (L.tiles[c.pos] === "socket") {
       if (this.power[c.pos] === 0 && c.batts > 0) { this.power[c.pos] = c.batts; c.batts = 0; }
       else if (this.power[c.pos] > 0 && c.batts === 0) { c.batts = this.power[c.pos]; this.power[c.pos] = 0; }
@@ -231,7 +251,7 @@ export class World {
     for (const k of this.queue.slice()) {
       const c = this.copies[k];
       if (c.exit < 0 || t < c.at || this.occupant(c.exit)) continue;
-      this.queue.splice(this.queue.indexOf(k), 1); c.pos = c.exit; c.emerged = t; this.pickUp(c);
+      this.queue.splice(this.queue.indexOf(k), 1); c.pos = c.exit; c.emerged = t; this.pickUp(c, t);
     }
   }
   // one turn: everyone present presses actionOf(copy), oldest first
@@ -252,7 +272,7 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens"]) this[k].splice(0, this[k].length, ...w[k]);
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
@@ -392,14 +412,14 @@ export class World {
   }
   enter(c, t) {
     const L = this.L;
-    this.pickUp(c);
+    this.pickUp(c, t + 1);
     const p = L.tiles[c.pos] === "portal" ? L.pairOf[c.pos] : -1;
     if (p >= 0 && !this.taken(p, c)) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; this.sealed[p] = true; }
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
       copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, strain: c.strain, act: c.last })),
     };
@@ -414,8 +434,11 @@ export class World {
 //   live:     index of the copy you're playing, or -1 when re-running a finished timeline.
 //             The live copy's tape is all it has done so far; the run stops there.
 // Returns every turn's state plus what each copy did.
-export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
-  const W = new World(L, arrivals, tapes.length), copies = W.copies;
+export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) {
+  // which of your past selves took each locker's battery out of the future, in the life you've had so far
+  const lent = {};
+  if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, n - 1)).opens) if (o.owed) lent[o.i] ??= o.k;
+  const W = new World(L, arrivals, tapes.length, credit, lent), copies = W.copies;
   const frames = [];
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {
@@ -439,7 +462,7 @@ export function simulate(L, tapes, arrivals, { live = -1 } = {}) {
     W.turn(t, (c) => tapes[c.k][c.local]);
   }
   return {
-    frames, stuck,
+    frames, stuck, opens: W.opens,
     copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
     exists: W.exists,
     // departures[k] = keys copy k carried in, or null if it never went in
@@ -493,6 +516,14 @@ export function liveSim(L, g) {
   return simulate(L, g.tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
 }
 
+// A run ended, but someone took a battery from a locker that nobody put there: what really happens is that they find
+// it empty. The settled timeline for that, or null
+function emptyLocker(L, tapes, start, s) {
+  if (!L.tiles.includes("locker") || (s.ok && !s.sim.opens.some((o) => o.owed))) return null;
+  const arrivals = s.ok ? s.arrivals : start.map(arrival), sim = simulate(L, tapes, arrivals, { credit: false }), owed = sim.opens.find((o) => o.owed);
+  return owed ? { ...s, ok: false, reason: "empty", copy: owed.k, owed, arrivals, sim } : null;
+}
+
 // Press a button as the live copy. Returns { game, event } where event is null, or
 //   { type: "loop", settle } when you went into the portal (settle.ok says whether it held)
 //   { type: "goal", settle } when you reached the goal
@@ -510,7 +541,7 @@ export function press(L, g, action) {
     // to do what they did last time
     const start = sim.leaves.slice(0, g.live + 1).map((l, k) => l ?? (k < g.live ? g.arrivals[k] : null));
     const s = settle(L, tapes, start, { upTo: g.live + 1 });
-    if (!s.ok) return { game, event: { type: "loop", settle: s } };
+    if (!s.ok) return { game, event: { type: "loop", settle: emptyLocker(L, tapes, start, s) ?? s } };
     return {
       game: { tapes: tapes.concat([[]]), arrivals: s.arrivals, live: g.live + 1, solved: null },
       event: { type: "loop", settle: s },
@@ -519,6 +550,8 @@ export function press(L, g, action) {
   if (me && me.goal >= 0) {
     const start = sim.leaves.slice(0, g.live).map((l, k) => l ?? g.arrivals[k]);
     const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live });
+    const empty = emptyLocker(L, tapes, start, s);
+    if (empty) return { game, event: { type: "goal", settle: empty } };
     return { game: { ...game, solved: s.ok ? s : null }, event: { type: "goal", settle: s } };
   }
   return { game, event: null };

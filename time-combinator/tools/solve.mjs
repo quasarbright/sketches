@@ -9,11 +9,11 @@
 //            (an object you don't need is a red herring)
 import { parseLevel, World, ACTIONS, FOREVER } from "../engine.js";
 
-export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
+export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, how = {} } = {}) {
   const deadline = Date.now() + secs * 1000;
   const charges = [...(L.batts || []), ...L.tiles.map((t, i) => (t === "socket" ? Math.max(0, L.gateT[i]) : 0))].filter((b) => b > 0);
   // a battery that never runs out always carries the same charge; any other can be anywhere below its start
-  const finite = charges.filter((b) => b !== FOREVER), carried = [0, ...Array.from({ length: Math.max(0, ...finite) }, (_, i) => i + 1), ...(finite.length < charges.length ? [FOREVER] : [])];
+  const finite = charges.filter((b) => b !== FOREVER), carried = [0, ...Array.from({ length: Math.max(0, ...finite) }, (_, i) => i + 1), ...(finite.length < charges.length || L.tiles.includes("locker") ? [FOREVER] : [])];
   const keysTotal = L.keys.reduce((a, b) => a + b, 0);
   // every way the past selves could go in: which portal (each portal once) and what they carry
   const inv = [];
@@ -33,7 +33,7 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
   const maxGate = Math.max(-1, ...(L.gateT || []).filter((n) => n !== FOREVER));
   let timedOut = false, nodes = 0;
   for (const arr of guesses) {
-    const r = bfs(L, arr, N, maxGate, deadline, maxDepth);
+    const r = bfs(L, arr, N, maxGate, deadline, maxDepth, how);
     nodes += r.nodes;
     if (r.found) return { found: true, arrivals: arr, tapes: r.tapes, turns: r.turns, nodes };
     if (r.timedOut) { timedOut = true; break; }
@@ -41,11 +41,15 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80 } = {}) {
   return { found: false, timedOut, nodes };
 }
 
-function bfs(L, arr, N, maxGate, deadline, maxDepth) {
-  const W0 = new World(L, arr, N);
+function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = false }) {
+  // it's your first self who took each locker's battery out of the future, so in the finished loop it only gets what
+  // somebody put there. unpaid: look only for ways round that, where it never gets one from the locker. missed: also
+  // allow it to have found the locker empty
+  const lent = Object.fromEntries(L.tiles.flatMap((t, i) => (t === "locker" ? [[i, 0]] : [])));
+  const W0 = new World(L, arr, N, false, N > 1 ? lent : {});
   W0.emerge(0);
   const keyOf = (W, t) => [Math.min(t, maxGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0 ? 1 : 0, c.gone >= 0 ? 1 : 0, c.goal >= 0 ? 1 : 0].join(",")).join(";"),
-    W.keys.join(""), W.batts.join(""), W.power.join(""), W.latched.map(Number).join(""), W.sealed.map(Number).join(""), W.crates.join(","), W.queue.join(",")].join("|");
+    W.keys.join(""), W.batts.join(""), W.power.join(""), W.latched.map(Number).join(""), W.sealed.map(Number).join(""), W.crates.join(","), W.queue.join(","), W.locker.join(""), W.stocked.join(","), W.opens.map((o) => [o.i, o.k, o.owed, o.by].join()).join(";")].join("|");
   const seen = new Set([keyOf(W0, 0)]);
   let layer = [{ W: W0, tapes: W0.copies.map(() => []) }];
   let nodes = 0;
@@ -64,6 +68,8 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth) {
         const W = node.W.clone();
         W.turn(t, (c) => pick[c.k]);
         W.emerge(t + 1);
+        if (!missed && W.opens.some((o) => o.owed)) continue;
+        const paid = W.opens.some((o) => o.k === 0 && o.by > 0); if (unpaid && paid) continue;
         let bad = false, done = true;
         for (const c of W.copies) {
           if (c.dead >= 0) { bad = true; break; }

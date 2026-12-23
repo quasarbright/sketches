@@ -103,8 +103,12 @@ function chevron(color) {
   return g.rotateX(-Math.PI / 2).translate(0, 0.18, 0);
 }
 // the painted side of a flipper or a seesaw. Green has a pale stripe, so it's more than a color.
-const GREEN = "#86cf3c", RED = "#b3231f", ARM = "#efe6d2";
-const face = (on, x0, x1, y0, y1) => { const m = (x0 + x1) / 2, e = y1 > 0 ? [0, 0.003] : [-0.003, 0]; return [box(x0, y0, -0.29, x1, y1, 0.29, on ? GREEN : RED), ...(on ? [box(m - 0.045, y0 + e[0], -0.19, m + 0.045, y1 + e[1], 0.19, "#fbf6e6")] : [])]; };
+const GREEN = "#17692f", RED = "#b3231f", ARM = "#efe6d2";
+// a brass stud in the middle of the green side, so it can be told from the red one without seeing color.
+// It stands out from the face at `y`, up or down.
+const STUD = "#d8a545";
+const stud = (x, y, up) => { const r = 0.095, h = 0.022, pts = [[r, 0]]; for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([r * Math.cos(a), h * Math.sin(a)]); } const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), 28); return paintGeo((up ? g : g.rotateX(Math.PI)).translate(x, y, 0), STUD); };
+const face = (on, x0, x1, y0, y1) => [box(x0, y0, -0.29, x1, y1, 0.29, on ? GREEN : RED), ...(on ? [stud((x0 + x1) / 2, y1 > 0 ? y1 : y0, y1 > 0)] : [])];
 const feet = (s, top, color) => [-1, 1].map((k) => box(Math.min(s * 0.36, s * G), 0, Math.min(k * 0.36, k * G), Math.max(s * 0.36, s * G), top, Math.max(k * 0.36, k * G), color));
 const SHAPES = {
   track: (open) => tray(open, COLORS.track, true),
@@ -457,7 +461,7 @@ export class World {
         const arms = [1, -1].map((side) => {
           const lift = new THREE.Group(), on = side < 0 === !!p.on; v.add(lift);
           const arm = new THREE.Group(); arm.rotation.y = side < 0 ? Math.PI : 0; lift.add(arm);
-          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.008, 0.29, ARM), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED), ...(on ? [box(0.185, THICK - 0.044, -0.19, 0.275, THICK - 0.041, 0.19, "#fbf6e6")] : [])]), arm);
+          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.008, 0.29, ARM), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED), ...(on ? [stud(0.23, THICK - 0.041, false)] : [])]), arm);
           lift.userData.paint = add(shape("gate-paint" + on, () => face(on, 0, 0.46, THICK - 0.012, THICK)), arm);
           return lift;
         });
