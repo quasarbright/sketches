@@ -800,3 +800,27 @@ test("keys and locks are out of the game's own levels", () => {
   for (const lv of LEVELS) { const L = parseLevel(lv.map); assert.ok(!L.tiles.includes("lock") && !L.keys.some((k) => k > 0), lv.name); assert.ok(!lv.name.includes("∞"), lv.name); }
   assert.equal(new Set(LEVELS.map((l) => l.name)).size, LEVELS.length);
 });
+
+// ---- two rooms side by side ----
+const pairs = LEVELS.filter((l) => parseLevel(l.map).sides === 2), at2 = (L, g) => liveSim(L, g).frames.at(-1).copies;
+test("two rooms: a press moves both of you, and an exit takes neither unless both are on one", () => {
+  const L = parseLevel("##########\n#SG.##S.G#\n##########"); assert.equal(L.sides, 2); assert.equal(levelToText(L), "##########\n#SG.##S.G#\n##########");
+  let g = press(L, newGame(L), "right").game; let [a, b] = at2(L, g);
+  assert.ok(a.here && b.here && !a.done); assert.equal(L.tiles[a.pos], "goal");
+  g = press(L, g, "right").game; [a, b] = at2(L, g); assert.ok(a.here && b.here && !b.done, "one on it, one past it"); assert.equal(g.solved, null);
+  const M = parseLevel("##########\n#SG##S.G##\n##########"); g = newGame(M); for (const d of ["right", "right"]) g = press(M, g, d).game;
+  assert.ok(g.solved, "a wall holds one there until the other comes"); assert.deepEqual(g.solved.sim.copies.map((c) => c.goal), [2, 2]);
+});
+test("two rooms: portals take both of you or neither, and both come back out at t=0", () => {
+  const L = parseLevel("############\n#SP.G##S.PG#\n############"); let g = press(L, newGame(L), "right").game; assert.equal(g.live, 0); assert.ok(at2(L, g).every((c) => c.here));
+  const M = parseLevel("############\n#SP#G##S.PG#\n############"); g = newGame(M); for (const d of ["right", "right"]) g = press(M, g, d).game;
+  assert.equal(g.live, 1); assert.equal(g.arrivals.length, 2); const c = at2(M, g); assert.equal(c.length, 4); assert.deepEqual(c.map((q) => q.here), [true, true, true, true]); assert.deepEqual(c.map((q) => q.life), [0, 0, 1, 1]);
+});
+test("two rooms: the levels need both rooms, no trip back to spare, and can't be done in step", () => {
+  assert.ok(pairs.length >= 4);
+  for (const lv of pairs) {
+    const L = parseLevel(lv.map), { g } = play(L, lv.solution); assert.ok(g.solved, lv.name);
+    if (lv.solution.length > 1) { const r = solve(L, { copies: lv.solution.length - 1, secs: 20 }); assert.ok(!r.found && !r.timedOut, lv.name); }
+    const w = L.w / 2, F = g.solved.sim.frames; assert.ok(F.some((f) => f.copies.some((c, k) => k % 2 === 0 && c.here && f.copies[k + 1].pos !== c.pos + w)), lv.name);
+  }
+});

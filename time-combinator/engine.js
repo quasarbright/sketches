@@ -13,6 +13,10 @@
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
 //   (walking into a wall) fails quietly.
 // - Keys: you hold at most one, and everything happens by walking (see pickUp below).
+// - Two rooms side by side: a map with two S and two G, the left half of it one room and the right half the other. Your
+//   presses move a robot in each, so every stretch of your life is two copies, one per side: copies[life * 2 + side].
+//   A portal or an exit takes you only when both of you are standing on one on the same turn; alone, you just stand on
+//   it. Doors and whatever opens them are shared by both rooms.
 // - A timeline is consistent when what every copy carries into the portal equals what the next
 //   copy came out with. settle() finds that by re-running the loop: start from what you played,
 //   feed each round's departures back in as arrivals, and stop when two rounds match. A repeat
@@ -59,7 +63,8 @@ export function parseLevel(text, meta = {}) {
   const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
   const BELTS = {};
   BELT_CHARS.forEach((set, k) => DIR4.forEach((d, j) => { BELTS[set[j]] = [d, k - 1]; }));
-  let start = -1, goal = -1, gi = 0;
+  let gi = 0;
+  const starts = [], goals = [];
   const pins = [], pouts = [];
   const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], 1: ["lock", 0], 2: ["lock", 1] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -67,8 +72,8 @@ export function parseLevel(text, meta = {}) {
     keys[i] = 0; lockN[i] = 0; batts[i] = 0; color[i] = -1; gateT[i] = -1; belt[i] = null;
     let t = "floor";
     if (c === "#") t = "wall";
-    else if (c === "S") start = i;
-    else if (c === "G") { t = "goal"; goal = i; }
+    else if (c === "S") starts.push(i);
+    else if (c === "G") { t = "goal"; goals.push(i); }
     else if (c === "J") t = "locker";
     else if (c === "P") { t = "portal"; pins.push(i); }
     else if (c === "k") keys[i] = 1;
@@ -89,7 +94,11 @@ export function parseLevel(text, meta = {}) {
   const pairOf = tiles.map(() => -1);
   pins.forEach((i, n) => { pairOf[i] = n; pouts.push(i); });
   const portalT = pins.map(() => 0);
-  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  // two starts, one in each half: two rooms, left then right
+  const side = (i) => (i % w < w / 2 ? 0 : 1), sides = starts.some((i) => side(i) !== side(starts[0])) ? 2 : 1;
+  const bySide = (all) => (sides === 1 ? all.slice(-1) : [0, 1].flatMap((n) => all.filter((i) => side(i) === n).slice(-1)));
+  const start = bySide(starts)[0] ?? -1, goal = bySide(goals)[0] ?? -1;
+  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, starts: bySide(starts), goals: bySide(goals), sides, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 const CHAR = { plate: "pq", door: "DEF", socket: "str", lock: "12" };
@@ -102,7 +111,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : i === L.start ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -123,10 +132,13 @@ export const gatesOf = (L) => L.gateT.filter((n) => n >= 0);
 export function checkLevel(L) {
   const missing = [];
   if (L.start < 0) missing.push("a start");
-  if (L.goal < 0) missing.push("a goal");
+  if (L.goal < 0 || L.goals?.length < L.sides) missing.push(L.sides > 1 ? "a goal in each room" : "a goal");
   return missing;
 }
 
+// two rooms: how many robots you are at once, and which stretch of your life copy k is in
+export const sidesOf = (L) => L?.sides ?? 1;
+export const lifeOf = (L, k) => Math.floor(k / sidesOf(L));
 const MAX_TURNS = 600;
 export const POWER = 4;
 // a battery that never runs out, written ∞ on a level's "@" line
@@ -151,17 +163,18 @@ export class World {
   constructor(L, arrivals, n, credit = true, lent = {}) {
     this.L = L; this.last = n - 1; this.credit = credit; this.lent = lent;
     // with a portal still to go, a later you can still pay a locker back, so until then a past self keeps what it took
-    this.onLoan = !!L && credit && n - 1 < L.pins.length;
     if (!L) return; // clone() fills the rest in
+    const N = (this.sides = sidesOf(L));
+    this.onLoan = credit && (n - 1) * N < L.pins.length;
     arrivals = arrivals.map(arrival);
     // who exists: copy k exists if every earlier copy went in (according to the arrivals guess)
-    let exists = 1;
-    for (let k = 0; k < n - 1; k++) { if (arrivals[k] == null) break; exists++; }
+    let exists = N;
+    for (let k = 0; k < n - 1; k++) { if (Array.from({ length: N }, (_, j) => arrivals[k * N + j]).some((a) => a == null)) break; exists += N; }
     this.exists = exists;
     this.copies = [];
     for (let k = 0; k < exists; k++) this.copies.push({
-      k, pos: -1, keys: k === 0 ? 0 : arrivals[k - 1].keys, batts: k === 0 ? 0 : arrivals[k - 1].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
-      exit: k === 0 ? -1 : L.pouts[arrivals[k - 1].via] ?? -1, at: k === 0 ? 0 : L.portalT?.[arrivals[k - 1].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, local: 0, nudged: false, failed: false, last: null,
+      k, life: Math.floor(k / N), pos: -1, keys: k < N ? 0 : arrivals[k - N].keys, batts: k < N ? 0 : arrivals[k - N].batts, goneBatts: null, face: "down", emerged: -1, gone: -1,
+      exit: k < N ? -1 : L.pouts[arrivals[k - N].via] ?? -1, at: k < N ? 0 : L.portalT?.[arrivals[k - N].via] ?? 0, via: -1, goneKeys: null, goal: -1, dead: -1, local: 0, nudged: false, failed: false, last: null,
     });
     this.keys = L.keys.slice(); this.batts = (L.batts || L.keys.map(() => 0)).slice();
     this.power = L.tiles.map((t, i) => (t === "cell" || t === "socket" ? Math.max(0, L.gateT?.[i] ?? 0) : 0));
@@ -173,18 +186,16 @@ export class World {
     this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = []; this.closed = L.tiles.map(() => false);
     this.sealed = L.pins.map(() => false);
     // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
-    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? null : k; });
+    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - N).findIndex((a) => a.via === p); return k < 0 ? null : k; });
     this.crates = (L.crates || []).slice();
-    this.queue = this.copies.slice(1).map((c) => c.k);
-    const c0 = this.copies[0];
-    c0.pos = L.start; c0.emerged = 0;
-    this.pickUp(c0);
+    this.queue = this.copies.slice(N).map((c) => c.k);
+    for (const c of this.copies.slice(0, N)) { c.pos = L.starts?.[c.k] ?? L.start; c.emerged = 0; this.pickUp(c); }
     this.latch();
     this.open = this.doorsOpen();
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
+    w.L = this.L; w.sides = this.sides; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -194,6 +205,7 @@ export class World {
   // there) and hasn't been crushed
   present(c) { return c.emerged >= 0 && c.gone < 0 && c.goal < 0 && c.dead < 0; }
   occupant(i) { return this.copies.find((c) => c.pos === i && this.present(c)); }
+  isStart(i) { return this.L.starts?.includes(i) ?? i === this.L.start; }
   crateAt(i) { return this.crates.indexOf(i); }
   // does locker i still have its battery out of the future? It's for the one who's living now, once: lent says which
   // past self already took it (simulate)
@@ -249,14 +261,16 @@ export class World {
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
     const L = this.L;
-    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
+    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt") && !this.isStart(i) && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
   }
   // arrivals come out of their portal at its target turn: everyone due comes out at once, each from
   // their own portal, as soon as that tile is clear
   emerge(t) {
     for (const k of this.queue.slice()) {
       const c = this.copies[k];
-      if (c.exit < 0 || t < c.at || this.occupant(c.exit)) continue;
+      // (two rooms: both of you come out together)
+      const pair = this.copies.filter((o) => o.life === c.life);
+      if (pair.some((o) => o.exit < 0 || t < o.at || (o.emerged < 0 && this.occupant(o.exit)))) continue;
       this.queue.splice(this.queue.indexOf(k), 1); c.pos = c.exit; c.emerged = t; this.pickUp(c, t);
     }
   }
@@ -365,6 +379,7 @@ export class World {
     }
     // walking against a belt and getting nowhere
     for (const c of copies) if (c.belted && c.belt === OPPOSITE[c.last] && c.pos === from[c.k]) c.strain = true;
+    if (this.sides > 1) this.leaveTogether(t);
     this.latch();
   }
   // Belts run first, all at once: each carries whoever or whatever crate is on it one tile its way.
@@ -393,7 +408,7 @@ export class World {
         const to = dest(r);
         let ok = to >= 0;
         if (r.c) { r.c.belt = r.dir; if (!ok || this.blocked(to, t, r.c)) { ok = false; r.c.walled = true; } }
-        if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
+        if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && !this.isStart(to) && !this.keys[to] && !this.batts[to];
         if (ok && (this.occupant(to) || this.crateAt(to) >= 0)) {
           if (riderAt(to)) continue; // wait for the rider ahead to move on
           ok = false;
@@ -419,14 +434,28 @@ export class World {
   enter(c, t) {
     const L = this.L;
     this.pickUp(c, t + 1);
-    const p = L.tiles[c.pos] === "portal" ? L.pairOf[c.pos] : -1;
-    if (p >= 0 && !this.taken(p, c)) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; this.sealed[p] = true; }
+    if (this.sides > 1) return; // see leaveTogether
+    const p = this.portalUnder(c);
+    if (p >= 0) this.goIn(c, p, t);
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
+  }
+  // the portal c stands on, if it can go in, or -1
+  portalUnder(c) { const p = this.L.tiles[c.pos] === "portal" ? this.L.pairOf[c.pos] : -1; return p >= 0 && !this.taken(p, c) ? p : -1; }
+  goIn(c, p, t) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; this.sealed[p] = true; }
+  // two rooms: a portal or the exit takes you once everyone has moved, and only if both of you are on one
+  leaveTogether(t) {
+    for (let k = 0; k < this.copies.length; k += this.sides) {
+      const pair = this.copies.slice(k, k + this.sides);
+      if (!pair.every((c) => this.present(c))) continue;
+      const ps = pair.map((c) => this.portalUnder(c));
+      if (ps.every((p) => p >= 0)) pair.forEach((c, i) => this.goIn(c, ps[i], t));
+      else if (pair.every((c) => this.L.tiles[c.pos] === "goal")) for (const c of pair) c.goal = t + 1;
+    }
   }
   frame(t) {
     return {
       t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
-      copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
+      copies: this.copies.map((c) => ({ k: c.k, life: c.life, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
   }
@@ -443,7 +472,7 @@ export class World {
 export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) {
   // which of your past selves took each locker's battery out of the future, in the life you've had so far
   const lent = {};
-  if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, n - 1)).opens) if (o.owed) lent[o.i] ??= o.k;
+  if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, (n - 1) * sidesOf(L))).opens) if (o.owed) lent[o.i] ??= o.k;
   const W = new World(L, arrivals, tapes.length, credit, lent), copies = W.copies;
   const frames = [];
   let stuck = false;
@@ -452,12 +481,12 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
     frames.push(W.frame(t));
     // is the run over?
     if (live >= 0) {
-      const me = copies[live];
-      if (!me || me.gone >= 0 || me.goal >= 0 || me.dead >= 0) break;
+      const both = copies.filter((c) => c.life === live), me = both[0];
+      if (!me || both.some((c) => c.gone >= 0 || c.goal >= 0 || c.dead >= 0)) break;
       if (me.emerged >= 0 && me.local >= tapes[live].length) break;
       if (t === MAX_TURNS) { stuck = true; break; }
     } else {
-      const acting = copies.filter((c) => W.present(c) && c.local < tapes[c.k].length);
+      const acting = copies.filter((c) => W.present(c) && c.local < tapes[c.life].length);
       if (!acting.length) {
         if (!W.queue.length) break;
         // nobody has presses left, but someone is still waiting inside the portal behind a blocked exit
@@ -465,16 +494,17 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
       }
       if (t === MAX_TURNS) { stuck = true; break; }
     }
-    W.turn(t, (c) => tapes[c.k][c.local]);
+    W.turn(t, (c) => tapes[c.life][c.local]);
   }
+  const bodies = Array.from({ length: tapes.length * sidesOf(L) }, (_, k) => k);
   return {
     frames, stuck, opens: W.opens,
-    copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
+    copies: copies.map((c) => ({ k: c.k, life: c.life, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
     exists: W.exists,
     // departures[k] = keys copy k carried in, or null if it never went in
-    departures: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? copies[k].goneKeys : null)),
+    departures: bodies.map((k) => (copies[k] && copies[k].gone >= 0 ? copies[k].goneKeys : null)),
     // leaves[k] = { keys, batts, via }: what copy k carried in and which portal, or null. The next copy's arrival.
-    leaves: tapes.map((_, k) => (copies[k] && copies[k].gone >= 0 ? { keys: copies[k].goneKeys, batts: copies[k].goneBatts, via: copies[k].via } : null)),
+    leaves: bodies.map((k) => (copies[k] && copies[k].gone >= 0 ? { keys: copies[k].goneKeys, batts: copies[k].goneBatts, via: copies[k].via } : null)),
   };
 }
 
@@ -483,21 +513,24 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Find the consistent timeline. `start` is round 0: the departures from what you played.
 //   upTo: copies 0..upTo-1 must all go into the portal (the copies whose tapes are complete)
 //   goalCopy: if set, that copy must reach the goal in the settled timeline
+// (both count stretches of your life: with two rooms, each is two copies)
 // Returns { ok, reason, rounds, arrivals, sim, cycle }
 export function settle(L, tapes, start, { upTo, goalCopy = -1, maxRounds = 24 } = {}) {
   start = start.map(arrival);
+  const N = sidesOf(L), last = goalCopy < 0 ? [] : Array.from({ length: N }, (_, j) => goalCopy * N + j);
   const rounds = [start];
   let D = start;
   for (let r = 0; r < maxRounds; r++) {
     const sim = simulate(L, tapes, D);
-    const next = sim.leaves.slice(0, upTo);
+    const next = sim.leaves.slice(0, upTo * N);
     const prevIdx = rounds.findIndex((x) => same(x, next));
     if (prevIdx === rounds.length - 1) {
       // two rounds in a row agree: consistent
       const missing = next.findIndex((d) => d == null);
       if (missing >= 0) return { ok: false, reason: "vanish", copy: missing, rounds, arrivals: next, sim };
-      if (goalCopy >= 0 && !(sim.copies[goalCopy] && sim.copies[goalCopy].goal >= 0))
-        return { ok: false, reason: "nogoal", copy: goalCopy, rounds, arrivals: next, sim };
+      const lost = last.find((k) => !(sim.copies[k]?.goal >= 0));
+      if (lost != null)
+        return { ok: false, reason: "nogoal", copy: lost, rounds, arrivals: next, sim };
       if (sim.stuck) return { ok: false, reason: "stuck", rounds, arrivals: next, sim };
       return { ok: true, rounds, arrivals: next, sim };
     }
@@ -540,12 +573,12 @@ export function press(L, g, action) {
   tapes[g.live].push(action);
   const game = { ...g, tapes };
   const sim = liveSim(L, game);
-  const me = sim.copies[g.live];
-  if (me && me.dead >= 0) return { game, event: { type: "dead", sim } };
+  const N = sidesOf(L), both = sim.copies.filter((c) => c.life === g.live), me = both[0];
+  if (both.some((c) => c.dead >= 0)) return { game, event: { type: "dead", sim } };
   if (me && me.gone >= 0) {
     // round 0 is what you played; past selves that haven't reached their portal yet are assumed
     // to do what they did last time
-    const start = sim.leaves.slice(0, g.live + 1).map((l, k) => l ?? (k < g.live ? g.arrivals[k] : null));
+    const start = sim.leaves.slice(0, (g.live + 1) * N).map((l, k) => l ?? (k < g.live * N ? g.arrivals[k] : null));
     const s = settle(L, tapes, start, { upTo: g.live + 1 });
     if (!s.ok) return { game, event: { type: "loop", settle: emptyLocker(L, tapes, start, s) ?? s } };
     return {
@@ -554,7 +587,7 @@ export function press(L, g, action) {
     };
   }
   if (me && me.goal >= 0) {
-    const start = sim.leaves.slice(0, g.live).map((l, k) => l ?? g.arrivals[k]);
+    const start = sim.leaves.slice(0, g.live * N).map((l, k) => l ?? g.arrivals[k]);
     const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live });
     const empty = emptyLocker(L, tapes, start, s);
     if (empty) return { game, event: { type: "goal", settle: empty } };

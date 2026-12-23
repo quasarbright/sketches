@@ -670,4 +670,75 @@ export const LEVELS = [
       ["right", ...rep("down", 4), "up", "up", "right", ...rep("wait", 5), "right", ...rep("wait", 5), "right", "right"],
     ],
   },
+  {
+    id: "double-vision",
+    chapter: "Doubles",
+    name: "Double Vision",
+    splits: true,
+    map: `
+############
+#....##..#.#
+#..#G##..#G#
+#...###....#
+#S...##S...#
+############`,
+    // Two rooms at once (Mike): your presses move a robot in each, and the exits only take you when both of you are on one
+    // on the same turn. The rooms are one wall and one gap apart, so a way through one isn't a way through the other:
+    // you get out of step by walking into a wall in one of them. Splits in two when it opens (split.js)
+    solution: [
+      ["up", "right", "right", "right", "up", "left", "up", "up", "right", "right", "down"],
+    ],
+  },
+  {
+    id: "next-door",
+    chapter: "Doubles",
+    name: "Next Door",
+    map: `
+############
+#.G.S##...S#
+#....##....#
+#....###...#
+#p...##GD..#
+############`,
+    // the plate is in one room and its door in the other. The door has to shut behind the one on the exit, whose walls
+    // then hold them there while the other walks over
+    solution: [
+      ["down", "down", "down", "left", "left", "left", "left", "up", "up", "up", "right"],
+    ],
+  },
+  {
+    id: "second-pair",
+    chapter: "Doubles",
+    name: "Second Pair",
+    map: `
+############
+#....##....#
+#.#S.##.#S.#
+#.pPD###qPE#
+#..#G##..#G#
+############`,
+    // a portal in each room, and it's the same rule: both of you or neither. On the right the only way to the plate is
+    // over the portal, so the other one has to be somewhere else as you cross it. One wall is different
+    solution: [
+      ["up", "left", "left", "down", "down", "up", "right", "right", "up", "down", "down", "left", "right", "right"],
+      ["up", "up", "up", "up", "up", "up", "up", "down", "down", "right", "down", "down", "down", "down"],
+    ],
+  },
+  {
+    id: "crossed-wires",
+    chapter: "Doubles",
+    name: "Crossed Wires",
+    map: `
+############
+#.S.P##.S.P#
+#..#p##..#q#
+#...###...##
+#..EG###.DG#
+############`,
+    // each room's plate opens the other room's door
+    solution: [
+      ["down", "down", "down", "left", "up", "up", "up", "right", "right", "down", "right", "down", "up"],
+      ["left", "left", "down", "down", "right", "up", "up", "up", "up", "up", "up", "down", "right"],
+    ],
+  },
 ];
