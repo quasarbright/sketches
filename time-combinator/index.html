@@ -4,7 +4,8 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Time Combinator</title>
-  <meta name="theme-color" content="#c3ccd7" />
+  <meta name="theme-color" content="#0f141d" />
+  <script>document.documentElement.dataset.look = (() => { try { return localStorage.getItem("tc:look"); } catch {} })() === "bright" ? "bright" : "dark";</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="favicon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -12,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1798005348" />
+  <link rel="stylesheet" href="style.css?v=1798006143" />
 </head>
 <body>
   <canvas id="world" aria-hidden="true"></canvas>
@@ -28,6 +29,7 @@
       <button class="btn tc-menu" id="edit-level" data-tooltip="Edit this level" aria-label="Edit this level" hidden>
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 17l1-4.2L13.6 3.2a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L7.2 16z" fill="currentColor"/></svg>
       </button>
+      <button class="btn tc-menu" id="look"></button>
       <button class="btn tc-menu" id="mute" aria-label="Sound"></button>
     </header>
 
@@ -41,11 +43,11 @@
 
     <div class="tc-bar" id="bar">
       <!-- on a computer: the keys, always on show -->
-      <div class="tc-keys"><span><kbd>&larr;</kbd><kbd>&uarr;</kbd><kbd>&darr;</kbd><kbd>&rarr;</kbd> move</span><span><kbd>Space</kbd> wait a turn</span></div>
+      <div class="tc-keys"><span><kbd data-k="ArrowLeft">&larr;</kbd><kbd data-k="ArrowUp">&uarr;</kbd><kbd data-k="ArrowDown">&darr;</kbd><kbd data-k="ArrowRight">&rarr;</kbd> move</span><span><kbd data-k=" ">Space</kbd> wait a turn</span></div>
       <div class="tc-acts">
-        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop. Ctrl or Cmd Shift Z redoes it">&#8630; undo <kbd>Z</kbd></button>
-        <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start">&#8634; restart <kbd>R</kbd></button>
-        <button class="btn btn-primary tc-next" data-act="next" data-tooltip="Next level (Enter)">next level &rarr;</button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z): take back one press, or a whole loop. Ctrl or Cmd Shift Z redoes it">&#8630; undo <kbd data-k="z">Z</kbd></button>
+        <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start">&#8634; restart <kbd data-k="r">R</kbd></button>
+        <button class="btn btn-primary tc-next" data-act="next" data-tooltip="Next level (Enter)">next level <kbd data-k="Enter">Enter</kbd></button>
       </div>
       <div class="tc-pad">
         <button class="btn" data-act="up" data-tooltip="Move up (↑ or W): pushes anyone in the way, if there's room behind them">&#9650;</button>
@@ -121,6 +123,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1798005348"></script>
+  <script type="module" src="main.js?v=1798006143"></script>
 </body>
 </html>
