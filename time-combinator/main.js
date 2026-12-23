@@ -509,8 +509,7 @@ function showStep(before, after, sim) {
     m.path = back ? [at, B] : [at, ...p.rest, A, B].filter((q, i, l) => !i || D(q, l[i - 1]) > .001);
   }
   if (!S.replay) lastAct = now;
-  if (trip && S.replay) S.replay.t0 = now + TRIP_MS - REPLAY_TURN; // turn 0 lasts as long as the trip
-  S.anim = { moves, crates, t0: now, dur, rolling, trip, lap: lap && (trip || moves.some((m) => m.into)) ? before.t + 1 : 0, before: wrap ? null : before };
+  S.anim = { moves, crates, t0: now, dur, rolling, trip, lap, before: wrap ? null : before };
   // the light starts as the wheel touches the edge of the plate, and the door is up before the next step
   const c0 = wrap ? 0 : rolling ? .5 : .38; S.beat = { on: now + dur * c0, fill: dur * (rolling ? .14 : .2), open: dur * (rolling ? .2 : .3), end: now + dur * .88 };
   if (sim) stepSounds(before, after, lap);
@@ -911,15 +910,8 @@ function along(path, e) {
   return [...path.at(-1), []];
 }
 const REPLAY_TURN = 300;
-// the turn someone's step into a portal ends on, while they're on their way in and the loop hasn't come round yet
-const goingIn = () => (S.anim?.lap && performance.now() - S.anim.t0 < S.anim.dur / 2 ? S.anim.lap : 0);
-// The replay's last turn. When the last thing that happens is someone stepping into a portal, the
-// frame after that step (portal sealed, nobody there) is the same moment as t=0 coming round again:
-// skip it so the loop is seamless. Not when someone reaches the exit on that same turn: that has to be seen
-function loopEnd(sim) {
-  const end = sim.frames.length - 1;
-  return end > 0 && sim.copies.some((c) => c.gone === end) && !sim.copies.some((c) => c.goal === end) ? end - 1 : end;
-}
+// The replay's last turn. It's played out like any other, whoever goes in or out on it, and then it cuts to t=0 (Mike)
+const loopEnd = (sim) => sim.frames.length - 1;
 // the replay picks up from the turn on screen (Mike), then goes round from t=0
 function startReplay() {
   // from the skipped frame (someone just went into a portal) the next moment is t=0
@@ -995,7 +987,7 @@ function render() {
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
   // on your way in for the first time: you're not in there yet
   // (in the replay they've been in there since t=0, so they just become the one inside)
-  const tripTo = (i) => k < .5 && !S.replay && !!S.anim?.moves.some((m) => m.trip && m.to === i);
+  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -1048,7 +1040,7 @@ function render() {
       if (pts.length > 1) lines.push(() => future(ctx, s, pts, set.filter((q) => q[1] * L.w + q[0] !== c.pos), (age) => colorAt(0, age), f.copies.filter((q) => q !== c && q.here).map(whereNow), K.future.off));
     }
   }
-  wallClock(ctx, L, s, goingIn() || turn); // it cuts straight to the turn, back to t=0 too (Mike)
+  wallClock(ctx, L, s, turn); // it cuts straight to the turn, back to t=0 too (Mike)
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
   for (const line of lines) line();
@@ -1217,13 +1209,13 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
       const w = z * markWidth(d.kind), x = xs[i] - w / 2; ctx.globalAlpha = lit(d); mark(ctx, x, up - z / 2, z, d.kind, d.col);
       signs.push({ x0: x, x1: x + w, y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
     });
-    // where you waited, the bar is a dark screen like your face, with a Z in the middle of every turn, or as many as fit
-    const zw = th - 4;
+    // where you waited, the bar is a dark screen like your face, with a Z in the middle of every turn
+    const all1 = X(1) - X(0) >= th - 4 + 2.5; // a Z per turn if they fit in this timeline; if not, one in the middle, so nobody counts them
     for (const d of all[c.k].waits) {
       const to = Math.min(d.to, upTo); if (d.t > to) continue;
-      const a = X(d.t - 1), b = X(to), n = Math.min(to - d.t + 1, Math.floor((b - a) / (zw + 2.5))) || 1, now = X(head), box = (x0, x1, k) => { if (x1 <= x0) return; ctx.save(); ctx.globalAlpha = k; ctx.beginPath(); ctx.rect(x0, y - th, x1 - x0, th * 2); ctx.clip();
+      const a = X(d.t - 1), b = X(to), n = all1 ? to - d.t + 1 : 1, zw = Math.min(th - 4, b - a - 3.5), now = X(head), box = (x0, x1, k) => { if (x1 <= x0) return; ctx.save(); ctx.globalAlpha = k; ctx.beginPath(); ctx.rect(x0, y - th, x1 - x0, th * 2); ctx.clip();
         ctx.fillStyle = K.robot.face; rr(ctx, a + .75, y - th / 2 + 1.25, b - a - 1.5, th - 2.5, 2); ctx.fill();
-        for (let i = 0; i < n; i++) mark(ctx, a + (b - a) * (i + .5) / n - zw / 2, y - zw / 2, zw, "wait"); ctx.restore(); };
+        if (zw > 2.5) for (let i = 0; i < n; i++) mark(ctx, a + (b - a) * (i + .5) / n - zw / 2, y - zw / 2, zw, "wait"); ctx.restore(); };
       box(a - 1, Math.min(b, now), 1); box(Math.max(a, now), b + 1, .5);
       signs.push({ x0: X(d.t - 1), x1: X(to), y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
     }
@@ -1281,8 +1273,7 @@ function drawTimeline(sim, turn, nowT) {
   const last = scale.last;
   if (S.anim && S.anim !== scale.anim) { scale.anim = S.anim; scale.from = scale.head; }
   const tk = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1; scale.head = scale.from + (turn - scale.from) * (S.anim?.rolling ? tk : 1 - (1 - tk) * (1 - tk)); if (!S.anim) scale.head = turn;
-  // going round: on to the very end while whoever is last goes in, then a cut back to the start (Mike)
-  if (S.anim && turn < scale.from && S.anim.lap != null) scale.head = goingIn() ? scale.from + (goingIn() - scale.from) * tk * 2 : turn;
+  if (S.anim?.lap) scale.head = turn; // back at the start: a cut (Mike)
   const X = (t) => lab + (t / last) * (W - lab - rightPad);
   
   const laneTop = top, laneBot = top + rows * rowH, px = X(scale.head);
