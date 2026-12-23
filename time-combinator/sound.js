@@ -198,6 +198,13 @@ Object.assign(themes.glass, {
   // echo, rising going in and falling coming back out at t=0
   portal: () => mystic([523, 659, 831, 1047], 0),
   back: () => mystic([1047, 831, 659, 523], 0, 0.97),
+  // picking something up: one short, dry "chk", like gear snapping into place (Mike). A bright grainy
+  // burst with a small latch click and a little weight, all landing together
+  key: () => {
+    noise(0.05, { freq: 3400, freq1: 1700, q: 0.8, vol: 0.32 });
+    tone(1450, 900, 0.018, { type: "square", vol: 0.03, attack: 0.0005 });
+    tone(290, 170, 0.045, { type: "triangle", vol: 0.13, attack: 0.001 });
+  },
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
