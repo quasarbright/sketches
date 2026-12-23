@@ -16,14 +16,16 @@ export function digits(c, str, x, y, h, on, off) {
   [...str].forEach((ch, n) => { const X = x - W / 2 + n * (w + gap), Y = y - h / 2; if (ch === "=") { c.strokeStyle = on; for (const k of [.36, .68]) { c.beginPath(); c.moveTo(X + i, Y + h * k); c.lineTo(X + w - i, Y + h * k); c.stroke(); } return; } for (const pass of off && !/[t=]/.test(ch) ? [0, 1] : [1]) for (const k of "abcdefg") { const lit = BARS[ch]?.includes(k); if (!!pass !== !!lit) continue; const [p, q, u, v] = at[k]; c.strokeStyle = pass ? on : off; c.beginPath(); c.moveTo(X + p, Y + q); c.lineTo(X + u, Y + v); c.stroke(); } });
 }
 // how you tell which robot is yours: ?you= any of beam, face, lamp, arrow (joined by commas), or outline
-export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam,face").split(","));
-const WARM = "#ffd76a";
+export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam").split(","));
+const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
 function antenna(c, o) {
-  const t = performance.now() / 1000, y = o.batts > 0 ? -.4 : -.05; if (YOU.has("lamp")) R(c, .475, y, .05, .14, .02, "#3d4a5f");
+  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09; if (YOU.has("lamp")) R(c, .475, y, .05, .14, .02, "#3d4a5f");
   if (YOU.has("lamp")) {
-    const k = .8 + Math.sin(t * 4) * .2, g = c.createRadialGradient(.5, y, .02, .5, y, .46); g.addColorStop(0, WARM); g.addColorStop(1, WARM + "00");
-    c.save(); c.globalAlpha *= .75 * k; c.fillStyle = g; c.fillRect(0, y - .5, 1, 1); c.restore(); O(c, .5, y, .15, .15, "#141b2c"); O(c, .5, y, .115, .115, WARM); O(c, .465, y - .035, .042, .042, "#fff");
+    // a hot little bulb with a tight bloom: bright right at the glass, gone before it reaches the floor
+    const k = .92 + Math.sin(t * 3) * .08, bloom = (r, a, f) => { const g = c.createRadialGradient(.5, y, 0, .5, y, r); g.addColorStop(0, `rgba(${f},${a})`); g.addColorStop(.3, `rgba(${f},${a * .62})`); g.addColorStop(.62, `rgba(${f},${a * .18})`); g.addColorStop(1, `rgba(${f},0)`); c.fillStyle = g; c.fillRect(.5 - r, y - r, r * 2, r * 2); };
+    c.save(); c.globalAlpha *= k; if (NIGHT) c.globalCompositeOperation = "lighter"; bloom(.52, NIGHT ? .75 : .95, NIGHT ? "255,176,60" : "255,170,20"); bloom(.27, .9, NIGHT ? "255,214,130" : "255,190,50"); c.restore();
+    O(c, .5, y, .118, .118, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, y, .09, .09, "#ffe9a8"); O(c, .5, y, .055, .055, "#fff");
   }
   if (YOU.has("arrow")) {
     const b = Math.sin(t * 4.5) * .035, Y = (o.batts > 0 ? -.42 : -.17) + b; c.lineJoin = "round";
