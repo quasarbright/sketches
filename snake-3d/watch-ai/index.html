@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>3D Snake: Watch the AI</title>
+  <meta name="theme-color" content="#0f141c" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <meta name="description" content="An AI plays 3D Snake until its tail fills the room" />
+  <link rel="stylesheet" href="../../shared/cohesion.css" />
+  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js" } }</script>
+  <script type="module" src="../../shared/cohesion.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Outfit:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <canvas id="scene" aria-label="the AI playing"></canvas>
+  <div class="k-play">
+    <a class="k-btn is-round w-back" href="../" aria-label="back to the game" title="back to the game"><svg class="k-ico" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></a>
+    <div class="k-pill">
+      <div class="k-stat is-main"><span>Eggs</span><b id="score">0</b></div>
+      <div class="k-stat"><span>Room filled</span><b id="full">0%</b></div>
+    </div>
+  </div>
+  <p class="k-hint w-note" id="note" hidden></p>
+  <div class="w-bar" id="bar">
+    <div class="w-views" role="group" aria-label="view">
+      <button id="third" title="see the whole room (V)">Outside</button>
+      <button id="first" title="see through the snake's eyes (V)">Snake's eyes</button>
+    </div>
+    <div class="w-row">
+      <button class="k-btn is-round" id="pauseBtn"><svg class="k-ico" viewBox="0 0 24 24" id="pauseIco"></svg></button>
+      <label class="k-slider" title="how fast the game plays"><span>Speed</span><input type="range" id="speed" min="0" max="100" step="1"><output id="times"></output></label>
+    </div>
+  </div>
+  <div class="k-screen is-over" id="over" hidden>
+    <div class="k-card">
+      <h2 class="k-title" id="overTitle">Out of Room</h2>
+      <p class="k-why" id="why"></p>
+      <div class="k-results"><div class="k-stat is-main"><span>Eggs</span><b id="overScore"></b></div></div>
+      <button class="k-btn is-green" id="againBtn">Watch Another</button>
+    </div>
+  </div>
+  <mike-footer overlay></mike-footer>
+  <script type="module" src="main.mjs"></script>
+</body>
+</html>

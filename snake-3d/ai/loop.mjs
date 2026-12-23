@@ -54,7 +54,7 @@ export class LoopAI {
     this.stats = { routes: 0, tried: 0, ticks: 0 };
     this.lastTry = -99; this.traveled = 0; this.ticked = 0; this.score = g.score;
     this.syncBody();
-    this.start();
+    if (options.path) this.F = options.path.map((p) => [...p]); else this.start(); // path: carry on a saved game
     for (let i = 0; i < this.o.pregrow; i++) this.relax();
   }
 

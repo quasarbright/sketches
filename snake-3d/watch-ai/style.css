@@ -1,0 +1,22 @@
+/* on top of the game's own style.css */
+#scene { cursor: grab; }
+#scene:active { cursor: grabbing; }
+.is-first #scene { cursor: default; }
+.is-first mike-footer { display: none !important; } /* the snake passes right behind it */
+.w-back { position: absolute; left: 16px; top: max(16px, env(safe-area-inset-top)); pointer-events: auto; }
+.w-note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: max-content; max-width: 80vw; }
+.w-bar {
+  position: absolute; left: 50%; top: calc(var(--app-h, 100dvh) - 48px); transform: translate(-50%, -100%);
+  display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px);
+}
+.w-row { display: flex; align-items: center; gap: 12px; }
+.w-views { display: flex; height: 44px; box-sizing: border-box; padding: 4px; border-radius: 22px; background: var(--panel); box-shadow: 0 4px 0 #080c12, 0 8px 18px rgba(0,0,0,.35); }
+.w-views button { font: 700 .9rem var(--font-ui); color: var(--muted); background: none; border: 0; border-radius: 18px; padding: 0 16px; cursor: pointer; white-space: nowrap; }
+.w-views button:hover { color: var(--text); }
+.w-views button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
+.w-views button:focus-visible { outline: 3px solid var(--accent-hi); outline-offset: 2px; }
+.w-bar output { min-width: 2.6em; text-align: right; font: 800 .95rem var(--font-ui); font-variant-numeric: tabular-nums; }
+.k-stat b { white-space: nowrap; }
+@media (max-width: 640px) { .w-bar { flex-direction: column; } }
+@media (min-width: 1900px) and (min-height: 1000px) { .w-bar { zoom: 1.4; top: calc(var(--app-h, 100dvh) / 1.4 - 48px); } }
+body.is-done .w-bar { display: none; }
