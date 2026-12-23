@@ -6,7 +6,8 @@ export const fogColor = 0xe9d3a4;
 export const hemi = [0xbfe0dc, 0xb98a58, 1.55];
 export const sun = [0xffd9a0, 3.1];
 export const sunDir = [0.8, 0.62, 0.5];
-export const rayColor = 0xd8301c;
+export const rayColor = 0x1b2447;
+export const rounds = []; // round posts you slide around
 export const start = [0, 0, 16];
 
 export const glsl = NOISE + /* glsl */`
@@ -131,13 +132,13 @@ export function build(ctx) {
   const post = [box(0.62, 0.14, 0.62, TRAV2, 0, 0, 0, 0.2), box(0.5, 0.56, 0.5, TRAV, 0, 0.14, 0, 0.2),
     box(0.62, 0.1, 0.62, 0xf6ead0, 0, 0.7, 0, 0.2), ball(0.33, 0xf2e4c8, 0, 1.1, 0)];
   const posts = [];
-  for (let z = 8; z > -88; z -= 6) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); solid(x - 0.3, x + 0.3, 0, 1.35, z - 0.3, z + 0.3); }
+  for (let z = 8; z > -88; z -= 6) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); rounds.push({ x, z, r: 0.33, h: 1.4 }); }
   K.add(post, plain, posts);
 
   // the red ball in the middle
-  K.add([box(1.1, 0.16, 1.1, TRAV2, 0, 0, 5, 0.2), box(0.76, 0.72, 0.76, TRAV, 0, 0.16, 5, 0.2), box(0.96, 0.12, 0.96, 0xf6ead0, 0, 0.88, 5, 0.2)], plain);
-  K.add([ball(0.5, 0xd8402a, 0, 1.49, 5, 64)], plain);
-  solid(-0.5, 0.5, 0, 1.99, 4.5, 5.5);
+  K.add([box(1.1, 0.16, 1.1, TRAV2, 0, 0, 7, 0.2), box(0.76, 0.82, 0.76, TRAV, 0, 0.16, 7, 0.2), box(0.96, 0.12, 0.96, 0xf6ead0, 0, 0.98, 7, 0.2)], plain);
+  K.add([ball(0.42, 0xd8402a, 0, 1.5, 7, 64)], plain);
+  rounds.push({ x: 0, z: 7, r: 0.55, h: 1.9 });
 
   // the round temple at the end
   {

@@ -63,13 +63,15 @@
     .a .title { left: var(--in); top: 26px; } .a .pv-hint { left: var(--in); top: 76px; }
     .a .formula { left: var(--in); bottom: 112px; width: min(560px, 46vw); }
     .a .formula .pv-field { width: 400px; max-width: 100%; } .a #fRow:has(.axis2:not([hidden])) { display: flex; gap: 28px; } .a #fRow:has(.axis2:not([hidden])) .pv-field { width: auto; } .a #fRow:has(.axis2:not([hidden])) :is(.pv-fz, input) { font-size: 20px; }
-    .a .rows { right: var(--in); bottom: 112px; width: 520px; display: flex; gap: 28px; align-items: end; }
+    .a .rows { right: var(--in); bottom: 112px; width: 580px; display: flex; gap: 28px; align-items: end; }
     .a .rows > div { flex: 1; margin: 0; } .a #sphereRows { display: flex; gap: 28px; } .a #sphereRows > div { flex: 1; margin: 0; }
     .a .pv-chips { left: var(--in); right: var(--in); bottom: 48px; display: flex; justify-content: space-between; align-items: center; height: 40px; border-top: 1px solid rgba(255,255,255,.35); }
-    .a .pv-chip { height: 40px; position: relative; font-size: 16px; }
+    .a .pv-chip svg { width: 27px; height: 16px; flex: none; opacity: .85; }
+    .a .pv-chip { height: 40px; display: flex; align-items: center; gap: 8px; position: relative; font-size: 16px; }
     .a .pv-chip.is-on::before { content: ""; position: absolute; left: 0; right: 0; top: -2px; height: 3px; background: #fff; }
     .a .side { right: var(--in); top: 80px; width: 280px; height: 158px; } .a .pv-bar { right: var(--in); top: 26px; }
 
+    @media (max-width: 1300px) { .a .pv-chip svg { display: none; } }
     /* B: the lenses are a list down the left, each with the shape of its rays */
     .b .shade { background: linear-gradient(to right, rgba(12,12,30,.84), rgba(12,12,30,.66) 270px, rgba(12,12,30,.3) 400px, transparent 520px), linear-gradient(to bottom, rgba(12,12,30,.4), transparent 110px), linear-gradient(to top, rgba(12,12,30,.6), transparent 90px); }
     .b .title { left: var(--in); top: 32px; font-size: 40px; } .b .pv-hint { left: 50%; transform: translateX(-50%); bottom: 42px; text-shadow: 0 1px 6px rgba(0,0,0,.7); }
