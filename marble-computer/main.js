@@ -5,7 +5,7 @@ import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
-import { beatSounds, sound, ring, rolling, rollers, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
+import { beatSounds, sound, ring, rolling, rollers, setFloor, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
 import { ROOMS } from "./rooms.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
@@ -121,11 +121,11 @@ function glideTo(set) {
   glide = { from, to, start: performance.now() };
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
-const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : doc === "gym" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
+const home = () => Object.assign(rig, ["adder", "multiplier", "marble-counter", "marble-adder"].includes(doc) ? { yaw: 0, pitch: 0.5 } : doc === "gym" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
 // It starts low enough and far enough back that the first look shows where the machine is.
 const start = () => { home(); fit(); if (doc === "gym") return; Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
 let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
-function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); glideTo(start); dirty = true; showRooms(); }
+function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); setFloor(ROOMS[r].floor); glideTo(start); dirty = true; showRooms(); }
 function showRooms(open = !$("#rooms").hidden) {
   $("#rooms").hidden = !open; $('[data-act="rooms"]').classList.toggle("is-active", open); $('[data-act="rooms"]').setAttribute("aria-expanded", open);
   for (const b of document.querySelectorAll("[data-room]")) { b.classList.toggle("is-active", b.dataset.room === place); b.setAttribute("aria-checked", b.dataset.room === place); }
@@ -333,7 +333,7 @@ function startSelect(e) {
       if (!moved) {
         region = null;
         const id = h.part?.id;
-        if (h.part?.kind === "switch" && !add && !sub) { press(id); selected = new Set(); refresh(); return inspect(); }
+        if (clickable(h.part) && !add && !sub) { press(id); selected = new Set(); refresh(); return inspect(); }
         if (add || sub) { if (id) { selected = new Set(selected); if (!selected.delete(id) && add) selected.add(id); } }
         else { selected = new Set(id ? [id] : []); if (h.part?.kind === "note") ring(h.part.pitch); }
       } else if (!selected.size) region = null;
@@ -739,10 +739,14 @@ function escape() {
 function press(id) {
   if (sim.done) t = 1;
   sim.press(id); sound("switch"); dirty = true;
-  if (!playing) toast("Paused. Its cord waits until you press play");
+  if (!playing) toast(design.parts.get(id).kind === "source" ? "Paused. Its marble waits until you press play" : "Paused. Its cord waits until you press play");
 }
-// a machine with switches is never over: it waits for the next one
-const ended = () => { if (!sim.done) return false; for (const p of design.parts.values()) if (p.kind === "switch") return false; return true; };
+// A switch, or a source that drops a marble when it's told to and has no cord to tell it. Clicking one works it.
+const clickable = (p) => p?.kind === "switch" || (p?.kind === "source" && p.every === "cord" && !design.cords.some((c) => c.includes(p.id)));
+// a machine with something to click is never over: it waits for the next click
+const ended = () => { if (!sim.done) return false; for (const p of design.parts.values()) if (clickable(p)) return false; return true; };
+// some examples start by clicking a few things themselves
+const first = () => { const x = EXAMPLES.find((q) => q.id === doc); if (x?.first && history.now === x.json) for (const id of x.first(design)) sim.press(id); };
 function flip(id) {
   const d = E.clone(design), p = d.parts.get(id);
   p.dir = opposite(p.dir);
@@ -848,11 +852,11 @@ function inspect() {
   if (p?.kind === "lamp") s += `<div class="mc-field"><span>Starts</span><div class="mc-seg">${[["", "Off"], ["1", "On"]].map(([k, n]) => `<button data-lit="${k}" class="${!!p.on === !!k ? "is-active" : ""}">${n}</button>`).join("")}</div></div>`;
   if (p?.kind === "source") {
     const mode = typeof p.every === "number" ? "every" : p.every;
-    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ["cord", "On cord"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
+    s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ["cord", "When told"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
     if (mode === "every") s += `<div class="mc-step">Every ${ico("less", "minus", "Fewer", "")}<b>${p.every}</b>${ico("more", "plus", "More", "")} beats</div>`;
     s += `</div>`;
     if (mode === "once") s += `<p>One marble at the start. A cord drops more.</p>`;
-    if (mode === "cord") s += `<p>Only when its cord is pulled, by a marble or a switch.</p>`;
+    if (mode === "cord") s += `<p>${clickable(p) ? "Each time you click it. If you tie a cord to it, the cord does it instead." : "Each time its cord is pulled, by a marble or a switch."}</p>`;
   }
   if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
   if (p?.kind === "note") {
@@ -1039,7 +1043,7 @@ function open(id) {
   selected = new Set(); region = null; pasting = null; shown = null; load = null; tool = "select";
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
-  refresh(); showButtons(); inspect(); buttons(); restart();
+  refresh(); showButtons(); inspect(); buttons(); restart(); first();
   glideTo(start);
 }
 const held = new Set(), modal = () => document.querySelector(".cohesion-modal-backdrop");
@@ -1109,7 +1113,7 @@ function pictures() {
   renderer.setClearColor(FLOOR.far, 1);
 }
 
-let last = 0, hz = 60, rolled = 0;
+let last = 0, hz = 60, rolled = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
@@ -1117,7 +1121,7 @@ function frame(now) {
   // raw frame times wobble, so a frame near the usual length counts as exactly the usual length
   if (dt > 0) hz += (1 / dt - hz) * 0.03;
   const step = Math.abs(dt * hz - 1) < 0.35 ? 1 / hz : dt;
-  if (modal()) { if (rolled) rolling(rolled = 0); return; }
+  if (modal()) { if (rolled) { rolling({}); rolled = false; } return; }
   fly(Math.min(0.05, step));
   if (glide) {
     const u = Math.min(1, (now - glide.start) / 380), k = 1 - (1 - u) ** 3, { from, to } = glide;
@@ -1138,8 +1142,8 @@ function frame(now) {
     } else stepping = false;
   }
   if (backing) { t -= step * Math.min(speed, 8); if (t <= 0) wentBack(); dirty = true; }
-  const rolls = (playing || stepping) && !sim.done ? rollers(sim) : 0;
-  if (rolls || rolled) { rolling(rolls, speed / 8, Math.min(1, 26 / rig.dist)); rolled = rolls; }
+  const rolls = (playing || stepping) && !sim.done;
+  if (rolls || rolled) { rolling(rolls ? rollers(sim) : {}, speed / 8, Math.min(1, 26 / rig.dist)); rolled = rolls; }
   if (hoverSoon) { hoverSoon = false; hover(); }
   if (!dirty) return;
   dirty = false;
@@ -1159,9 +1163,9 @@ await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new P
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer, { room: place }); showRooms(false);
-let first = null;
-try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
+world = new World(renderer, { room: place }); setFloor(ROOMS[place].floor); showRooms(false);
+let linked = null;
+try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) linked = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
 doc = [...EXAMPLES, SHARED].find((x) => x.id === store.get("open"))?.id;
 if (!doc) {
@@ -1170,16 +1174,16 @@ if (!doc) {
   doc = !old || old === EMPTY_JSON ? "counter" : EXAMPLES.find((x) => x.json === old)?.id ?? EXAMPLES.find((x) => alike(old, x))?.id ?? "yours";
   if (old && old !== EMPTY_JSON) { histories[doc] = new E.History(old); save(); }
 }
-if (first && first !== EMPTY_JSON) {
+if (linked && linked !== EMPTY_JSON) {
   // a link opens beside your own machines. Undo goes back to the last one that was opened.
-  doc = EXAMPLES.find((x) => historyOf(x.id).now === first)?.id ?? "shared";
-  if (doc === "shared") { if (historyOf(doc).now === EMPTY_JSON) histories[doc] = new E.History(first); else historyOf(doc).push(first); save(); }
+  doc = EXAMPLES.find((x) => historyOf(x.id).now === linked)?.id ?? "shared";
+  if (doc === "shared") { if (historyOf(doc).now === EMPTY_JSON) histories[doc] = new E.History(linked); else historyOf(doc).push(linked); save(); }
 }
 store.set("open", doc);
 history = historyOf(doc);
 design = Design.from(JSON.parse(history.now));
 sim = new Sim(design);
-resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); inspect();
+resize(); start(); setSpeed(8); setLevel(null); buttons(); showButtons(); showMute(); restart(); first(); inspect();
 requestAnimationFrame(frame);
 
 // for tests

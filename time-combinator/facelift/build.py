@@ -11,7 +11,9 @@ def sub(a, b, n=1):
     m = m.replace(a, b) if n == 0 else m.replace(a, b, n)
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
-sounds = lambda t: t.replace("`sounds/", "`../sounds/")
+sounds = lambda t: t
+(here / "sounds").mkdir(exist_ok=True)
+for f in subprocess.check_output(["git", "ls-tree", "-r", "--name-only", f"{REV}:time-combinator/sounds"], cwd=here, text=True).split(): (here / "sounds" / f).write_bytes(subprocess.check_output(["git", "show", f"{REV}:time-combinator/sounds/{f}"], cwd=here))
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
 sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
@@ -202,10 +204,34 @@ const aged = (c) => {
 for a, z in [("hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0))", "hueOf(aged(o.who))"), ("hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face,", "who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face,"), ("hueOf(lifeOffset(c.k) + (here?.local ?? 0))", "hueOf(here ? aged(here) : lifeOffset(c.k))"), ("const col = colorAt(c.k, here?.local ?? 0);", "const col = here ? hueColor(aged(here)) : colorAt(c.k, 0);"), ("fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local),", "fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)),"), ('batts: 0, noShadow: true });', 'batts: 0, noShadow: true, icon: true });')]:
     sub(a, z)
 sub("power: g?.power?.[i]", "stood: onTile.has(i), power: g?.power?.[i]")
+# ?view=tilt or iso: the look test in 3D (view3d.js). What stands up is left out of the flat board and handed over instead
+sub('const board = $("board"), bctx = board.getContext("2d");', """const board = $("board"), bctx = board.getContext("2d");
+let view3 = null, up3 = null; // up3: what stands up this frame, while the 3D view is on
+if (["tilt", "iso"].includes(new URLSearchParams(location.search).get("view"))) import("./view3d.js").then((m) => { view3 = m.make(board); window.__view3 = view3; });""")
+sub('function drawTile(ctx, type, x, y, s, o = {}) {\n', """function drawTile(ctx, type, x, y, s, o = {}) {
+  if (up3 && ctx === bctx) {
+    if (["door", "doortop", "crate", "goal", "plate"].includes(type)) return;
+    if (type === "battery" || type === "key") { up3.loose.push({ x: x / s, y: y / s, type, n: o.power, max: battCap(S.L) }); return; }
+    if (type === "portal" && o.who) { up3.robots.push({ k: "in" + o.who.k, x: x / s, y: y / s, face: "down", show: chest(o.who), hue: hueOf(aged(o.who)), dim: true }); o = { ...o, who: null }; }
+  }
+""")
+sub('  const Z = STAND.size;', """  if (up3 && ctx === bctx) { up3.robots.push({ k: c.k + (o.leaving ? "out" : ""), x: px / s, y: py / s, face: c.face, show: chest(c), hue: hueOf(aged(c)), live: o.live, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) }); return; }
+  const Z = STAND.size;""")
+sub('  drawWorld(L, s);\n', """  up3 = view3 && !S.editing ? { loose: [], robots: [], tags: [], crates: [] } : null; view3?.show(!!up3);
+  if (up3) { if (worldKey !== "3d") { worldKey = "3d"; const w = $("world"); w.width = w.height = 1; document.body.style.background = K.page; } } else drawWorld(L, s);
+""")
+sub('  light();\n', '  if (!up3) light();\n'); sub('  light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab") wallClock(', '  if (!up3) light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab" && !up3) wallClock(')
+sub('stands.push([y + .95, () => drawTile(ctx, "crate"', 'if (up3) up3.crates.push([x, y]); else stands.push([y + .95, () => drawTile(ctx, "crate"')
+sub('L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(', 'L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(')
+sub('  if (doorTop) L.tiles.forEach(', '  if (doorTop && !up3) L.tiles.forEach(')
+sub('  // the editor: a see-through ghost of the tool', '  if (up3) view3.draw({ L, wires: wiresOf(L), ...up3, pressed: (i) => onTile.has(i) || crateOn.has(i), lift: (i) => lifts.v[i]?.k ?? 0, clock: Math.round(watch.shown), back: $("clock").classList.contains("back") });\n  // the editor: a see-through ghost of the tool')
+# ?level=<id> opens that level
+m += '\n{ const lv = LEVELS.find((l) => l.id === new URLSearchParams(location.search).get("level")); if (lv) playLevel(lv); }\n'
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
 h = h.replace('href="favicon', 'href="../favicon').replace('../shared/', '../../shared/').replace('href="style.css"', 'href="style.css" />\n  <link rel="stylesheet" href="look.css"')
 h = h.replace('family=Space+Grotesk:wght@400;600;700&', 'family=Space+Grotesk:wght@400;600;700&family=Outfit:wght@400;600;700;800&family=Fredoka:wght@400;500;600;700&family=Bricolage+Grotesque:wght@400;600;700;800&')
 h = h.replace('<body>', '<body>\n  <canvas id="world" aria-hidden="true"></canvas>').replace('<title>Time Combinator</title>', '<title>Time Combinator facelift mock</title>\n  <meta name="robots" content="noindex" />')
+h = h.replace('<meta charset="utf-8" />', '<meta charset="utf-8" />\n  <script type="importmap">{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js", "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/" } }</script>', 1)
 (here / "index.html").write_text(h)

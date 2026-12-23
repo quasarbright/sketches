@@ -41,16 +41,15 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
 // every sound below is scaled by this, to sit about as loud as Minesweeper
 const LOUD = 3.5;
-// the generated pickups in sounds/, decoded once and kept (a buffer outlives any one context)
-export const PICKUPS = { b: "Mag click", c: "Latch, two-part", a: "Metal snap", d: "Battery in a holder", e: "Carabiner" };
+// the generated sounds in sounds/, decoded once and kept (a buffer outlives any one context)
 const buffers = {};
 function load(id) {
   const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   return (buffers[id] ??= fetch(new URL(`sounds/chk-${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
 }
-export function getPickup() { const p = new URLSearchParams(location.search).get("pickup") || localStorage.getItem("tc:pickup"); return PICKUPS[p] ? p : "b"; }
-export function setPickup(id) { localStorage.setItem("tc:pickup", id); }
-load(getPickup());
+const PICKUP = "e"; // the carabiner (Mike's pick)
+localStorage.removeItem("tc:pickup"); // from when there were five to try
+load(PICKUP);
 export function sample(id, vol) {
   const play = (b) => { const a = ctx(); if (!a || muted || !b) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = b; g.gain.value = vol; src.connect(g); g.connect(master); src.start(); };
   const p = load(id); if (p.ready) play(p.ready); else p.then(play);
@@ -213,8 +212,8 @@ Object.assign(themes.glass, {
   portal: () => mystic([523, 659, 831, 1047], 0),
   back: () => mystic([1047, 831, 659, 523], 0, 0.97),
   // picking something up: one short, dry "chk". Two made by hand sounded wrong to Mike (the second
-  // "like a compressed airburst"), so these are generated and trimmed; the soundboard picks between them
-  key: () => sample(getPickup(), 0.8),
+  // "like a compressed airburst"), so this one is generated and trimmed
+  key: () => sample(PICKUP, 0.8),
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };

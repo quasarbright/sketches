@@ -9,6 +9,7 @@ import { ballAt, FADE } from "./lawn.js";
 import { noteName } from "./sound.js";
 import { bloom } from "./bloom.js";
 import { ROOMS } from "./rooms.js";
+import { addJar, INSIDE, UP } from "./jar.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
@@ -146,21 +147,7 @@ const SHAPES = {
     const c = COLORS.pad;
     return [box(-G, 0, -G, G, 0.12, G, dark(c, 0.8)), box(-0.18, 0.12, -0.18, 0.18, 0.2, 0.18, "#2b3340")];
   },
-  // a jar of marbles, shut at the top, that lets them out of the bottom. The glass is added in `build`.
-  source(legs) {
-    const c = COLORS.source, w = dark(c, 0.8), brass = "#c99a3c", y = legs ? 0.52 : 0.36, out = [];
-    out.push(round(0.45, 0.12, 0.83, 0.92, c), round(0.36, 0.12, 0.92, 0.985, w), can(0.385, 0.385, 0.8, 0.835, brass));   // the lid
-    out.push(round(0.45, 0.12, y, y + 0.1, c), can(0.385, 0.385, y + 0.1, y + 0.135, brass));
-    if (legs) for (const s of [-1, 1]) out.push(...feet(s, 0.54, w));
-    else out.push(can(0.27, 0.36, 0.05, y, w), can(0.285, 0.285, 0.03, 0.1, brass), can(0.225, 0.225, 0.028, 0.05, "#07090d"));   // the spout
-    const colors = ["#1450c8", "#e8432e", "#f5a21c", "#8fd43a", "#f0318f", "#7b3fe0", "#38b6ff", "#f7f2e6", "#12a596"], r = legs ? 0.085 : 0.1;
-    let n = 0;
-    for (const [k, h] of (legs ? [[7, 0], [6, 0.13]] : [[7, 0], [6, 0.155], [5, 0.29]])) for (let i = 0; i < k; i++) {
-      const a = ((i + h * 4) / k) * 2 * Math.PI, far = k === 5 ? 0.17 : 0.25;
-      out.push(paintGeo(new THREE.SphereGeometry(r, 14, 10).translate(far * Math.cos(a), y + 0.13 + r * 0.6 + h * (legs ? 0.9 : 0.8), far * Math.sin(a)), colors[(n++ * 4 + k) % colors.length]));
-    }
-    return out;
-  },
+  source: () => [box(-0.2, 0.3, -0.2, 0.2, 0.32, 0.2, "#000")],   // never seen: the jar is in jar.js
   tally(legs) {
     const c = COLORS.tally, w = dark(c, 0.8), out = [];
     for (const s of [-1, 1]) {
@@ -275,7 +262,6 @@ function glass(id) {
   return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.15 }));
 }
 const envs = new WeakMap();
-const glassMat = new THREE.MeshPhysicalMaterial({ color: "#dff2f5", transparent: true, opacity: 0.2, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6, depthWrite: false });
 const bulbGeo = new THREE.SphereGeometry(0.33, 28, 20);
 // A cord fills up with pink from one end: `fill` is how far it has got, from the end `back` says, and
 // `heat` how pink that part is. While `only` is on, just the glowing part is drawn, for the bloom.
@@ -316,7 +302,6 @@ export class World {
     this.matFaint = this.mat.clone(); Object.assign(this.matFaint, { transparent: true, opacity: 0.13, depthWrite: false });
     this.matBad = this.mat.clone(); this.matBad.emissive.set("#ff2c3c"); this.matBad.emissiveIntensity = 0.75;
 
-    this.matFull = this.mat.clone(); this.matFull.color.set("#ff8a80"); this.matFull.emissive.set("#ff1f1f"); this.matFull.emissiveIntensity = 0.5;
 
     this.scene.add((this.hemi = new THREE.HemisphereLight("#dfe8ff", "#4b4038", 0.55)));
     this.sun = new THREE.DirectionalLight("#fff1dc", 2.1);
@@ -512,13 +497,11 @@ export class World {
       o.plate = add(shape("plate", () => [box(-0.25, 0, -0.25, 0.25, 0.05, 0.25, "#ffd36b"), ch()]));
     }
     if (p.kind === "source") {
-      const jar = new THREE.Mesh(shape("jar" + (legs ? "-legs" : ""), () => { const y = legs ? 0.62 : 0.46; return [paintGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.83 - y, 32, 1, true).translate(0, (0.83 + y) / 2, 0), "#fff")]; }), glassMat);
-      if (look !== "faint") { jar.layers.enable(1); turned.add(jar); o.jar = jar; }
+      body.visible = false;
+      const turn = new THREE.Group(); turned.add(turn);
+      const red = addJar(turn, { legs, glassOf: glass, look });
+      o.full = (on, shake) => { red(on && look !== "faint" && look !== "ghost"); turn.position.x = shake; };   // red while its way out is blocked, with a shudder each time it tries
     }
-    if (p.kind === "source") o.full = (on, shake) => {   // red while its way out is blocked, with a shudder each time it tries
-      if (look !== "faint" && look !== "ghost") body.material = on ? this.matFull : mat;
-      body.position.x = shake; if (o.jar) o.jar.position.x = shake;
-    };
     if (p.kind === "lift") {
       const cup = () => add(shape("cup", () => [can(0.24, 0.28, -0.055, -0.005, "#efe9da"), can(0.2, 0.2, -0.006, 0, dark("#efe9da", 0.78)), box(-0.03, -0.045, -0.37, 0.03, -0.015, 0.37, "#8c93a3")]));
       o.cup = cup();
@@ -742,7 +725,10 @@ export class World {
     this.pull(sim, t);
 
     const live = new Set();
-    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0.6, 1, t) : 1, live);
+    for (const m of sim.marbles) {
+      const at = marbleAt(sim, m, t), k = m.seg.kind === "new" ? smooth(0.45, 1, t) : 1;
+      at[1] += UP * (1 - k); this.marble(m.id, at, k ? INSIDE + (1 - INSIDE) * k : 0, live);
+    }
     for (const m of sim.sunk) this.marble(m.id, marbleAt(sim, m, t), 1 - smooth(0.25, 0.6, t), live);
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }

@@ -361,4 +361,4 @@ function museum() {
   return R;
 }
 
-export const ROOMS = { workshop: { name: "Workshop", make: workshop }, playroom: { name: "Playroom", make: playroom }, museum: { name: "Museum", make: museum } };
+export const ROOMS = { workshop: { name: "Workshop", floor: "mat", make: workshop }, playroom: { name: "Playroom", floor: "rug", make: playroom }, museum: { name: "Museum", floor: "stone", make: museum } };
