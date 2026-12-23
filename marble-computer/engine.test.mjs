@@ -1,7 +1,7 @@
 // node --test marble-computer/
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Design, Sim, EAST, SOUTH, WEST, NORTH } from "./engine.js";
+import { Design, Sim, KINDS, BLOCK, EAST, SOUTH, WEST, NORTH } from "./engine.js";
 import { counter, adder, multiplier, EXAMPLES } from "./examples.js";
 
 const kind = (d, k) => [...d.parts.values()].filter((p) => p.kind === k);
@@ -28,8 +28,8 @@ test("a gate stays put until its cord is pulled, however it's tied to the trigge
   d.add("source", 0, 9, 0, { every: 2 });
   d.add("source", 5, 9, 0, once);
   const s = new Sim(d);
-  run(s, 3);
-  assert.equal(s.lean(g), WEST);
+  run(s, 4);
+  assert.equal(s.lean(g), WEST, "a cord takes a beat");
   run(s, 1);
   assert.equal(s.lean(g), EAST); assert.equal(s.lean(lev), WEST);
 });
@@ -76,12 +76,12 @@ test("a full ring of marbles keeps turning, and marbles head on don't pass throu
 test("marbles never crowd a cell, none go missing, and a copy does exactly the same, in crowded random machines", () => {
   let seed = 7;
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally"];
+  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch"];
   for (let round = 0; round < 80; round++) {
     const d = new Design();
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 110; i++) {
       const y = rnd(6), k = kinds[rnd(kinds.length)];
-      d.add(k, rnd(6), y, rnd(6), k === "source" ? { every: 1 + rnd(4) } : k === "pad" ? { tx: rnd(7) - 3, ty: 1 + rnd(5), tz: rnd(5) - 2 } : k === "tally" || k === "trigger" ? {} : { dir: rnd(4) });
+      d.add(k, rnd(6), y, rnd(6), k === "source" ? { every: 1 + rnd(4) } : k === "pad" ? { tx: rnd(7) - 3, ty: 1 + rnd(5), tz: rnd(5) - 2 } : KINDS[k].turns ? { dir: rnd(4) } : {});
     }
     const ids = [...d.parts.keys()];
     for (let i = 0; i < 8; i++) d.toggleCord(ids[rnd(ids.length)], ids[rnd(ids.length)]);
@@ -89,13 +89,15 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
     let alive = 0;
     for (let i = 0; i < 200; i++) {
       const before = new Set(s.lawn.balls.map((b) => b.id)), born = s.nextId;
+      if (i % 9 === 0) for (const p of kind(d, "switch")) { s.press(p.id); twin.press(p.id); }
       s.step(); twin.step();
       alive += s.nextId - born - s.lawn.balls.filter((b) => !before.has(b.id)).length;
       assert.equal(s.marbles.length, alive);
       const cells = s.marbles.filter((m) => !m.fly).map((m) => [m.x, m.y, m.z].join());
       for (const c of new Set(cells)) {
         const n = cells.filter((x) => x === c).length, k = d.at(...c.split(",").map(Number))?.kind;
-        assert.ok(n <= ({ track: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
+        assert.ok(n <= ({ track: 2, plate: 2, stopper: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
+        assert.ok(!BLOCK.has(k), `inside a ${k}`);
       }
       for (const m of s.marbles) if (m.seg.kind === "roll") {
         const [dx, dy, dz] = m.seg.to.map((v, i) => v - m.seg.from[i]);
@@ -106,32 +108,56 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
   }
 });
 
-test("the counter counts, and wraps with its tally", () => {
-  const d = counter(), s = new Sim(d), levers = kind(d, "lever"), tally = kind(d, "tally")[0], seen = [];
+const shown = (sim, d) => kind(d, "lamp").reduce((n, l, i) => n + (sim.lit(l) << i), 0);
+test("the counter counts on its lamps, and wraps", () => {
+  const d = counter(), s = new Sim(d), levers = kind(d, "lever"), seen = [];
   for (let i = 0; i < 2500; i++) {
     s.step();
-    if (s.marbles[0].fly && !s.pulled.size) {
-      assert.equal(number(s, levers), s.counts.get(tally.id));
-      if (seen.at(-1) !== number(s, levers)) seen.push(number(s, levers));
+    if (s.marbles[0].fly && !s.pulls.length) {
+      assert.equal(number(s, levers), shown(s, d));
+      if (seen.at(-1) !== shown(s, d)) seen.push(shown(s, d));
     }
   }
   assert.ok(seen.length > 70);
   seen.forEach((n, i) => assert.equal(n, (i + 1) % 32));
 });
 
-test("the adder adds every pair of numbers", () => {
-  for (let a = 0; a < 8; a++) for (let b = 0; b < 8; b++) {
-    const d = adder(a, b), s = new Sim(d);
-    finish(s);
-    assert.equal(number(s, kind(d, "lever")), a + b, `${a}+${b}`);
+test("the adder adds every pair of numbers set with its switches, over and over, however fast you press go", () => {
+  const d = adder(0, 0), s = new Sim(d), sw = kind(d, "switch"), go = sw[6];
+  let a = 0, b = 0;
+  finish(s); assert.equal(shown(s, d), 0);
+  const order = Array.from({ length: 64 }, (_, i) => (i * 37) % 64);
+  for (const n of order) {
+    const [x, y] = [n & 7, n >> 3];
+    for (let i = 0; i < 3; i++) { if (((a ^ x) >> i) & 1) s.press(sw[i].id); if (((b ^ y) >> i) & 1) s.press(sw[3 + i].id); }
+    [a, b] = [x, y];
+    s.press(go.id);
+    // pressing go again while it works changes nothing
+    if (n % 3 === 0) { run(s, 6); s.press(go.id); run(s, 9); s.press(go.id); }
+    finish(s, s.beat + 400);
+    assert.equal(shown(s, d), a + b, `${a}+${b}`);
   }
+  for (const [x, y] of [[5, 3], [7, 7], [0, 6]]) {
+    const e = adder(x, y), u = new Sim(e); finish(u); assert.equal(shown(u, e), x + y, "set up from the start");
+  }
+});
+test("the adder is right even when go is pressed the moment its marble is back", () => {
+  const d = adder(7, 7), s = new Sim(d), go = kind(d, "switch")[6], stop = kind(d, "stopper")[0];
+  let runs = 0, out = true;
+  for (let i = 0; i < 900; i++) {
+    s.step();
+    const home = s.marbles.some((m) => m.x === stop.x && m.z === stop.z && m.y === 0);
+    if (home && out) { assert.equal(shown(s, d), 14, `run ${runs}`); s.press(go.id); runs++; }
+    out = !home;
+  }
+  assert.ok(runs > 15);
 });
 
 test("the multiplier multiplies every pair, then stops", () => {
   for (let a = 0; a < 4; a++) for (let b = 0; b < 8; b++) {
     const d = multiplier(a, b), s = new Sim(d);
     finish(s);
-    assert.equal(number(s, kind(d, "lever").slice(0, 5)), a * b, `${a}*${b}`);
+    assert.equal(shown(s, d), a * b, `${a}*${b}`);
   }
 });
 
@@ -175,4 +201,53 @@ test("a gate read from above stays put; rolled through from its low side it tips
   const g = d.add("gate", 0, 1, 0, { dir: NORTH }), t = d.add("tally", 0, 0, -1), s = new Sim(d);
   run(s, 60);
   assert.equal(s.lean(g), NORTH); assert.ok(s.counts.get(t.id) > 10);
+});
+
+test("a stopper lets one marble through per pull, and doesn't remember pulls while it's empty", () => {
+  const d = new Design();
+  d.add("source", 0, 2, 0, { every: 3 });
+  for (let x = 0; x < 3; x++) d.add("track", x, 0, 0, { dir: EAST });
+  const h = d.add("stopper", 3, 0, 0, { dir: EAST }), sw = d.add("switch", 3, 0, 3), n = d.add("plate", 4, 0, 0, { dir: EAST }), l = d.add("lamp", 6, 0, 3);
+  d.toggleCord(h.id, sw.id); d.toggleCord(n.id, l.id);
+  const s = new Sim(d);
+  let through = 0;
+  const go = (beats) => { for (let i = 0; i < beats; i++) { s.step(); through += s.marbles.filter((m) => m.seg.kind === "roll" && m.seg.from[0] === 3).length; } };
+  s.press(sw.id); go(3); assert.equal(through, 0);
+  go(40); assert.equal(through, 0, "the early pull is forgotten");
+  for (let i = 1; i <= 4; i++) { s.press(sw.id); go(8); assert.equal(through, i); }
+  s.press(sw.id); go(1); assert.equal(through, 4, "the cord takes a beat"); go(5); assert.equal(through, 5);
+});
+
+test("walls stop a marble on a track, and bumpers send it back", () => {
+  const line = (end, first = "wall") => {
+    const d = new Design();
+    d.add(first, 0, 0, 0);
+    for (let x = 1; x < 6; x++) d.add("track", x, 0, 0, { dir: EAST });
+    d.add(end, 6, 0, 0); d.add("source", 3, 2, 0, once);
+    return new Sim(d);
+  };
+  const w = line("wall"); run(w, 30); assert.equal(w.marbles[0].x, 5); assert.ok(w.done);
+  const b = line("bumper"), xs = [];
+  for (let i = 0; i < 40; i++) { b.step(); xs.push(b.marbles[0]?.x); }
+  assert.ok(xs.includes(5) && xs.lastIndexOf(1) > xs.indexOf(5), xs.join());
+  // it rolls back, stops at the far wall, turns around there and comes back again
+  assert.ok(xs.join("").includes("54321"), xs.join());
+});
+
+test("a marble that lands on a wall rests on top of it, and one can't be thrown inside", () => {
+  const d = new Design();
+  d.add("wall", 0, 0, 0); d.add("source", 0, 4, 0, once);
+  const s = new Sim(d); run(s, 20);
+  assert.deepEqual([s.marbles[0].x, s.marbles[0].y], [0, 1]);
+});
+
+test("a switch pulls its cord a beat after it's clicked, and lamps start the way they're set", () => {
+  const d = new Design(), sw = d.add("switch", 0, 0, 0), a = d.add("lamp", 5, 0, 0, { on: true }), b = d.add("lamp", 40, 0, 0);
+  d.toggleCord(sw.id, a.id); d.toggleCord(a.id, b.id);
+  const s = new Sim(Design.from(JSON.parse(JSON.stringify(d)))), now = () => [a, b].map((l) => s.lit(s.design.parts.get(l.id)));
+  run(s, 3); assert.ok(s.done); assert.deepEqual(now(), [true, false]);
+  s.press(sw.id); assert.ok(!s.done);
+  s.step(); assert.deepEqual(now(), [true, false]);
+  s.step(); assert.deepEqual(now(), [false, true], "near or far, both at once");
+  run(s, 2); assert.ok(s.done);
 });

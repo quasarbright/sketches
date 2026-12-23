@@ -14,6 +14,7 @@
 .w-views button:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .w-bar output { min-width: 2.6em; text-align: right; font: 600 1rem var(--font-ui); font-variant-numeric: tabular-nums; }
 @media (max-width: 700px) { .w-bar { flex-direction: column; align-items: stretch; top: calc(var(--app-h, 100dvh) - 48px); } .w-views { height: 44px; } .w-views button { flex: 1; } }
-@media (min-width: 1900px) and (min-height: 1000px) { .w-bar { zoom: 1.4; top: calc(var(--app-h, 100dvh) / 1.4 - 48px); } }
+.w-back { zoom: var(--k, 1); }
+@media (min-width: 1900px) and (min-height: 1000px) { .w-bar { zoom: var(--k); left: calc(var(--side) / var(--k)); right: calc(var(--side) / var(--k)); top: calc(var(--app-h, 100dvh) / var(--k) - 48px); } }
 .is-crashed .w-bar { display: none; }
 body:has(#over:not([hidden])) .k-pill { visibility: hidden; } /* the result has the same numbers */

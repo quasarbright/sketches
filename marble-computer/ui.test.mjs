@@ -49,12 +49,12 @@ test("dragging with track lays a joined path, in one undo step", async () => {
 });
 
 test("clicking a part's face builds against it, and the hover shows it first", async () => {
-  await press("8");
+  await press("9");
   await click(await mid(0, 0, 0));
   await move(await mid(0, 1, 0));
   assert.deepEqual(await page.evaluate(() => { const s = window.marble.showing(), p = s.design.parts.get(s.ids[0]); return [p.x, p.y, p.z]; }), [0, 1, 0]);
   await page.mouse.down(); await page.mouse.up(); await settle();
-  assert.deepEqual(await cells(), ["tally 0,0,0", "tally 0,1,0"]);
+  assert.deepEqual(await cells(), ["lamp 0,0,0", "lamp 0,1,0"]);
 });
 
 test("R turns what's about to be placed", async () => {
@@ -76,20 +76,20 @@ test("one click places one part, wherever on the face you click", async () => {
   await dragTo(await mid(-2, 0, 0), await mid(2, 0, 0));
   let n = 5;
   for (const [x, dx, dz] of [[-2, 0.1, 0.1], [0, 0.9, 0.15], [2, 0.5, 0.9]]) {
-    await press("8"); await click(await at(x + dx, 0.5, dz));
+    await press("9"); await click(await at(x + dx, 0.5, dz));
     assert.equal((await parts()).length, ++n);
-    assert.ok((await cells()).includes(`tally ${x},1,0`));
+    assert.ok((await cells()).includes(`lamp ${x},1,0`));
   }
 });
 
 test("nudging a part through others leaves them alone, and dragging the turn arrow turns", async () => {
-  await press("8"); await click(await mid(0, 0, 0)); await press("1"); await click(await mid(2, 0, 0));
+  await press("9"); await click(await mid(0, 0, 0)); await press("1"); await click(await mid(2, 0, 0));
   await press("v"); await click(await mid(0, 0.9, 0));
   const right = async () => press("ArrowRight");
   await right(); await right();
   assert.equal((await parts()).length, 1);
   await right();
-  assert.deepEqual(await cells(), ["tally 3,0,0", "track 2,0,0"]);
+  assert.deepEqual(await cells(), ["lamp 3,0,0", "track 2,0,0"]);
   await press("Escape"); await click(await mid(2, 0.3, 0));
   const g = await handle("spin");
   const to = await page.evaluate(() => { const s = window.marble.gizmo().find((h) => h.type === "spin").pts, a = s[0], b = s.at(-1), n = Math.hypot(b.x - a.x, b.y - a.y); return { x: ((b.x - a.x) / n) * 90, y: ((b.y - a.y) / n) * 90 }; });
@@ -106,7 +106,7 @@ test("double-click changes a bit, and takes a finished machine back to the start
 });
 
 async function wall() {   // two tallies high, three wide
-  await press("8");
+  await press("9");
   for (const y of [0, 1]) for (const x of [-1, 0, 1]) await click(await mid(x, y, 0));
   await press("v");
 }
@@ -122,7 +122,7 @@ test("a dragged box takes what stands in it, and its dots resize it in 3D", asyn
 });
 
 test("a box started above the floor takes the floor parts that look inside it", async () => {
-  await press("8"); await dragTo(await mid(-3, 0, 0), await mid(1, 0, 0));   // a row on the floor
+  await press("9"); await dragTo(await mid(-3, 0, 0), await mid(1, 0, 0));   // a row on the floor
   await click(await mid(-3, 1, 0)); await click(await mid(5, 0, 0));        // one on top of it, one off to the side
   assert.equal((await parts()).length, 7);
   for (const level of [null, 1]) {
@@ -276,7 +276,7 @@ test("the floor's grid and shadows are easy to see", async () => {
   assert.ok(ratio > 1.5, "grid " + ratio);
   // a part five levels up still darkens the ground under it
   for (let i = 0; i < 5; i++) await press("]");
-  await press("8"); await dragTo(await mid(-1, 5, 0), await mid(1, 5, 0));
+  await press("9"); await dragTo(await mid(-1, 5, 0), await mid(1, 5, 0));
   await press("v"); await press("Escape"); await press("\\"); await page.mouse.move(640, 790);
   await settle(); await page.waitForTimeout(300);
   const box = await page.evaluate(() => { const p = [-1, 0, 1].map((x) => window.marble.screen(x + 0.5, 0, 0.5)); return p; });
@@ -337,7 +337,7 @@ test("a copy that lands off screen is brought into view", async () => {
 });
 
 test("Fit on one part leaves some room around it", async () => {
-  await press("8"); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.5, 0)); await press("f"); await page.waitForTimeout(700);
+  await press("9"); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.5, 0)); await press("f"); await page.waitForTimeout(700);
   const a = await at(0, 0, 0), b = await at(1, 0, 0);
   assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 130);
 });
@@ -353,7 +353,7 @@ test("handles stay out from under the panels", async () => {
 });
 
 test("the camera never goes under the grass", async () => {
-  await press("8"); await click(await mid(0, 0, 0)); await press("v");
+  await press("9"); await click(await mid(0, 0, 0)); await press("v");
   await page.mouse.move(700, 300); await page.mouse.down({ button: "right" }); await page.mouse.move(700, 20, { steps: 5 }); await page.mouse.up({ button: "right" }); await settle();
   assert.ok((await page.evaluate(() => window.marble.camera.y)) >= 0.6);
 });
@@ -416,7 +416,7 @@ test("one double-click or one pinch gets from one end of a big machine to a part
 
 test("WASD fly the way the camera faces, and Q and E go down and up", async () => {
   await tab("adder"); await page.waitForTimeout(600);
-  const go = async (k) => { const a = await eye(); await page.keyboard.down(k); await page.waitForTimeout(500); await page.keyboard.up(k); await settle(); const b = await eye(); await page.waitForTimeout(100); const c = await eye(); assert.deepEqual(b, c, "it stops"); return b.map((v, i) => v - a[i]); };
+  const go = async (k) => { const a = await eye(); await page.keyboard.down(k); await page.waitForTimeout(900); await page.keyboard.up(k); await settle(); const b = await eye(); await page.waitForTimeout(100); const c = await eye(); assert.deepEqual(b, c, "it stops"); return b.map((v, i) => v - a[i]); };
   const w = await go("w"), s = await go("s"), d = await go("d"), e = await go("e");
   assert.ok(w[2] < -1 && Math.abs(w[1]) < 1e-6); assert.ok(s[2] > 1); assert.ok(d[0] > 1); assert.ok(e[1] > 1);
 });
@@ -439,4 +439,53 @@ test("a quarter circle with the turn arrow is a quarter turn, however big the se
   for (let i = 1; i <= 9; i++) { const a = (i * Math.PI) / 18, p = await at(mids[0] + (spot[0] * Math.cos(a) - spot[1] * Math.sin(a)) * 0.6, 0, mids[1] + (spot[0] * Math.sin(a) + spot[1] * Math.cos(a)) * 0.6); await page.mouse.move(p.x, p.y); }
   await page.mouse.up(); await settle();
   assert.deepEqual((await parts()).filter((p) => p.kind === "ramp").map((p) => p.dir), before.filter((p) => p.kind === "ramp").map((p) => (p.dir + 1) % 4));
+});
+
+test("clicking a switch throws it and the lamp on its cord follows, and Shift-click selects it", async () => {
+  await tab("adder"); await press("f"); await page.waitForTimeout(700);
+  const go = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].findLast((q) => q.kind === "switch"); return { id: p.id, at: [p.x + 0.5, p.y + 0.2, p.z + 0.5] }; });
+  for (const [id, spot] of await page.evaluate(() => [...window.marble.design.parts.values()].filter((q) => q.kind === "switch").map((p) => [p.id, [p.x + 0.5, p.y + 0.2, p.z + 0.5]]))) {
+    await click(await at(...spot));
+    assert.ok(await page.evaluate((id) => window.marble.sim.flipped.has(id), id), `switch ${id} is in reach`);
+  }
+  await press("n");
+  const flipped = () => page.evaluate((id) => window.marble.sim.flipped.has(id), go.id);
+  await click(await at(...go.at));
+  assert.ok(await flipped()); assert.equal(await selected(), 0);
+  await click(await at(...go.at)); assert.ok(!(await flipped()));
+  await page.keyboard.down("Shift"); await click(await at(...go.at)); await page.keyboard.up("Shift");
+  assert.equal(await selected(), 1); assert.ok(!(await flipped()));
+});
+
+test("a number never shows on a lever, a gate or in its panel", async () => {
+  await tab("yours"); await press("Control+a"); await press("Delete");
+  await press("4"); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.3, 0));
+  assert.doesNotMatch(await page.locator("#inspect").innerText(), /[01]/);
+  const dir = () => page.evaluate(() => [...window.marble.design.parts.values()][0].dir), was = await dir();
+  await page.locator('[data-act="flip"]').click(); await settle();
+  assert.equal(await dir(), (was + 2) % 4);
+});
+
+test("a double right-click centers what's under it with any tool, and a single one does nothing", async () => {
+  // sent from inside the page, because a real pair takes too long at the test browser's frame rate
+  const right = (p, n = 1) => page.evaluate(([p, n]) => { const v = document.querySelector("#view"); v.setPointerCapture = () => {}; for (let i = 0; i < n; i++) for (const t of ["pointerdown", "pointerup"]) v.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 2, clientX: p.x, clientY: p.y, pointerId: 1 })); }, [p, n]);
+  for (const k of ["v", "1", "c"]) {
+    await tab("counter"); await page.waitForTimeout(600); await press(k);
+    const n = (await parts()).length, l = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].filter((q) => q.kind === "source").at(-1); return [p.x + 0.5, p.y + 0.4, p.z + 0.5]; });
+    const p = await at(...l), a = await eye();
+    await right(p); await page.waitForTimeout(700); assert.ok((await eye()).every((v, i) => Math.abs(v - a[i]) < 1e-6), "one click");
+    await right(p, 2); await page.waitForTimeout(700); await settle();
+    const q = await at(...l); assert.ok(Math.hypot(q.x - 640, q.y - 400) < 90, `${k}: ${q.x},${q.y}`);
+    assert.equal((await parts()).length, n);
+  }
+});
+
+test("depth is precise enough at every zoom to tell the grid and the arrows from what's under them", async () => {
+  // how far apart two things have to be, in cells, for 24 bits of depth to tell them apart
+  const worst = await page.evaluate(() => {
+    const { rig } = window.marble, was = { pitch: rig.pitch, dist: rig.dist }, out = [];
+    for (const pitch of [0.72, 1.45, 1.5, 1.55, 1.5707]) for (const dist of [6, 20, 57, 120]) { Object.assign(rig, { pitch, dist }); rig.place(); out.push(rig.far ** 2 * (1 / rig.camera.near - 1 / rig.camera.far) / 2 ** 24); }
+    Object.assign(rig, was); return Math.max(...out);
+  });
+  assert.ok(worst < 0.002, `${worst}`);
 });

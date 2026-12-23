@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797922322";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797922322";
-import { LEVELS } from "./levels.js?v=1797922322";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991595";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797991595";
+import { LEVELS } from "./levels.js?v=1797991595";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -128,7 +128,9 @@ function showScreen(name) {
 // behind the menus, the board plays a solved level's loop
 function startDemo() {
   if (S.replay && S.mode === "solved") return;
-  const lv = LEVELS.find((l) => l.id === (S.solved.has(S.levelId) || !S.levelId || S.levelId === "custom" ? S.levelId : "")) || LEVELS.find((l) => l.id === "two-plates");
+  // the last level you solved, as long as it goes through a portal: just walking to the flag isn't a loop
+  const mine = S.solved.has(S.levelId) && LEVELS.find((l) => l.id === S.levelId && l.solution?.length > 1);
+  const lv = mine || LEVELS.find((l) => l.id === "two-plates");
   if (!lv.solution) return;
   loadLevel(lv.id, lv.map, lv.name);
   let g = S.game, last = null;
@@ -370,8 +372,9 @@ function showStep(before, after, sim) {
 
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
+  if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
   if (wrap) return sfx.back();
-  const L = S.L, land = (f) => setTimeout(f, STEP_MS * .8);
+  const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies[S.game.live];
   if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
@@ -517,8 +520,9 @@ function updateHint() {
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
-const startHint = () => "&nbsp;";
 const touch = () => document.body.classList.contains("touch");
+// a computer has no move buttons on screen, so the keys are named until your first move
+const startHint = () => touch() ? "&nbsp;" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move, <kbd>Space</kbd> to wait a turn";
 const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board to stop." : "Press any key to stop."}`;
 function setHintText() {
   const h = $("hint");

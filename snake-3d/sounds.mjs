@@ -9,11 +9,10 @@ const SOUNDS = {
   pause: { takes: ["pause"], gain: 0.4 },
   wag: { takes: ["tongue-wave"], gain: 0.12 },
   poke: { takes: ["tongue-poke"], gain: 0.12 },
-  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 1.4] }, // the ends overlap, to hide the silence mp3 adds
 };
 const LOUD = 0.6;                    // everything, so the loudest crash doesn't clip
 const ECHO = 0.16;                   // how much of the room you hear
-let ctx = null, master = null, room = null, muted = false, slide = null, close = 0;
+let ctx = null, master = null, room = null, muted = false;
 const files = new Map(), clips = new Map(), lastTake = {};
 for (const { takes } of Object.values(SOUNDS)) for (const t of takes) files.set(t, fetch(at(t)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
 
@@ -43,34 +42,16 @@ export function unlockAudio() { return (ensure()?.resume() ?? Promise.resolve())
 export function setMuted(m) { muted = m; if (ctx) master.gain.setTargetAtTime(m ? 0 : LOUD, ctx.currentTime, 0.02); }
 export const isMuted = () => muted;
 
-function begin(name) {
-  if (!ctx || ctx.state !== "running") return null;
-  const { takes, gain, delay = 0, loop } = SOUNDS[name];
+export function play(name) {
+  if (!ctx || ctx.state !== "running") return;
+  const { takes, gain, delay = 0 } = SOUNDS[name];
   const ready = takes.filter((t) => clips.has(t)), fresh = ready.filter((t) => t !== lastTake[name]);
   const take = (fresh.length ? fresh : ready)[Math.floor(Math.random() * (fresh.length || ready.length))];
-  if (!take) return null;
+  if (!take) return;
   lastTake[name] = take;
   const from = ctx.createBufferSource(), level = ctx.createGain();
-  from.buffer = clips.get(take); if (loop) { from.loop = true; [from.loopStart, from.loopEnd] = loop; }
-  level.gain.value = loop ? 0 : gain;
-  const pan = loop && ctx.createStereoPanner?.();
-  if (pan) from.connect(level).connect(pan).connect(room); else from.connect(level).connect(room);
-  from.start(ctx.currentTime + delay, loop ? loop[0] + Math.random() * (loop[1] - loop[0]) : 0);
-  return { from, level, pan };
-}
-export function play(name) {
-  const s = begin(name);
-  if (s) s.from.playbackRate.value = 0.96 + Math.random() * 0.08; // so repeats aren't identical
-}
-
-/** Scales sliding past, every frame: near is how close the tail is, 0 (out of earshot) to 1 (touching),
- *  and side is which ear it's by, -1 to 1. It swells as you come up to the tail and fades as you leave. */
-export function slither(near, side, dt) {
-  if (!slide && near > 0) slide = begin("slither");
-  if (!slide) return;
-  close += (near - close) * (1 - Math.exp(-dt * (near > close ? 40 : 7)));
-  const now = ctx.currentTime;
-  slide.level.gain.setTargetAtTime(SOUNDS.slither.gain * close ** 1.3, now, 0.02);
-  slide.from.playbackRate.setTargetAtTime(0.9 + 0.25 * close, now, 0.05);
-  if (near > 0) slide.pan?.pan.setTargetAtTime(0.7 * side, now, 0.05);
+  from.buffer = clips.get(take); from.playbackRate.value = 0.96 + Math.random() * 0.08; // so repeats aren't identical
+  level.gain.value = gain;
+  from.connect(level).connect(room);
+  from.start(ctx.currentTime + delay);
 }

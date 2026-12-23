@@ -53,7 +53,7 @@ body:not(.is-playing) :is(.k-cross, .k-pause) { display: none; }
   display: flex; flex-direction: column; justify-content: flex-end; background: linear-gradient(rgba(6,9,13,0) 45%, rgba(6,9,13,.88) 82%);
 }
 #menu { cursor: pointer; }
-.k-title { margin: 0 0 0 -.05em; font: 750 min(11.4vw, 11.5rem)/.8 var(--font-ui); font-stretch: 112%; letter-spacing: -.045em; white-space: nowrap; }
+.k-title { margin: 0 0 0 -.05em; font: 750 min(11.4vw, 10.3rem)/.8 var(--font-ui); font-stretch: 112%; letter-spacing: -.045em; white-space: nowrap; }
 .k-menu { display: flex; flex-direction: column; gap: 30px; }
 .k-controls { display: flex; align-items: center; gap: 32px; }
 .k-buttons { display: flex; gap: 10px; }
@@ -72,8 +72,8 @@ kbd { font: 600 .8rem var(--font-ui); background: rgba(255,255,255,.16); border-
 .is-over #scene:active { cursor: grabbing; }
 .k-card { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 22px 44px; animation: k-in .4s; }
 @keyframes k-in { from { opacity: 0; } }
-.k-card .k-title { grid-area: 1 / 1 / 2 / 4; font-size: min(9vw, 9rem); }
-.k-card .k-btn { grid-area: 2 / 1; pointer-events: auto; }
+.k-card .k-title { grid-area: 1 / 1 / 2 / 4; font-size: min(9vw, 8.1rem); }
+.k-card .k-buttons { grid-area: 2 / 1; pointer-events: auto; }
 .k-results { grid-area: 2 / 2; display: flex; }
 .k-results .k-stat:first-child { padding-left: 0; }
 .k-results .k-stat b { font-size: 1.7rem; }
@@ -87,15 +87,16 @@ kbd { font: 600 .8rem var(--font-ui); background: rgba(255,255,255,.16); border-
 .is-playing mike-footer { display: none !important; } /* a thumb steers there */
 mike-footer[overlay] :is(a, span, p, div) { color: #fff !important; }
 
-.cohesion-about .danger { color: var(--danger); }
-.cohesion-about .k-dia { display: block; width: 100%; height: auto; margin: 14px 0 6px; border-radius: 4px; }
-.cohesion-about .k-cap { font-size: .85rem; color: var(--muted); text-align: center; margin: 0 0 1.2em; }
 
-@media (min-width: 1900px) and (min-height: 1000px) { .k-menu, .k-card, .k-pill { zoom: 1.4; } }
+.k-menu, .k-card, .k-pill, .k-pause { zoom: var(--k, 1); } /* bigger on big screens */
+@media (min-width: 1900px) and (min-height: 1000px) { :root { --k: 1.35; --side: 74px; } }
+@media (min-width: 2400px) and (min-height: 1250px) { :root { --k: 1.7; --side: 96px; } }
+@media (min-width: 3400px) and (min-height: 1800px) { :root { --k: 2.5; --side: 140px; } }
 @media (max-width: 1150px) { /* the hint gets its own line */
-  .k-controls { flex-wrap: wrap; justify-content: space-between; gap: 12px 20px; }
-  .k-hint { order: 1; flex-basis: 100%; }
+  .k-controls { flex-wrap: wrap; gap: 14px 20px; }
+  .k-buttons { flex-basis: 100%; }
   .k-card { column-gap: 28px; }
+  .k-card .k-buttons { flex-basis: auto; }
 }
 @media (max-width: 700px) {
   :root { --side: 20px; }
@@ -103,13 +104,14 @@ mike-footer[overlay] :is(a, span, p, div) { color: #fff !important; }
   #menu { background: linear-gradient(rgba(6,9,13,0) 22%, rgba(6,9,13,.8) 52%, rgba(6,9,13,.92)); }
   .k-title { font-size: 18.4vw; }
   .k-menu { gap: 18px; }
-  .k-controls { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .is-paused .k-buttons { flex-wrap: wrap; }
+  .is-paused #playBtn { flex-basis: 100%; }
   .k-buttons .k-btn { flex: 1; padding: 0 8px; }
-  .k-hint { order: 0; flex: none; text-wrap: balance; }
+  .k-hint { text-wrap: balance; }
   .k-slider, .k-slider input { flex: 1; }
   .k-card { grid-template-columns: 1fr auto; gap: 14px 10px; }
   .k-card .k-title { grid-area: 1 / 1 / 2 / 3; font-size: 15.6vw; }
-  .k-card .k-btn { grid-area: 3 / 1 / 4 / 3; }
+  .k-card .k-buttons { grid-area: 3 / 1 / 4 / 3; }
   .k-why { grid-area: 2 / 1; font-size: 1rem; }
   .k-results .k-stat { padding: 0 0 0 12px; }
   .k-results .k-stat span { font-size: .92rem; }

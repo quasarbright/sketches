@@ -8,19 +8,20 @@ const rep = (a, n) => Array(n).fill(a);
 
 export const LEVELS = [
   {
-    id: "paperweight",
+    id: "head-start",
     chapter: "Echoes",
-    name: "Paperweight",
+    name: "Head Start",
     map: `
-########
-#S.p.DG#
-#..c..##
-#.....##
-########`,
-    // no portal yet (Mike's map): walk over the plate and see the door open, then shut. Go round
-    // below the crate and push it up onto the plate to keep the door open
+###########u##
+#......S...FG#
+#########.####
+#########.####
+##############
+@ 6`,
+    // Closing Time without the portal, starting halfway (Mike): close enough to walk out before the
+    // gate shuts. The empty side branch is where the portal goes in the next level
     solution: [
-      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
+      [...rep("right", 5)],
     ],
   },
   {
@@ -42,55 +43,37 @@ export const LEVELS = [
     ],
   },
   {
-    id: "battery",
+    id: "paperweight",
     chapter: "Echoes",
-    name: "Battery",
-    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
-    // as the door shuts and is crushed. So your past self powers it and you, already back near the
-    // door, walk through
+    name: "Paperweight",
     map: `
 ########
-#Sbs...#
-#......#
-#####DP#
-#####G##`,
-    solution: [
-      [...rep("right", 5), "down", "down"],
-      ["up", "left", "down", "down"],
-    ],
-  },
-  {
-    id: "first",
-    chapter: "Echoes",
-    name: "Threshold",
-    map: `
-########
-#S...DG#
-#P#p####
+#S.p.DG#
+#..c..##
+#.....##
 ########`,
-    // before the portal: hold the plate, then walk back into the portal. After: you're back at t=0
-    // on the portal; walk through the door while your past self holds the plate
+    // no portal (Mike's map): walk over the plate and see the door open, then shut. Go round
+    // below the crate and push it up onto the plate to keep the door open
     solution: [
-      ["right", "right", "down", "wait", "wait", "up", "left", "left", "down"],
-      ["up", "right", "right", "right", "right", "right"],
+      ["down", "down", "right", "right", "up", "right", "right", "up", "right"],
     ],
   },
   {
-    id: "last-call",
+    id: "one-plate",
     chapter: "Echoes",
-    name: "Last Call",
+    name: "One Plate",
+    // the room of Stand-in and Two Plates, with one plate and one portal (Mike): your past self holds
+    // the plate long enough for you to walk out, then goes back into the portal
     map: `
-#######u##
-#S.p...F.#
-########.#
-#G..D...P#
 ##########
-@ 10`,
-    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
-    // you go for the door straight away, and your past self leaves the plate the moment you're through
+#S.p.....#
+#........#
+#P.......#
+####D#####
+####G#####`,
     solution: [
-      ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
-      [...rep("left", 7)],
+      ["right", "right", ...rep("wait", 4), "down", "down", "left", "left"],
+      [...rep("right", 3), "down", "down"],
     ],
   },
   {
@@ -130,20 +113,38 @@ export const LEVELS = [
     ],
   },
   {
-    id: "point-of-no-return",
-    chapter: "Helpers",
-    name: "Point of No Return",
+    id: "threshold",
+    chapter: "Echoes",
+    name: "Threshold",
     map: `
-##############
-#S..c....p.DG#
-####uF########
-#####P########
-@ 13`,
-    // the crate only goes right, and whoever pushes it is stuck behind it for good. Your past self
-    // shoves it onto the plate; you come out of the portal before it arrives and wait ahead of it
+############
+#.....S..DG#
+#P#####p####
+############`,
+    // the plate is by the door and the portal is down a long hallway, one tile wide. Your past self has
+    // to hold the plate until you've walked the whole hallway: leave any sooner and the two of you
+    // meet in the middle, and neither can get by
     solution: [
-      ["wait", ...rep("right", 7), "left", "left", "left", "down", "down"],
-      ["up", "up", ...rep("right", 5), "wait", "wait", "wait", "wait", "right", "right"],
+      ["right", "down", ...rep("wait", 7), "up", ...rep("left", 6), "down"],
+      ["up", ...rep("right", 9)],
+    ],
+  },
+  {
+    id: "battery",
+    chapter: "Echoes",
+    name: "Battery",
+    // one battery, and the door is 4 steps from the socket: whoever powers it reaches the doorway just
+    // as the door shuts and is crushed. So your past self powers it and you, already back near the
+    // door, walk through
+    map: `
+########
+#Sbs...#
+#......#
+#####DP#
+#####G##`,
+    solution: [
+      [...rep("right", 5), "down", "down"],
+      ["up", "left", "down", "down"],
     ],
   },
   {
@@ -162,6 +163,24 @@ export const LEVELS = [
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
       ["down", "wait", "right", "right", ...rep("wait", 3), "right", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "last-call",
+    chapter: "Helpers",
+    name: "Last Call",
+    map: `
+#######u##
+#S.p...F.#
+########.#
+#G..D...P#
+##########
+@ 10`,
+    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
+    // you go for the door straight away, and your past self leaves the plate the moment you're through
+    solution: [
+      ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
+      [...rep("left", 7)],
     ],
   },
   {
