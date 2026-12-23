@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as G from "../game.mjs";
 import { LoopAI } from "./loop.mjs";
 import { seeded } from "./seeded.mjs";
-import { Playback, MOST } from "./playback.mjs";
+import { Playback, MOST, LOOK } from "./playback.mjs";
 
 /** The AI's game, and the same flight the way the worker sends it. */
 function flight(eggs) {
@@ -26,7 +26,7 @@ test("playback shows the same snake, at any speed, and stops where the flight is
       eaten += film.move((speed * G.SPEED) / 60).length;
       assert.ok(!G.insideTail(film.g, film.g.pos, -0.02));
     }
-    assert.ok(film.g.s <= g.s && film.g.s > g.s - 5);
+    assert.ok(film.g.s <= g.s && film.g.s > g.s - LOOK - 1);
     assert.ok(eaten === film.g.score && eaten >= 18);
     const s = film.g.s; film.move(50); assert.equal(film.g.s, s);
   }
