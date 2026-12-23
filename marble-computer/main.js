@@ -767,7 +767,7 @@ function build() {
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
     + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}${ico("rooms", "room", "Room", "", "where the machine stands")}</div>`
     + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
-  $("#rooms").innerHTML = Object.entries(ROOMS).map(([id, r]) => `<button role="menuitemradio" data-room="${id}">${r.name}</button>`).join("");
+  $("#rooms").innerHTML = Object.entries(ROOMS).map(([id, r]) => `<button role="menuitemradio" data-room="${id}"><img src="rooms/${id}.webp" alt="" width="64" height="40">${r.name}</button>`).join("");
   $("#level").innerHTML = `<span class="name">Y-level</span>${ico("levelup", "up", "Y-level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Y-level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every y-level (\\)">Show all</button>`;
   $("#bar").innerHTML = `<div class="mc-group">${ico("back", "back", "Back One Beat", ",", "put every marble back where it was")}${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
@@ -865,7 +865,7 @@ function inspect() {
   const notes = [...selected].map((id) => design.parts.get(id)).filter((q) => q?.kind === "note");
   if (notes.length) {
     const lo = Math.min(...notes.map((q) => q.pitch)), hi = Math.max(...notes.map((q) => q.pitch)), o = (q) => 4 + Math.floor(q / 12);
-    s += `<div class="mc-field"><div class="mc-step">Octave ${ico("octdown", "minus", "An Octave Lower", "")}<b>${o(lo)}${o(hi) > o(lo) ? "–" + o(hi) : ""}</b>${ico("octup", "plus", "An Octave Higher", "")}</div></div>`;
+    s += `<div class="mc-field" data-tips="below"><div class="mc-step">Octave ${ico("octdown", "minus", "An Octave Lower", "")}<b>${o(lo)}${o(hi) > o(lo) ? "–" + o(hi) : ""}</b>${ico("octup", "plus", "An Octave Higher", "")}</div></div>`;
   }
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="80" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
