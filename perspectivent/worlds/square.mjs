@@ -2,6 +2,7 @@
 // awnings and window boxes, cafe tables, orange trees, fountains, an avenue of stone balls and a
 // round domed temple, the kind of place perspective drawing was invented on.
 import { NOISE, FLAT, kit } from "./kit.mjs";
+import { things } from "./things.mjs";
 
 export const fogColor = 0xf0d9b4;
 export const hemi = [0xb4d2f4, 0xd09a72, 1.65];
@@ -218,7 +219,7 @@ export function build(ctx) {
     lathe([[0.42, 0], [0.3, 0.08], [0.26, 0.2], [0.34, 0.3]], 0xf6ead0, 0, 2.14, 0, 24), ball(0.72, 0xfff0d6, 0, 3.08, 0, 36), ...[0, 1].flatMap((t) => [box(t ? 1.05 : 0.7, 1.1, t ? 0.7 : 1.05, 0x6fa394, 0, 0.58, 0), box(t ? 1.08 : 0.56, 0.96, t ? 0.56 : 1.08, 0xfff0d6, 0, 0.65, 0), box(t ? 1.1 : 0.3, 0.3, t ? 0.3 : 1.1, 0xd98468, 0, 0, 0).translate(0, -0.15, 0).rotateX(t ? Math.PI / 4 : 0).rotateZ(t ? 0 : Math.PI / 4).translate(0, 1.13, 0)])];
   const posts = [], bigs = [];
   for (let z = 11; z > -196; z -= 5) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); rounds.push({ x, z, r: 0.33, h: 1.4 }); }
-  for (let z = -1.5; z > -200; z -= 10) for (const x of [-5.4, 5.4]) { bigs.push({ x, z }); solid(x - 0.7, x + 0.7, 0, 3.8, z - 0.7, z + 0.7); }
+  for (let z = -1.5; z > -200; z -= 10) for (const x of [-5.4, 5.4]) { if (x > 0 && z === -11.5) continue; /* the turtle fountain's spot */ bigs.push({ x, z }); solid(x - 0.7, x + 0.7, 0, 3.8, z - 0.7, z + 0.7); }
   K.add(post, plain, posts); K.add(big, plain, bigs);
 
   // the round temple at the end
@@ -247,10 +248,7 @@ export function build(ctx) {
     K.add([box(3.4, 6.0, 0.3, 0xe2c99a, 0, 1, f), box(4.2, 0.5, 0.7, 0xf6ead0, 0, 7, f), box(2.3, 3.9, 0.2, 0xf6ead0, 0, 1, f + 0.12), box(1.86, 3.68, 0.2, 0xcfae78, 0, 1, f + 0.15), box(2.7, 0.24, 0.5, 0xf6ead0, 0, 4.9, f + 0.2),
       box(1.5, 3.5, 0.2, 0x2e5f63, 0, 1, f + 0.16), cyl(0.62, 0.62, 0.3, 0xf6ead0, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.1), cyl(0.46, 0.46, 0.3, 0x2e5f63, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.13),
       ...[-0.38, 0.38].flatMap((x) => [1.1, 1.8, 2.5, 3.2, 3.9].flatMap((y) => [box(0.58, 0.54, 0.06, 0x3d7c7c, x, y, f + 0.26, 0.3), box(0.42, 0.38, 0.04, 0x4f9390, x, y + 0.08, f + 0.29, 0.2), ball(0.035, 0xd9a54a, x, y + 0.27, f + 0.32, 20)])),
-      box(0.04, 3.5, 0.04, 0x173335, 0, 1, f + 0.25),
-      // a brass ring to knock with, at eye height: reverse blows up whatever is at the far end
-      ball(0.009, 0xf2cc78, 0, 1.677, f + 0.297, 24), K.paint(new THREE.TorusGeometry(0.02, 0.0036, 16, 56), 0xf2cc78).translate(0, 1.655, f + 0.302),
-      cyl(0.034, 0.036, 0.02, 0xb9803a, 0, -0.01, 0, 56).rotateX(Math.PI / 2).translate(0, 1.652, f + 0.28), ...Array.from({ length: 12 }, (_, i) => ball(0.0024, 0xf2cc78, Math.sin(i * Math.PI / 6) * 0.029, 1.652 + Math.cos(i * Math.PI / 6) * 0.029, f + 0.291, 12))], plain);
+      box(0.04, 3.5, 0.04, 0x173335, 0, 1, f + 0.25),], plain);
     solid(-9, 9, 0, 16, z - 9, z + 9);
   }
 
@@ -351,4 +349,11 @@ export function build(ctx) {
   // an aqueduct crossing far behind the temple
   const aq = []; for (let i = -34; i <= 34; i++) aq.push({ x: i * 15.4, z: -444, s: [2.6, 3.4, 5] });
   K.add([extrude(arch, 0.9, 0xd8b888, 0.9)], stone, aq);
+
+  // the turtle fountain: one near where you start, one at the end of the avenue
+  const T = things(ctx, K), tz = -201.4, fx = 6.5, fz = -12.6;
+  const nearby = T.park(T.turtles, { x: fx, y: 0, z: fz, size: 5.2, turn: -0.3 });
+  const show = T.place(T.turtles, { z: tz, from: start[2], floor: 0, eye: 1.65, size: 5, near: 1.3 });
+  for (const [x, z, q] of [[fx, fz, 2.7], [0, tz, 2.6]]) solid(x - q, x + q, 0, 3, z - q, z + q);
+  return (pos, width) => { nearby(); show(pos, width); };
 }

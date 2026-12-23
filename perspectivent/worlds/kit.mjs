@@ -151,5 +151,5 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
     return { made, set castShadow(v) { for (const m of made) m.castShadow = v; } };
   }
   const light = (color) => lensify(new THREE.MeshBasicMaterial({ color }));
-  return { paint, box, cyl, ball, lathe, extrude, limb, puff, tufts, material, add, light };
+  return { paint, box, cyl, ball, lathe, extrude, limb, puff, tufts, material, add, light, share };
 }

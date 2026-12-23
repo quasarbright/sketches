@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798008963";
+import { K, STAND } from "./look.js?v=1798011121";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -207,6 +207,8 @@ export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => pi
 // ---------- the robot ----------
 // one robot on one wheel; only its paint takes the color of the moment. Its chest and back are screens
 const outline = (() => { const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; }; const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; })();
+// the same shape as one line, for a dashed edge
+const edge = new Path2D("M.3 .07H.7Q.83 .07 .83 .2V.27Q.83 .4 .7 .4H.72Q.8 .4 .8 .48V.45H.84Q.895 .45 .895 .5V.6Q.895 .65 .84 .65H.8Q.8 .73 .7 .73H.65V.86Q.65 .95 .56 .95H.44Q.35 .95 .35 .86V.73H.3Q.2 .73 .2 .65H.16Q.105 .65 .105 .6V.5Q.105 .45 .16 .45H.2V.48Q.2 .4 .28 .4H.3Q.17 .4 .17 .27V.2Q.17 .07 .3 .07Z");
 // o: hue, face, live (the one you're moving gets an outline), show (the number on its screens), roll (how
 // far the wheel has turned), keys, batts, max, alpha, crushed, noShadow, tiny (for a level card)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
@@ -263,4 +265,9 @@ export const badge = (ctx, x, y, s, S, n) => unit(ctx, x, y, s, (c) => {
   R(c, -.02, .74, .46, .29, .08, K.badge.rim); R(c, .005, .765, .41, .24, .06, S.dark);
   if (n == null) { key(c, .21, .885, .42, 1.57); return; }
   bolt(c, .1, .885, .17, K.badge.bolt); if (n >= 900) infinity(c, .265, .885, .13, .1, K.badge.text, .03); else T(c, String(n), .265, .885, .21, K.badge.text);
+});
+// where someone had to go, when they went another way: a see-through robot with a dashed edge
+export const ghost = (ctx, x, y, s, o) => unit(ctx, x + s * (1 - STAND.size) / 2, y + s * (STAND.at - STAND.foot * STAND.size), s * STAND.size, (c) => {
+  robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha, noShadow: true });
+  c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.stroke(edge); c.setLineDash([]);
 });
