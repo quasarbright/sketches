@@ -640,22 +640,22 @@ const earthMaterial = (glsl) => new THREE.ShaderMaterial({
       gl_FragDepth = 0.0;
     }`,
 });
-// For lat-long and fisheye it's only ever a backdrop, so it can leave depth alone, and then the card
-// paints it only where nothing stands in front.
-const backdropMaterial = (glsl) => new THREE.ShaderMaterial({
+// When every ray starts above the ground it's only ever a backdrop, so it can leave depth alone, and
+// then the card paints it only where nothing stands in front. `part`: partway between kinds of lens.
+const backdropMaterial = (glsl, part) => new THREE.ShaderMaterial({
   uniforms: earthUniforms, depthTest: true, depthWrite: false,
   vertexShader: `varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
   fragmentShader: /* glsl */`
     uniform mat4 earthWorld;
-    uniform vec3 lensW;
-    uniform vec2 lensLL, lensFE;
+    ${part ? LENS_UNMIX : "uniform vec3 lensW; uniform vec2 lensLL, lensFE;"}
     ${SPHERE_PIX}
     ${PAINTED}
     ${glsl}
     varying vec2 vNdc;
     void main() {
-      vec3 sph = lensW.y >= 1.0 ? vec3(1.0, lensLL) : vec3(2.0, lensFE), sd = spherePix(vNdc, sph, mat3(earthWorld));
-      if (sd.y > -1e-4 || fishOut(vNdc, sph)) discard;
+      ${part ? "vec3 sd = mat3(earthWorld) * unmix(vNdc);" : `vec3 sph = lensW.y >= 1.0 ? vec3(1.0, lensLL) : vec3(2.0, lensFE), sd = spherePix(vNdc, sph, mat3(earthWorld));
+      if (fishOut(vNdc, sph)) discard;`}
+      if (sd.y > -1e-4) discard;
       vec3 eye = earthWorld[3].xyz;
       vec2 q;
       vec3 k = wBackdrop(eye, sd, q);
@@ -664,7 +664,7 @@ const backdropMaterial = (glsl) => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`,
 });
-const makeEarth = (glsl) => { const m = behind(earthMaterial(glsl), 10); m.userData = { full: m.material, backdrop: backdropMaterial(glsl) }; return m; };
+const makeEarth = (glsl) => { const m = behind(earthMaterial(glsl), 10); m.userData = { full: m.material, backdrop: backdropMaterial(glsl, false), part: backdropMaterial(glsl, true) }; return m; };
 // Which of these the lens on screen needs.
 function pickBackground() {
   const { sky, earth } = world, half = lensUniforms.lensHalf.value, g = earthUniforms.earthG.value;
@@ -674,12 +674,12 @@ function pickBackground() {
   const blown = tall > 40 && tall < 0.5 * renderer.domElement.height;
   sky.material = kindNow === 0 && !morph && blown ? sky.userData.live : sky.userData.painted;
   // A lens whose rays all start above the ground never sees the inside of the earth.
-  const m = camera.matrixWorld.elements, x = half.x * Math.abs(g.x), y = half.y * Math.abs(g.y);
+  const W = lensUniforms.lensW.value;
+  const m = camera.matrixWorld.elements, x = W.x * half.x * Math.abs(g.x), y = W.x * half.y * Math.abs(g.y);
   const lowest = m[13] - Math.abs(m[1]) * x - Math.abs(m[5]) * y - Math.abs(m[9]) * NEAR;
   const above = lowest > (world.look.water ? 0.45 : 0.03); // (the causeway stands 41 cm above the sea)
-  const flat = lensUniforms.lensW.value.x >= 1, angle = kindNow === 1 || kindNow === 2;
-  earth.visible = !(flat && above);
-  earth.material = angle && m[13] > 0.5 ? earth.userData.backdrop : earth.userData.full;
+  earth.visible = !(W.x >= 1 && above);
+  earth.material = !above ? earth.userData.full : W.y >= 1 || W.z >= 1 ? earth.userData.backdrop : earth.userData.part;
 }
 
 function updateSky() {
@@ -1918,18 +1918,28 @@ function warmUp() {
   if (!world.shownOnce) {
     world.shownOnce = true;
     const w = world, rest = ["PV_LINE", "PV_PLAIN", ""].filter((k) => !w.done.includes(k));
-    w.warm = [];
+    w.warm = 0;
     setTimeout(() => prepare(w, rest), 300);
     return;
   }
-  const kind = world.done.length === 3 && ["PV_PLAIN", "", "PV_LINE"].find((k) => !world.warm.includes(k));
-  if (typeof kind !== "string") return;
-  world.warm.push(kind);
-  for (const m of meshesOf(world)) useKind(m, kind);
+  // a few blocks a frame, so the drawing ahead doesn't cause a hitch of its own
+  const kinds = ["PV_PLAIN", "", "PV_LINE"], step = world.warm, turn = step % WARM_FRAMES, n = Math.floor(step / WARM_FRAMES);
+  if (world.done.length < 3 || n >= kinds.length) return;
+  world.warm++;
+  const all = meshesOf(world), was = all.map((m) => m.visible), { sky, earth } = world;
+  all.forEach((m, i) => { m.visible = i % WARM_FRAMES === turn; if (m.visible) useKind(m, kinds[n]); });
+  // the sky's and the earth's shaders, each on a frame of its own
+  for (const [o, at] of [[sky, 0], [earth, 1]]) {
+    const each = Object.values(o.userData);
+    o.visible = turn === at; o.material = each[n % each.length];
+  }
   renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
   renderer.render(scene, camera);
   renderer.setScissorTest(false);
+  all.forEach((m, i) => { m.visible = was[i]; });
+  sky.visible = earth.visible = true;
 }
+const WARM_FRAMES = 12;
 function enter(w) {
   if (world) scene.remove(world.group);
   world = w;
