@@ -2,7 +2,7 @@ import * as G from "./game.mjs";
 import { createView, CORNER } from "./view.mjs";
 import { Playback } from "./ai/playback.mjs";
 import * as audio from "./sounds.mjs";
-import { openModal, appHeight } from "../shared/cohesion.js";
+import { appHeight } from "../shared/cohesion.js";
 
 const $ = (id) => document.getElementById(id);
 const touch = matchMedia("(pointer: coarse)").matches;
@@ -41,7 +41,7 @@ function setMode(m) {
   document.body.classList.toggle("is-playing", playing);
   document.body.classList.toggle("is-over", m === "over");
   $("hud").hidden = m === "menu" || m === "over";
-  $("newBtn").hidden = m !== "paused";
+  $("newBtn").hidden = $("menuBtn").hidden = m !== "paused";
   $("menu").hidden = m !== "menu" && m !== "paused";
   $("menu").classList.toggle("is-paused", m === "paused");
   $("over").hidden = true;
@@ -58,19 +58,30 @@ function renderHud() {
 let changing = false;
 function start() {
   if (changing) return;
-  home.worker?.terminate();
+  home.worker?.terminate(); home.worker = null;
   audio.unlockAudio();
   capture();
-  changing = true;
-  $("fade").classList.add("is-on"); // the view jumps from outside to the snake's eyes, so fade through it
-  setTimeout(() => {
+  fadeTo(() => {
     game = G.newGame();
     startBest = best;
     out = 0; held.clear(); getSet();
     setMode("play");
-    $("fade").classList.remove("is-on");
-    changing = false;
-  }, manual ? 0 : 170);
+  });
+}
+/** The start screen, with the AI playing again from its saved game. */
+function toMenu() {
+  if (changing) return;
+  fadeTo(() => {
+    game = G.newGame();
+    out = 1; over = 0; home.simple = false;
+    setMode("menu");
+  }, openHome);
+}
+/** Fade out, change what's on screen, and fade back in: the view jumps between the room and the snake's eyes. */
+function fadeTo(change, then) {
+  changing = true;
+  $("fade").classList.add("is-on");
+  setTimeout(() => { change(); $("fade").classList.remove("is-on"); changing = false; then?.(); }, manual ? 0 : 170);
 }
 function resume() { audio.unlockAudio(); capture(); held.clear(); getSet(); setMode("play"); }
 /** Hold still until the mouse is captured (the browser can take a second), then pick up speed. */
@@ -123,12 +134,7 @@ document.addEventListener("pointerlockchange", () => {
   else if (mode !== "play" && !changing) release();
 });
 
-const sens = $("sens");
-sens.value = store.get("turn") ?? 50;
-const turnScale = () => 2 ** ((sens.value - 50) / 25);   // the middle is 1, the ends are 1/4 and 4
-sens.addEventListener("input", () => store.set("turn", sens.value));
-
-const steer = (dx, dy, rate) => { if (mode === "play") G.turn(game, dx * rate * turnScale(), -dy * rate * turnScale()); };
+const steer = (dx, dy, rate) => { if (mode === "play") G.turn(game, dx * rate, -dy * rate); };
 document.addEventListener("mousemove", (e) => {
   if (!captured() || Math.abs(e.movementX) > 500 || Math.abs(e.movementY) > 500) return; // browsers sometimes report a wild jump
   steer(e.movementX, e.movementY, 0.0022);
@@ -182,14 +188,13 @@ canvas.addEventListener("wheel", (e) => {
 const held = new Set();
 const KEYS = { ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right", ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", KeyQ: "ccw", KeyE: "cw" };
 addEventListener("keydown", (e) => {
-  if (document.querySelector(".cohesion-modal-backdrop") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === "KeyM" && !e.repeat) return toggleSound();
   if (mode === "play") {
     if (KEYS[e.code]) { held.add(KEYS[e.code]); wait = 0; e.preventDefault(); }
     else if (["Escape", "KeyP", "Space"].includes(e.code) && !e.repeat) { e.preventDefault(); pause(); }
     return;
   }
-  if (e.target.matches?.("input")) return;
   if (e.code === "KeyP" && mode === "paused" && !e.repeat) return resume();
   if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) return;
   if (e.target.matches?.("button") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
@@ -209,13 +214,14 @@ function go() {
   }
 }
 // anywhere works, not just the button
-$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn, #watchBtn")) go(); });
+$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn, #menuBtn, #watchBtn")) go(); });
 $("newBtn").addEventListener("click", start);
+for (const id of ["menuBtn", "overMenuBtn"]) $(id).addEventListener("click", toMenu);
 $("watchBtn").addEventListener("click", () => { location.href = "watch-ai/"; });
 $("againBtn").addEventListener("click", start);
 $("pauseBtn").addEventListener("click", pause);
 
-// ---------- sound, about ----------
+// ---------- sound ----------
 function toggleSound() { audio.setMuted(!audio.isMuted()); store.set("muted", audio.isMuted() ? 1 : ""); renderSound(); }
 function renderSound() {
   $("soundIco").innerHTML = '<path d="M11 5 6 9H2v6h4l5 4z"/>' + (audio.isMuted() ? '<path d="m22 9-6 6M16 9l6 6"/>' : '<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>');
@@ -224,30 +230,8 @@ function renderSound() {
 audio.setMuted(!!store.get("muted"));
 renderSound();
 $("soundBtn").addEventListener("click", toggleSound);
-$("aboutBtn").addEventListener("click", () => {
-  const { el } = openModal($("aboutTpl").innerHTML, { className: "cohesion-about" });
-  drawRule(el.querySelector("#dia"));
-});
 $("hint").innerHTML = touch ? "Drag to steer. Eat eggs. Avoid the walls and your tail."
   : "Steer with the mouse or WASD.<br>Eat eggs. Avoid the walls and your tail. &nbsp;<kbd>Q</kbd> <kbd>E</kbd> roll &nbsp; <kbd>Esc</kbd> pause";
-
-// the about picture: the real collision check, on a straight piece of tail seen from its end
-function drawRule(cv) {
-  const c = cv.getContext("2d"), g = G.newGame(), S = 150;
-  g.raw = Array.from({ length: 120 }, (_, i) => ({ p: [0, 0, 8 - i * G.STEP], up: [0, 1, 0] }));
-  g.s = 119 * G.STEP; g.length = 14;
-  c.clearRect(0, 0, cv.width, cv.height);
-  c.textAlign = "center";
-  [[-0.62, "passes"], [-0.2, "hits"], [0.55, "passes"]].forEach(([off], k) => {
-    const x = 187 + k * 373, y = 175, dead = G.insideTail(g, [off, 0.12, 0]);
-    c.fillStyle = "#46b878"; c.beginPath(); c.arc(x, y, G.RADIUS * S, 0, 7); c.fill();
-    const px = x + off * S, py = y - 0.12 * S;
-    c.strokeStyle = "rgba(236,243,238,.75)"; c.lineWidth = 3; c.strokeRect(px - 84, py - 56, 168, 112);
-    c.fillStyle = dead ? "#ff5a6e" : "#fff"; c.strokeStyle = "#0f141c"; c.lineWidth = 5;
-    c.beginPath(); c.arc(px, py, 9, 0, 7); c.stroke(); c.fill();
-    c.font = "600 30px Archivo, sans-serif"; c.fillText(dead ? "hits the tail" : "flies past", x, 350);
-  });
-}
 
 // ---------- drawing ----------
 function resize() {
@@ -258,8 +242,22 @@ function resize() {
 }
 addEventListener("resize", resize);
 
-// the start screen looks in from close by, so the snake fills the screen above the title
-const V = view.THREE.Vector3, WIDE = { from: new V(10.6, 6, 10.6), at: new V(0, -2.6, 0) }, TALL = { from: new V(11.5, 5.4, 11.5), at: new V(0, -3.2, 0) };
+// The start screen looks in from close by, so the snake fills the screen above the title, and drifts
+// around the room to stay on the side the head is on.
+const V = view.THREE.Vector3, seat = { yaw: null, turning: 0, low: 0, from: new V(), at: new V() };
+function follow(dt) {
+  if (seat.yaw === null) { seat.yaw = Math.atan2(game.pos[0], game.pos[2]); seat.turning = 0; seat.low = Math.min(0, game.pos[1]); }
+  const [x, y, z] = game.pos, off = Math.atan2(x, z) - seat.yaw, side = Math.atan2(Math.sin(off), Math.cos(off));
+  const want = calm ? 0 : Math.max(-0.4, Math.min(0.4, side / 2)) * Math.min(1, Math.hypot(x, z) / 4); // near the middle it has no side
+  seat.turning += (want - seat.turning) * (1 - Math.exp(-dt / 0.8));
+  seat.yaw += seat.turning * dt;
+  if (!calm) seat.low += (Math.min(0, y) - seat.low) * (1 - Math.exp(-dt / 2)); // and it looks lower when the head is low, to keep it above the title
+}
+function seatNow() {
+  const tall = innerWidth < appHeight(), far = tall ? 17.5 : 18;
+  seat.from.set(Math.sin(seat.yaw) * far, 6, Math.cos(seat.yaw) * far); seat.at.set(0, (tall ? -5 : -3.4) + seat.low * 0.6, 0);
+  return seat;
+}
 /** How far down the room can go after a crash before it meets the result, as a fraction of the screen. */
 let roomEnd = 1;
 function findRoomEnd() {
@@ -270,7 +268,7 @@ function findRoomEnd() {
 function draw(dt) {
   view.render(game, {
     out, dt, since: mode === "over" ? diedAt : over, orbit: mode === "over" ? orbit : CORNER, shake: mode === "over" && !calm ? Math.max(0, 1 - diedAt / 0.4) : 0,
-    seat: mode === "menu" ? (innerWidth < appHeight() ? TALL : WIDE) : null, free: { x0: 0.02, x1: 0.98, y0: 0.03, y1: roomEnd },
+    seat: mode === "menu" ? seatNow() : null, free: { x0: 0.02, x1: 0.98, y0: 0.03, y1: roomEnd },
   });
   if (mode !== "play") return;
   $("cross").classList.toggle("is-tail", G.tailAhead(game, 5) < Infinity);
@@ -293,6 +291,7 @@ function tick(dt) {
     if (what === "wall" || what === "tail") crash();
   } else if (mode === "menu") {
     playHome(dt);
+    if (home.ready) follow(dt);
     if (game.dead) over += dt;
     canvas.style.opacity = home.ready && over <= 3 ? 1 : 0;
     if (over > 3.5) { over = 0; openHome(); }
@@ -312,7 +311,7 @@ function tick(dt) {
 // and tangled, and this plays back its flight. Without workers, the simple autopilot plays instead.
 const home = { worker: null, film: null, ready: false, told: 0, saved: null };
 async function openHome() {
-  home.film = null; home.ready = false;
+  home.film = null; home.ready = false; seat.yaw = null;
   try {
     home.saved ??= await (await fetch("ai/home.json")).json();
     if (mode !== "menu" || changing) return;
@@ -349,11 +348,6 @@ function watchSpeed(dt) {
   if (slow > 40 && view.quality > 0.45) { view.setQuality(view.quality * 0.8); slow = 0; }
 }
 
-/** You hear the scales slide past when you nearly hit your tail. */
-function rustle(dt) {
-  const { far, side } = mode === "play" && wait <= 0 ? G.besideTail(game) : { far: Infinity, side: 0 };
-  audio.slither(Math.max(0, 1 - far / 2.4), side, dt);
-}
 view.head.onTongue = (is) => { if (mode === "play") audio.play(is === "poke" ? "poke" : "wag"); };
 
 let last = 0;
@@ -363,7 +357,6 @@ function frame(now) {
   last = now;
   if (raw < 0.25) watchSpeed(raw);
   tick(dt);
-  rustle(dt);
   draw(dt);
   requestAnimationFrame(frame);
 }
