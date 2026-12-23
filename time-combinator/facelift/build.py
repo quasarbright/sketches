@@ -2,7 +2,7 @@
 # It starts from the game as it was at REV, so the live game can move on without breaking the mocks.
 import re, pathlib, subprocess
 here = pathlib.Path(__file__).resolve().parent
-REV = "4926189"
+REV = "9499c98"
 live = lambda f: subprocess.check_output(["git", "show", f"{REV}:time-combinator/{f}"], cwd=here, text=True)
 m = live("main.js")
 def sub(a, b, n=1):
@@ -11,44 +11,64 @@ def sub(a, b, n=1):
     m = m.replace(a, b) if n == 0 else m.replace(a, b, n)
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
-for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", live(f)))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";\n// ---------- look ----------')
+sounds = lambda t: t.replace("`sounds/", "`../sounds/")
+for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
-sub('const hueColor = (step, a = 1) => {', 'const hueOf = (step) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN); return HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); };\nconst hueColor = (step, a = 1) => {')
+sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
+sub('const x = (step * HUE_STEP) % (2 * HUE_SPAN), h = HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x);', 'const h = hueOf(step);')
 sub('85%, 66%', '${K.light ? "75%, 50%" : "85%, 74%"}')
-sub('// the two colors of things that open doors', 'Object.assign(C, { portal: K.cp, goal: K.goal, danger: K.danger, text: K.ink, muted: K.muted });\n// the two colors of things that open doors')
+sub('// the two colors of things that open doors', 'Object.assign(C, { ...(K.light ? { key: "#6b4300" } : {}), portal: K.cp, goal: K.goal, danger: K.danger, text: K.ink, muted: K.muted });\n// the two colors of things that open doors')
 sub('function drawTile(ctx, type, x, y, s, o = {}) {', '''function drawTile(ctx, type, x, y, s, o = {}) {
-  if (type === "floor" || type === "wall") return;
+  if (type === "floor" || type === "wall" || type === "doortop") return;
   if (type === "start" && o.icon) { drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true }); return; }
+  if (type === "portal" && o.who && through) { through(ctx, x, y, s, { hue: hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0)), face: "down", show: chest(o.who) }); return; }
   if (type !== "gate") { tile(ctx, type, x, y, s, o); if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel); return; }''')
-sub('function drawCopy(ctx, c, px, py, s, o) {', '''function drawCopy(ctx, c, px, py, s, o) {
-  self(ctx, px, py, s, { hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+sub('function drawCopy(ctx, c, px, py, s, o) {', '''// what the screens on its chest and back say: how many turns it has lived, or with ?chest=t the level's turn
+const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
+function drawCopy(ctx, c, px, py, s, o) {
+  self(ctx, px, py, s, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;''')
-sub('ctx.strokeStyle = on ? P.pale : P.main; ctx.globalAlpha = 1;', 'ctx.strokeStyle = K.light ? (on ? P.main : P.mid) : on ? P.pale : P.main; ctx.globalAlpha = 1;')
-sub('({ cell: .18, plate: .3 }','({ cell: .42, plate: .4 }')
-# where a past self is headed: faint footprints, so only wires are dotted lines
+# cables that fill with light, and stay off the clock on the wall
+a = m.index("  // wires run down the middle of a tile; a color only"); z = m.index("// one tile's art; also used for the editor's", a)
+m = m[:a] + '''  const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
+  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
+  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col]);
+}
+
+''' + m[z:]
+sub('const cost = (i) => (nodes', 'const clockAt = new Set(clockOf(L)?.tiles ?? []);\n    const cost = (i) => (clockAt.has(i) ? 9 : nodes')
+# where a past self is headed: the faint track its wheel will leave
 a = m.index("      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4;"); z = m.index("    // knocked off course")
-m = m[:a] + """      const pts = [];
+m = m[:a] + '''      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
-        if (!fc || !fc.here) break;
-        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .62) * s, q = pts[pts.length - 1];
+        if (!fc || !(fc.here || fc.gone || fc.done)) break;
+        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .7) * s; const q = pts[pts.length - 1];
+        if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
+        if (!fc.here) break;
       }
-      ctx.fillStyle = colorAt(c.k, c.local); ctx.globalAlpha = .5;
-      for (let i = 1; i < pts.length; i++) {
-        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.hypot(bx - ax, by - ay) / s, ux = (bx - ax) / s / n, uy = (by - ay) / s / n;
-        for (let j = 1; j <= Math.round(n * 3); j++) {
-          const k = (j - .5) / Math.round(n * 3), side = (i * 3 + j) % 2 ? 1 : -1;
-          ctx.save(); ctx.translate(ax + (bx - ax) * k - uy * side * s * .075, ay + (by - ay) * k + ux * side * s * .075); ctx.rotate(Math.atan2(uy, ux));
-          ctx.beginPath(); ctx.ellipse(s * .025, 0, s * .055, s * .036, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-s * .06, 0, s * .026, s * .028, 0, 0, 7); ctx.fill(); ctx.restore();
-        }
+      if (pts.length > 1) {
+        ctx.beginPath(); ctx.moveTo(...pts[0]);
+        for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
+        ctx.lineTo(...pts[pts.length - 1]);
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .15;
+        ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.globalAlpha = 1;
     }
-""" + m[z:]
-sub('ctx.setLineDash([s * .02, s * .12]);', 'ctx.setLineDash(on ? [] : [s * .02, s * .13]);')
+''' + m[z:]
+# the clock on the wall, under the wires and everyone
+sub('  // wires go on top of the tiles', '  if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));\n  // wires go on top of the tiles')
+# doors snap open and take their time closing, so walking in as one opens and out as it closes both look right
+sub('step = (now - d.at) / 170;', 'step = (now - d.at) / (want ? 80 : 260);')
+# steps: rolling on without a stop while a key is held or in the replay, easing to a stop otherwise
+sub('const STEP_MS = 150;', 'const STEP_MS = 150; let lastAct = 0;')
+sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 180;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling };')
+sub('  const at = now + STEP_MS;', '  const at = now + dur;')
+sub('  const ease = 1 - (1 - k) * (1 - k);', '  const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);')
 # the floor and walls come from the world behind the board
 sub('''    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
     ctx.fillRect(x * s, y * s, s, s);
@@ -72,38 +92,49 @@ function drawWorld(L, s) {
 }
 
 // ---------- timeline: a row''')
+sub('  let s = Math.max(12, Math.floor(Math.min(r.width / L.w', '  const E = extentOf(L);\n  let s = Math.max(12, Math.floor(Math.min(r.width / L.w')
+sub('const ox = r.left + (r.width - s * L.w) / 2, oy = r.top; // the board sits top-center in its box', 'const E = extentOf(L), ox = r.left + (r.width - s * (E.x0 + E.x1)) / 2, oy = r.top + (r.height - s * (E.y0 + E.y1)) / 2;')
 # the outer walls run on past the board, so they don't have to fit: bigger tiles
-sub('Math.min(r.width / L.w, r.height / L.h, 112)', 'S.editing ? Math.min(r.width / L.w, r.height / L.h, 112) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), Math.max(120, innerHeight * .19))')
+sub('let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h)', 'let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / L.h) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))')
 # centered; when the walls run over, they run over at the sides and the top, never onto the timeline
-sub('  geo = { s, dpr };', '  board.style.bottom = Math.max(0, (r.height - h) / 2) + "px";\n  geo = { s, dpr };')
+sub('  geo = { s, dpr };', '  board.style.bottom = (r.height - h) / 2 - (S.editing ? 0 : (L.h - E.y0 - E.y1) / 2 * s) + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + "px";\n  geo = { s, dpr };')
 # charge shown above a socket someone stands on
-m = re.sub(r'ctx\.fillStyle = "rgba\(12,13,24,\.82\)"; rr\(ctx, x \* s \+ s \* \.5 - s \* \.38.*?\n\s*battMeter\(.*?\n', 'charge(ctx, x * s + s * .5, y * s - s * .12, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));\n', m, flags=re.S)
+m = re.sub(r'ctx\.fillStyle = "rgba\(12,13,24,\.82\)"; rr\(ctx, x \* s \+ s \* \.5 - s \* \.38.*?\n\s*battMeter\(.*?\n', 'charge(ctx, x * s + s * .5, y * s - s * .27, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));\n', m, flags=re.S)
 # timeline: little heads, the look's ink
 a = m.index('    ctx.fillStyle = col; rr(ctx, 2, y - chip / 2'); b = m.index('    const stop = c.gone >= 0')
 m = m[:a] + '    self(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", age: null, keys: 0, batts: 0, noShadow: true });\n' + m[b:]
 sub('chip = tight ? 11 : 16', 'chip = tight ? 13 : 20')
-sub('ctx.fillStyle = "rgba(42,47,85,.6)";', 'ctx.fillStyle = K.ink; ctx.globalAlpha = .16;')
-sub('ctx.fillRect(Math.round(X(t)), laneTop, 1, rows * rowH);', 'ctx.fillRect(Math.round(X(t)), laneTop, 1, rows * rowH);\n  ctx.globalAlpha = 1;')
 sub('ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1', 'ctx.fillStyle = K.page + "8c"; ctx.fillRect(X(nowT) + 1')
-sub('  ctx.fillStyle = "#fff";\n  ctx.fillRect(px - 1.5', '  ctx.fillStyle = K.ink;\n  ctx.fillRect(px - 1.5')
-sub('ctx.fillStyle = "#0c0d18"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`t=${turn}`', 'ctx.fillStyle = K.page; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`t=${turn}`')
 sub('  if (name) startDemo();', '  document.body.classList.toggle("on-title", name === "title"); document.body.classList.toggle("on-levels", name === "levels");\n  if (name) startDemo();')
 sub('buildTools();\nconst fromHash', '''document.body.classList.add("look-" + LOOK_ID, K.light ? "light" : "dark");
 for (const [k, v] of Object.entries({ "--bg": K.page, "--text": K.ink, "--muted": K.muted, "--accent": K.accent, "--accent-hi": K.accent, "--on-accent": K.page, "--success": K.goal, "--danger": K.danger, "--font-display": `"${K.font}", system-ui, sans-serif`, "--scrim": K.scrim, "--panel": K.page, "--panel-2": K.page, "--border": K.muted })) document.documentElement.style.setProperty(k, v);
 buildTools();
 const fromHash''')
-# a used portal keeps the self that went into it, part way through
-sub('  S.drawn = []; //', '  if (through) for (const c of f.copies) if (c.gone && L.pins[c.via] != null && !(S.anim?.moves || []).some((m) => m.leaving && m.c.k === c.k)) { const p = L.pins[c.via], X = (p % L.w) * s, Y = Math.floor(p / L.w) * s; through(ctx, X, Y, s, { hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: "down" }); tag(ctx, X, Y, s, `t=${L.portalT?.[c.via] ?? 0}`); }\n  S.drawn = []; //')
+# the turn a portal leads to is drawn by the look
+sub('tlabel: t === "gate"', 'tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate"')
+m = re.sub(r"  // each unused portal's .*?\n.*?\n", "", m, count=1)
 # the tag stays readable with someone standing on the portal
-sub('  // copies still waiting inside the portal', '  for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);\n  // copies still waiting inside the portal')
-sub('if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel);', 'if (o.tlabel) tag(ctx, x, y, s, o.tlabel);')
-# big screens: the timeline grows with everything else
-sub('const W = Math.floor(wrap.getBoundingClientRect().width), H', 'const Z = bigUI(), W = Math.floor(wrap.getBoundingClientRect().width / Z), H')
-sub('if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }', 'const pw = Math.round(W * dpr * Z), ph = Math.round(H * dpr * Z); if (tl.width !== pw || tl.height !== ph) { tl.width = pw; tl.height = ph; tl.style.height = H * Z + "px"; }')
-i = m.index("function drawTimeline"); m = m[:i] + m[i:].replace("ctx.setTransform(dpr, 0, 0, dpr, 0, 0);", "ctx.setTransform(dpr * Z, 0, 0, dpr * Z, 0, 0);", 1)
-sub('x = ev.clientX - r.left;\n  if (!tgeo)', 'x = (ev.clientX - r.left) / bigUI();\n  if (!tgeo)')
-sub('// the whole window is the world', 'const bigUI = () => (innerWidth >= 1800 && innerHeight >= 950 ? Math.min(innerWidth / 1500, innerHeight / 860) : 1);\n// the whole window is the world')
-sub('function sizeBoard() {', 'function sizeBoard() {\n  document.documentElement.style.setProperty("--z", bigUI());')
+sub('  // copies still waiting inside the portal', '  if (tagged) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);\n  // copies still waiting inside the portal')
+sub('if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel);', 'if (o.tlabel && tagged) tag(ctx, x, y, s, o.tlabel);')
+# an open door's box hangs over whoever stands under it
+sub('  // copies still waiting inside the portal', '  if (doorTop) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "door" && f.open?.[Math.max(0, L.color?.[c.pos] ?? 0)]) doorTop(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color?.[c.pos], open: true });\n  // copies still waiting inside the portal')
+# and nobody's hair pokes out over the top of the box
+a = "    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== \"paradox\" && S.mode !== \"solved\" });"
+sub(a, "    const under = doorTop && L.tiles[Math.round(y) * L.w + Math.round(x)] === \"door\" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;\n    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }\n" + a + "\n    ctx.restore();")
+# the tile itself and its cable say it's on, so no ring round whoever stands on it
+sub('    if (!on) ctx.setLineDash([s * .07, s * .06]);\n', '    if (LOOK_ID === "lab") ctx.globalAlpha = 0; else if (!on) ctx.setLineDash([s * .07, s * .06]);\n')
+sub('if (rows > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, rows * rowH); }', 'if (sim.copies.length > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }')
+# the timeline's handle in the look's ink
+sub('ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75', 'ctx.fillStyle = K.ink; ctx.fillRect(px - .75')
+sub('ctx.fillStyle = "#fff"; ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = 2;\n  ctx.beginPath(); ctx.arc(px, hy', 'ctx.fillStyle = K.ink; ctx.strokeStyle = K.page; ctx.lineWidth = 2;\n  ctx.beginPath(); ctx.arc(px, hy')
+sub("px = Math.round(X(turn));", "px = X(turn);")
+# the way out here is an exit, not a flag
+sub('Get to the flag', 'Get to the exit')
+# whoever a door crushed: still them, squashed flat
+a = m.index("    const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w = s * .8, h = s * .24"); z = m.index("  }\n", m.index('ctx.stroke(); ctx.lineCap = "butt";', a))
+m = m[:a] + """    ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
+    self(ctx, 0, 0, s, { hue: hueOf(lifeOffset(c.k) + c.local), face: "down", age: null, keys: 0, batts: 0, crushed: true }); ctx.restore();
+""" + m[z:]
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)

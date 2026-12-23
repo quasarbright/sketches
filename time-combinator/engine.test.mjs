@@ -1,7 +1,7 @@
 // node --test time-combinator/engine.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER } from "./engine.js";
+import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -689,4 +689,33 @@ test("batteries: walking onto a socket with a battery in it takes it back out, c
   assert.equal(s.frames[4].copies[0].batts, 3); // taken back out with 3 turns left
   assert.equal(s.frames[4].power[3], 0);
   assert.ok(!s.frames[4].open[0]);
+});
+
+test("belts: held against a wall you can't walk off against the belt, but you can step off sideways or away from a jam", () => {
+  const map = "#######\n#G....#\n#<<<S.#\n#######", L = parseLevel(map);
+  const at = (tape, m = L) => simulate(m, [tape], []).frames.at(-1).copies[0];
+  const pinned = ["left", "wait", "wait"]; // carried to the wall at x=1
+  assert.equal(at(pinned).pos % L.w, 1);
+  const held = at([...pinned, "right"]);
+  assert.equal(held.pos % L.w, 1);
+  assert.ok(held.strain);
+  assert.equal(Math.floor(at([...pinned, "up"]).pos / L.w), 1);
+  // walking against it further along gets nowhere either, and shows as straining
+  const tread = at(["left", "right"]);
+  assert.equal(tread.pos % L.w, 3);
+  assert.equal(at(["left", "wait", "right"]).pos % L.w, 2);
+  assert.ok(at(["left", "wait", "right"]).strain);
+  // a crate jammed against the wall isn't a wall: from behind it you can still walk on (Brake needs this)
+  const B = parseLevel(LEVELS.find((l) => l.id === "brake").map), go = ["right", "right", "down", "left", "down", "wait"];
+  assert.equal(at(go, B).pos % B.w, 2);
+  assert.equal(at([...go, "right"], B).pos % B.w, 3);
+});
+
+test("a battery marked ∞ never runs out, in a socket or carried through a portal, and survives the level's text", () => {
+  const map = "########\n#Sbs.DG#\n########\n@ ∞", L = parseLevel(map);
+  assert.equal(L.batts.find((b) => b > 0), FOREVER);
+  assert.equal(levelToText(L), map);
+  const s = simulate(L, [["right", "right", ...rep("wait", 50)]], []);
+  assert.ok(s.frames.at(-1).open[0]);
+  assert.equal(s.frames.at(-1).power.find((p) => p > 0), FOREVER);
 });

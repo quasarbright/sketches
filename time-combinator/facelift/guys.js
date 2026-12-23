@@ -1,11 +1,46 @@
-// Characters to choose from in the Test Lab: ?look=lab&guy=robot | block | suit | worker.
+// Characters to choose from in the Test Lab: ?look=lab&guy=prof | kid | intern | drifter, and from
+// the first round robot | block | suit | worker. The second round are people: skin, hair and face
+// never change, and only their clothes take the color of the moment.
 // Each one is a silhouette (for the "this one is you" outline) and a painting, in tile units.
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const O = (c, x, y, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x, y, rx, ry, 0, 0, 7); c.fill(); };
 const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; };
 const DARK = "#2b3444", SKIN = "#f0bf98", FACE = "#141b2c";
 
+// digits in lit bars, for the clock on the wall and the ones the robot wears. (x, y) is the middle
+const BARS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg", t: "fged", "=": "" };
+export function digits(c, str, x, y, h, on, off) {
+  const w = h * .52, gap = h * .27, tw = h * .155, W = str.length * w + (str.length - 1) * gap; c.lineCap = "round"; c.lineWidth = tw;
+  const i = tw * .55, at = { a: [i, 0, w - i, 0], b: [w, i, w, h / 2 - i], c: [w, h / 2 + i, w, h - i], d: [i, h, w - i, h], e: [0, h / 2 + i, 0, h - i], f: [0, i, 0, h / 2 - i], g: [i, h / 2, w - i, h / 2] };
+  [...str].forEach((ch, n) => { const X = x - W / 2 + n * (w + gap), Y = y - h / 2; if (ch === "=") { c.strokeStyle = on; for (const k of [.36, .68]) { c.beginPath(); c.moveTo(X + i, Y + h * k); c.lineTo(X + w - i, Y + h * k); c.stroke(); } return; } for (const pass of off && !/[t=]/.test(ch) ? [0, 1] : [1]) for (const k of "abcdefg") { const lit = BARS[ch]?.includes(k); if (!!pass !== !!lit) continue; const [p, q, u, v] = at[k]; c.strokeStyle = pass ? on : off; c.beginPath(); c.moveTo(X + p, Y + q); c.lineTo(X + u, Y + v); c.stroke(); } });
+}
+const LIT = "#8df3ff", UNLIT = "#1b2f44";
+
 export const GUYS = {
+  // round three: the robot on one wheel, wearing its own clock front and back
+  bot: {
+    screen: true, held: [.485, -.09, .56],
+    shape: () => { const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; },
+    paint(c, D, col, o) {
+      const side = D[0] !== 0, a = (o.roll || 0) * 6;
+      // the wheel: side on, spokes turn; head on, the tread runs
+      if (side) {
+        O(c, .5, .81, .145, .145, "#1c2432"); O(c, .5, .81, .092, .092, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .028;
+        for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * .088, .81 - Math.sin(q) * .088); c.lineTo(.5 + Math.cos(q) * .088, .81 + Math.sin(q) * .088); c.stroke(); } O(c, .5, .81, .03, .03, "#1c2432");
+      } else {
+        c.save(); c.beginPath(); c.roundRect(.395, .68, .21, .275, .085); c.clip(); c.fillStyle = "#1c2432"; c.fillRect(.38, .66, .24, .31); c.fillStyle = "#66758c"; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.425, .69 + (k + f) * .066, .15, .026); c.restore();
+      }
+      R(c, .105, .45, .13, .2, .055, col(-16)); R(c, .765, .45, .13, .2, .055, col(-16)); R(c, .42, .37, .16, .08, .02, "#3d4a5f");
+      R(c, .2, .4, .6, .33, .1, col(-14)); R(c, .2, .4, .6, .3, .1, col(0));
+      R(c, .24, .44, .52, .235, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .5575, .158, o.showColor || LIT, UNLIT);
+      R(c, .475, .01, .05, .09, .02, "#3d4a5f"); O(c, .5, -.005, .045, .045, col(12));
+      R(c, .17, .07, .66, .33, .13, col(-12)); R(c, .17, .07, .66, .295, .13, col(4));
+      if (D[1] < 0) { for (const y of [.155, .215, .275]) R(c, .36, y, .28, .028, .014, col(-18)); return; }
+      const dx = D[0] * .045; R(c, .245 + dx, .125, .51, .2, .075, FACE);
+      if (o.crushed) { for (const s of [-1, 1]) for (const k of [-1, 1]) { c.strokeStyle = "#eafcff"; c.lineWidth = .03; c.beginPath(); c.moveTo(.5 + s * .11 - .035 * k, .185); c.lineTo(.5 + s * .11 + .035 * k, .265); c.stroke(); } return; }
+      const blink = performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .095 - .034, blink ? .215 : .173 + D[1] * .012, .068, blink ? .02 : .105, .03, "#eafcff");
+    },
+  },
   // a little test robot: its face is a screen
   robot: {
     age: [.5, .7, .21], charge: [.485, .7, .44],
@@ -59,11 +94,110 @@ export const GUYS = {
     },
   },
 };
+
+// ---------- round two: the same person all along, in differently colored clothes ----------
+const blob = (p, ...cs) => { for (const [x, y, rx, ry = rx] of cs) { p.moveTo(x + rx, y); p.ellipse(x, y, rx, ry, 0, 0, 7); } return p; };
+const now = () => performance.now() / 1000;
+const shut = () => now() % 3.7 < .13; // a blink
+const curve = (c, a, q, b, w, f) => { c.strokeStyle = f; c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...q, ...b); c.stroke(); };
+let crushed = false; // x eyes
+const look = (c, D, y, gap, r, f = "#1a1c2b") => { for (const s of [-1, 1]) { const x = .5 + s * gap + D[0] * .055; if (crushed) { curve(c, [x - .04, y - .05], [x, y], [x + .04, y + .05], .028, f); curve(c, [x + .04, y - .05], [x, y], [x - .04, y + .05], .028, f); } else if (shut()) curve(c, [x - r, y], [x, y + .012], [x + r, y], .02, f); else { O(c, x, y, r, r * 1.35, f); O(c, x + r * .3, y - r * .5, r * .34, r * .34, "#fff"); } } };
+const coat = (top, w0, w1, bot) => { const p = new Path2D(); p.moveTo(.5 - w0, top); p.lineTo(.5 + w0, top); p.quadraticCurveTo(.5 + w0 + .04, top + .02, .5 + w1, bot - .03); p.quadraticCurveTo(.5 + w1, bot, .5 + w1 - .04, bot); p.lineTo(.5 - w1 + .04, bot); p.quadraticCurveTo(.5 - w1, bot, .5 - w1, bot - .03); p.quadraticCurveTo(.5 - w0 - .04, top + .02, .5 - w0, top); p.closePath(); return p; };
+const fillP = (c, p, f) => { c.fillStyle = f; c.fill(p); };
+const shoes = (c, f) => { R(c, .33, .85, .15, .075, .035, f); R(c, .52, .85, .15, .075, .035, f); };
+const shoeP = (p) => { p.roundRect(.33, .85, .15, .075, .035); p.roundRect(.52, .85, .15, .075, .035); return p; };
+const PEOPLE = {
+  // a wild-haired old professor
+  prof: {
+    age: [.5, .73, .2], charge: [.485, .72, .42],
+    puffs: [[.235, .3, .12], [.765, .3, .12], [.185, .42, .1], [.815, .42, .1], [.29, .19, .09], [.71, .19, .09], [.27, .47, .07], [.73, .47, .07]],
+    shape() { const p = shoeP(new Path2D()); p.addPath(coat(.52, .17, .28, .87)); p.addPath(coat(.55, .24, .3, .83)); return blob(p, ...this.puffs, [.5, .32, .22, .235]); },
+    paint(c, D, col) {
+      const W = "#f6f4ee", W2 = "#cfd3da", S = "#f3bf9c";
+      shoes(c, "#3a2c28"); fillP(c, coat(.52, .17, .28, .87), col(-2));
+      for (const s of [-1, 1]) { R(c, .5 + s * .235 - .06, .57, .12, .2, .055, col(-14)); O(c, .5 + s * .24, .785, .045, .042, S); }
+      for (const [x, y, r] of this.puffs) O(c, x, y, r + .018, r + .018, "#8f99a9"); for (const [x, y, r] of this.puffs) O(c, x, y + .015, r, r, W2); for (const [x, y, r] of this.puffs) O(c, x, y - .005, r * .93, r * .93, W);
+      if (D[1] < 0) { O(c, .5, .34, .22, .22, W); O(c, .5, .2, .15, .1, S); return; }
+      O(c, .5, .32, .215, .235, S); O(c, .43 , .15, .05, .022, "#fbdcc4");
+      const x = .5 + D[0] * .055; O(c, x, .39, .05, .045, "#e59f7c");
+      for (const s of [-1, 1]) { O(c, x + s * .092, .315, .083, .083, "#39414f"); O(c, x + s * .092, .315, .063, .063, "#e9fbff"); } look(c, D, .32, .088, .025);
+      const up = Math.sin(now() * 1.3) > .93 ? .025 : 0;
+      for (const s of [-1, 1]) curve(c, [x + s * .035, .215 - up], [x + s * .1, .165 - up], [x + s * .17, .215 - up], .045, W);
+      c.fillStyle = W; c.beginPath(); c.moveTo(x, .42); c.bezierCurveTo(x + .07, .39, x + .16, .43, x + .19, .5); c.bezierCurveTo(x + .1, .535, x + .04, .52, x, .49); c.bezierCurveTo(x - .04, .52, x - .1, .535, x - .19, .5); c.bezierCurveTo(x - .16, .43, x - .07, .39, x, .42); c.strokeStyle = "#a9b0bd"; c.lineWidth = .028; c.lineJoin = "round"; c.stroke(); c.fill();
+      for (const s of [-1, 1]) { c.fillStyle = col(-32); c.beginPath(); c.moveTo(.5, .575); c.lineTo(.5 + s * .1, .53); c.lineTo(.5 + s * .1, .62); c.fill(); }
+    },
+  },
+  // a kid in a coat several sizes too big
+  kid: {
+    age: [.5, .745, .2], charge: [.485, .73, .42],
+    buns: [[.235, .135, .115], [.765, .135, .115]],
+    shape() { const p = shoeP(new Path2D()); p.addPath(coat(.55, .16, .31, .89)); p.addPath(coat(.58, .27, .39, .885)); return blob(p, ...this.buns, [.5, .35, .285, .255]); },
+    paint(c, D, col) {
+      const H = "#2b1d2e", H2 = "#46304a", S = "#a9693f";
+      shoes(c, "#e9edf3"); fillP(c, coat(.55, .16, .31, .89), col(-2)); R(c, .485, .84, .03, .05, 0, col(-26));
+      for (const [x, y, r] of this.buns) { O(c, x, y, r, r, H); O(c, x - .025, y - .03, r * .5, r * .42, H2); }
+      for (const s of [-1, 1]) O(c, .5 + s * .2, .195, .045, .04, col(-6));
+      O(c, .5, .35, .285, .255, H);
+      const sleeves = () => { for (const s of [-1, 1]) { c.save(); c.translate(.5 + s * .24, .6); c.rotate(-s * (.12 + Math.sin(now() * 2.2) * .03)); R(c, -.075, 0, .15, .27, .065, col(-13)); R(c, -.075, .21, .15, .06, .03, col(9)); c.restore(); } };
+      if (D[1] < 0) { c.strokeStyle = "#5b6678"; c.lineWidth = .05; c.beginPath(); c.moveTo(.225, .27); c.quadraticCurveTo(.5, .33, .775, .27); c.stroke(); sleeves(); return; }
+      const x = .5 + D[0] * .05; O(c, x, .41, .225, .185, S);
+      c.fillStyle = H; c.beginPath(); c.ellipse(x, .27, .235, .09, 0, 0, 7); c.fill();
+      R(c, .22, .205, .56, .05, .02, "#5b6678");
+      for (const s of [-1, 1]) { O(c, x + s * .105, .225, .105, .092, "#39414f"); O(c, x + s * .105, .225, .078, .066, "#ffcf4d"); O(c, x + s * .105 - .025, .2, .026, .018, "#fff4cf"); }
+      look(c, D, .415, .1, .036); for (const s of [-1, 1]) O(c, x + s * .155, .48, .035, .022, "#c97b58");
+      c.fillStyle = "#5e1f28"; c.beginPath(); c.arc(x + D[0] * .01, .485, .05, 0, Math.PI); c.fill(); R(c, x - .025 + D[0] * .01, .485, .05, .018, .004, "#fff");
+      sleeves();
+    },
+  },
+  // an intern who lives in a hoodie and headphones
+  intern: {
+    age: [.5, .7, .2], charge: [.485, .71, .42],
+    curls: [[.3, .18, .11], [.44, .12, .11], [.59, .125, .115], [.71, .2, .1], [.255, .29, .09], [.745, .3, .085]],
+    shape() { const p = shoeP(new Path2D()); p.addPath(coat(.53, .18, .25, .86)); p.roundRect(.185, .57, .13, .24, .06); p.roundRect(.685, .57, .13, .24, .06); p.roundRect(.17, .26, .11, .19, .05); p.roundRect(.72, .26, .11, .19, .05); return blob(p, ...this.curls, [.5, .33, .235, .22]); },
+    paint(c, D, col) {
+      const H = "#d8622a", H2 = "#f08a45", S = "#fbd3b4";
+      shoes(c, "#fff"); R(c, .33, .845, .15, .03, .01, "#37435a"); R(c, .52, .845, .15, .03, .01, "#37435a");
+      for (const x of [.185, .685]) { O(c, x + .065, .8, .045, .042, S); R(c, x, .57, .13, .215, .06, col(-13)); }
+      R(c, .27, .47, .46, .13, .065, col(-20)); fillP(c, coat(.53, .18, .25, .86), col(0));
+      O(c, .5, .3, .235, .2, H);
+      const cur = () => { for (const [x, y, r] of this.curls) { O(c, x, y, r, r, H); O(c, x - .015, y - .025, r * .62, r * .55, H2); } };
+      const phones = () => { c.strokeStyle = "#263143"; c.lineWidth = .045; c.beginPath(); c.ellipse(.5, .33, .265, .285, 0, Math.PI * 1.02, -.06); c.stroke(); for (const x of [.17, .72]) { R(c, x, .26, .11, .19, .05, "#263143"); R(c, x + (x < .5 ? 0 : .055), .285, .055, .14, .025, col(4)); } };
+      if (D[1] < 0) { O(c, .5, .36, .225, .185, H); cur(); phones(); R(c, .36, .53, .28, .12, .06, col(-12)); return; }
+      const x = .5 + D[0] * .05; O(c, .5 + D[0] * .025, .365, .205, .185, S); cur(); phones();
+      look(c, D, .365, .085, .032); for (const s of [-1, 1]) { curve(c, [x + s * .05, .295], [x + s * .09, .275], [x + s * .13, .295], .022, "#a9451a"); for (const [a, b] of [[.1, .43], [.14, .42], [.125, .452]]) O(c, x + s * a, b, .009, .009, "#d98a5c"); }
+      curve(c, [x - .055, .455], [x + .01, .505], [x + .075, .445], .022, "#8a3b2a");
+      for (const s of [-1, 1]) curve(c, [.5 + s * .06, .545], [.5 + s * .065, .57], [.5 + s * .06, .6], .018, "#fff");
+    },
+  },
+  // a seasoned time traveler: long coat, long scarf
+  drifter: {
+    age: [.5, .75, .2], charge: [.485, .74, .42],
+    tail(D) { const s = D[0] > 0 ? -1 : 1, t = now() * 3, p = new Path2D(), w = (k) => Math.sin(t - k * 2.6) * .035 * k; const at = (k) => [.5 + s * (.12 + k * .36), .53 + w(k) - k * .03];
+      const a = [], b = []; for (let i = 0; i <= 8; i++) { const k = i / 8, [x, y] = at(k); a.push([x, y - .05 - k * .012]); b.push([x, y + .05 + k * .012]); } a.concat(b.reverse()).forEach((q, i) => (i ? p.lineTo(...q) : p.moveTo(...q))); p.closePath(); return p; },
+    hair(D) { const k = D[0] < 0 ? -1 : 1, m = (x) => .5 + (x - .5) * k, p = new Path2D(); p.moveTo(m(.27), .4); p.bezierCurveTo(m(.2), .2, m(.3), .08, m(.45), .09); p.bezierCurveTo(m(.55), -.03, m(.75), -.02, m(.86), .1); p.bezierCurveTo(m(.8), .1, m(.78), .12, m(.77), .16); p.bezierCurveTo(m(.79), .25, m(.76), .33, m(.73), .4); p.closePath(); return p; },
+    shape(D) { const p = shoeP(new Path2D()); p.addPath(coat(.5, .18, .3, .89)); p.addPath(coat(.55, .25, .3, .835)); p.addPath(this.tail(D)); p.addPath(this.hair(D)); p.roundRect(.3, .47, .4, .13, .06); return blob(p, [.5, .34, .22, .2]); },
+    paint(c, D, col) {
+      const H = "#26303f", S = "#dca073";
+      fillP(c, this.tail(D), col(-20)); shoes(c, "#4a3224"); fillP(c, coat(.5, .18, .3, .89), col(0));
+      for (const s of [-1, 1]) { R(c, .5 + s * .24 - .06, .56, .12, .22, .055, col(-12)); O(c, .5 + s * .245, .79, .044, .042, S); }
+      if (D[1] < 0) { O(c, .5, .34, .22, .2, H); fillP(c, this.hair(D), H); R(c, .3, .47, .4, .13, .06, col(-20)); return; }
+      O(c, .5, .34, .22, .2, S); fillP(c, this.hair(D), H); const x = .5 + D[0] * .045, k = D[0] < 0 ? -1 : 1, m = (v) => .5 + (v - .5) * k;
+      O(c, x, .385, .185, .15, S); c.fillStyle = H; c.beginPath(); c.moveTo(m(.29), .36); c.quadraticCurveTo(m(.36), .22, m(.74), .27); c.quadraticCurveTo(m(.66), .13, m(.45), .14); c.quadraticCurveTo(m(.27), .18, m(.29), .36); c.fill();
+      curve(c, [m(.49), .115], [m(.62), .05], [m(.78), .075], .035, "#e8edf4");
+      look(c, D, .385, .082, .03); curve(c, [x - k * .13, .325], [x - k * .09, .31], [x - k * .045, .33], .026, H); curve(c, [x + k * .045, .315], [x + k * .09, .275], [x + k * .135, .305], .026, H);
+      curve(c, [x - k * .03, .45], [x + k * .03, .462], [x + k * .075, .43], .02, "#7c3f2a");
+      R(c, .3, .47, .4, .13, .06, col(-20)); R(c, .33, .485, .34, .03, .015, col(-8));
+    },
+  },
+};
+Object.assign(GUYS, PEOPLE);
 export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   const col = (d, s = 78) => `hsl(${o.hue}, ${s}%, ${65 + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
+  crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
-  if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape()); }
-  g.paint(c, D, col);
+  if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
+  g.paint(c, D, col, o);
+  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); return; }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);

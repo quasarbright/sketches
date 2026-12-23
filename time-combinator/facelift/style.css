@@ -59,6 +59,8 @@ body.editing #board { cursor: crosshair; }
 .tc-card p b { color: var(--text); }
 .tc-card ol { margin: 6px 0; padding-left: 20px; color: var(--muted); font-family: var(--font-mono); font-size: .8rem; }
 .tc-card .btn-row { margin-top: 12px; }
+.tc-card.paradox { border-color: var(--danger); }
+.tc-card.paradox h2 { font-size: 1.7rem; line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
 
 #timeline-wrap { min-height: 0; cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
@@ -74,6 +76,29 @@ body.editing #board { cursor: crosshair; }
    board gets the space (Mike) */
 body:not(.touch) .tc-pad { display: none; }
 body:not(.touch) .tc-acts { display: flex; }
+.tc-keys { display: flex; gap: 22px; color: var(--text); font-size: 1rem; font-weight: 600; white-space: nowrap; }
+.tc-keys span { display: flex; align-items: center; gap: 5px; }
+.tc-keys kbd {
+  min-width: 32px; height: 32px; box-sizing: border-box; padding: 0 8px; margin: 0; display: inline-grid; place-items: center;
+  font: 700 .9rem var(--font-mono); color: var(--text); background: var(--panel-2); border: 1px solid #4a5080; border-bottom-width: 3px; border-radius: 7px;
+}
+.tc-keys span kbd:last-of-type { margin-right: 4px; }
+.tc-acts kbd { margin-left: 6px; padding: 1px 6px; font: 600 .75rem var(--font-mono); color: var(--muted); border: 1px solid #4a5080; border-radius: 5px; }
+body.touch :is(.tc-keys, .tc-acts kbd), body.ended .tc-keys { display: none; }
+/* the pocketwatch, bottom middle, with the turn beside it. Room for two digits, so nothing shifts */
+.tc-clock { flex: none; display: flex; align-items: center; gap: 8px; font: 700 1.6rem/1 var(--font-mono); color: var(--text); font-variant-numeric: tabular-nums; }
+.tc-clock svg { width: 60px; height: 62px; display: block; }
+.tc-clock span { min-width: 4ch; }
+.tc-clock i { font-style: normal; color: var(--accent); }
+.tc-clock .face { transition: fill .3s; }
+.tc-clock.back .face { fill: #cdb6ff; transition: none; }
+.tc-clock.back b { color: var(--accent); }
+body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto 1fr; width: 100%; max-width: 760px; justify-self: center; }
+body:not(.touch) .tc-clock { grid-column: 2; }
+body.touch .tc-clock { gap: 5px; font-size: 1.2rem; text-shadow: 0 1px 3px #000; }
+body.touch .tc-clock svg { width: 44px; height: 46px; }
+body.touch .tc-acts { order: -1; }
+body:not(.touch) .tc-acts { grid-column: 3; justify-self: end; }
 .tc-pad {
   display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }
@@ -210,9 +235,12 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch #board-wrap { place-items: center; }
   body.touch .tc-bar { display: contents; }
   body.touch #timeline-wrap { grid-column: 1; grid-row: 3; }
-  body.touch .tc-acts { grid-column: 1; grid-row: 4; display: flex; gap: 6px; align-self: end; }
+  body.touch #stage { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+  body.touch .tc-clock { grid-column: 1; grid-row: 4; justify-self: center; align-self: center; }
+  body.touch .tc-clock svg { width: 34px; height: 35px; }
+  body.touch .tc-acts { grid-column: 1; grid-row: 5; display: flex; gap: 6px; align-self: end; }
   body.touch .tc-acts .btn { flex: 1; height: 40px; padding: 0 8px; pointer-events: auto; }
-  body.touch .tc-pad { --padk: 50px; grid-column: 2; grid-row: 3 / 5; align-self: end; }
+  body.touch .tc-pad { --padk: 50px; grid-column: 2; grid-row: 3 / 6; align-self: end; }
   body.touch .tc-pad .btn { pointer-events: auto; }
   body.touch.ended .tc-pad { display: none; }
   body.touch .tc-card { grid-row: 3 / -1; align-self: start; }
@@ -242,3 +270,23 @@ body.editing .tc-edbar { display: flex; }
 }
 .tc-ed-acts #clear { grid-column: 1 / -1; }
 .tc-hint .tc-warn { color: var(--danger); }
+
+/* big screens: the header, timeline, buttons and menus grow with the board */
+@media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.2; } }
+@media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.6; } }
+@media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 2; } }
+/* a phone held sideways: a result card is one row over the timeline, so the board stays in view */
+@media (max-height: 620px) and (orientation: landscape) {
+  body.touch .tc-card { grid-row: 3 / -1; align-self: center; flex-direction: row; gap: 6px 16px; padding: 8px 14px; max-width: 100%; text-align: left; }
+  body.touch .tc-card :is(h2, p, .btn-row) { margin: 0; }
+  body.touch .tc-card h2 { white-space: nowrap; }
+  body.touch .tc-card .btn-row { flex-wrap: nowrap; }
+  body.touch .tc-card ol { display: none; }
+}
+/* a folded phone: the hint gets the full width under the header's buttons */
+@media (max-width: 560px) {
+  .tc-head { flex-wrap: wrap; row-gap: 2px; }
+  .tc-head-text { display: contents; }
+  .tc-title { flex: 1; min-width: 0; line-height: 44px; }
+  .tc-hint { order: 1; flex: 0 0 100%; margin: 0; }
+}

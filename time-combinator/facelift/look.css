@@ -45,16 +45,18 @@ mike-footer { z-index: 30; }
 }
 /* on a computer: no movement buttons, undo and restart in one row, the rest is board */
 body:not(.touch) .tc-pad { display: none; }
-body:not(.touch) .tc-bar { display: flex; justify-content: center; }
+body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto; gap: 40px; }
+.tc-keys { grid-column: 1; justify-self: start; } body:not(.touch) .tc-acts { grid-row: 1; grid-column: 2; }
+.tc-keys kbd, .tc-acts kbd { font-family: var(--font-display); color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 45%, transparent); }
+body.look-lab .tc-clock { display: none; } /* the screen on the wall has the turn */
 body:not(.touch) .tc-acts { display: flex; gap: 6px; }
-.tc-head-text { padding-top: 9px; } .tc-acts .btn { text-transform: capitalize; }
-@media (max-width: 700px) { .tc-head-text { padding-top: 11px; } }
+.tc-title { line-height: 44px; } .tc-hint { margin-top: -9px; } .tc-acts .btn { text-transform: capitalize; }
 .tc-head, .tc-bar, #timeline-wrap { position: relative; z-index: 2; } .tc-card { z-index: 5; }
 body.touch .tc-bar .tc-pad .btn { background: color-mix(in srgb, var(--text) 13%, transparent); border-color: transparent; color: var(--text); text-shadow: none; }
 body.touch .tc-bar .btn { text-shadow: none; }
 #board { position: absolute; left: 50%; transform: translateX(-50%); }
 @media (max-width: 700px) { body.on-title #stage { padding-top: 70px; } }
-/* big monitors: the words and buttons grow with the board (--z is 1 on anything laptop-sized) */
-.tc-head, .tc-acts, .tc-title-card, .tc-levels-card { zoom: var(--z, 1); }
-#timeline-wrap { max-width: calc(760px * var(--z, 1)); }
+#timeline-wrap { max-width: 760px; }
 mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }
+.tc-acts { align-items: center; }
+body:not(.look-lab):not(.touch) .tc-clock { grid-column: 1 / -1; grid-row: 2; justify-self: center; }

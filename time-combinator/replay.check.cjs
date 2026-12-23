@@ -57,12 +57,17 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
   await p.waitForTimeout(400);
   await p.mouse.click(...mid); await expect("click the board, card gone", true);
   const pause = async () => { await p.mouse.click(line.x + line.width * .4, line.y + line.height * .6); await expect("click the timeline", false); return (await st()).turn; };
-  for (const [what, go] of [["click the board when paused", () => p.mouse.click(...mid)], ["move key when paused", () => p.keyboard.press("ArrowUp")]]) {
+  for (const [what, go] of [["click the board when paused", () => p.mouse.click(...mid)]]) {
     const t = await pause();
     await go(); await expect(what, true);
     const now = (await st()).turn;
     if (now !== t && now !== t + 1) { bad++; console.log(`FAIL carried on from turn ${now}, not ${t}`); }
   }
+  // paused on an earlier turn, a move key undoes back to that turn and moves from there (Mike)
+  const from = await pause(); await p.keyboard.press("ArrowUp"); await p.waitForTimeout(80);
+  const now = await p.evaluate(() => ({ mode: window.__tc.S.mode, n: window.__tc.S.game.tapes[window.__tc.S.game.live].length }));
+  if (now.mode !== "play" || now.n !== from + 1) bad++;
+  console.log(`${now.mode === "play" && now.n === from + 1 ? "ok  " : "FAIL"} move key when paused at turn ${from}: playing, ${now.n} presses in`);
   await p.keyboard.press("z"); await expect("undo", false);
   // looking back in a level you haven't solved: a click still brings you back to now
   await pause(); await p.mouse.click(...mid);
