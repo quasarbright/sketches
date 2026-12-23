@@ -20,3 +20,4 @@
 @media (max-width: 640px) { .w-bar { flex-direction: column; } }
 @media (min-width: 1900px) and (min-height: 1000px) { .w-bar { zoom: 1.4; top: calc(var(--app-h, 100dvh) / 1.4 - 48px); } }
 .is-crashed .w-bar { display: none; }
+body:has(#over:not([hidden])) .k-pill { visibility: hidden; } /* the card has the same numbers */
