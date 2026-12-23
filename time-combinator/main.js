@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798018475";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798018475";
-import { LEVELS } from "./levels.js?v=1798018475";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798018475";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798018475";
-import { cables } from "./cables.js?v=1798018475";
-import { hueOf } from "./turns.js?v=1798018475";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019077";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798019077";
+import { LEVELS } from "./levels.js?v=1798019077";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798019077";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019077";
+import { cables } from "./cables.js?v=1798019077";
+import { hueOf } from "./turns.js?v=1798019077";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -845,6 +845,12 @@ function drawBreak(ctx, L, s, f, turn) {
   ctx.restore();
 }
 // whoever has gone into portal p by this frame (not while they're still sliding into it)
+// the past self whose portal p is, as it goes in: it's in there from t=0 on, frozen at that moment (Mike)
+const ownerOf = (f, p) => {
+  const k = f?.owner?.[p]; if (k == null) return null;
+  const sim = S.mode === "play" || S.mode === "fail" ? derived().expected : S.mode === "paradox" && theBreak()?.copy === k ? theBreak().ref : S.settle?.sim;
+  return sim?.frames.find((q) => q.copies[k]?.gone)?.copies[k] ?? null;
+};
 const inPortal = (f, p) => f?.copies.find((c) => c.gone && c.via === p && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) ?? null;
 // a point `e` of the way along a line of squares, and the squares still ahead of it
 function along(path, e) {
@@ -936,6 +942,8 @@ function render() {
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
+  // on your way in for the first time: you're not in there yet
+  const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -958,7 +966,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
@@ -1162,7 +1170,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
   ctx.globalAlpha = 1;
 }
 function deedText(d, upTo) {
-  const color = ["teal", "blue"][d.col], to = Math.min(d.to, upTo);
+  const color = ["teal", "blue", "green"][d.col], to = Math.min(d.to, upTo);
   return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { plate: `stood on the ${color} plate`, batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];
 }
@@ -1335,7 +1343,7 @@ const TOOLS = [
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["lock", "Lock: walk onto it holding a key to put the key in. Once every lock of a color has a key, its doors open for good"], ["lockB", "Lock, blue"],
-  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"],
+  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
 ];
 function buildTools() {
   const box = $("tools"); box.replaceChildren();
@@ -1428,7 +1436,7 @@ function openEditor(text) {
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
-  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t" };
+  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
 const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with

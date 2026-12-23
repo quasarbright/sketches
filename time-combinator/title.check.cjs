@@ -19,7 +19,7 @@ const url = process.argv[2] || "http://localhost:8765/time-combinator/";
   const ids = await q.evaluate(() => __tc.LEVELS.map((l) => l.id)); let n = 0;
   for (const id of ids) { await play(id); await q.waitForTimeout(150); await open(); const t = await title(); if (t.startsWith(`${id} solved true`)) n++; else console.log("BAD ", id, t); }
   ok("every level's solve plays after a reload", n, ids.length);
-  await play("one-plate", "right right wait wait wait wait down down left left right down up down down up down wait down".split(" "));
+  await play("one-plate", "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "));
   await q.waitForTimeout(1500); await home(); ok("after a paradox: your latest solve", (await title()).split(" ").slice(0, 3).join(" "), `${ids.at(-1)} solved true`);
   await q.waitForTimeout(1200); ok("still going", await q.evaluate(() => __tc.S.mode + !!__tc.S.replay), "solvedtrue");
   await q.evaluate(() => { const o = JSON.parse(localStorage.getItem("tc:last-solve")); o.tapes[0] = ["wait"]; localStorage.setItem("tc:last-solve", JSON.stringify(o)); });

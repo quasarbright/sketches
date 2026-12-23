@@ -3,7 +3,7 @@
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/";
 const SIZES = [["computer", 1440, 900], ["small window", 900, 640], ["short window", 1100, 520], ["narrow window", 520, 700], ["big screen", 2560, 1440], ["folded", 386, 534, 1], ["phone", 375, 640, 1], ["unfolded", 669, 755, 1], ["unfolded, on its side", 871, 553, 1]];
-const PARADOX = "right right wait wait wait wait down down left left right down up down down up down wait down".split(" ");
+const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" ");
 const CASES = [["solved", "head-start", null], ["solved", "one-plate", null], ["solved", "hold-the-door", null], ["paradox", "one-plate", PARADOX], ["crushed", "head-start", "left right right right right right".split(" ")]];
 // where everything you can see is; things that hide or show don't count, things that move do
 const measure = () => {
