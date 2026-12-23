@@ -317,7 +317,8 @@ let faced = [0, 0, -1];
 function rustle(dt) {
   const turn = Math.acos(Math.min(1, G.vec.dot(faced, game.fwd))) / Math.max(dt, 1e-3);
   faced = game.fwd;
-  audio.slither(mode === "play" && wait <= 0, turn, dt);
+  const on = mode === "play" && wait <= 0;
+  audio.slither(on, turn, on ? 1 - G.besideTail(game) / 1.2 : 0, dt); // louder within 1.2 of the tail
 }
 view.head.onTongue = (is) => { if (mode === "play") audio.play(is === "poke" ? "poke" : "wag"); };
 

@@ -13,7 +13,7 @@ const SOUNDS = {
 };
 const LOUD = 0.6;                    // everything, so the loudest crash doesn't clip
 const ECHO = 0.16;                   // how much of the room you hear
-let ctx = null, master = null, room = null, muted = false, slide = null, turning = 0;
+let ctx = null, master = null, room = null, muted = false, slide = null, turning = 0, close = 0;
 const files = new Map(), clips = new Map(), lastTake = {};
 for (const { takes } of Object.values(SOUNDS)) for (const t of takes) files.set(t, fetch(at(t)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
 
@@ -63,12 +63,13 @@ export function play(name) {
 }
 
 /** Scales sliding along, every frame: on is whether the snake is moving, turn how fast it's turning
- *  (radians a second), which makes it louder. */
-export function slither(on, turn, dt) {
+ *  (radians a second), near how close the tail is (0 is far, 1 is touching). Both make it louder. */
+export function slither(on, turn, near, dt) {
   if (!slide && on) slide = begin("slither");
   if (!slide) return;
   turning += (Math.min(1, turn / 3) - turning) * (1 - Math.exp(-dt * 6));
+  close += (Math.min(1, Math.max(0, near)) - close) * (1 - Math.exp(-dt * 10));
   const now = ctx.currentTime;
-  slide.level.gain.setTargetAtTime(on ? SOUNDS.slither.gain * (0.45 + 0.55 * turning) : 0, now, on ? 0.1 : 0.05);
+  slide.level.gain.setTargetAtTime(on ? SOUNDS.slither.gain * (0.45 + 0.55 * turning + 1.1 * close) : 0, now, on ? 0.1 : 0.05);
   slide.from.playbackRate.setTargetAtTime(0.95 + 0.15 * turning, now, 0.1);
 }

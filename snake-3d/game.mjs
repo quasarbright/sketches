@@ -127,6 +127,15 @@ export function nearestOnTail(g, q) {
   return arc;
 }
 
+/** How far it is to the skin of the tail, from where the eyes are. The neck doesn't count: that's the
+ *  part right behind you, which is close all the time. */
+export function besideTail(g, neck = 4) {
+  const hi = Math.floor((g.s - neck) / STEP);
+  let best = Infinity;
+  for (let i = Math.max(g.base, Math.ceil(endOf(g) / STEP)); i <= hi; i += 2) best = Math.min(best, Math.hypot(...sub(tailPoint(g, i).p, g.pos)));
+  return Math.max(0, best - RADIUS);
+}
+
 /** How far ahead the crosshair's line runs into the tail, up to `far` (Infinity if it doesn't). */
 export function tailAhead(g, far, dir = g.fwd) {
   const [lo, hi] = tailRange(g), front = frontOf(g), end = endOf(g);
