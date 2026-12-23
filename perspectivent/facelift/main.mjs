@@ -623,6 +623,21 @@ function collide(axis, pos, vel) {
   }
   return hitGround;
 }
+// round things (posts, statues) push you out sideways, so you slide around them; dead center goes right
+const rounds = LOOK.rounds;
+function slideRound(p) {
+  for (const o of rounds) {
+    if (p.y >= o.h || p.y + HEIGHT <= 0) continue;
+    let dx = p.x - o.x, dz = p.z - o.z; const d = Math.hypot(dx, dz), r = o.r + RADIUS;
+    if (d >= r) continue;
+    const vx = player.vel.x, vz = player.vel.z, v = Math.hypot(vx, vz);
+    if (v > 0.1 && d > 1e-6) { // moving nearly straight at it: lean to the side you're already on
+      const side = (dx * -vz + dz * vx) / (v * d); // > 0: passing on the right
+      if (Math.abs(side) < 0.25) { const s = side < -0.01 ? -1 : 1; dx += s * -vz / v * 0.12; dz += s * vx / v * 0.12; }
+    }
+    const n = Math.hypot(dx, dz) || 1; p.x = o.x + dx / n * r; p.z = o.z + dz / n * r;
+  }
+}
 
 const floorAt = () => 0;
 
@@ -650,7 +665,7 @@ function update(dt) {
 
     const p = player.pos;
     p.x += player.vel.x * dt; collide("x", p, player.vel);
-    p.z += player.vel.z * dt; collide("z", p, player.vel);
+    p.z += player.vel.z * dt; collide("z", p, player.vel); slideRound(p);
     p.y += player.vel.y * dt;
     let grounded = collide("y", p, player.vel);
     const fl = floorAt(p.x, p.z);
@@ -828,8 +843,7 @@ for (const p of PRESETS) {
 }
 
 // each lens's rays as a little picture (its real f), for the list layout
-if (LOOK === torii) {
-  const F = { mixed: null, sphere: null, fisheye: null };
+{
   for (const b of chipsEl.children) {
     const p = PRESETS.find((q) => q.id === b.dataset.id), lines = [];
     if (p) {
@@ -1035,7 +1049,14 @@ function updateCaption() {
     else if (Math.abs(s - 1) < 1e-9) c = "Rays are <b>parallel</b>, so nothing shrinks. Looking level, the ground is edge-on.";
     else c = `The rays start on a <b>${fmtD(2 * s * state.H)}</b> sensor and come together, crossing <b>${fmtD(convergenceDepth(s, state.D))}</b> ahead. Past that the world is upside down.`;
   } else {
-    c = `Rays bend to follow <b>f(z) = ${escapeHtml(st.src)}</b>.`;
+    // what you'll see through it (the function itself is right above); nothing for one you typed
+    const p = PRESETS.find((q) => sameLens(ax, { src: q.src, s: q.s ?? null }));
+    c = { reverse: "Far things look <b>bigger</b> than near ones.",
+      log: "Things shrink with distance, but <b>much more slowly</b> than in a normal camera.",
+      sqrt: "Things shrink <b>more slowly</b> with distance than in a normal camera.",
+      square: "Things shrink <b>faster</b> with distance than in a normal camera.",
+      exp: "Things shrink slowly up close, then <b>faster and faster</b> farther out.",
+      wobble: "Sizes <b>swell and shrink in waves</b> as things get farther away." }[p?.id] ?? "";
   }
   if (state.split) {
     const short = (a) => {
@@ -1423,7 +1444,8 @@ function renderInset() {
   if (diag.width !== cw || diag.height !== ch) { diag.width = cw; diag.height = ch; }
   dctx.drawImage(renderer.domElement, 0, renderer.domElement.height - ch, cw, ch, 0, 0, cw, ch);
   // labels, on plates like the rest of the page's text over the scene
-  dctx.font = `600 ${12 * pr}px 'JetBrains Mono', monospace`; dctx.textBaseline = "middle";
+  const lp = pr * (+panelEl.style.zoom || 1); // labels grow with the UI
+  dctx.font = `600 ${12 * lp}px 'JetBrains Mono', monospace`; dctx.textBaseline = "middle";
   // labels already placed: a new one that would overlap one moves clear of it (above, or below
   // when there's no room above)
   const placed = [];
@@ -1431,15 +1453,15 @@ function renderInset() {
     _v.copy(p).project(insetCam);
     if (_v.z > 1 || Math.abs(_v.x) > 1 || Math.abs(_v.y) > 1) return;
     const x = (_v.x * 0.5 + 0.5) * cw;
-    let y = Math.min(ch - 9 * pr, Math.max(9 * pr, (-_v.y * 0.5 + 0.5) * ch + dy * pr));
+    let y = Math.min(ch - 9 * lp, Math.max(9 * lp, (-_v.y * 0.5 + 0.5) * ch + dy * lp));
     const tw = dctx.measureText(txt).width;
     for (const o of placed) {
-      if (Math.abs(x - o.x) < (tw + o.tw) / 2 + 8 * pr && Math.abs(y - o.y) < 18 * pr) {
-        y = o.y - 18 * pr >= 9 * pr ? o.y - 18 * pr : o.y + 18 * pr;
+      if (Math.abs(x - o.x) < (tw + o.tw) / 2 + 8 * lp && Math.abs(y - o.y) < 18 * lp) {
+        y = o.y - 18 * lp >= 9 * lp ? o.y - 18 * lp : o.y + 18 * lp;
       }
     }
     placed.push({ x, y, tw });
-    dctx.fillStyle = "rgba(17,19,23,0.88)"; dctx.fillRect(x - tw / 2 - 4 * pr, y - 8 * pr, tw + 8 * pr, 16 * pr);
+    dctx.fillStyle = "rgba(17,19,23,0.88)"; dctx.fillRect(x - tw / 2 - 4 * lp, y - 8 * lp, tw + 8 * lp, 16 * lp);
     dctx.fillStyle = color; dctx.fillText(txt, x - tw / 2, y);
   };
   const top = (o, sy) => _w.set(0, 0.5 * sy, 0).applyQuaternion(o.quaternion).multiplyScalar(o.scale.y).add(o.position);
@@ -1462,6 +1484,9 @@ function renderInset() {
 // ground line and the track bed) is never hidden behind it. On phones it also starts below the
 // title and hint. The ?background variant keeps the whole window.
 function resize() {
+  // on a big window the whole UI grows with it
+  const k = Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860));
+  for (const e of [panelEl, document.querySelector("mike-footer")]) if (e) e.style.zoom = k;
   renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight;
 }

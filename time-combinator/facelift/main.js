@@ -96,9 +96,30 @@ const original = (lv) => levelToText(parseLevel(lv.map));
 const isEdited = (id = S.levelId) => { const lv = builtIn(id); return !!lv && EDITS[id] != null && EDITS[id] !== original(lv); };
 const mapOf = (lv) => (isEdited(lv.id) ? EDITS[lv.id] : lv.map);
 function storeEdit(id, text) {
-  if (text === original(builtIn(id))) delete EDITS[id]; else EDITS[id] = text;
-  localStorage.setItem("tcf:edits", JSON.stringify(EDITS));
+  if (text === original(builtIn(id))) { delete EDITS[id]; delete EDIT_BASE[id]; } else { EDITS[id] = text; EDIT_BASE[id] = original(builtIn(id)); }
+  saveEdits();
 }
+function saveEdits() {
+  localStorage.setItem("tcf:edits", JSON.stringify(EDITS));
+  localStorage.setItem("tcf:edit-base", JSON.stringify(EDIT_BASE));
+}
+// When the game's own version of a level changes, a version you made from the old one mustn't hide it:
+// it's set aside in tc:edits-old. EDIT_BASE is what each edit was made from. Edits older than that
+// record have none; Paperweight and Stand-in are the levels that had changed by then.
+const EDIT_BASE = JSON.parse(localStorage.getItem("tcf:edit-base") || "{}");
+function setAsideOldEdits() {
+  const old = JSON.parse(localStorage.getItem("tcf:edits-old") || "{}");
+  for (const id of Object.keys(EDITS)) {
+    const lv = builtIn(id);
+    if (!lv) continue;
+    if (EDIT_BASE[id] ? EDIT_BASE[id] !== original(lv) : ["paperweight", "stand-in"].includes(id)) {
+      old[id] = EDITS[id]; delete EDITS[id]; delete EDIT_BASE[id];
+    } else EDIT_BASE[id] = original(lv);
+  }
+  localStorage.setItem("tcf:edits-old", JSON.stringify(old));
+  saveEdits();
+}
+if (Object.keys(EDITS).length) setAsideOldEdits();
 
 function loadLevel(id, text, name) {
   S.levelId = id; S.name = name; S.hintText = "";
@@ -133,7 +154,9 @@ function showScreen(name) {
 // behind the menus, the board plays a solved level's loop
 function startDemo() {
   if (S.replay && S.mode === "solved") return;
-  const lv = LEVELS.find((l) => l.id === (S.solved.has(S.levelId) || !S.levelId || S.levelId === "custom" ? S.levelId : "")) || LEVELS.find((l) => l.id === "two-plates");
+  // the last level you solved, as long as it goes through a portal: just walking to the flag isn't a loop
+  const mine = S.solved.has(S.levelId) && LEVELS.find((l) => l.id === S.levelId && l.solution?.length > 1);
+  const lv = mine || LEVELS.find((l) => l.id === "two-plates");
   if (!lv.solution) return;
   loadLevel(lv.id, lv.map, lv.name);
   let g = S.game, last = null;
@@ -376,7 +399,8 @@ function showStep(before, after, sim) {
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
   if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
-  if (wrap) return sfx.back();
+  // a lap of the replay: heard only if someone really comes out of a portal at t=0
+  if (wrap) { if (after.copies.some((c, i) => i > 0 && c.here)) sfx.back(); return; }
   const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies[S.game.live];
   if (after.copies.some((c, i) => c.here && before.copies[i]?.here && c.pos !== before.copies[i].pos)) sfx.step();
@@ -514,7 +538,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const texts = [startHint(), BACK_HINT, SOLVED_HINT, watchHint(88, 8), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
+    const texts = [startHint(), BACK_HINT, SOLVED_HINT, watchHint(), `<b style="color:${C.danger}">Your past self #8 won't reach the portal now.</b> If that holds, you could never have come back.`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -523,9 +547,10 @@ function updateHint() {
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
-const startHint = () => "&nbsp;";
 const touch = () => document.body.classList.contains("touch");
-const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board to stop." : "Press any key to stop."}`;
+// a computer has no move buttons on screen, so the keys are named until your first move
+const startHint = () => touch() ? "&nbsp;" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move, <kbd>Space</kbd> to wait a turn";
+const watchHint = () => `<b>Watching the loop.</b>`;
 function setHintText() {
   const h = $("hint");
   if (!S.L) return;
@@ -600,9 +625,10 @@ function fitUnderButtons(wrap, r, L, s0) {
   return best;
 }
 function sizeBoard() {
+  document.documentElement.style.setProperty("--z", bigUI());
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
-  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / L.h, 112) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), 120)));
+  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / L.h, 112) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), Math.max(120, innerHeight * .19))));
   // with the see-through buttons over the board, shrink it until no open tile sits under a button
   if (document.body.classList.contains("touch") && !STACKED.matches) s = fitUnderButtons(wrap, r, L, s);
   const w = s * L.w, h = s * L.h;
@@ -699,7 +725,7 @@ function drawWires(ctx, L, s, f) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor" || type === "wall") return;
   if (type === "start" && o.icon) { drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true }); return; }
-  if (type !== "gate") { tile(ctx, type, x, y, s, o); if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel); return; }
+  if (type !== "gate") { tile(ctx, type, x, y, s, o); if (o.tlabel) tag(ctx, x, y, s, o.tlabel); return; }
   const now = performance.now() / 1000;
   if (type === "wall") {
     ctx.fillStyle = C.wallEdge; rr(ctx, x + s * .04, y + s * .08, s * .92, s * .9, s * .14); ctx.fill();
@@ -1162,6 +1188,7 @@ function render() {
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
+  for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
     const waiting = f.copies.filter((c) => c.waiting && c.exit === exit).length;
@@ -1222,14 +1249,18 @@ function render() {
   drawTimeline(...tlArgs);
 }
 
+const bigUI = () => (innerWidth >= 1800 && innerHeight >= 950 ? Math.min(innerWidth / 1500, innerHeight / 860) : 1);
 // the whole window is the world: the level's walls carry on to the edges
 let worldKey = null;
 function drawWorld(L, s) {
   const cv = $("world"), r = board.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
-  const key = [r.left, r.top, s, W, H, dpr, L.tiles.join("")].join();
+  const key = [r.left, r.top, s, W, H, dpr, L.tiles.join(""), S.screen, $("timeline-wrap").offsetHeight].join();
   if (key === worldKey) return; worldKey = key;
   cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  world(c, L, s, r.left, r.top, { x0: Math.floor(-r.left / s) - 1, y0: Math.floor(-r.top / s) - 1, x1: Math.ceil((W - r.left) / s) + 1, y1: Math.ceil((H - r.top) / s) + 1 });
+  // the parts of the window with words or buttons on them, in tiles
+  const pad = 6, keep = [".tc-head > *", "#timeline-wrap", ".tc-acts .btn", ".tc-pad .btn", ".tc-logo", ".tc-menu-list .btn", "mike-footer"].flatMap((q) => [...document.querySelectorAll(q)]).map((e) => e.getBoundingClientRect()).filter((e) => e.width)
+    .map((e) => ({ x0: (e.left - pad - r.left) / s, x1: (e.right + pad - r.left) / s, y0: (e.top - pad - r.top) / s, y1: (e.bottom + pad - r.top) / s }));
+  world(c, L, s, r.left, r.top, { keep, x0: Math.floor(-r.left / s) - 1, y0: Math.floor(-r.top / s) - 1, x1: Math.ceil((W - r.left) / s) + 1, y1: Math.ceil((H - r.top) / s) + 1 });
 }
 
 // ---------- timeline: a row for you and one for each past self ----------
@@ -1243,10 +1274,10 @@ function drawTimeline(sim, turn, nowT) {
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
   const tight = rows > 5, rowH = tight ? 15 : 22, top = 28, bottom = 4;
-  const W = Math.floor(wrap.getBoundingClientRect().width), H = top + rows * rowH + bottom;
-  if (tl.width !== W * dpr || tl.height !== H * dpr) { tl.width = W * dpr; tl.height = H * dpr; tl.style.height = H + "px"; }
+  const Z = bigUI(), W = Math.floor(wrap.getBoundingClientRect().width / Z), H = top + rows * rowH + bottom;
+  const pw = Math.round(W * dpr * Z), ph = Math.round(H * dpr * Z); if (tl.width !== pw || tl.height !== ph) { tl.width = pw; tl.height = ph; tl.style.height = H * Z + "px"; }
   const ctx = tctx;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.setTransform(dpr * Z, 0, 0, dpr * Z, 0, 0);
   ctx.clearRect(0, 0, W, H);
   let end = sim.frames.length - 1;
   if (nowT != null) {
@@ -1300,7 +1331,7 @@ function drawTimeline(sim, turn, nowT) {
 }
 
 function turnAt(ev) {
-  const r = tl.getBoundingClientRect(), x = ev.clientX - r.left;
+  const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) / bigUI();
   if (!tgeo) return 0;
   const t = Math.round(((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad)) * tgeo.last);
   return Math.max(0, Math.min(tgeo.end, t));
@@ -1597,11 +1628,16 @@ function cellAt(e) {
   if (x < 0 || y < 0 || x >= S.L.w || y >= S.L.h) return -1;
   return y * S.L.w + x;
 }
+// you dragged the timeline to look at another turn, then clicked the board or pressed a move key: back
+// to playing. In a solved level that means the replay carries on from there; one already running is
+// never stopped by a stray click or key (Mike)
+function comeBack() {
+  if (S.mode === "solved") { if (!S.replay && S.viewTurn != null) startReplay(); return; }
+  if (S.viewTurn != null) { S.viewTurn = null; S.anim = null; updateHint(); }
+}
 let painting = -2;
 board.addEventListener("pointerdown", (e) => {
-  // a tap stops the replay, like a key does
-  if (!S.editing && (S.replay || S.viewTurn != null)) { S.replay = null; S.viewTurn = null; S.anim = null; updateHint(); return; }
-  if (!S.editing) return;
+  if (!S.editing) return comeBack();
   board.setPointerCapture(e.pointerId);
   step();
   const i = cellAt(e);
@@ -1729,7 +1765,7 @@ document.addEventListener("keydown", (e) => {
   if (e.repeat && now - lastKeyAct < HOLD_MS) return;
   lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
-  if (S.viewTurn != null) { S.viewTurn = null; S.replay = null; S.anim = null; updateHint(); }
+  if (PAD.includes(a)) comeBack();
   act(a);
 });
 document.addEventListener("keydown", (e) => {
