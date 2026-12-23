@@ -33,7 +33,7 @@ export function counter(bits = 5) {
   d.add("ramp", 2, 2, 0, { dir: WEST });
   d.add("ramp", 1, 1, 0, { dir: WEST });
   // every marble that leaves a lever at the front gets thrown back to the top
-  const back = (x, y, z) => d.add("pad", x, y, z, { tx: 4 - x, ty: 6 - y, tz: -z });
+  const back = (x, y, z) => d.add("pad", x, y, z, { tx: 4 - x, ty: 4 - y, tz: -z });
   for (const l of levers) back(l.x, 0, 1);
   // the carry out of the last lever
   const x = -2 * bits;
@@ -151,7 +151,7 @@ export function multiplier(a = 3, b = 5) {
     d.add("track", lx - 1, y, z, { dir: WEST });
     // counted one off: pull the cord on the adder's sources, and go again
     const t = d.add("plate", lx, h, z - 1, { dir: NORTH });
-    d.add("pad", lx, h, z - 2, { tx: x - lx, ty: y + 3, tz: 2 });
+    d.add("pad", lx, h, z - 2, { tx: x - lx, ty: y - h, tz: 2 });
     d.toggleCord(cord.id, t.id);
     cord = t;
   }
@@ -164,9 +164,47 @@ export function multiplier(a = 3, b = 5) {
   return d;
 }
 
+// Every case that isn't obvious, each on its own with a sign in front. Each one is a function that builds
+// it with `put(kind, x, y, z, props)`, measured from the left end of its own spot.
+const E = { dir: EAST }, W = { dir: WEST }, S = { dir: SOUTH }, N = { dir: NORTH }, every = (n) => ({ every: n });
+const road = (put, from, to, y, z, dir, kind = "track") => { for (let x = from; x <= to; x++) put(kind, x, y, z, { dir }); };
+export const GYM = [
+  ["Dropped: 1, 3, 5 a beat. Off an edge: 2, 4", (put) => { put("source", 0, 9, 0, every(12)); put("drain", 0, 0, 0); put("source", 3, 9, 0, every(12)); put("track", 3, 7, 0, E); put("drain", 4, 0, 0); }],
+  ["The V is full. The next ones wait on top", (put) => { put("source", 1, 3, 0, every(4)); put("ramp", 1, 0, 0, E); put("ramp", 2, 0, 0, W); }],
+  ["The panel pushes it out", (put) => { put("source", 0, 2, 0, every(6)); put("track", 0, 0, 0, E); for (let y = 0; y < 4; y++) put("lift", 1, y, 0, E); put("track", 2, 3, 0, E); put("drain", 3, 0, 0); }],
+  ["No way out, so the whole lift stops", (put) => { put("source", 0, 2, 0, every(6)); put("track", 0, 0, 0, E); for (let y = 0; y < 4; y++) put("lift", 1, y, 0, E); road(put, 2, 3, 3, 0, EAST); put("wall", 4, 3, 0); for (let y = 0; y < 3; y++) put("wall", 4, y, 0); }],
+
+  ["Shoved back one cell, then the arrows win", (put) => { put("source", 0, 2, 0, every("once")); road(put, 0, 3, 0, 0, EAST); put("bumper", 4, 0, 0); }],
+  ["Full, so the source turns red", (put) => { put("source", 0, 2, 0, every(4)); road(put, 0, 3, 0, 0, EAST); put("wall", 4, 0, 0); }],
+  ["The longest wait goes first", (put) => { put("source", 0, 2, 0, every(3)); road(put, 0, 1, 0, 0, EAST); put("source", 4, 2, 0, every(3)); road(put, 3, 4, 0, 0, WEST); put("track", 2, 0, 0, S); put("drain", 2, 0, 1); }],
+  ["It tips shut. The plate opens it again", (put, tie) => { put("source", 0, 2, 0, every(5)); put("track", 0, 0, 0, E); const g = put("gate", 1, 0, 0, W); put("track", 2, 0, 0, E); tie(put("plate", 3, 0, 0, E), g); put("drain", 4, 0, 0); }],
+
+  ["Near or far, a cord takes one beat", (put, tie) => { put("source", 0, 2, 0, every(8)); put("track", 0, 0, 0, E); const p = put("plate", 1, 0, 0, E); put("drain", 2, 0, 0); tie(p, put("lamp", 1, 0, -1)); tie(p, put("lamp", 5, 0, -1)); }],
+  ["Two pulls in one beat cancel out", (put, tie) => { const p = [0, 3].map((x) => { put("source", x, 2, 0, every(8)); put("track", x, 0, 0, E); const q = put("plate", x + 1, 0, 0, E); put("drain", x + 2, 0, 0); return q; }), l = put("lamp", 2, 0, -1); for (const q of p) tie(q, l); }],
+  ["Nothing gets through a wall or a lid", (put) => { put("source", 1, 3, 0, every("once")); put("wall", 1, 0, 0); put("source", 3, 3, 0, every("once")); put("source", 3, 0, 0, every("cord")); }],
+  ["The spot is full, so it lands on top", (put) => { put("source", 3, 3, 0, every("once")); put("wall", 3, 0, 0); put("source", 0, 2, 0, every("once")); put("pad", 0, 0, 0, { tx: 3, ty: 1, tz: 0 }); }],
+
+  ["Head-on, both bounce back", (put) => { put("source", 0, 2, 0, every(80)); put("track", 0, 0, 0, E); put("source", 5, 2, 0, every(80)); put("track", 5, 0, 0, W); }],
+  ["At 90 degrees, they trade directions", (put) => { put("source", 0, 2, 0, every(80)); put("track", 0, 0, 0, E); put("source", 2, 2, -2, every(80)); put("track", 2, 0, -2, S); }],
+  ["A wall stops it", (put) => { put("source", 0, 2, 0, every(80)); put("track", 0, 0, 0, E); put("wall", 4, 0, 0); }],
+  ["Pushers keep sending it back", (put) => { put("source", 1, 3, 0, every(80)); put("track", 1, 1, 0, E); put("bumper", 4, 0, 0); put("bumper", 1, 0, 0); }],
+];
+export function gym() {
+  const d = new Design(), across = 8;
+  let z = 0;
+  GYM.forEach(([text, build], i) => {
+    const col = i % 4, row = Math.floor(i / 4), x0 = col * across - 14;
+    if (i && !col) z += row > 1 ? 7 : 6;
+    build((kind, x, y, dz, props) => d.add(kind, x0 + x, y, z - 9 + dz, props), (a, b) => d.toggleCord(a.id, b.id));
+    d.add("label", x0 + 2, 0, z - 9 + 2, { text });
+  });
+  return d;
+}
+
 export const EXAMPLES = [
   { id: "counter", name: "Counter", tip: "counts in binary with one marble", make: () => counter(), hint: "One marble, counting in binary. Add up the signs in front of the lit lamps." },
   { id: "adder", name: "Adder", tip: "adds two numbers you set with switches", make: () => adder(), hint: "Click the switches to set A and B, then click Go. The lit lamps add up to the answer." },
   { id: "multiplier", name: "Multiplier", tip: "multiplies by adding over and over", make: () => multiplier(), hint: "Counts A down to nothing, adding B each time. The lamps end up at A × B." },
+  { id: "gym", name: "Gym", tip: "every odd case, side by side", make: () => gym(), hint: "Every odd case, each with a sign that says what happens and why." },
   { id: "yours", name: "Yours", tip: "a machine of your own, saved as you build", make: () => new Design(), hint: "" },
 ];

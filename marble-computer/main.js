@@ -121,9 +121,9 @@ function glideTo(set) {
   glide = { from, to, start: performance.now() };
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
-const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : { yaw: -0.42, pitch: 0.72 });
+const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : doc === "gym" ? { yaw: 0, pitch: 0.75 } : { yaw: -0.42, pitch: 0.72 });
 // It starts low enough and far enough back that the first look shows where the machine is.
-const start = () => { home(); fit(); Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
+const start = () => { home(); fit(); if (doc === "gym") return; Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
 let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
 function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); glideTo(start); dirty = true; showRooms(); }
 function showRooms(open = !$("#rooms").hidden) {
@@ -147,11 +147,10 @@ function grab(e, now, does, keep = 200) {
   // the same gesture still going, or the slide at the end of one
   if (grabbed?.does === does && now - grabbed.time < keep && Math.hypot(e.x - grabbed.x, e.y - grabbed.y) < 24) { grabbed.time = now; return; }
   glide = null;
-  const { o, v } = ray(e), h = see(e), b = design.bounds(), g = E.onLevel(o, v, 0, 0);
+  const { o, v } = ray(e), h = see(e), b = design.bounds(), g = h?.part ? null : world.floorAt(o, v);
   const mid = (q) => new THREE.Vector3(...q.min.map((n, i) => (n + q.max[i] + 1) / 2));
-  // bare ground is fine to turn around next to the machine. Farther off, that would swing the machine out of view.
-  const near = g && (b ? [g.x, 0, g.z].every((n, i) => i === 1 || (n > b.min[i] - 3 && n < b.max[i] + 4)) : g.t < 60);
-  const on = h?.part ? h : g && (near || (does !== "orbit" && g.t < Math.max(3 * rig.dist, 60))) ? g : null;
+  // a part or the floor, whichever is there. A wall or the sky isn't something to turn around.
+  const on = h?.part ? h : g;
   let at = on ? new THREE.Vector3(...v).multiplyScalar(on.t).add(rig.camera.position) : selected.size ? mid(E.boundsOf(design, selected)) : b && does === "orbit" ? mid(b) : null;
   if (at && !rig.focus(at)) at = null;
   // or the middle of the view
@@ -177,12 +176,13 @@ function fly(sec) {
   if (!v.lengthSq()) { pace = 0; return; }
   pace = Math.min(1, pace + sec * 5);
   glide = grabbed = null;
+  const low = Math.min(0, rig.target.y);
   rig.target.add(v.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), rig.yaw).multiplyScalar(sec * pace * Math.max(4, rig.dist * 0.75) * (mouse.shift ? 2.5 : 1)));
-  rig.target.y = Math.max(0, rig.target.y);
+  rig.target.y = Math.max(low, rig.target.y);
   dirty = true; hoverSoon = true;
 }
-// bring a spot to the middle of the view, close enough to see it well
-function center(at) { glideTo(() => { rig.focus(at); rig.target.copy(at); rig.dist = Math.min(rig.dist, 16); }); }
+// bring a spot to the middle of the view, from as far away as it is now
+function center(at) { glideTo(() => { rig.focus(at); rig.target.copy(at); }); }
 function ray(e) {
   rig.place();
   const v = new THREE.Vector3((e.x / innerWidth) * 2 - 1, 1 - (e.y / innerHeight) * 2, 0.5).unproject(rig.camera).sub(rig.camera.position).normalize();
@@ -214,8 +214,12 @@ function along(e, c, axis) {
 }
 
 // ---------- tools ----------
+let before = ["select"];   // what was out before the eraser
+// the eraser's key or button again goes back to that
+function pick(id) { if (id === "erase" && tool === "erase") setTool(...before); else setTool(id); }
 function setTool(id, k) {
   if (drag) cancelDrag();
+  if (id === "erase" && tool !== "erase") before = [tool, kind];
   tool = id; if (k) kind = k;
   shown = null; pasting = null; turnBy = 0; hoverId = null;
   if (id !== "select" && id !== "frame") { selected = new Set(); region = null; }
@@ -266,6 +270,11 @@ function pasteAt(h) {
 // each drag is { move(e), up(e) }; `cancel` puts things back
 function cancelDrag() { drag?.cancel?.(); drag = null; shown = null; refresh(); hint(); }
 
+// a lift is built up or down from where the stroke starts, however far the mouse goes to the side
+function tower(e, first) {
+  const c = first.map((v) => v + 0.5), u0 = along(e, c, 1), flat = rig.pitch > 1.2, size = rig.cell(innerHeight), cell = (n) => Math.trunc(n + 0.2 * Math.sign(n));   // the one the mouse is in
+  return (ev) => [first[0], Math.max(0, first[1] + Math.max(-60, Math.min(60, cell(flat ? (e.y - ev.y) / size : along(ev, c, 1) - u0)))), first[2]];
+}
 function startPlace(e) {
   let h = hit(e);
   if (!h) return;
@@ -274,7 +283,7 @@ function startPlace(e) {
     if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; if (h.part.kind === "note") lastPitch = h.part.pitch; setTool("place", h.part.kind); }
     return;
   }
-  const replace = e.metaKey || e.ctrlKey, first = placeAt(h, replace), over = slider(e, h, first);
+  const replace = e.metaKey || e.ctrlKey, first = placeAt(h, replace), over = kind === "lift" ? tower(e, first) : slider(e, h, first);
   if (first[1] < 0) return;
   let cells = [first];
   // the stroke stays on the level it began on, so it never climbs over what it just laid
@@ -282,7 +291,7 @@ function startPlace(e) {
     move(ev) {
       const c = over(ev);
       if (!c || Math.hypot(c[0] - first[0], c[2] - first[2]) > 200) return;
-      cells = E.walk(cells, c, ev.shiftKey);
+      cells = kind === "lift" ? E.stack(first, c[1]) : E.walk(cells, c, ev.shiftKey);
       shown = { ...paint(cells, replace), replaced: [], look: "sel" };
       refresh();
     },
@@ -858,7 +867,7 @@ function inspect() {
     const lo = Math.min(...notes.map((q) => q.pitch)), hi = Math.max(...notes.map((q) => q.pitch)), o = (q) => 4 + Math.floor(q / 12);
     s += `<div class="mc-field"><div class="mc-step">Octave ${ico("octdown", "minus", "An Octave Lower", "")}<b>${o(lo)}${o(hi) > o(lo) ? "–" + o(hi) : ""}</b>${ico("octup", "plus", "An Octave Higher", "")}</div></div>`;
   }
-  if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
+  if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="80" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
   el.classList.toggle("is-note", p?.kind === "note");
   el.innerHTML = s; el.hidden = false; el.dataset.for = p?.id ?? "many";
@@ -984,9 +993,9 @@ canvas.addEventListener("pointerleave", () => { if (!drag && !look) { mouse.over
 // a double right-click brings what's under it to the middle, whatever tool is out. So does a double-click
 // when you're not building, except that it flips a lever or gate.
 function centerOn(at) {
-  const p = see(at)?.part, { o, v } = ray(at), g = p ? null : E.onLevel(o, v, 0, 0);
+  const p = see(at)?.part, { o, v } = ray(at), g = p ? null : world.floorAt(o, v);
   if (p) center(new THREE.Vector3(p.x + 0.5, p.y + 0.4, p.z + 0.5));
-  else if (g && g.t < farthest() * 2) center(new THREE.Vector3(g.x, 0, g.z));
+  else if (g) center(g.at);
 }
 canvas.addEventListener("dblclick", (e) => {
   if (tool !== "select" && tool !== "frame") return;
@@ -1016,7 +1025,7 @@ document.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
   if (b.dataset.act) ACT[b.dataset.act]?.();
-  else if (b.dataset.tool) setTool(b.dataset.tool);
+  else if (b.dataset.tool) pick(b.dataset.tool);
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
   else if (b.dataset.room) { setRoom(b.dataset.room); showRooms(false); }
@@ -1050,7 +1059,7 @@ addEventListener("keydown", (e) => {
   if (drag) return;
   if (FLY[k]) { e.preventDefault(); flying.add(k); dirty = true; return; }
   const t = TOOLS.find((q) => q.key.toLowerCase() === k), p = PARTS.find((q) => q.key === k);
-  if (t) return run(() => setTool(t.id));
+  if (t) return run(() => pick(t.id));
   if (p) return run(() => setTool("place", p.kind));
   const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   if (arrows[k]) return run(() => {
@@ -1178,6 +1187,7 @@ window.marble = {
   get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
   rig, renderer, world, screen, gizmo, EXAMPLES,
+  floor(p) { const { o, v } = ray(p); return world.floorAt(o, v); },
   record, rolling, rollers, beatSounds, ring,
   freeze(on) { playing = !on; },
   // for making clips: move on by `beats` and draw it right away

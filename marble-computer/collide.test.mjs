@@ -89,7 +89,7 @@ test("a full loop through a pad doesn't jam", () => {
   const d = new Design();
   d.add("pad", 0, 0, 0, { tx: 0, ty: 2, tz: 1 }); d.add("track", 0, 2, 1, { dir: SOUTH }); d.add("ramp", 0, 1, 2, { dir: SOUTH });
   d.add("track", 0, 1, 3, { dir: EAST }); d.add("ramp", 1, 0, 3, { dir: EAST }); d.add("track", 2, 0, 3, { dir: 3 }); d.add("track", 2, 0, 2, { dir: 3 }); d.add("track", 2, 0, 1, { dir: 3 }); d.add("track", 2, 0, 0, { dir: WEST }); d.add("track", 1, 0, 0, { dir: WEST });
-  d.add("source", 0, 4, 1, { every: 1 });
+  d.add("source", 0, 3, 3, { every: 1 });
   let last = 0, throws = 0;
   watch(d, 200, { near: 0, each: (s) => { if (s.passed.some((p) => p.kind === "pad")) { last = s.beat; throws++; } } });
   assert.ok(last > 170 && throws > 10, `${throws}, last ${last}`);

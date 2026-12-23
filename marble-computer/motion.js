@@ -1,12 +1,14 @@
 // Where marbles are between beats. The machine only knows cells; this turns each move into a smooth
 // path that stays out of the walls. No drawing here, so it can be tested on its own.
 
-import { DIRS, SOLID } from "./engine.js";
+import { DIRS, SOLID, BLOCK, SHOVES } from "./engine.js";
 import { R as RADIUS } from "./lawn.js";
 
 export { RADIUS };
 const REST = { ramp: 0.98, lever: 0.41, gate: 0.41, pad: 0.5, wall: 1 + RADIUS, bumper: 1 + RADIUS, lamp: 0.95 + RADIUS, switch: 0.4 + RADIUS };
 export const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
+// how far down in an open cell a marble is when it stands on something flat in the one below, or null
+export const lowOn = (below) => (below === "lift" || below === "source" ? restY() - RADIUS : BLOCK.has(below) ? 1 + restY() - restY(below) : null);
 const isFall = (m) => m && !m[0] && !m[2];
 
 // Velocities (in cells per beat) at a part or in the open, rolling in by the move `a` and out by `b`.
@@ -34,11 +36,11 @@ const center = ([x, y, z], kind, low = 0) => [x + 0.5, y + restY(kind) - (SOLID.
 // takes a whole number of beats, and the longer it takes, the higher it goes. Into a part with walls
 // it's aimed at the top of the opening, and the marble drops straight in from there. It's thrown as
 // high as it takes to clear those walls and whatever is in between.
-const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, plate: 0.72, stopper: 0.72, lever: 0.72, gate: 0.72 };
+const MOUTH = { tally: 1.04, trigger: 0.86, track: 0.72, plate: 0.72, stopper: 0.72, lever: 0.72, gate: 0.72 };
 const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, drain: 0.18, note: 0.18, pad: 0.32 };
-const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, plate: 0.33, stopper: 0.33, lever: 0.33, gate: 0.33 };
-function path(from, to, kind, beats) {
-  const a = center(from, "pad"), b = center(to, kind, to[1] ? 0 : 0.18), v = (b[1] - a[1]) / beats + beats;
+const INNER = { tally: 0.33, trigger: 0.3, track: 0.33, plate: 0.33, stopper: 0.33, lever: 0.33, gate: 0.33 };
+function path(from, to, kind, beats, low) {
+  const a = center(from, "pad"), b = center(to, kind, low), v = (b[1] - a[1]) / beats + beats;
   const up = MOUTH[kind] === undefined ? 0 : to[1] + MOUTH[kind] - a[1], under = v * v - 4 * up;
   return { a, b, v, beats, mouth: !up ? beats : under > 0 ? Math.min(beats, (v + Math.sqrt(under)) / 2) : 0 };   // when it's at the opening
 }
@@ -74,10 +76,11 @@ export function throwPath(design, pad) {
   const key = [pad.x, pad.y, pad.z, pad.tx, pad.ty, pad.tz, design.version].join();
   if (all.get(pad.id)?.key === key) return all.get(pad.id).q;
   const from = [pad.x, pad.y, pad.z], to = [pad.x + pad.tx, pad.y + pad.ty, pad.z + pad.tz], kind = design.at(...to)?.kind;
+  const low = to[1] ? (SOLID.has(kind) ? 0 : lowOn(design.at(to[0], to[1] - 1, to[2])?.kind) ?? 0) : 0.18;
   let best = null;
   const least = Math.max(2, Math.ceil(Math.sqrt(Math.max(0, pad.ty))), Math.ceil(Math.hypot(pad.tx, pad.tz) / 4));
   for (let beats = least; beats < least + 12 && best?.n !== 0; beats++) {
-    const q = path(from, to, kind, beats);
+    const q = path(from, to, kind, beats, low);
     if (!q.mouth || q.v < 1.5) continue;
     const n = hits(design, from, to, q), cost = n + beats * 3;   // if there's no clear way, don't go to the moon for it
     if (!best || n === 0 || cost < best.cost) best = { q, n, cost };
@@ -130,10 +133,16 @@ export const panelOut = (since) => (since <= 0 ? 0 : OUT * Math.min(1, since / 0
 // it keeps rolling at full speed if there's a pusher at the end of the track
 function pusherAhead(sim, m) {
   const p = sim.design.at(...m.seg.to);
-  if (p.kind !== "track" && p.kind !== "plate") return null;
+  if (!SHOVES.has(p?.kind)) return null;
   const [x, z] = DIRS[sim.way(p, m.via, m.back)];
   return sim.design.at(p.x + x, p.y, p.z + z)?.kind === "bumper" ? [x, 0, z] : null;
 }
+
+// ---------- the lift ----------
+// The panel at the top follows a marble out to the edge and goes back in before the next cup is up.
+// Where its front is, from the middle, once the marble is `x` past the middle.
+export const EJECT = -0.235;
+export const ejected = (x) => (x < 0.36 ? Math.max(EJECT, x - RADIUS) : EJECT + (0.36 - RADIUS - EJECT) * (1 - ease((x - 0.36) / 0.4)));
 
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {

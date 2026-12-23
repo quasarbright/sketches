@@ -3,8 +3,8 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { DIRS, ONE_WAY } from "./engine.js";
-import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut } from "./motion.js";
+import { DIRS, SHOVES } from "./engine.js";
+import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut, ejected, EJECT } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
 import { noteName } from "./sound.js";
 import { bloom } from "./bloom.js";
@@ -146,14 +146,18 @@ const SHAPES = {
     const c = COLORS.pad;
     return [box(-G, 0, -G, G, 0.12, G, dark(c, 0.8)), box(-0.18, 0.12, -0.18, 0.18, 0.2, 0.18, "#2b3340")];
   },
+  // a jar of marbles, shut at the top, that lets them out of the bottom. The glass is added in `build`.
   source(legs) {
-    const c = COLORS.source, w = dark(c, 0.86), r = "#e2574a", out = [];
-    for (const s of [-1, 1]) {
-      const a = [s * G, s * 0.36].sort((p, q) => p - q), n = [s * 0.36, s * 0.24].sort((p, q) => p - q);
-      out.push(box(-G, 0.42, a[0], G, 1 - 0.14, a[1], w), box(a[0], 0.42, -0.36, a[1], 1 - 0.14, 0.36, c));
-      out.push(box(-G, 0.86, a[0], G, 0.985, a[1], r), box(a[0], 0.86, -0.36, a[1], 0.985, 0.36, r));
-      if (legs) out.push(...feet(s, 0.5, w));
-      else out.push(box(-0.36, 0.05, n[0], 0.36, 0.42, n[1], c), box(n[0], 0.05, -0.24, n[1], 0.42, 0.24, w));
+    const c = COLORS.source, w = dark(c, 0.8), brass = "#c99a3c", y = legs ? 0.52 : 0.36, out = [];
+    out.push(round(0.45, 0.12, 0.83, 0.92, c), round(0.36, 0.12, 0.92, 0.985, w), can(0.385, 0.385, 0.8, 0.835, brass));   // the lid
+    out.push(round(0.45, 0.12, y, y + 0.1, c), can(0.385, 0.385, y + 0.1, y + 0.135, brass));
+    if (legs) for (const s of [-1, 1]) out.push(...feet(s, 0.54, w));
+    else out.push(can(0.27, 0.36, 0.05, y, w), can(0.285, 0.285, 0.03, 0.1, brass), can(0.225, 0.225, 0.028, 0.05, "#07090d"));   // the spout
+    const colors = ["#1450c8", "#e8432e", "#f5a21c", "#8fd43a", "#f0318f", "#7b3fe0", "#38b6ff", "#f7f2e6", "#12a596"], r = legs ? 0.085 : 0.1;
+    let n = 0;
+    for (const [k, h] of (legs ? [[7, 0], [6, 0.13]] : [[7, 0], [6, 0.155], [5, 0.29]])) for (let i = 0; i < k; i++) {
+      const a = ((i + h * 4) / k) * 2 * Math.PI, far = k === 5 ? 0.17 : 0.25;
+      out.push(paintGeo(new THREE.SphereGeometry(r, 14, 10).translate(far * Math.cos(a), y + 0.13 + r * 0.6 + h * (legs ? 0.9 : 0.8), far * Math.sin(a)), colors[(n++ * 4 + k) % colors.length]));
     }
     return out;
   },
@@ -187,18 +191,26 @@ const plateGeo = (color) => () => [box(-0.4, -0.03, -0.31, 0.4, 0.03, 0.31, colo
 
 // ---------- words and numbers ----------
 const texCache = new Map();
+// a long sign goes on a few lines, about as long as each other
+function wrap(text) {
+  if (text.length <= 22) return [text];
+  const most = Math.max(16, Math.ceil(text.length / Math.ceil(text.length / 22)) + 2), out = [""];
+  for (const w of text.split(" ")) if (out.at(-1) && out.at(-1).length + w.length >= most) out.push(w); else out[out.length - 1] += (out.at(-1) && " ") + w;
+  return out;
+}
 function words(text, { color = "#1b1a18", size = 128, bg = null, weight = 700, pad = 0, fill = 0.74 } = {}) {
   const k = [text, color, bg, pad, size].join("|");
   if (texCache.has(k)) return texCache.get(k);
   const c = document.createElement("canvas"), g = c.getContext("2d"), font = `${weight} ${size * fill}px Rubik, system-ui, sans-serif`;
   g.font = font;
-  c.width = Math.max(size, Math.ceil(g.measureText(text).width + pad * 2)); c.height = size;
+  const lines = wrap(text), step = size * 0.86;
+  c.width = Math.max(size, Math.ceil(Math.max(...lines.map((l) => g.measureText(l).width)) + pad * 2)); c.height = size + step * (lines.length - 1);
   if (bg) { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, c.width, c.height, size * 0.22); g.fill(); }
   g.font = font; g.fillStyle = color; g.textAlign = "center"; g.textBaseline = "middle";
-  g.fillText(text, c.width / 2, size * 0.54);
+  lines.forEach((l, i) => g.fillText(l, c.width / 2, size * 0.54 + step * i));
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  t.userData = { ratio: c.width / c.height };
+  t.userData = { ratio: c.width / c.height, tall: c.height / size };
   if (texCache.size > 600) texCache.clear();   // tallies make a new one per number
   texCache.set(k, t);
   return t;
@@ -263,6 +275,7 @@ function glass(id) {
   return (glasses[i] = new THREE.MeshPhysicalMaterial({ map, roughness: 0.08, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.15 }));
 }
 const envs = new WeakMap();
+const glassMat = new THREE.MeshPhysicalMaterial({ color: "#dff2f5", transparent: true, opacity: 0.2, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.6, depthWrite: false });
 const bulbGeo = new THREE.SphereGeometry(0.33, 28, 20);
 // A cord fills up with pink from one end: `fill` is how far it has got, from the end `back` says, and
 // `heat` how pink that part is. While `only` is on, just the glowing part is drawn, for the bloom.
@@ -373,6 +386,13 @@ export class World {
     this.centered = false;
     if (this.design) this.stretch(this.design);
   }
+  // the spot on the floor, or on anything else flat in the room, that a ray hits first: null if that's a wall
+  floorAt(o, v) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(...o), new THREE.Vector3(...v)), seen = [];
+    this.room.group.traverseVisible((m) => { if (m.isMesh) seen.push(m); });
+    const h = ray.intersectObjects(seen, false)[0];
+    return h && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5 ? { t: h.distance, at: h.point } : null;
+  }
   // Another machine goes in the middle of the room. After that the room only grows to stay under what's
   // built, a few cells past it, and comes back in when that's gone.
   stretch(design) {
@@ -392,26 +412,14 @@ export class World {
   setDesign(design, { stands = design, selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
     this.design = design; this.level = level;
     if (this.room) this.stretch(stands);
-    const groups = design.groups(), seen = new Set();
-    const feeds = (p, d) => {  // does the neighbor on side d of p send marbles into it?
-      const n = design.at(p.x + DIRS[d][0], p.y, p.z + DIRS[d][1]);
-      if (!n) return false;
-      const back = (d + 2) % 4;
-      return ONE_WAY.has(n.kind) ? n.dir === back : (n.kind === "lever" || n.kind === "gate") && n.dir % 2 === d % 2;
-    };
+    const seen = new Set();
     for (const p of design.parts.values()) {
       seen.add(p.id);
       let open = null;
-      if (p.kind === "bumper") open = DIRS.map(([x, z]) => ["track", "plate"].includes(design.at(p.x + x, p.y, p.z + z)?.kind));   // where its panel has to be narrow
+      if (p.kind === "bumper") open = DIRS.map(([x, z]) => SHOVES.has(design.at(p.x + x, p.y, p.z + z)?.kind));   // where its panel has to be narrow
       if (p.kind === "lift") open = [-1, 1].map((k) => design.at(p.x, p.y + k, p.z)?.kind !== "lift");   // is it the bottom, is it the top
       if (["track", "plate", "stopper", "lever", "gate"].includes(p.kind)) {
-        // the sides open in the world, then turned into the part's own space
-        const w = [0, 1, 2, 3].map((d) => d === p.dir || (!ONE_WAY.has(p.kind) && d % 2 === p.dir % 2) || feeds(p, d));
-        // a ramp comes down into it from a level up
-        for (let d = 0; d < 4; d++) if (!w[d]) {
-          const r = design.at(p.x + DIRS[d][0], p.y, p.z + DIRS[d][1]);
-          w[d] = r?.kind === "ramp" && r.dir === (d + 2) % 4;
-        }
+        const w = design.sides(p);   // turned into the part's own space
         open = [0, 1, 2, 3].map((d) => w[(d + p.dir) % 4]);
       }
       const look = level !== null && p.y > level && !ghost.has(p.id) && !selected.has(p.id) ? "faint" : bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
@@ -503,9 +511,13 @@ export class World {
       const ch = () => chevron("#8a5f10").scale(0.8, 1, 0.8).translate(0, 0.05 - 0.144 - 0.036 + 0.001, 0);
       o.plate = add(shape("plate", () => [box(-0.25, 0, -0.25, 0.25, 0.05, 0.25, "#ffd36b"), ch()]));
     }
+    if (p.kind === "source") {
+      const jar = new THREE.Mesh(shape("jar" + (legs ? "-legs" : ""), () => { const y = legs ? 0.62 : 0.46; return [paintGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.83 - y, 32, 1, true).translate(0, (0.83 + y) / 2, 0), "#fff")]; }), glassMat);
+      if (look !== "faint") { jar.layers.enable(1); turned.add(jar); o.jar = jar; }
+    }
     if (p.kind === "source") o.full = (on, shake) => {   // red while its way out is blocked, with a shudder each time it tries
       if (look !== "faint" && look !== "ghost") body.material = on ? this.matFull : mat;
-      body.position.x = shake;
+      body.position.x = shake; if (o.jar) o.jar.position.x = shake;
     };
     if (p.kind === "lift") {
       const cup = () => add(shape("cup", () => [can(0.24, 0.28, -0.055, -0.005, "#efe9da"), can(0.2, 0.2, -0.006, 0, dark("#efe9da", 0.78)), box(-0.03, -0.045, -0.37, 0.03, -0.015, 0.37, "#8c93a3")]));
@@ -513,12 +525,21 @@ export class World {
       if (open[0]) o.next = cup();   // the one coming up from under the floor
       // `t` is how far the chain has moved, up to a cell
       o.rise = (t) => {
-        // at the top a cup tips its marble out, and goes on up into the lid
-        o.cup.position.y = 0.18 + (open[1] ? 0.71 * smooth(0.4, 0.95, t) : t);
-        o.cup.rotation.z = open[1] ? -0.45 * (smooth(0, 0.3, t) - smooth(0.4, 0.62, t)) : 0;
+        // at the top a cup waits for its marble to be pushed out, and goes on up into the lid
+        o.cup.position.y = 0.18 + (open[1] ? 0.71 * smooth(0.55, 0.97, t) : t);
         if (o.next) { o.next.position.y = 0.18 - 1 + t; o.next.visible = t > 0.87; }
       };
       o.rise(0);
+      // at the top a panel like a pusher's shoves the marble out
+      if (open[1] && !open[0]) {
+        const c = COLORS.bumper;
+        add(shape("eject-back", () => [box(-G, 0.18, -0.27, -0.44, 0.78, 0.27, dark(COLORS.lift, 0.8)), box(-0.44, 0.38, -0.08, -0.41, 0.54, 0.08, "#2f3a4a")]));
+        const panel = add(shape("eject", () => [box(-0.05, 0.2, -0.26, 0, 0.72, 0.26, c), box(-0.07, 0.34, -0.12, -0.05, 0.58, 0.12, dark(c, 0.6))]));
+        const coil = add(shape("coil", coilGeo)); coil.position.set(-0.42, 0.46, 0);
+        const rod = add(shape("eject-rod", () => [box(0, 0.435, -0.025, 1, 0.485, 0.025, "#dfe4ec")])); rod.position.x = -0.43;
+        o.eject = (x) => { panel.position.x = x; coil.scale.x = x - 0.07 + 0.42; rod.scale.x = x - 0.06 + 0.43; };
+        o.eject(EJECT);
+      }
     }
     if (p.kind === "bumper") {
       const sides = open.map((narrow, d) => {
@@ -579,8 +600,9 @@ export class World {
     if (p.kind === "label") {
       const t = words(p.text || "Label", { color: p.text ? "#f3f5fa" : "#8c95a8", bg: look === "sel" ? "#6b4a1c" : "#2a3140", pad: 30 });
       o.sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, opacity: see }));
-      o.sign.scale.set(0.56 * t.userData.ratio, 0.56, 1);
-      o.sign.position.y = 0.58;
+      const tall = 0.56 * t.userData.tall;
+      o.sign.scale.set(tall * t.userData.ratio, tall, 1);
+      o.sign.position.y = 0.3 + tall / 2;
       group.add(o.sign);
     }
     return o;
@@ -679,6 +701,7 @@ export class World {
       if (o.plate) o.plate.position.y = 0.175 - 0.04 * Math.max(m ? 1 - smooth(0.25, 0.5, over(m, marbleAt(sim, m, t))) : on.has(id) ? 1 : 0, coming.has(id) ? smooth(0.68, 0.95, t) : 0);
       if (o.full) o.full(sim.blocked.has(id), sim.tried.has(id) ? 0.05 * Math.sin(t * 6 * Math.PI) * (1 - t) : 0);
       if (o.rise) o.rise(sim.beat && !sim.stuck.has(sim.top(p).id) ? t : 0);
+      if (o.eject) o.eject(m && m.seg.to[1] === m.seg.from[1] ? ejected(gone(m, marbleAt(sim, m, t))) : EJECT);
       if (o.peg) {
         // down while it lets one by, and back up behind it
         const down = m ? 1 - smooth(0.75, 0.98, t) : sim.open.has(id) ? smooth(0, 0.5, t) : 0;

@@ -96,11 +96,36 @@ export function kit({ THREE, scene, lensify, mergeGeometries, fine, id }) {
     m.customProgramCacheKey = () => `${id}:` + surf + JSON.stringify(opts);
     return m;
   };
+  // Triangles share their corners again: the pieces come in with three corners each, and the card
+  // would work out the lens for every one of them.
+  function share(geo) {
+    if (geo.index) return geo;
+    const at = Object.entries(geo.attributes), n = geo.attributes.position.count, seen = new Map(), index = new Uint32Array(n), keep = [];
+    const f = new Float32Array(1), u = new Uint32Array(f.buffer);
+    for (let i = 0; i < n; i++) {
+      let h1 = 0x811c9dc5, h2 = 0x1b873593; // two hashes of the corner's numbers make one 53-bit key
+      for (const [, a] of at) for (let k = 0; k < a.itemSize; k++) {
+        f[0] = Math.round(a.array[i * a.itemSize + k] * 1e5) / 1e5 + 0;
+        h1 = Math.imul(h1 ^ u[0], 0x01000193); h1 ^= h1 >>> 15; h2 = Math.imul(h2 + u[0], 0xcc9e2d51 | 0); h2 ^= h2 >>> 13;
+      }
+      const key = (h1 >>> 0) * 0x200000 + (h2 >>> 11);
+      let j = seen.get(key);
+      if (j === undefined) { j = keep.length; keep.push(i); seen.set(key, j); }
+      index[i] = j;
+    }
+    const out = new THREE.BufferGeometry();
+    for (const [name, a] of at) {
+      const z = a.itemSize, arr = new a.array.constructor(keep.length * z);
+      keep.forEach((i, j) => { for (let k = 0; k < z; k++) arr[j * z + k] = a.array[i * z + k]; });
+      out.setAttribute(name, new THREE.BufferAttribute(arr, z, a.normalized));
+    }
+    return out.setIndex(new THREE.BufferAttribute(keep.length < 65536 ? new Uint16Array(index) : index, 1));
+  }
   const CELL = 40; // copies are drawn in blocks this many meters wide, so blocks out of view can be skipped
   function add(parts, mat, at) {
-    const geo = Array.isArray(parts) ? mergeGeometries(parts) : parts, made = [];
+    const geo = share(Array.isArray(parts) ? mergeGeometries(parts) : parts), made = [];
     const put = (m) => { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); made.push(m); return m; };
-    if (!at) put(new THREE.Mesh(geo, mat));
+    if (!at) { geo.computeBoundingSphere(); put(new THREE.Mesh(geo, mat)).userData.ball = geo.boundingSphere; }
     else {
       const cells = new Map();
       for (const o of at) {
