@@ -1,6 +1,6 @@
 // Every sound is a small model of the thing that makes it: a knock is a click of contact, and then the
 // object ringing at its own few pitches, each dying away at its own rate. Wood dies away in a few
-// hundredths of a second, glass is high and thin, and a spring wobbles. They're worked out once each,
+// hundredths of a second, and a spring wobbles. They're worked out once each,
 // in a few versions, and every knock is played a little differently.
 // The page only makes sound after a click or key press, which browsers require anyway.
 import { marbleAt, struck } from "./motion.js";
@@ -49,24 +49,24 @@ function strike(d, t, modes, click = 0.3, soft = 0.0006, bend = 0) {
   let low = 0; const k = 1 - Math.exp(-1 / (soft * RATE));
   for (let i = 0, n = Math.min(d.length - s, soft * 12 * RATE); i < n; i++) { low += (rnd() * 2 - 1 - low) * k; d[s + i] += click * low * Math.exp(-i / RATE / (soft * 2.5)) * 2; }
 }
-const WOOD = [[410, 0.5, 0.022], [930, 0.42, 0.016], [1720, 0.24, 0.01], [2900, 0.1, 0.006]], GLASS = [[4350, 0.4, 0.016], [6900, 0.25, 0.01], [9800, 0.12, 0.006]];
 const pitch = (modes, k, vol = 1, die = 1) => modes.map(([f, a, t]) => [f * k, a * vol, t * die]);
 const MAKE = {
-  knock: [0.2, (d) => strike(d, 0, [...WOOD, ...pitch(GLASS, 1, 0.3)], 0.4, 0.0005)],                   // a marble dropping onto wood
+  knock: [0.2, (d) => strike(d, 0, [[290, 0.6, 0.02], [520, 0.5, 0.015], [910, 0.3, 0.01], [1480, 0.12, 0.006]], 0.5, 0.001)],   // a marble dropping onto wood
 joint: [0.12, (d) => strike(d, 0, [[340, 0.6, 0.017], [610, 0.5, 0.013], [1080, 0.26, 0.008], [1750, 0.08, 0.005]], 0.16, 0.0013)],   // rolling over the gap between two pieces of wood
-  floor: [0.25, (d) => strike(d, 0, [[150, 0.7, 0.035], [310, 0.35, 0.022], [720, 0.12, 0.01]], 0.5, 0.0014)],    // dropping onto the mat
-  clack: [0.12, (d) => strike(d, 0, GLASS, 0.18, 0.0002)],                                              // glass on glass
-  lever: [0.25, (d) => strike(d, 0, [[270, 0.6, 0.03], [640, 0.5, 0.022], [1180, 0.25, 0.013]], 0.6, 0.0009)],    // a wooden flap slapping over
-  gate: [0.2, (d) => strike(d, 0, [[560, 0.55, 0.04], [1390, 0.3, 0.02]], 0.25, 0.0008)],               // the V rocking onto its other arm
-  plate: [0.25, (d) => strike(d, 0, [[1850, 0.3, 0.04], [3120, 0.22, 0.03], [4700, 0.12, 0.018]], 0.25, 0.0004)], // a small metal plate
-  stopper: [0.15, (d) => strike(d, 0, [[1050, 0.4, 0.012], [2350, 0.3, 0.009]], 0.35, 0.0005)],         // a peg dropping
+  floor: [0.25, (d) => strike(d, 0, [[130, 0.7, 0.03], [270, 0.35, 0.018], [560, 0.1, 0.008]], 0.55, 0.0019)],    // dropping onto the mat
+  clack: [0.1, (d) => strike(d, 0, [[980, 0.35, 0.006], [1720, 0.4, 0.007], [2650, 0.16, 0.004]], 0.45, 0.0005)],   // two marbles, heard through the wood they sit on
+  // the lever and the gate are made like the switch: a small click as the catch lets go, then a clunk as it hits its stop
+  lever: [0.2, (d) => { strike(d, 0, [[1350, 0.22, 0.005], [2900, 0.14, 0.003]], 0.4, 0.0003); strike(d, 0.034, [[240, 0.36, 0.014], [610, 0.45, 0.011], [1500, 0.34, 0.007], [2500, 0.12, 0.004]], 0.75, 0.0006); strike(d, 0.056, [[540, 0.14, 0.008], [1250, 0.1, 0.005]], 0.2, 0.0005); }],
+  gate: [0.18, (d) => { strike(d, 0, [[1050, 0.26, 0.006], [2300, 0.16, 0.004]], 0.4, 0.0004); strike(d, 0.026, [[390, 0.32, 0.012], [860, 0.44, 0.01], [2050, 0.3, 0.006]], 0.6, 0.0005); }],
+  plate: [0.14, (d) => { strike(d, 0, [[620, 0.35, 0.01], [1180, 0.3, 0.008], [2100, 0.12, 0.005]], 0.5, 0.0007); strike(d, 0.03, [[760, 0.16, 0.008], [1500, 0.12, 0.005]], 0.22, 0.0006); }], // a sprung metal plate going down and back
+  stopper: [0.12, (d) => { strike(d, 0, [[720, 0.4, 0.009], [1650, 0.26, 0.006]], 0.55, 0.0005); strike(d, 0.02, [[420, 0.25, 0.01], [980, 0.16, 0.007]], 0.3, 0.0008); }],         // a peg pulled back
   bumper: [0.4, (d) => { strike(d, 0, [[118, 0.95, 0.045], [265, 0.5, 0.03], [610, 0.18, 0.014]], 0.55, 0.001, 0.35); spring(d, 0.012, 330, 0.07, 0.07); }],
   pad: [0.6, (d) => { strike(d, 0, [[210, 0.3, 0.03]], 0.3, 0.001); spring(d, 0, 176, 0.4, 0.13); }],
   switch: [0.12, (d) => { strike(d, 0, [[1500, 0.25, 0.006], [3300, 0.2, 0.004]], 0.35, 0.0003); strike(d, 0.016, [[950, 0.4, 0.01], [2600, 0.22, 0.006]], 0.5, 0.0004); }],
-  lamp: [0.25, (d) => strike(d, 0, [[3350, 0.2, 0.05], [5480, 0.1, 0.03]], 0.06, 0.0002)],               // a tink on the bulb
-  lift: [0.12, (d) => strike(d, 0, [[1240, 0.25, 0.012], [2170, 0.2, 0.01], [3900, 0.1, 0.006]], 0.3, 0.0005)],   // a tooth of the chain
+  lamp: [0.1, (d) => strike(d, 0, [[880, 0.3, 0.007], [1900, 0.22, 0.005], [3000, 0.08, 0.003]], 0.5, 0.0004)],               // the relay that turns it on
+  lift: [0.12, (d) => strike(d, 0, [[560, 0.35, 0.01], [1240, 0.28, 0.007], [2300, 0.1, 0.004]], 0.5, 0.0006)],   // a tooth of the chain
   drain: [0.6, (d) => { for (let i = 0, t = 0; i < 5; i++, t += 0.075 * 0.78 ** i) strike(d, t, pitch([[340, 0.6, 0.03], [720, 0.35, 0.02], [1500, 0.12, 0.01]], 1 - i * 0.05, 0.75 ** i), 0.2 * 0.7 ** i, 0.0008); }],   // rattling down a pipe
-  blocked: [0.3, (d) => { strike(d, 0, [[185, 0.6, 0.03], [420, 0.3, 0.018]], 0.4, 0.0018); strike(d, 0.09, [[175, 0.4, 0.03], [400, 0.2, 0.018]], 0.3, 0.0018); }],
+  blocked: [0.3, (d) => { strike(d, 0, [[185, 0.6, 0.024], [420, 0.3, 0.014]], 0.55, 0.0018); strike(d, 0.09, [[175, 0.4, 0.024], [400, 0.2, 0.014]], 0.4, 0.0018); }],
 };
 // a coil: overtones that aren't quite in line, all wobbling as it settles
 function spring(d, at, f, vol, die) {
