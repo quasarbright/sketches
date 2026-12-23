@@ -102,13 +102,25 @@ function chevron(color) {
   const g = slab([[0.2, 0], [0, 0.17], [-0.12, 0.17], [0.08, 0], [-0.12, -0.17], [0, -0.17]], 0, 0.012, color);
   return g.rotateX(-Math.PI / 2).translate(0, 0.18, 0);
 }
-// the painted side of a flipper or a seesaw. Green has a pale stripe, so it's more than a color.
-const GREEN = "#17692f", RED = "#b3231f", ARM = "#efe6d2";
-// a brass stud in the middle of the green side, so it can be told from the red one without seeing color.
-// It stands out from the face at `y`, up or down.
-const STUD = "#d8a545";
-const stud = (x, y, up) => { const r = 0.095, h = 0.022, pts = [[r, 0]]; for (let i = 1; i <= 8; i++) { const a = (i / 8) * (Math.PI / 2); pts.push([r * Math.cos(a), h * Math.sin(a)]); } const g = new THREE.LatheGeometry(pts.map((p) => new THREE.Vector2(...p)), 28); return paintGeo((up ? g : g.rotateX(Math.PI)).translate(x, y, 0), STUD); };
-const face = (on, x0, x1, y0, y1) => [box(x0, y0, -0.29, x1, y1, 0.29, on ? GREEN : RED), ...(on ? [stud((x0 + x1) / 2, y1 > 0 ? y1 : y0, y1 > 0)] : [])];
+// The painted side of a flipper or a seesaw. The green one has a shallow divot in the middle, so its shading
+// tells it from the red one without seeing color.
+const GREEN = "#17692f", RED = "#b3231f", ARM = "#efe6d2", DIVOT = 0.05;
+// a board with the round opening of a divot through it
+function drilled(x0, x1, y0, y1, color) {
+  const s = new THREE.Shape([[x0, -0.29], [x1, -0.29], [x1, 0.29], [x0, 0.29]].map((p) => new THREE.Vector2(...p)));
+  s.holes.push(new THREE.Path().absarc((x0 + x1) / 2, 0, DIVOT, 0, 2 * Math.PI, true));
+  return paintGeo(new THREE.ExtrudeGeometry(s, { depth: y1 - y0, bevelEnabled: false, curveSegments: 20 }).rotateX(-Math.PI / 2).translate(0, y0, 0), color);
+}
+// the divot itself, `deep` into the face at `y`, which looks up or down. It gets a little darker toward the bottom.
+// Far smaller than a marble, or it looks like a cup to hold one. Red and blue fade faster, so the shine does not turn it gray.
+function divot(x, y, up, deep) {
+  const R = (DIVOT ** 2 + deep ** 2) / (2 * deep), a = Math.asin(DIVOT / R), pts = [];
+  for (let i = 0; i <= 10; i++) { const q = (i / 10) * a; pts.push(new THREE.Vector2(R * Math.sin(q), R - deep - R * Math.cos(q))); }
+  const g = new THREE.LatheGeometry(pts.reverse(), 36), at = g.attributes.position, dim = Array.from({ length: at.count }, (_, i) => 1 - 0.4 * Math.min(1, -at.getY(i) / deep)), c = new THREE.Color(GREEN);
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(dim.flatMap((k) => [c.r * k ** 4, c.g * k, c.b * k ** 3])), 3)); g.deleteAttribute("uv");
+  return (up ? g : g.rotateX(Math.PI)).translate(x, y, 0).toNonIndexed();
+}
+const face = (on, x0, x1, y0, y1, deep = 0.016) => (on ? [drilled(x0, x1, y0, y1, GREEN), divot((x0 + x1) / 2, y1 > 0 ? y1 : y0, y1 > 0, deep)] : [box(x0, y0, -0.29, x1, y1, 0.29, RED)]);
 const feet = (s, top, color) => [-1, 1].map((k) => box(Math.min(s * 0.36, s * G), 0, Math.min(k * 0.36, k * G), Math.max(s * 0.36, s * G), top, Math.max(k * 0.36, k * G), color));
 const SHAPES = {
   track: (open) => tray(open, COLORS.track, true),
@@ -461,8 +473,11 @@ export class World {
         const arms = [1, -1].map((side) => {
           const lift = new THREE.Group(), on = side < 0 === !!p.on; v.add(lift);
           const arm = new THREE.Group(); arm.rotation.y = side < 0 ? Math.PI : 0; lift.add(arm);
-          add(shape("gate-arm" + on, () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.008, 0.29, ARM), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED), ...(on ? [stud(0.23, THICK - 0.041, false)] : [])]), arm);
-          lift.userData.paint = add(shape("gate-paint" + on, () => face(on, 0, 0.46, THICK - 0.012, THICK)), arm);
+          const plain = () => [box(0, THICK - 0.035, -0.29, 0.46, THICK - 0.008, 0.29, ARM), box(0, THICK - 0.041, -0.29, 0.46, THICK - 0.035, 0.29, on ? GREEN : RED)];
+          lift.userData.wood = add(shape("gate-arm" + on, plain), arm);
+          // the divot only opens once the arm stands, so lying flat it's an unmarked board
+          if (on) lift.userData.cut = add(shape("gate-cut", () => [drilled(0, 0.46, THICK - 0.035, THICK - 0.008, ARM), drilled(0, 0.46, THICK - 0.041, THICK - 0.035, GREEN), divot(0.23, THICK - 0.041, false, 0.016)]), arm);
+          lift.userData.paint = add(shape("gate-paint" + on, () => face(on, 0, 0.46, THICK - 0.012, THICK, 0.016)), arm);
           return lift;
         });
         add(shape("gate-axle", () => [box(-0.045, -0.045, -0.49, 0.045, 0.03, -0.29, axle), box(-0.045, -0.045, 0.29, 0.045, 0.03, 0.49, axle)]), v);
@@ -470,14 +485,14 @@ export class World {
         o.tip = (side, k) => {
           const up = side > 0 ? k : 1 - k;   // how far up the arm on the +x side is
           arms[0].rotation.z = up * STAND; arms[1].rotation.z = -(1 - up) * STAND;
-          [up, 1 - up].forEach((q, i) => { const paint = arms[i].userData.paint; paint.visible = q > 0.01; paint.scale.x = Math.max(0.01, q); });
+          [up, 1 - up].forEach((q, i) => { const { paint, wood, cut } = arms[i].userData; if (cut) { cut.visible = q >= 0.9; wood.visible = !cut.visible; } paint.visible = q > 0.01; paint.scale.x = Math.max(0.01, q); });
         };
         return o;
       }
       // the flap turns around the middle on two arms, so a marble can sit between them
       const r = new THREE.Group(); r.position.y = 0.21; turned.add(r);
       // One side is green and the other is red. It lies on the way that's shut, so one of them is always up.
-      add(shape("lever-flap" + !!p.on, () => [box(0.13, -0.012, -0.3, 0.475, 0.012, 0.3, ARM), ...face(!p.on, 0.13, 0.475, 0.012, 0.022), ...face(!!p.on, 0.13, 0.475, -0.022, -0.012), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
+      add(shape("lever-flap" + !!p.on, () => [drilled(0.13, 0.475, -0.012, 0.012, ARM), ...face(!p.on, 0.13, 0.475, 0.012, 0.022), ...face(!!p.on, 0.13, 0.475, -0.022, -0.012), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
       // the plate in the middle that a marble presses
       const plate = add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
       // `angle` is measured from the side it was lying on when it leaned `side`

@@ -44,7 +44,7 @@ export const ABOUT = (thumbs) => `
 <p>Marbles that meet on a track stop where they touch and line up. If two want the same spot, whoever has waited longest goes first.</p>
 
 <div class="section-label">A Flipper remembers</div>
-<p>A <b>Flipper</b> has a flap that covers one of its two ways out, so a marble has to take the other one. It lands on a plate in the middle, and its weight sets off the flap, which swings up, shoves the marble out and comes down on the side it left by. Now the other way is open, and the next marble goes there. So the Flipper remembers whether it has seen an odd or an even number of marbles. That's one bit of memory. The flap is green on one side and red on the other, so the color on top tells you which it is.</p>
+<p>A <b>Flipper</b> has a flap that covers one of its two ways out, so a marble has to take the other one. It lands on a plate in the middle, and its weight sets off the flap, which swings up, shoves the marble out and comes down on the side it left by. Now the other way is open, and the next marble goes there. So the Flipper remembers whether it has seen an odd or an even number of marbles. That's one bit of memory. The flap is green on one side and red on the other, and the green side has a little divot in it, so the side on top tells you which it is.</p>
 ${dia("split", "Marbles take turns, and the flap turns from green to red and back.")}
 
 <div class="section-label">Counting</div>

@@ -5,7 +5,7 @@
 //   full   a battery somebody did put there, as solid as any other
 //   when   once it's taken: the turn your first self takes it, written the way a portal says t=0
 // offer and full go from 0 to 1 (a picture of one, with nothing said, shows offer), and stood is how far someone covers it.
-import { K } from "./look.js?v=1798041466";
+import { K } from "./look.js?v=1798042101";
 const HALF = .365; // from the middle to a side
 // round the square, with soft corners: how far out the edge is at angle a
 const edge = (a) => HALF / Math.pow(Math.pow(Math.abs(Math.cos(a)), 6) + Math.pow(Math.abs(Math.sin(a)), 6), 1 / 6);

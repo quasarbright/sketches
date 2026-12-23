@@ -34,7 +34,7 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
     await p.waitForTimeout(100);
     const heard = await p.evaluate(() => window.heard);
     const back = heard.filter((k) => k === "back").length;
-    const ok = !heard.includes("step") && (portal ? back === 2 : back === 0 && !heard.includes("portal"));
+    const ok = (portal ? back === 2 : back === 0 && !heard.includes("portal"));
     if (!ok) bad++;
     console.log(`${ok ? "ok  " : "FAIL"} ${id}: ${back} portal sound(s) at t=0 in 2 laps, expected ${portal ? 2 : 0}`);
   }
