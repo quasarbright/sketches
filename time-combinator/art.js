@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, SEAT } from "./look.js?v=1798004842";
+import { K, STAND } from "./look.js?v=1798005348";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -98,7 +98,7 @@ export function clockOf(L) {
   if (best) {
     const w = Math.min(1.7, best.n - .1), n = Math.ceil(w), mid = best.x + (best.n - n) / 2, busy = (i) => ({ socket: 3, lock: 2, floor: 0 })[L.tiles[(best.y + 1) * L.w + i]] ?? .5;
     let at = null; for (let x = best.x; x <= best.x + best.n - n; x++) { let cost = Math.abs(x - mid) * .4; for (let i = x; i < x + n; i++) cost += busy(i); if (!at || cost < at.cost) at = { x, cost }; }
-    best = { x: at.x + n / 2, y: best.y + .43, w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
+    best = { x: at.x + n / 2, y: best.y + .25, w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
   }
   clocks.set(L, best); return best;
 }
@@ -137,6 +137,7 @@ function piece(c, type, o) {
   }
   if (type === "plate") {
     // a big floor button
+    c.translate(0, STAND.plate);
     O(c, .5, .56, .43, .39, K.plate.side); O(c, .5, .52, .43, .39, K.plate.rim);
     const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09; O(c, .5, .53, .34, .3, S.dark); O(c, .5, y, .34 - k * .02, .3 - k * .03, k > .5 ? S.main : S.mid); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, S.on); return;
   }
@@ -208,7 +209,7 @@ export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => pi
 const outline = (() => { const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; }; const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; })();
 // o: hue, face, live (the one you're moving gets an outline), show (the number on its screens), roll (how
 // far the wheel has turned), keys, batts, max, alpha, crushed, noShadow
-export const robot = (ctx, x, y, s, o) => unit(ctx, x, y + SEAT.robot * s, s, (c) => {
+export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
   c.globalAlpha = o.alpha ?? 1;
   if (!o.noShadow) O(c, .5, .91, .3, .055, K.shadow);

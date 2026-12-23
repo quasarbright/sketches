@@ -35,8 +35,9 @@ export const K = {
   cable: { case: "#17202e", core: "#ffffff" },
   badge: { rim: "#ffffff", bolt: "#ffd23f", text: "#ffffff" },
 };
-// Where the robot stands, in tiles: how far its whole body is moved down from the drawing's own place,
-// and the height in the tile that its tire tracks run along.
-export const SEAT = { robot: 0, track: .7 };
+// Where things touch the ground, in tiles from the top of one: the robot is drawn at `size`, with the bottom of
+// its wheel on `at`; its tracks, `trackWidth` wide, and the cables that run sideways are on `track`; plates sit
+// `plate` lower than their drawing. `foot` is where the wheel ends in the robot's own drawing.
+export const STAND = { size: .86, at: .6, foot: .955, track: .57, trackWidth: .27, plate: .04 };
 // what the screens on the robot say: "lived" is how many turns that robot has lived, "turn" the level's turn
 export const CHEST = "lived";
