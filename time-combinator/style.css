@@ -108,24 +108,25 @@ body.editing #board { cursor: crosshair; }
 
 /* result card (a settled loop, a paradox, a solved level): a screen on the wall like the clock's, with the same
    frame and dark glass whether the lights are on or off. It covers the timeline and the controls (Mike), so the
-   board and its replay stay in full view */
+   board and its replay stay in full view. It's out of the page's flow, so nothing moves when it comes up (Mike;
+   shift.check.cjs), and one row, so it's no taller than what it covers */
 .tc-card {
   --frame: #a9b7cc; --frame-side: #64748c; --lit: #8df3ff;
-  grid-row: 3 / -1; grid-column: 1 / -1; align-self: start; justify-self: center; z-index: 5;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;
-  width: fit-content; min-width: min(320px, 100%); max-width: min(560px, 100%); max-height: 100%; box-sizing: border-box; overflow: auto;
+  position: absolute; grid-row: 3 / -1; grid-column: 1 / -1; align-self: center; justify-self: center; z-index: 5;
+  display: flex; justify-content: center; align-items: center; gap: 6px 20px; text-align: left;
+  width: max-content; max-width: min(900px, 100%); box-sizing: border-box;
   color: var(--text); background: #0e1624; border: 5px solid var(--frame); border-radius: 13px;
   box-shadow: 0 5px 0 var(--frame-side), var(--shadow);
-  padding: 14px 20px 13px; font-size: .95rem; line-height: 1.4;
+  padding: 8px 16px; font-size: .95rem; line-height: 1.35;
 }
-.tc-card h2 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: .01em; color: var(--lit); }
+.tc-card h2 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: .01em; color: var(--lit); white-space: nowrap; }
 .tc-card.bad { --lit: #ff8b9a; }
-.tc-card p { margin: 6px 0 0; color: #c3d0e2; text-wrap: balance; }
+.tc-card p { margin: 0; color: #c3d0e2; text-wrap: balance; }
 .tc-card p b { color: var(--text); }
-.tc-card .btn-row { margin-top: 13px; gap: 10px; justify-content: center; }
+.tc-card .btn-row { margin: 0; gap: 10px; flex-wrap: nowrap; justify-content: center; }
 .tc-card button.btn { min-height: 40px; }
 .tc-card.paradox { --frame: #e0566c; --frame-side: #8f1f34; }
-.tc-card.paradox h2 { font-size: 1.8rem; letter-spacing: .05em; text-transform: uppercase; }
+.tc-card.paradox h2 { font-size: 1.6rem; letter-spacing: .05em; text-transform: uppercase; }
 
 #timeline-wrap { min-height: 0; cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
@@ -147,7 +148,8 @@ body:not(.touch) .tc-acts { display: flex; }
 }
 .tc-keys span kbd:last-of-type { margin-right: 4px; }
 .tc-acts kbd { margin: 0 0 0 7px; vertical-align: 1px; }
-body.touch :is(.tc-keys, .tc-acts kbd), body.ended .tc-keys { display: none; }
+body.touch :is(.tc-keys, .tc-acts kbd) { display: none; }
+body.ended .tc-keys { visibility: hidden; }
 body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto; gap: 40px; width: 100%; max-width: 760px; justify-self: center; }
 body.touch .tc-acts { order: -1; }
 body:not(.touch) .tc-acts { grid-column: 2; justify-self: end; }
@@ -200,7 +202,7 @@ body.touch #board-wrap { grid-row: 2; grid-column: 1; }
 body.touch #timeline-wrap { grid-row: 3; }
 body.touch #board-wrap { place-items: start center; }
 /* the touch controls float over the bottom of the board, so the card covers them there */
-body.touch .tc-card { grid-row: 2 / -1; align-self: end; }
+body.touch .tc-card { grid-row: 2 / -1; align-self: end; margin-bottom: 8px; }
 /* while the card is up, the controls under it are covered (the see-through touch ones would show through) */
 #stage:has(#card:not([hidden]):not(.fading)) :is(.tc-bar, #timeline-wrap) { visibility: hidden; }
 
@@ -209,6 +211,10 @@ body.ended .tc-pad { visibility: hidden; }
 /* solved: a way on to the next level that stays while the replay loops */
 .tc-acts .tc-next { display: none; }
 body.has-next .tc-acts .tc-next { display: inline-flex; align-items: center; justify-content: center; }
+/* it goes where the keys or the d-pad were, so undo and restart stay put */
+body:not(.touch) .tc-acts { position: relative; }
+body:not(.touch) .tc-acts .tc-next { position: absolute; right: calc(100% + 6px); top: 0; }
+body.touch .tc-acts .tc-next { position: absolute; right: 0; bottom: 0; }
 .tc-card.fading { opacity: 0; transition: opacity .25s ease; pointer-events: none; }
 /* a result card is up (crushed, paradox): moving does nothing until you undo */
 body.halted .tc-pad { opacity: .35; pointer-events: none; }
@@ -303,11 +309,11 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch .tc-acts .btn { flex: 1; height: 40px; padding: 0 8px; pointer-events: auto; }
   body.touch .tc-pad { --padk: 50px; grid-column: 2; grid-row: 3 / 5; align-self: end; }
   body.touch .tc-pad .btn { pointer-events: auto; }
-  body.touch.ended .tc-pad { display: none; }
-  body.touch .tc-card { grid-row: 3 / -1; align-self: start; }
+  body.touch .tc-acts .tc-next { right: 10px; bottom: 30px; }
+  body.touch .tc-card { grid-row: 3 / -1; }
 }
-/* the see-through touch overlay: with next level showing, the three buttons sit in one row so they stay on the board */
-body.touch.has-next .tc-acts { display: flex; gap: 6px; }
+/* too narrow for one row: the card stacks, and still covers no more than the controls */
+@media (max-width: 560px) { .tc-card { flex-direction: column; align-self: end; text-align: center; gap: 8px; min-width: min(320px, 100%); padding: 9px 14px; } }
 /* the editor panel's buttons: an even two by two */
 .tc-ed-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-ed-acts .btn { padding-inline: 6px; white-space: nowrap; }
@@ -337,14 +343,6 @@ body.editing .tc-edbar { display: flex; }
 @media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.2; } }
 @media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.6; } }
 @media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 2; } }
-/* a phone held sideways: a result card is one row over the timeline, so the board stays in view */
-@media (max-height: 620px) and (orientation: landscape) {
-  body.touch .tc-card { grid-row: 3 / -1; align-self: center; flex-direction: row; gap: 6px 16px; padding: 8px 14px; max-width: 100%; text-align: left; }
-  body.touch .tc-card :is(h2, p, .btn-row) { margin: 0; }
-  body.touch .tc-card h2 { white-space: nowrap; }
-  body.touch .tc-card .btn-row { flex-wrap: nowrap; }
-  body.touch .tc-card ol { display: none; }
-}
 /* a folded phone: the hint gets the full width under the header's buttons */
 @media (max-width: 560px) {
   .tc-head { flex-wrap: wrap; row-gap: 2px; }
@@ -353,7 +351,10 @@ body.editing .tc-edbar { display: flex; }
   .tc-hint { order: 1; flex: 0 0 100%; margin: 0; }
 }
 /* a narrow window on a computer: the keys go above undo and restart */
-@media (max-width: 640px) { body:not(.touch) .tc-bar { grid-template-columns: 1fr; justify-items: center; gap: 6px; } body:not(.touch) .tc-acts { grid-column: 1; grid-row: 2; justify-self: center; } }
+@media (max-width: 640px) {
+  body:not(.touch) .tc-bar { grid-template-columns: 1fr; justify-items: center; gap: 6px; } body:not(.touch) .tc-acts { grid-column: 1; grid-row: 2; justify-self: center; }
+  body:not(.touch) .tc-acts .tc-next { top: auto; bottom: calc(100% + 6px); right: 50%; translate: 50%; height: 34px; }
+}
 
 /* a finger has no hover, so a label would only sit there after a tap */
 body.touch .cohesion-tip { display: none; }
