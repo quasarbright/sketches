@@ -1,20 +1,21 @@
 import * as THREE from "three";
 import { Rig, FLOOR } from "../../world.js";
 import { Sim } from "../../engine.js";
-import { Grooved, LOW, DIP } from "./build.js";
+import { Grooved, LOW, DIP, BOWL } from "./build.js";
+import { FLAT } from "../../motion.js";
 import { Machine, spot, REST, R } from "./physics.js";
 import { SCENES } from "./scenes.js";
 
 const $ = (id) => document.getElementById(id), q = new URLSearchParams(location.search), canvas = $("view");
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true }), rig = new Rig();
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.setClearColor(FLOOR.far);
-const room = q.get("room") ?? "workshop", BEATS = 1.6;   // beats a second
+const room = q.get("room") ?? "workshop", BEATS = 1.6, FALL = 0.6;   // beats a second
 let world, scene, at = null, t = 0, machine, sim, playing = !q.has("hold"), stats = {};
 
 function size() { renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight, false); rig.camera.aspect = innerWidth / innerHeight; }
 function go(id, how = {}) {
   at = id; scene = { ...SCENES[id], ...how }; t = 0;
-  world = new Grooved(renderer, { room, today: scene.today, arrowsOn: scene.arrowsOn, lined: scene.lined ?? q.has("lined") });
+  world = new Grooved(renderer, { room, today: scene.today, arrowsOn: scene.arrowsOn });
   const made = scene.make(); scene.made = made;
   world.setDesign(made.d ?? made.sim, { bad: made.bad });
   restart(); size();
@@ -37,12 +38,13 @@ function marbles() {
   const m = scene.made;
   if (m.still) return m.still.map(([x, z, low = 0], i) => ({ id: i + 1, at: [x + 0.5, LOW + R + low, z + 0.5], dim: low < -0.1 ? 0.55 : 0 }));
   if (!machine) return [];
-  return machine.marbles.filter((b) => t >= b.start && !(b.gone && t - b.gone > 0.9)).map((b) => {
+  return machine.marbles.filter((b) => t >= b.start - (b.falls ? FALL : 0) && !(b.gone && t - b.gone > 0.9)).map((b) => {
     let [x, z] = spot(b.path, b.s), y = LOW + R, dim = 0;
-    for (const h of machine.holes) { const r = Math.hypot(h[0] - x, h[1] - z) / 0.176; if (r < 1) y -= DIP * (1 - r * r); }
+    for (const h of machine.holes) { const r = Math.hypot(h[0] - x, h[1] - z) / BOWL; if (r < 1) y -= DIP * (1 - r * r); }
+    if (t < b.start) { const k = 1 - (b.start - t) / FALL; y += 0.75 * (1 - k * k); }   // out of its jar
     // a drain: over the edge and down into the dark
     const end = b.path.points.at(-1), left = b.path.long - b.s;
-    if (!b.then && !m.machine.ends && !b.path.stop) {
+    if (!b.then && !b.path.then && !b.path.lever && !m.machine.ends && !b.path.stop) {
       const past = b.gone ? t - b.gone : 0;
       if (b.gone) [x, z] = [0, 1].map((i) => end[i]);
       const fell = Math.max(0, 0.27 - left) + past;
@@ -56,6 +58,11 @@ function draw() {
   rig.place();
   world.update(sim, scene.made.sim ? t % 1 : 0, rig.camera, rig.dist);
   const spins = [...world.parts.values()].filter((o) => o.spin); spins.forEach((o, i) => o.spin(machine?.wheels[i]?.a ?? REST));
+  for (const [id, l] of machine?.levers ?? []) {   // the flap swings over as a marble leaves
+    const p = scene.made.d.parts.get(id), x = Math.min(1, (t - l.turned) / 0.45), k = x * x * (3 - 2 * x), now = l.lean === p.dir ? 1 : -1;
+    world.parts.get(id).pose(x < 1 ? -now : now, x < 1 ? FLAT + (Math.PI - 2 * FLAT) * k : FLAT, 0);
+  }
+  world.warn(t / BEATS);
   world.place(marbles());
   world.render(renderer, rig.camera, rig.cell(canvas.height));
   (scene.made.tags ?? []).forEach(([, x, y, z], i) => { const p = new THREE.Vector3(x + 0.5, y, z + 0.5).project(rig.camera), e = $("tags").children[i]; e.style.left = ((p.x + 1) / 2) * innerWidth + "px"; e.style.top = ((1 - p.y) / 2) * innerHeight + "px"; });

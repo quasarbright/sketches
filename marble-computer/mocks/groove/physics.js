@@ -40,10 +40,12 @@ export function through(cells) {
 // Wheels: { x, z, arms (4 or 2), a (angle), w (how fast it turns) }
 const INERTIA = 0.3, NOTCH = 0.14, HOLD = 5, GRIP = 11, DRAG = 0.4, CARRY = 2.5, PUSH = 9, H = 1 / 1200;
 export class Machine {
-  constructor({ wheels = [], marbles = [], holes = [] }) {
+  constructor({ wheels = [], marbles = [], holes = [], levers = new Map() }) {
     this.wheels = wheels.map((w) => ({ arms: 4, a: REST, w: 0, ...w }));
     this.marbles = marbles.map((m, i) => ({ id: i + 1, s: 0, v: 0, drive: 0, start: 0, ...m }));
     this.holes = holes;
+    this.levers = new Map([...levers].map(([id, l]) => [id, { turned: -9, ...l }]));   // Flippers: { lean, out(dir) }
+    for (const m of this.marbles) if (m.path.then) m.then = m.path.then();
     this.t = 0; this.worst = 0; this.touches = [];
   }
   spokes(w) { return Array.from({ length: w.arms }, (_, i) => w.a + (i * 2 * Math.PI) / w.arms); }
@@ -91,12 +93,14 @@ export class Machine {
       // a marble at rest in a hole leaves by the groove that points most nearly the way it's shoved
       for (const [o, q] of [[k.a, k.b], [k.b, k.a]]) if (o.path && o.then && o.s > o.path.long - 0.05 && Math.abs(o.v) < 0.3 && !(q.path && q.v < 0.05 && !q.then)) {
         const go = o.then.map((p) => { const was = [o.path, o.s]; o.path = p; o.s = 2e-4; const up = k.f(); o.s = 0; const dn = k.f(); [o.path, o.s] = was; return { p, k: up - dn }; }).sort((a, b) => b.k - a.k)[0];
-        if (go.k > 0) { o.path = go.p; o.s = 0; o.v = 0; o.then = null; o.way = go.p; o.shoved = true; }
+        if (go.k > 0) { o.path = go.p; o.s = 0; o.v = 0; o.then = null; o.way = go.p; o.shoved = true; o.next = go.p.then?.() ?? null; }
       }
       for (const o of [k.a, k.b]) if (o.path && !o.then) o.shoved = k.b.path ? o.shoved : !k.a.path || this.holes.length > 0;
       if (hit > 0.15) this.touches.push({ t: this.t, hard: hit, wheels: !k.a.path && !k.b.path });
     }
-    for (const m of this.marbles) if (this.t >= m.start && !m.gone) { m.s += m.v * H; if (m.then && m.s > m.path.long) { m.s = m.path.long; m.v = Math.min(0, m.v); } else if (m.path.stop && m.s >= m.path.long) { m.s = m.path.long; m.v = 0; } else if (m.s > m.path.long + (m.past ?? 0)) m.gone = this.t; }
+    for (const m of this.marbles) if (this.t >= m.start && !m.gone) { m.s += m.v * H; if (m.next && m.s > 0.4) { m.then = m.next; m.next = null; m.shoved = false; }   // on its way to another hole
+      if (m.path.lever && m.s >= m.path.long) { const l = this.levers.get(m.path.lever), over = m.s - m.path.long; m.path = l.out(l.lean); l.lean = (l.lean + 2) % 4; l.turned = this.t; m.s = over; m.then = m.path.then?.() ?? null; }
+      else if (m.then && m.s > m.path.long) { m.s = m.path.long; m.v = Math.min(0, m.v); } else if (m.path.stop && m.s >= m.path.long) { m.s = m.path.long; m.v = 0; } else if (m.s > m.path.long + (m.past ?? 0)) m.gone = this.t; }
     for (const w of this.wheels) w.a += w.w * H;
     for (const k of c) this.worst = Math.min(this.worst, k.f());
   }
