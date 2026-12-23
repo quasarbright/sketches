@@ -129,7 +129,7 @@ const mixed = {
 //   thud(f, at, v)  a short low body (bumps, pushes, doors, crushes)
 //   note(f, at, v)  a short pitched note (keys, portals, the goal, solving)
 const score = (V) => ({
-  step: () => V.tick(0.9),
+  step: (who = [0]) => who.forEach((_, i) => V.tick(0.9, i * 0.05)),
   bump: () => V.thud(110, 0, 0.8),
   push: () => { V.thud(200, 0, 0.8); V.thud(160, 0.045, 0.7); },
   key: () => { V.note(1047, 0, 0.8); V.note(1568, 0.05, 0.7); },
@@ -208,19 +208,22 @@ Object.assign(themes.glass, {
   // picking something up: one short, dry "chk". Two made by hand sounded wrong to Mike (the second
   // "like a compressed airburst"), so this one is generated and trimmed
   key: () => sample("chk-e", 0.8),
-  step: () => steps[STEP](),
+  step: (who) => walk(steps[STEP], who),
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 // Steps (Mike: "just a little whoop sound, kinda like Baba Is You"): short, soft and rising. Every other one is a touch
 // lower, like two feet. The others are to compare, on the soundboard
 let foot = 0;
-const whoop = (f0, f1, dur, o) => { const d = (foot ^= 1) ? 1 : .92; tone(f0 * d, f1 * d, dur, { attack: 0.014, ...o }); };
+const whoop = (f0, f1, dur, { at = 0, by = 1, vol, ...o }) => tone(f0 * by, f1 * by, dur, { attack: 0.014, at, vol, ...o });
 export const steps = {
-  a: () => whoop(300, 560, 0.085, { vol: 0.07 }),
-  b: () => whoop(420, 760, 0.06, { vol: 0.055 }),
-  c: () => { whoop(260, 430, 0.1, { type: "triangle", vol: 0.075 }); },
-  d: () => { whoop(300, 520, 0.08, { vol: 0.055 }); noise(0.06, { freq: 700, freq1: 1500, q: 1.2, vol: 0.05, attack: 0.02 }); },
+  a: (o) => whoop(300, 560, 0.085, { ...o, vol: 0.07 * o.vol }),
+  b: (o) => whoop(420, 760, 0.06, { ...o, vol: 0.055 * o.vol }),
+  c: (o) => whoop(260, 430, 0.1, { type: "triangle", ...o, vol: 0.075 * o.vol }),
+  d: (o) => { whoop(300, 520, 0.08, { ...o, vol: 0.055 * o.vol }); noise(0.06, { freq: 700 * o.by, freq1: 1500 * o.by, q: 1.2, vol: 0.05 * o.vol, attack: 0.02, at: o.at }); },
 };
+// When several of you walk at once, each one is heard: one after the other, close together, everyone at their own pitch (Mike)
+const PITCH = [1, 1.19, .84, 1.41, 1.06, 1.26];
+export const walk = (one, who = [0]) => { const by = (foot ^= 1) ? 1 : .92; who.forEach((k, i) => one({ at: i * 0.05, by: by * PITCH[k % PITCH.length], vol: 1 / Math.sqrt(1 + (who.length - 1) / 2) })); };
 export const STEP = "a";
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };
 // the theme: ?theme= wins, then the last one picked on the soundboard
@@ -229,7 +232,7 @@ if (!themes[theme]) theme = "glass";
 export const getTheme = () => theme;
 export function setTheme(t) { if (themes[t]) { theme = t; localStorage.setItem("tc:theme", t); } }
 // what main.js calls: each name plays the current theme's version
-export const sfx = Object.fromEntries(Object.keys(mixed).map((k) => [k, () => themes[theme][k]()]));
+export const sfx = Object.fromEntries(Object.keys(mixed).map((k) => [k, (...a) => themes[theme][k](...a)]));
 // render one sound of a theme offline (for measuring loudness and length in tests)
 export async function renderOffline(t, name, secs = 1) {
   const keep = [ac, master, muted, theme];
