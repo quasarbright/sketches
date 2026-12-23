@@ -3,6 +3,8 @@
 // runs out or a locker (J). A port of ../engine.js, with the taken-portal rule; "fuzz" prints random games to compare with it.
 //   g++ -O3 -march=native -o /tmp/search search.cpp && /tmp/search 3 < map.txt     (selves; a room of 40 tiles takes seconds)
 // More: a filter, then a number to run just that one order of portals and what is carried through them.
+//   A fourth argument names the self who borrows from the locker: once that self takes the battery out, the locker is shut,
+//   and everyone walks over it with whatever they hold.
 //   k2: only wins where self 2 is not the one who puts the battery in the locker (k0, k1 the same)
 // A locker here works like a socket with no door, which allows more than the game does. Take the J out of the map to
 // see if anyone can win without it.
@@ -10,13 +12,14 @@
 using namespace std; typedef unsigned long long u64; typedef signed char i8;
 int w,h,N; vector<char> T; int st; vector<int> P,sock,plate; int bat0=-1; int NB[200][4],kind[200],dc[200],sc[200],bd[200],pi_[200],pc[200]; int opp[]={1,0,3,2,9}; int nc=0;
 // kind:0 floor-like,1 wall,2 door,3 portal,4 goal,5 socket,6 belt,7 plate
-struct S{short pos[3];i8 b[3],s[3],via[3],dead[3];short cr[2];bool fl;bool pw[4];bool sealed[3];bool open[3];};
+struct S{short pos[3];i8 b[3],s[3],via[3],dead[3];short cr[2];bool fl;bool shut;bool pw[4];bool sealed[3];bool open[3];};
 inline int occ(const S&a,int i){for(int k=0;k<N;k++)if(a.pos[k]==i&&!a.s[k]&&!a.dead[k])return k;return -1;}
 inline int crat(const S&a,int i){for(int k=0;k<nc;k++)if(a.cr[k]==i)return k;return -1;}
 void doors(const S&a,bool*o){for(int c=0;c<3;c++){int n=0,g=0;for(size_t j=0;j<sock.size();j++)if(sc[sock[j]]==c){n++;g+=a.pw[j];}o[c]=n&&n==g;int m=0,q=0;for(int i:plate)if(pc[i]==c){m++;q+=occ(a,i)>=0||crat(a,i)>=0;}if(m&&m==q)o[c]=1;}}
 int OWN[3]={-1,-1,-1};inline bool blocked(const S&a,int i,int who){int k=kind[i];return k==1||(k==2&&!a.open[dc[i]])||(k==3&&(a.sealed[pi_[i]]||(OWN[pi_[i]]>=0&&OWN[pi_[i]]!=who)));}
+int BORROW=-1;
 inline void enter(S&a,int k){int p=a.pos[k];if(a.fl&&p==bat0&&!a.b[k]){a.b[k]=1;a.fl=0;}
- if(kind[p]==5){int j=0;while(sock[j]!=p)j++;if(!a.pw[j]&&a.b[k]){a.pw[j]=1;a.b[k]=0;}else if(a.pw[j]&&!a.b[k]){a.pw[j]=0;a.b[k]=1;}}
+ if(kind[p]==5&&!(sc[p]==3&&a.shut)){int j=0;while(sock[j]!=p)j++;if(BORROW>=0&&sc[p]==3&&k==BORROW&&a.pw[j]&&!a.b[k])a.shut=1;if(!a.pw[j]&&a.b[k]){a.pw[j]=1;a.b[k]=0;}else if(a.pw[j]&&!a.b[k]){a.pw[j]=0;a.b[k]=1;}}
  if(kind[p]==3){int q=pi_[p];if(!a.sealed[q]){a.s[k]=1;a.via[k]=q;a.sealed[q]=1;}}else if(kind[p]==4&&a.s[k]!=2)a.s[k]=2;}
 inline bool fits(const S&a,int i,bool rider){int k=kind[i];if(!(k==0||k==6||k==7)||i==st)return 0;if(a.fl&&i==bat0)return 0;return rider||(crat(a,i)<0&&occ(a,i)<0);}
 void step(S&a,const i8*act){
@@ -46,11 +49,11 @@ void turn(S&a,const i8*act){S base=a;step(a,act);bool d[3],op[3];doors(a,d);for(
  while(op[0]||op[1]||op[2]){S b=base;for(int i=0;i<3;i++)b.open[i]|=op[i];step(b,act);bool e[3];doors(b,e);bool ok=1;for(int i=0;i<3;i++)if(op[i]&&!e[i])ok=0;if(ok){a=b;break;}for(int i=0;i<3;i++)op[i]=op[i]&&e[i];}
  doors(a,a.open);for(int k=0;k<N;k++)if(!a.s[k]){int p=a.pos[k];if(kind[p]==2&&!a.open[dc[p]])a.dead[k]=1;}}
 vector<int> idx,rev; // open tiles
-u64 key(const S&a){u64 r=0;for(int k=0;k<N;k++){r=r<<6|(a.s[k]?(a.s[k]==1?62:63):idx[a.pos[k]]);r=r<<1|(a.s[k]?0:a.b[k]);}int c0=nc>0?idx[a.cr[0]]:0,c1=nc>1?idx[a.cr[1]]:0;if(nc>1&&c0>c1)swap(c0,c1);r=r<<6|c0;r=r<<6|c1;r=r<<1|a.fl;for(int j=0;j<4;j++)r=r<<1|a.pw[j];return r;}
+u64 key(const S&a){u64 r=0;for(int k=0;k<N;k++){r=r<<6|(a.s[k]?(a.s[k]==1?62:63):idx[a.pos[k]]);r=r<<1|(a.s[k]?0:a.b[k]);}int c0=nc>0?idx[a.cr[0]]:0,c1=nc>1?idx[a.cr[1]]:0;if(nc>1&&c0>c1)swap(c0,c1);r=r<<6|c0;r=r<<6|c1;r=r<<1|a.fl;r=r<<1|a.shut;for(int j=0;j<4;j++)r=r<<1|a.pw[j];return r;}
 vector<int> ORD;int BM;
-S unkey(u64 r){S a{};for(int j=3;j>=0;j--){a.pw[j]=r&1;r>>=1;}a.fl=r&1;r>>=1;int c1=r&63;r>>=6;int c0=r&63;r>>=6;if(nc>0)a.cr[0]=rev[c0];if(nc>1)a.cr[1]=rev[c1];for(int k=N-1;k>=0;k--){a.b[k]=r&1;r>>=1;int p=r&63;r>>=6;if(p>=62){a.s[k]=p-61;a.pos[k]=0;if(p==62&&k<N-1){a.b[k]=BM>>k&1;a.via[k]=ORD[k];a.sealed[ORD[k]]=1;}}else a.pos[k]=rev[p];}doors(a,a.open);return a;}
+S unkey(u64 r){S a{};for(int j=3;j>=0;j--){a.pw[j]=r&1;r>>=1;}a.shut=r&1;r>>=1;a.fl=r&1;r>>=1;int c1=r&63;r>>=6;int c0=r&63;r>>=6;if(nc>0)a.cr[0]=rev[c0];if(nc>1)a.cr[1]=rev[c1];for(int k=N-1;k>=0;k--){a.b[k]=r&1;r>>=1;int p=r&63;r>>=6;if(p>=62){a.s[k]=p-61;a.pos[k]=0;if(p==62&&k<N-1){a.b[k]=BM>>k&1;a.via[k]=ORD[k];a.sealed[ORD[k]]=1;}}else a.pos[k]=rev[p];}doors(a,a.open);return a;}
 struct HS{vector<u64>t;size_t n=0,m;HS():t(1<<20,0),m((1<<20)-1){}bool add(u64 k){k++;if(n*10>t.size()*6){vector<u64>o;o.swap(t);t.assign(o.size()*2,0);m=t.size()-1;n=0;for(u64 x:o)if(x)ins(x);}return ins(k);}bool ins(u64 k){size_t i=(k*0x9E3779B97F4A7C15ull>>20)&m;while(t[i]){if(t[i]==k)return 0;i=(i+1)&m;}t[i]=k;n++;return 1;}};
-int main(int argc,char**argv){N=atoi(argv[1]);string mode=argc>2?argv[2]:"";int only=argc>3?atoi(argv[3]):-1;string l;vector<string>R;while(getline(cin,l)&&l.size())if(l[0]!='@')R.push_back(l);
+int main(int argc,char**argv){N=atoi(argv[1]);string mode=argc>2?argv[2]:"";int only=argc>3?atoi(argv[3]):-1;if(argc>4)BORROW=atoi(argv[4]);string l;vector<string>R;while(getline(cin,l)&&l.size())if(l[0]!='@')R.push_back(l);
  h=R.size();w=R[0].size();S a0{};for(auto&r:R)for(char c:r){int i=T.size();T.push_back(c);kind[i]=0;dc[i]=sc[i]=bd[i]=pi_[i]=pc[i]=-1;if(c=='#')kind[i]=1;if(c=='S')st=i;if(c=='P'){kind[i]=3;pi_[i]=P.size();P.push_back(i);}if(c=='G')kind[i]=4;
   string D="DEF",Q="strJ",B="^v<>",L="pq";if(D.find(c)!=string::npos){kind[i]=2;dc[i]=D.find(c);}if(Q.find(c)!=string::npos){kind[i]=5;sc[i]=Q.find(c);sock.push_back(i);}if(B.find(c)!=string::npos){kind[i]=6;bd[i]=B.find(c);}if(L.find(c)!=string::npos){kind[i]=7;pc[i]=L.find(c);plate.push_back(i);}
   if(c=='b')bat0=i;if(c=='c')a0.cr[nc++]=i;}
