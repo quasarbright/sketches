@@ -274,7 +274,7 @@ export function createView(canvas) {
   function eat(at) { mealFrom.fromArray(at); mealAge = 0; eggAge = 0; }
   function updateMeal(g, dt, whole) {
     const was = mealAge;
-    mealAge += dt;
+    mealAge = g.dead ? 9 : mealAge + dt; // one that's still in the air when the snake dies is just swallowed
     const on = mealAge < GULP, k = Math.min(1, mealAge / GULP);
     meal.userData.on = on; meal.visible = on && whole;
     meal.position.copy(mealFrom).lerp(throat.set(0, -0.2, -0.2).applyMatrix4(head.matrixWorld), k * k);
@@ -282,7 +282,8 @@ export function createView(canvas) {
     meal.scale.setScalar(1 - 0.5 * k * k);
     if (was < GULP && !on) { rig.gulp(); lumps.unshift(0); lumps.length = Math.min(LUMPS, lumps.length); }
     // each one goes the length of the snake, shrinking all the way, and is gone before the tail end
-    const way = GAP + g.length - 2, step = (dt * Math.max(9, way / 12)) / way;
+    // (or stops where it is, once the snake is dead)
+    const way = GAP + g.length - 2, step = g.dead ? 0 : (dt * Math.max(9, way / 12)) / way;
     lumps = lumps.map((f) => f + step).filter((f) => f < 1);
     tail.uGulp.value.forEach((u, i) => { const f = lumps[i] ?? 1; u.set(g.s - f * way - arcZero, 0.55 * (1 - f) ** 0.8 * ramp(0, 1.2, f * way)); });
     return on;
@@ -310,7 +311,7 @@ export function createView(canvas) {
     });
   }
   const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s3 = V();
-  function updateBits(dt) {
+  function updateBits(dt, dead) {
     bitAge += dt; eggAge += dt;
     bits.visible = bitAge < 0.7;
     if (bits.visible) bitList.forEach((b, i) => {
@@ -319,7 +320,7 @@ export function createView(canvas) {
       bits.setMatrixAt(i, m4);
     });
     bits.instanceMatrix.needsUpdate = true;
-    const k = Math.min(1, eggAge / 0.35);
+    const k = dead ? 1 : Math.min(1, eggAge / 0.35);
     egg.scale.setScalar(k < 1 ? 1 - (1 - k) ** 3 : 1);
   }
 
@@ -465,7 +466,7 @@ export function createView(canvas) {
    *  crash (leave it out for how things end up). pose: a fixed face for a still picture, like
    *  { mouth: 1 } or { tongue: 1, wave: 1, phase: 2 } (see pose in head.mjs). */
   function render(g, { out = 0, dt = 0, shake = 0, free = { x0: 0, y0: 0, x1: 1, y1: 1 }, orbit = CORNER, since = Infinity, pose = null } = {}) {
-    updateBits(dt);
+    updateBits(dt, g.dead);
     // a head that hit the wall is drawn with its nose against it, not sticking through
     const whole = g.dead === "tail" || out > 0.07; // by then the camera is clear of the neck
     const back = g.dead === "wall" ? backOff(g) : 0;
