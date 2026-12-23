@@ -169,7 +169,7 @@ sub('live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !
 sub('face: "down", live: isLive && S.mode !== "solved", age', 'face: "down", live: isLive && S.mode !== "solved", rec: !isLive && S.mode !== "solved", age')
 sub('  for (const m of [...shown].sort(', '  const playing = S.mode !== "paradox" && S.mode !== "solved";\n  for (const m of [...shown].sort(')
 # the headlight lies on the bare floor, under plates, cables and tracks, so it never changes their colors.
-# belts and doorways cover the floor, so there it's drawn again on top of them
+# belts, doorways and portals cover the floor, so there it's drawn again on top of them
 sub('  drawWorld(L, s);\n', """  drawWorld(L, s);
   const light = (types) => {
     const moves = S.anim ? S.anim.moves : f?.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
@@ -186,7 +186,7 @@ sub('  drawWorld(L, s);\n', """  drawWorld(L, s);
   };
   light();
 """)
-sub('  if (LOOK_ID === "lab") wallClock(', '  light(["belt", "door"]);\n  if (LOOK_ID === "lab") wallClock(')
+sub('  if (LOOK_ID === "lab") wallClock(', '  light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab") wallClock(')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)

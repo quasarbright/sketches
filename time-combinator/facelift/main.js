@@ -1265,7 +1265,7 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
-  light(["belt", "door"]);
+  light(["belt", "door", "portal"]);
   if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);

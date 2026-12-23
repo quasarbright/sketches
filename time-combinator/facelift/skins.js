@@ -543,13 +543,13 @@ export function headlight(ctx, s, x, y, face, len, open, wall) {
     let d = (to - beam.a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; beam.a += d * k; beam.len += (len - beam.len) * k;
     // only on open floor, and on the bricks above it
     c.beginPath(); for (const [i, j] of open) { c.rect(i, j, 1.002, 1.002); if (wall?.(i, j - 1)) c.rect(i, j - BRICK, 1.002, BRICK + .002); } c.clip();
-    const lit = DARK ? "255,226,150" : "255,196,40", stops = (g, a) => { g.addColorStop(0, `rgba(${lit},${a})`); g.addColorStop(.45, `rgba(${lit},${a * .6})`); g.addColorStop(1, `rgba(${lit},0)`); return g; };
+    const lit = DARK ? "255,226,150" : "255,214,92", stops = (g, a) => { g.addColorStop(0, `rgba(${lit},${a})`); g.addColorStop(.45, `rgba(${lit},${a * .6})`); g.addColorStop(1, `rgba(${lit},0)`); return g; };
     // what spills around it, so there's always some light, even nose to a wall
-    c.save(); c.translate(x, y); c.scale(1, .78); c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, .8), DARK ? .5 : .75); c.fillRect(-1, -1, 2, 2); c.restore();
+    c.save(); c.translate(x, y); c.scale(1, .78); c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, .8), DARK ? .5 : .42); c.fillRect(-1, -1, 2, 2); c.restore();
     if (YOU.has("beam")) {
       c.translate(x, y); c.rotate(beam.a); const n = beam.len;
       // a wedge with soft sides: a few wedges, each a little narrower
-      for (const w of [.62, .52, .42]) { c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, n), DARK ? .34 : .42); c.beginPath(); c.moveTo(.05, -.1); c.lineTo(n, -w * n / 1.7); c.arc(0, 0, n, -Math.atan(w / 1.7), Math.atan(w / 1.7)); c.lineTo(.05, .1); c.closePath(); c.fill(); }
+      for (const w of [.62, .52, .42]) { c.fillStyle = stops(c.createRadialGradient(0, 0, .1, 0, 0, n), DARK ? .34 : .24); c.beginPath(); c.moveTo(.05, -.1); c.lineTo(n, -w * n / 1.7); c.arc(0, 0, n, -Math.atan(w / 1.7), Math.atan(w / 1.7)); c.lineTo(.05, .1); c.closePath(); c.fill(); }
     }
   });
 }

@@ -20,7 +20,7 @@ export const YOU = new Set((new URLSearchParams(location.search).get("you") || "
 const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
 function antenna(c, o) {
-  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09; if (YOU.has("lamp") && !o.noShadow) R(c, .475, y, .05, .14, .02, "#3d4a5f");
+  const t = performance.now() / 1000, y = o.batts > 0 ? -.42 : -.09;
   if (YOU.has("lamp") && o.noShadow) { O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
   if (YOU.has("lamp")) {
     // a hot little bulb with a tight bloom: bright right at the glass, gone before it reaches the floor
@@ -226,7 +226,7 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live && (YOU.has("outline") || !g.screen)) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
   g.paint(c, D, col, o);
-  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
+  if (g.screen) { if (o.live && YOU.has("lamp") && o.batts > 0) R(c, .47, -.42, .06, .5, .02, "#8fa0b8"); /* a longer antenna, behind the battery */ if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); if (o.live) antenna(c, o); return; }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);
