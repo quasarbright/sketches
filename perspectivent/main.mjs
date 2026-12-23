@@ -1918,21 +1918,28 @@ function warmUp() {
   if (!world.shownOnce) {
     world.shownOnce = true;
     const w = world, rest = ["PV_LINE", "PV_PLAIN", ""].filter((k) => !w.done.includes(k));
-    w.warm = [];
+    w.warm = 0;
     setTimeout(() => prepare(w, rest), 300);
     return;
   }
-  const kind = world.done.length === 3 && ["PV_PLAIN", "", "PV_LINE"].find((k) => !world.warm.includes(k));
-  if (typeof kind !== "string") return;
-  const n = world.warm.push(kind) - 1;
-  for (const m of meshesOf(world)) useKind(m, kind);
-  // everything, not only what this view shows, and each of the sky's and the earth's shaders
-  skipBlocks(() => false);
-  for (const o of [world.sky, world.earth]) { const all = Object.values(o.userData); o.material = all[n % all.length]; o.visible = true; }
+  // a few blocks a frame, so the drawing ahead doesn't cause a hitch of its own
+  const kinds = ["PV_PLAIN", "", "PV_LINE"], step = world.warm, turn = step % WARM_FRAMES, n = Math.floor(step / WARM_FRAMES);
+  if (world.done.length < 3 || n >= kinds.length) return;
+  world.warm++;
+  const all = meshesOf(world), was = all.map((m) => m.visible), { sky, earth } = world;
+  all.forEach((m, i) => { m.visible = i % WARM_FRAMES === turn; if (m.visible) useKind(m, kinds[n]); });
+  // the sky's and the earth's shaders, each on a frame of its own
+  for (const [o, at] of [[sky, 0], [earth, 1]]) {
+    const each = Object.values(o.userData);
+    o.visible = turn === at; o.material = each[n % each.length];
+  }
   renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
   renderer.render(scene, camera);
   renderer.setScissorTest(false);
+  all.forEach((m, i) => { m.visible = was[i]; });
+  sky.visible = earth.visible = true;
 }
+const WARM_FRAMES = 12;
 function enter(w) {
   if (world) scene.remove(world.group);
   world = w;
