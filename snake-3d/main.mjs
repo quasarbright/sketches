@@ -349,7 +349,7 @@ function watchSpeed(dt) {
 /** You hear the scales slide past when you nearly hit your tail. */
 function rustle(dt) {
   const { far, side } = mode === "play" && wait <= 0 ? G.besideTail(game) : { far: Infinity, side: 0 };
-  audio.slither(Math.max(0, 1 - far / 1.1), side, dt);
+  audio.slither(Math.max(0, 1 - far / 1.8), side, dt);
 }
 view.head.onTongue = (is) => { if (mode === "play") audio.play(is === "poke" ? "poke" : "wag"); };
 

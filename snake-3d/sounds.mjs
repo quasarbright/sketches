@@ -2,14 +2,14 @@
 const at = (name) => new URL(`sounds/${name}.mp3`, import.meta.url);
 // each sound: its takes (one is picked at random, never the same twice in a row) and how loud it is
 const SOUNDS = {
-  eat: { takes: ["eat-1", "eat-2", "eat-3", "eat-4"], gain: 1, delay: 0.14 }, // the egg is in the mouth by then
+  eat: { takes: ["eat-1", "eat-2", "eat-3"], gain: 1, delay: 0.12 }, // the egg is at the mouth by then: the shell cracks, then a gulp
   wall: { takes: ["wall"], gain: 1.4 },
   tail: { takes: ["bite"], gain: 1.25 },
   best: { takes: ["best"], gain: 0.5 },
   pause: { takes: ["pause"], gain: 0.4 },
   wag: { takes: ["tongue-wave"], gain: 0.12 },
   poke: { takes: ["tongue-poke"], gain: 0.12 },
-  slither: { takes: ["slither"], gain: 0.5, loop: [0.1, 6.1] }, // the ends overlap, to hide the silence mp3 adds
+  slither: { takes: ["slither"], gain: 1.1, loop: [0.1, 6.1] }, // the ends overlap, to hide the silence mp3 adds
 };
 const LOUD = 0.6;                    // everything, so the loudest crash doesn't clip
 const ECHO = 0.16;                   // how much of the room you hear
@@ -68,9 +68,9 @@ export function play(name) {
 export function slither(near, side, dt) {
   if (!slide && near > 0) slide = begin("slither");
   if (!slide) return;
-  close += (near - close) * (1 - Math.exp(-dt * (near > close ? 18 : 7)));
+  close += (near - close) * (1 - Math.exp(-dt * (near > close ? 40 : 7)));
   const now = ctx.currentTime;
-  slide.level.gain.setTargetAtTime(SOUNDS.slither.gain * close ** 1.5, now, 0.03);
+  slide.level.gain.setTargetAtTime(SOUNDS.slither.gain * close ** 2, now, 0.02);
   slide.from.playbackRate.setTargetAtTime(0.9 + 0.25 * close, now, 0.05);
   if (near > 0) slide.pan?.pan.setTargetAtTime(0.7 * side, now, 0.05);
 }

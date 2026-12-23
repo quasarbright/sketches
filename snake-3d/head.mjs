@@ -211,7 +211,7 @@ export function createHead() {
   let act = null, rest = 3, blink = 2, happy = 9;
   const ACTS = { wag: 0.95, double: 1.5, poke: 1.1 };
   /** Stick the tongue out: "wag", "double" or "poke". */
-  function stick(is, side = 0) { act = { is, t: 0, side }; head.onTongue?.(is); }
+  function stick(is, side = 0) { rest = 8 + Math.random() * 10; act = { is, t: 0, side }; head.onTongue?.(is); }
   /** want: how open the mouth should be. dead: stop fidgeting ("wall" leaves the tongue hanging out). */
   function move(dt, { want = 0, dead = null } = {}) {
     const toward = (k, v, rate) => { now[k] += (v - now[k]) * (1 - Math.exp(-dt * rate)); };
@@ -220,9 +220,13 @@ export function createHead() {
     blink -= dt;
     if (blink < -0.16) blink = 1.6 + Math.random() * 3;
     now.shut = Math.max(blink < 0 ? Math.sin((-blink / 0.16) * Math.PI) : 0, happy < 0.5 ? ease(0, 0.08, happy) * ease(0.5, 0.36, happy) : 0);
-    if (dead || want > 0.05) { act = null; rest = Math.max(rest, 0.5); }
-    else if (act) { act.t += dt; if (act.t > ACTS[act.is]) { act = null; rest = 5 + Math.random() * 7; } }
-    else if ((rest -= dt) < 0) { const r = Math.random(); stick(r < 0.5 ? "wag" : r < 0.68 ? "double" : "poke", (Math.random() - 0.5) * 0.7); }
+    // the tongue keeps its own time. If that comes around an egg, it skips a turn, so it's never a habit after eating
+    rest -= dt;
+    const busy = dead || want > 0.05;
+    if (busy) act = null;
+    if (rest < 0 && (busy || happy < 1.5)) rest = 3 + Math.random() * 6;
+    if (act) { act.t += dt; if (act.t > ACTS[act.is]) act = null; }
+    else if (rest < 0) { const r = Math.random(); stick(r < 0.5 ? "wag" : r < 0.68 ? "double" : "poke", (Math.random() - 0.5) * 0.7); }
     if (dead === "wall") { toward("tongue", 0.5, 7); toward("bend", -2, 7); toward("side", 0.75, 7); toward("wave", 0, 9); return; }
     if (!act) { toward("tongue", 0, 26); toward("wave", 0, 20); return; }
     const { is, t } = act, long = ACTS[is];
