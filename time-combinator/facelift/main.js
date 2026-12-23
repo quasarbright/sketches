@@ -1227,6 +1227,7 @@ function render() {
       if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local));
       ctx.globalAlpha = 1;
     }
+    if (LOOK_ID === "lab") L.tiles.forEach((_, i) => { const n = g ? g.batts?.[i] : L.batts?.[i]; if (n > 0) drawTile(ctx, "battery", (i % L.w) * s, Math.floor(i / L.w) * s, s, { power: n }); });
     // knocked off course: a dashed outline where it was last time
     if (d.expected) for (const c of f.copies) {
       if (c.k >= S.game.live) continue;

@@ -181,6 +181,8 @@ sub('  drawWorld(L, s);\n', """  drawWorld(L, s);
   light();
 """)
 sub('  if (LOOK_ID === "lab") wallClock(', '  light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab") wallClock(')
+# the line of time runs under loose batteries
+sub('    // knocked off course: a dashed outline', '    if (LOOK_ID === "lab") L.tiles.forEach((_, i) => { const n = g ? g.batts?.[i] : L.batts?.[i]; if (n > 0) drawTile(ctx, "battery", (i % L.w) * s, Math.floor(i / L.w) * s, s, { power: n }); });\n    // knocked off course: a dashed outline')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
