@@ -1,39 +1,21 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798002450";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798002450";
-import { LEVELS } from "./levels.js?v=1798002450";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798004842";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798004842";
+import { LEVELS } from "./levels.js?v=1798004842";
+import { K, SEAT, CHEST } from "./look.js?v=1798004842";
+import { room, tile, robot, usedPortal, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798004842";
+import { cables } from "./cables.js?v=1798004842";
 
 // ---------- look ----------
-// it's one life, so your color drifts a little with every step you take: a past self is just an
-// earlier hue of you. step = presses before this stretch of your life + presses into it
-const HUE0 = 195, HUE_STEP = 5;
+// it's one life, and it's the same robot all along; only its paint changes, a little with every step you
+// take. The hue runs from blue through purple and pink toward orange, fastest at first, and never comes
+// back round. step = presses before this stretch of your life + presses into it
+const hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));
 const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
-// the hue swings between sky blue and violet and back, so you never drift into the reds and
-// oranges that mean danger and keys
-const HUE_SPAN = 105;
-const hueColor = (step, a = 1) => { const x = (step * HUE_STEP) % (2 * HUE_SPAN), h = HUE0 + (x < HUE_SPAN ? x : 2 * HUE_SPAN - x); return `hsla(${h}, 85%, 66%, ${a})`; };
-const colorAt = (k, local = 0) => hueColor(lifeOffset(k) + local);
-const colorOf = (k) => colorAt(k, 0);
-const C = {
-  bg: "#0c0d18", floor: "#171a31", floorAlt: "#151829", grid: "#1e2240",
-  wall: "#2a2f55", wallTop: "#3b4277", wallEdge: "#20244a",
-  portal: "#a78bfa", key: "#ffd166", goal: "#5fd08a", plate: "#4a5185", door: "#8d93c4",
-  danger: "#e0556b", nudge: "#ffd166", text: "#e6e8ef", muted: "#8a8fa3",
-  // everything that opens doors, and the doors, share one teal so you can see what opens what
-  batt: "#8be36b", battDark: "#2e6b2a",
-  teal: "#4fd1c5", tealMid: "#2f7d82", tealDark: "#1d4a52", tealShadow: "#0f2a30", tealPale: "#d8f5f1",
-  gold: "#ffd166", goldDark: "#a8781a", goldHi: "#fff1c2",
-  crate: "#a07a55", crateDark: "#5a3c24", crateHi: "#c39a70",
-  gate: "#c9cbe0", belt: "#8a90c8", gateDark: "#4a4e78",
-};
-// the two colors of things that open doors: a plate, lock or socket opens only doors of its own color
-// `hi` is the shine on a plate: about 1.45 times as bright as `mid` in every color.
-// `lit` is the body of a lock or socket that is on, where `main` is too close to `mid` to show it
-const PAL = [
-  { main: C.teal, mid: C.tealMid, dark: C.tealDark, shadow: C.tealShadow, pale: C.tealPale, hi: "#3f9a9c", paleHi: "#eafffb" },
-  { main: "#6f8dff", mid: "#5670dc", dark: "#1f2c72", shadow: "#0e1538", pale: "#dfe6ff", hi: "#768ef2", lit: "#9db4ff", paleHi: "#f1f4ff" },
-  // battery doors and the battery cells in the walls that run them
-  { main: C.batt, mid: "#4c9a3c", dark: C.battDark, shadow: "#14310f", pale: "#e2f8d8", hi: "#6cc153", paleHi: "#f2fff0" },
-];
+const colorAt = (k, local = 0) => `hsl(${hueOf(lifeOffset(k) + local)}, ${K.selfInk})`;
+const css = getComputedStyle(document.documentElement);
+const C = Object.fromEntries(["bg", "text", "muted", "danger", "goal", "portal", "key", "nudge"].map((n) => [n, css.getPropertyValue("--" + n).trim()]));
+// the colors of things that open doors: a plate, lock or socket opens only doors of its own color
+const PAL = K.sets;
 
 // ---------- state ----------
 const $ = (id) => document.getElementById(id);
@@ -142,6 +124,7 @@ function showScreen(name) {
   $("levels-screen").hidden = name !== "levels";
   if (name === "levels") renderLevelSelect();
   if (name === "title") $("t-play").textContent = S.solved.size ? "continue" : "play";
+  document.body.classList.toggle("on-title", name === "title"); document.body.classList.toggle("on-levels", name === "levels");
   if (name) startDemo();
 }
 // behind the menus, the board plays a solved level's loop
@@ -187,15 +170,15 @@ function drawThumb(cv, L) {
   if (!r.width) return;
   cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
   const ctx = cv.getContext("2d");
-  const s = Math.min(r.width / L.w, r.height / L.h);
-  ctx.setTransform(dpr, 0, 0, dpr, (r.width - s * L.w) / 2 * dpr, (r.height - s * L.h) / 2 * dpr);
+  const E = extentOf(L), s = Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0));
+  ctx.setTransform(dpr, 0, 0, dpr, (r.width - s * (E.x0 + E.x1)) / 2 * dpr, (r.height - s * (E.y0 + E.y1)) / 2 * dpr);
+  room(ctx, L, s, 0, 0);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }
-    drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i] });
+    if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
-    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, noAge: true });
+    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true });
   }
   for (const i of L.crates || []) drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s);
 }
@@ -347,7 +330,8 @@ function shownFrame() {
 // and the effects that the change between them calls for. `sim` is the timeline `after` belongs
 // to. When `after` is an earlier turn (a jump back to t=0), whoever stepped into a portal on that
 // last step slides onto it as the copy that comes back out of it, and everyone else cuts.
-const STEP_MS = 150;
+const STEP_MS = 150; let lastAct = 0;
+S.beat = { on: 0, fill: 60, open: 80 };
 // how far a blocked move nudges in: two selves (or a self and a crate) heading for the same empty
 // square go until they touch, about .62 of a tile from opposite sides and .3 from the side
 // (bodies are .72 wide); against a wall or a door it's a small .18 knock
@@ -397,11 +381,16 @@ function showStep(before, after, sim) {
     }
   });
   // crates slide too; a jump back puts them straight back where they start
+  const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
+  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
   const crates = (after.crates || []).map((to, i) => ({ from: wrap ? to : before.crates?.[i] ?? to, to }));
-  S.anim = { moves, crates, t0: now, dur: STEP_MS };
+  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;
+  if (!S.replay) lastAct = now;
+  S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };
+  const c0 = wrap ? 0 : rolling ? .4 : .28; S.beat = { on: now + dur * c0, fill: dur * .2, open: dur * .3 };
   if (sim) stepSounds(before, after, wrap);
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
-  const at = now + STEP_MS;
+  const at = now + dur;
   after.copies.forEach((c, i) => {
     const b = before.copies[i];
     // coming out of a portal: a pulse on it
@@ -564,7 +553,7 @@ const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
 const touch = () => document.body.classList.contains("touch");
 // the first level says what you're trying to do; after that, the flag speaks for itself
-const startHint = () => S.levelId === LEVELS[0].id ? "<b>Get to the flag</b> before the door shuts." : "&nbsp;";
+const startHint = () => S.levelId === LEVELS[0].id ? "<b>Get to the exit</b> before the door shuts." : "&nbsp;";
 const watchHint = () => `<b>Watching the loop.</b>`;
 function setHintText() {
   const h = $("hint");
@@ -604,12 +593,12 @@ const STACKED = matchMedia("(max-width: 560px) and (orientation: portrait)");
 let geo = { s: 32, ox: 0, oy: 0 };
 let fitCache = { key: "", s: 0 };
 function fitUnderButtons(wrap, r, L, s0) {
-  const btns = [...document.querySelectorAll("#bar .btn, #clock")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  const btns = [...document.querySelectorAll("#bar .btn")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
   const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
   if (fitCache.key === key) return fitCache.s;
   let best = 12;
   for (let s = s0; s >= 12; s--) {
-    const ox = r.left + (r.width - s * L.w) / 2, oy = r.top; // the board sits top-center in its box
+    const E = extentOf(L), ox = r.left + (r.width - s * (E.x0 + E.x1)) / 2, oy = r.top + (r.height - s * (E.y0 + E.y1)) / 2;
     const clash = L.tiles.some((t, i) => {
       if (t === "wall") return false;
       const x = ox + (i % L.w) * s, y = oy + Math.floor(i / L.w) * s;
@@ -623,7 +612,8 @@ function fitUnderButtons(wrap, r, L, s0) {
 function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
-  let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h)));
+  const E = extentOf(L);
+  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))));
   // with the see-through buttons over the board, shrink it until no open tile sits under a button
   if (document.body.classList.contains("touch") && !STACKED.matches) s = fitUnderButtons(wrap, r, L, s);
   const w = s * L.w, h = s * L.h;
@@ -631,6 +621,7 @@ function sizeBoard() {
     board.width = Math.round(w * dpr); board.height = Math.round(h * dpr);
     board.style.width = w + "px"; board.style.height = h + "px";
   }
+  board.style.bottom = (r.height - h) / 2 - (S.editing ? -.35 : (L.h - E.y0 - E.y1) / 2) * s + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + "px";
   geo = { s, dpr };
   bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
@@ -653,7 +644,8 @@ function wiresOf(L) {
     // over walls and bare floor; around other pieces, so a wire never hides what it's wired to
     // shortest path first; the small extra on floor only breaks ties toward the walls
     const big = (i) => !["wall", "floor", "cell", "plate"].includes(L.tiles[i]);
-    const cost = (i) => (nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    const clockAt = new Set(clockOf(L)?.tiles ?? []);
+    const cost = (i) => (clockAt.has(i) ? 9 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     const inTree = new Set([nodes[0]]), left = new Set(nodes.slice(1));
     while (left.size) {
       // Dijkstra from the whole tree to the nearest piece not yet joined
@@ -689,394 +681,40 @@ function wiresOf(L) {
 function drawWires(ctx, L, s, f) {
   const segs = wiresOf(L);
   if (!segs.length) return;
-  // wires run down the middle of a tile; a color only moves into its own lane when its wire shares
-  // a tile with another color's, where they'd lie on top of each other
-  const tilesOf = [new Set(), new Set(), new Set()];
-  for (const [col, a, b] of segs) { tilesOf[col].add(a); tilesOf[col].add(b); }
-  const crowded = tilesOf.map((mine, col) => [...mine].some((i) => tilesOf.some((o, c2) => c2 !== col && o.has(i))));
-  ctx.save(); ctx.lineCap = "round";
-  for (const [col, a, b] of segs) {
-    const on = f ? f.open?.[col] : false, P = PAL[col];
-    let ax = (a % L.w + .5) * s, ay = (Math.floor(a / L.w) + .5) * s, bx = (b % L.w + .5) * s, by = (Math.floor(b / L.w) + .5) * s;
-    // into a piece's tile only as far as its edge, so the wire meets it without covering it
-    const piece = (i) => !["wall", "floor"].includes(L.tiles[i]);
-    const lane = crowded[col] ? (col - 1) * s * .16 : 0; ax += lane; bx += lane; ay += lane; by += lane;
-    const mx = (ax + bx) / 2, my = (ay + by) / 2, ux = (bx - ax) / s, uy = (by - ay) / s;
-    // how far from its center a piece's art reaches: small things (the battery in a wall, a plate)
-    // let the wire come in close, so even two neighbors get a dotted run you can see
-    const reach = (i) => ({ cell: .18, plate: .3 }[L.tiles[i]] ?? .38) * s;
-    if (piece(a)) { ax += ux * reach(a); ay += uy * reach(a); }
-    if (piece(b)) { bx -= ux * reach(b); by -= uy * reach(b); }
-    // off, it's a row of dots; on, a solid glowing line
-    ctx.strokeStyle = P.main; ctx.globalAlpha = 1; ctx.setLineDash(on ? [] : [s * .02, s * .12]);
-    ctx.lineWidth = Math.max(1.5, s * (on ? .11 : .06));
-    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
-    if (on) { ctx.strokeStyle = P.paleHi; ctx.lineWidth = Math.max(1, s * .045); ctx.stroke(); }
-  }
-  ctx.restore();
+  const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
+  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
+  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
-  const now = performance.now() / 1000;
-  if (type === "wall") {
-    ctx.fillStyle = C.wallEdge; rr(ctx, x + s * .04, y + s * .08, s * .92, s * .9, s * .14); ctx.fill();
-    ctx.fillStyle = C.wall; rr(ctx, x + s * .04, y + s * .04, s * .92, s * .86, s * .14); ctx.fill();
-    ctx.fillStyle = C.wallTop; rr(ctx, x + s * .1, y + s * .08, s * .8, s * .14, s * .07); ctx.fill();
-    return;
-  }
   if (type === "floor") return;
-  const cx = x + s / 2, cy = y + s / 2;
-  if (type === "cell") {
-    // a battery set into the wall, showing the turns it has left, like a phone's battery
-    drawTile(ctx, "wall", x, y, s);
-    ctx.fillStyle = "#0b0d1a"; rr(ctx, x + s * .14, y + s * .26, s * .72, s * .5, s * .1); ctx.fill();
-    battMeter(ctx, cx, y + s * .51, s, o.power ?? 0, o.max || 1);
-    return;
-  }
-  if (type === "portal") {
-    // a dark hole with only "t=0" in it, and a rim of purple energy that looks the same used or not
-    // (Mike). Used, whoever went in stands inside, dimmed. Sealed with nobody in it (you stepped back
-    // into it too early), it's crossed out
-    ctx.save(); ctx.translate(cx, cy);
-    ctx.fillStyle = "#0d0820"; ctx.beginPath(); ctx.arc(0, 0, s * .41, 0, 7); ctx.fill();
-    if (o.who) {
-      ctx.save(); ctx.clip(); ctx.scale(.86, .86);
-      drawCopy(ctx, { ...o.who, keys: 0, batts: 0 }, -s * .5, -s * .5, s, { alpha: .55, noAge: true });
-      // its age at full strength, or it can't be read on a phone (Pam)
-      ctx.fillStyle = "#fff"; ctx.font = `700 ${Math.max(10, Math.round(s * .24))}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-      ctx.fillText(String(lifeOffset(o.who.k) + o.who.local), 0, s * .3);
-      ctx.restore();
-    } else if (o.sealed) {
-      ctx.strokeStyle = C.portal; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1.5, s * .05); ctx.lineCap = "round";
-      ctx.beginPath(); ctx.moveTo(-s * .14, -s * .14); ctx.lineTo(s * .14, s * .14); ctx.moveTo(s * .14, -s * .14); ctx.lineTo(-s * .14, s * .14); ctx.stroke(); ctx.globalAlpha = 1;
-    } else if (o.tlabel) {
-      ctx.font = `700 ${Math.max(11, Math.round(s * .25))}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillStyle = "#d9ccff"; ctx.fillText(o.tlabel, 0, s * .015); ctx.textBaseline = "alphabetic";
-    }
-    // the rim: a ragged ring licking outward and turning, over a soft glow
-    const ring = (r0, wob, turn) => {
-      ctx.beginPath();
-      for (let k = 0; k <= 60; k++) {
-        const a = (k / 60) * Math.PI * 2, b = a + turn;
-        const r = s * (r0 + wob * (Math.sin(b * 5) * .5 + Math.sin(b * 8 - now * 3.1) * .35 + Math.sin(b * 13 + now * 4.3) * .25));
-        ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
-      }
-      ctx.closePath();
-    };
-    ctx.lineJoin = "round";
-    ctx.strokeStyle = C.portal;
-    ctx.globalAlpha = .16; ctx.lineWidth = s * .17; ring(.42, .02, now * .7); ctx.stroke();
-    ctx.globalAlpha = .4; ctx.lineWidth = s * .1; ring(.425, .035, now * .9); ctx.stroke();
-    ctx.globalAlpha = 1; ctx.strokeStyle = "#8b5cf6"; ctx.lineWidth = Math.max(2, s * .065); ring(.415, .022, -now * .8); ctx.stroke();
-    ctx.strokeStyle = "#e6dbff"; ctx.lineWidth = Math.max(1, s * .025); ring(.405, .016, -now * .8); ctx.stroke();
-    ctx.restore();
-    return;
-  }
-  const P = PAL[Math.max(0, o.col ?? 0)];
-  if (type === "plate") {
-    // raised teal pad; stood on, it sinks flat and its rim lights up
-    ctx.fillStyle = P.shadow; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
-    if (o.on) {
-      ctx.fillStyle = P.dark; ctx.beginPath(); ctx.ellipse(cx, y + s * .55, s * .36, s * .32, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = P.main; ctx.lineWidth = Math.max(2, s * .07); ctx.stroke();
-    } else {
-      ctx.fillStyle = P.mid; ctx.beginPath(); ctx.ellipse(cx, y + s * .48, s * .36, s * .32, 0, 0, 7); ctx.fill();
-      ctx.fillStyle = P.hi; ctx.beginPath(); ctx.ellipse(cx, y + s * .44, s * .22, s * .15, 0, 0, 7); ctx.fill();
-    }
-    return;
-  }
-  if (type === "lock") {
-    // a teal block with a padlock and one slot per key it needs; latched, the padlock opens
-    const on = o.on, n = o.n ?? 2;
-    ctx.fillStyle = P.shadow; rr(ctx, x + s * .06, y + s * .1, s * .88, s * .86, s * .2); ctx.fill();
-    ctx.fillStyle = on ? P.lit ?? P.main : P.mid; rr(ctx, x + s * .06, y + s * .06, s * .88, s * .84, s * .2); ctx.fill();
-    const by = y + s * .42, pale = on ? P.paleHi : P.pale;
-    ctx.strokeStyle = pale; ctx.lineWidth = s * .09; ctx.lineCap = "round";
-    ctx.beginPath();
-    if (on) ctx.arc(cx - s * .16, by - s * .12, s * .14, Math.PI, Math.PI * 1.95); else ctx.arc(cx, by - s * .08, s * .14, Math.PI, Math.PI * 2);
-    ctx.stroke(); ctx.lineCap = "butt";
-    ctx.fillStyle = pale; rr(ctx, cx - s * .23, by - s * .09, s * .46, s * .3, s * .07); ctx.fill();
-    ctx.fillStyle = P.dark; ctx.beginPath(); ctx.arc(cx, by + s * .03, s * .045, 0, 7); ctx.fill(); ctx.fillRect(cx - s * .02, by + s * .03, s * .04, s * .09);
-    // the keys dropped in it fill its keyholes (it stays open for good once full, even if one's taken back)
-    lockSlots(ctx, cx, y + s * .76, s, n, Math.min(n, o.inside ?? 0));
-    return;
-  }
-  if (type === "door") {
-    // a shutter that slides up into its housing (Mike: doors open upward). `lift` is how far up it is.
-    // The lamp on the housing is lit while whatever is wired to it is on
-    const up = o.lift ?? (o.open ? 1 : 0), l = x + s * .04, w = s * .92, top = y + s * .04, full = s * .92;
-    const h = full * (1 - up) + s * .3 * up;
-    if (up > 0) {
-      // the doorway it leaves: rails down both sides and a glowing sill
-      ctx.save(); ctx.globalAlpha = up;
-      ctx.fillStyle = P.main; ctx.globalAlpha = .13 * up; ctx.fillRect(l, top, w, full); ctx.globalAlpha = up;
-      ctx.fillStyle = P.dark; ctx.fillRect(l, top + s * .1, s * .07, full - s * .1); ctx.fillRect(l + w - s * .07, top + s * .1, s * .07, full - s * .1);
-      ctx.fillStyle = P.main; ctx.fillRect(l, top + full - s * .05, w, s * .05);
-      ctx.restore();
-    }
-    ctx.save();
-    ctx.beginPath(); ctx.rect(x, y, s, s); ctx.clip();
-    ctx.fillStyle = P.shadow; rr(ctx, l, top + s * .05, w, h, s * .1); ctx.fill();
-    ctx.fillStyle = P.mid; rr(ctx, l, top, w, h, s * .1); ctx.fill();
-    // slats, moving up with it and disappearing behind the housing
-    ctx.beginPath(); ctx.rect(l, top + s * .2, w, Math.max(0, h - s * .2)); ctx.clip();
-    ctx.fillStyle = P.dark;
-    for (let k = 1; k < 5; k++) { const yy = top + h - s * .185 * k + s * .02; ctx.fillRect(l + s * .07, yy, w - s * .14, s * .055); }
-    ctx.restore();
-    drawTile(ctx, "doortop", x, y, s, o);
-    return;
-  }
-  if (type === "doortop") {
-    // the housing, drawn again over whoever is in the doorway
-    ctx.fillStyle = P.dark; rr(ctx, x + s * .01, y + s * .01, s * .98, s * .24, s * .08); ctx.fill();
-    ctx.strokeStyle = P.mid; ctx.lineWidth = Math.max(1, s * .025); ctx.stroke();
-    if (o.open) { ctx.save(); ctx.shadowColor = P.main; ctx.shadowBlur = s * .3; }
-    ctx.fillStyle = o.open ? P.paleHi : "#090c18"; rr(ctx, cx - s * .2, y + s * .085, s * .4, s * .09, s * .045); ctx.fill();
-    if (o.open) ctx.restore();
-    return;
-  }
-  if (type === "goal") {
-    ctx.strokeStyle = C.goal; ctx.lineWidth = Math.max(1.5, s * .05);
-    ctx.globalAlpha = .35 + .2 * Math.sin(now * 3);
-    rr(ctx, x + s * .1, y + s * .1, s * .8, s * .8, s * .14); ctx.stroke(); ctx.globalAlpha = 1;
-    ctx.fillStyle = C.goal; ctx.fillRect(cx - s * .14, cy - s * .24, s * .05, s * .48);
-    ctx.beginPath(); ctx.moveTo(cx - s * .09, cy - s * .24); ctx.lineTo(cx + s * .22, cy - s * .13); ctx.lineTo(cx - s * .09, cy - s * .02); ctx.fill();
-    return;
-  }
-  if (type === "start" && o.icon) { drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true }); return; }
-  if (type === "start") {
-    ctx.strokeStyle = colorOf(0); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1, s * .04);
-    ctx.setLineDash([s * .06, s * .06]); ctx.beginPath(); ctx.arc(cx, cy, s * .3, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    return;
-  }
-  if (type === "battery") {
-    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .8, s * .34, s * .07, 0, 0, 7); ctx.fill();
-    if (o.power > 0) battMeter(ctx, cx, y + s * .52, s * 1.25, o.power, o.max || o.power);
-    else battGlyph(ctx, cx, y + s * .52, s * 1.2);
-    return;
-  }
-  if (type === "socket") {
-    const P = PAL[Math.max(0, o.col ?? 0)];
-    // a flat pad let into the floor (Mike: it has to look like you can walk on it): four corner marks
-    // around a battery-shaped slot. Powered, it glows and the slot holds the battery counting down
-    const p = o.power || 0, a = s * .1, b = s * .9, c = s * .2;
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = P.main; ctx.globalAlpha = p ? .3 : .1; rr(ctx, a, a, b - a, b - a, s * .1); ctx.fill();
-    ctx.globalAlpha = 1; ctx.strokeStyle = p ? P.pale : P.main; ctx.lineWidth = Math.max(1.5, s * .05); ctx.lineCap = ctx.lineJoin = "round";
-    ctx.beginPath();
-    for (const [X, Y, u, v] of [[a, a, 1, 1], [b, a, -1, 1], [b, b, -1, -1], [a, b, 1, -1]]) { ctx.moveTo(X + u * c, Y); ctx.lineTo(X, Y); ctx.lineTo(X, Y + v * c); }
-    ctx.stroke(); ctx.restore();
-    // the slot: empty, or a battery showing the turns it has left
-    if (p) battMeter(ctx, cx, cy, s, p, o.max || POWER);
-    else {
-      ctx.fillStyle = "#05070d"; ctx.strokeStyle = P.main; ctx.lineWidth = Math.max(1, s * .03);
-      rr(ctx, cx - s * .27, cy - s * .15, s * .5, s * .3, s * .06); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = P.main; rr(ctx, cx + s * .25, cy - s * .06, s * .05, s * .12, s * .02); ctx.fill();
-    }
-    return;
-  }
-  if (type === "belt") {
-    // a conveyor: a dark track with chevrons sliding the way it carries you
-    const dir = o.dir || "right", ang = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 }[dir];
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang);
-    const powered = o.col >= 0, running = !powered || o.open;
-    ctx.fillStyle = !powered ? "#151830" : running ? PAL[o.col].dark : "#0b0d18"; rr(ctx, -s * .46, -s * .4, s * .92, s * .8, s * .1); ctx.fill();
-    // a powered belt that's on has a lit track and bright rails; off, it's dark with hollow arrows
-    ctx.strokeStyle = powered ? (running ? PAL[o.col].main : PAL[o.col].mid) : "#2b3058"; ctx.lineWidth = Math.max(1, s * (powered && running ? .06 : .03));
-    ctx.beginPath(); ctx.moveTo(-s * .46, -s * .32); ctx.lineTo(s * .46, -s * .32); ctx.moveTo(-s * .46, s * .32); ctx.lineTo(s * .46, s * .32); ctx.stroke();
-    ctx.beginPath(); ctx.rect(-s * .46, -s * .3, s * .92, s * .6); ctx.clip();
-    const phase = o.icon || !running ? 0 : ((now * 1.2) % 1) * s * .33;
-    ctx.strokeStyle = !powered ? C.belt : running ? PAL[o.col].paleHi : PAL[o.col].mid;
-    ctx.lineWidth = running ? Math.max(2, s * .08) : Math.max(1, s * .035); ctx.lineCap = "round"; ctx.lineJoin = "round";
-    for (let k = -2; k <= 2; k++) {
-      const bx = k * s * .33 + phase;
-      ctx.beginPath(); ctx.moveTo(bx - s * .08, -s * .16); ctx.lineTo(bx + s * .06, 0); ctx.lineTo(bx - s * .08, s * .16); ctx.stroke();
-    }
-    ctx.restore();
-    return;
-  }
-  if (type === "gate") {
-    // a portcullis between two posts: raised into the lintel while open, bars across the tile once
-    // it shuts. It starts dropping in the last few turns, and the turn it shuts is on a plate on the lintel
-    const left = o.left ?? 99, shutNow = left <= 0;
-    const drop = shutNow ? 1 : left > 3 ? 0 : (4 - left) / 5;
-    const post = s * .12, inner = x + post, iw = s - post * 2;
-    ctx.fillStyle = C.gateDark;
-    rr(ctx, x + s * .02, y + s * .04, post, s * .92, s * .04); ctx.fill();
-    rr(ctx, x + s - post - s * .02, y + s * .04, post, s * .92, s * .04); ctx.fill();
-    const top = y + s * .2, h = (s * .76) * drop;
-    if (h > 0) {
-      ctx.fillStyle = shutNow ? C.gate : "rgba(201,203,224,.75)";
-      for (let i = 0; i < 4; i++) { const bx = inner + iw * (.08 + i * .25); rr(ctx, bx, top, iw * .12, h, s * .02); ctx.fill(); }
-      ctx.fillRect(inner, top + h * .45, iw, s * .05);
-      // spikes on the bottom edge
-      ctx.beginPath();
-      for (let i = 0; i < 4; i++) { const bx = inner + iw * (.08 + i * .25) + iw * .06; ctx.moveTo(bx - iw * .06, top + h); ctx.lineTo(bx, top + h + s * .06); ctx.lineTo(bx + iw * .06, top + h); }
-      ctx.fill();
-    }
-    // the lintel, with the shut turn on it
-    ctx.fillStyle = shutNow ? C.gateDark : left <= 3 ? C.danger : "#3a3e66";
-    rr(ctx, x + s * .02, y + s * .02, s * .96, s * .22, s * .05); ctx.fill();
-    if (o.tlabel) {
-      ctx.save(); ctx.fillStyle = shutNow ? "#7e82a8" : "#fff"; ctx.font = `700 ${Math.round(s * .17)}px "JetBrains Mono", monospace`;
-      ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(o.tlabel, cx, y + s * .135); ctx.restore();
-    }
-    return;
-  }
-  if (type === "crate") {
-    ctx.fillStyle = "rgba(0,0,0,.35)"; rr(ctx, x + s * .1, y + s * .16, s * .82, s * .8, s * .1); ctx.fill();
-    ctx.fillStyle = C.crateDark; rr(ctx, x + s * .08, y + s * .08, s * .84, s * .84, s * .1); ctx.fill();
-    ctx.fillStyle = C.crate; rr(ctx, x + s * .14, y + s * .14, s * .72, s * .72, s * .06); ctx.fill();
-    ctx.strokeStyle = C.crateDark; ctx.lineWidth = Math.max(1.5, s * .07); ctx.lineCap = "round";
-    ctx.beginPath(); ctx.moveTo(x + s * .22, y + s * .22); ctx.lineTo(x + s * .78, y + s * .78); ctx.stroke(); ctx.lineCap = "butt";
-    ctx.fillStyle = C.crateHi; ctx.fillRect(x + s * .14, y + s * .14, s * .72, s * .05);
-    return;
-  }
-  if (type === "key") {
-    ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(cx, y + s * .86, s * .22, s * .066, 0, 0, 7); ctx.fill();
-    keyGlyph(ctx, cx, y + s * .46, s * .86, .55);
-    return;
-  }
+  if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
+  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, { hue: hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0)), face: "down", show: chest(o.who) });
+  else tile(ctx, type, x, y, s, o);
 }
-// one keyhole per key a lock needs, centered on (cx, cy); the first `filled` are gold
-function lockSlots(ctx, cx, cy, s, n, filled) {
-  if (n > 4) {
-    ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(`${Math.min(filled, n) ? filled + "/" : "×"}${n}`, cx, cy); ctx.textBaseline = "alphabetic";
-    return;
-  }
-  const u = s * (n > 3 ? .13 : n > 2 ? .16 : .19), gap = u * 1.3;
-  for (let i = 0; i < n; i++) {
-    const px = cx + (i - (n - 1) / 2) * gap;
-    ctx.beginPath();
-    ctx.arc(px, cy - u * .2, u * .32, 0, Math.PI * 2);
-    ctx.moveTo(px - u * .16, cy - u * .05); ctx.lineTo(px + u * .16, cy - u * .05); ctx.lineTo(px + u * .26, cy + u * .55); ctx.lineTo(px - u * .26, cy + u * .55); ctx.closePath();
-    ctx.fillStyle = i < filled ? C.gold : "#0a1a1e"; ctx.fill();
-    ctx.strokeStyle = i < filled ? C.goldDark : C.tealPale; ctx.lineWidth = Math.max(1, s * .025); ctx.lineJoin = "round"; ctx.stroke();
-  }
-}
-// a fat battery lying on its side: green cell, nub on the right, a bolt
-function battGlyph(ctx, cx, cy, u) {
-  const w = u * .62, h = u * .36;
-  ctx.save(); ctx.translate(cx, cy);
-  ctx.fillStyle = C.battDark; rr(ctx, -w / 2 - u * .03, -h / 2 - u * .03, w + u * .06, h + u * .06, u * .09); ctx.fill();
-  ctx.fillRect(w / 2, -h * .25, u * .09, h * .5);
-  ctx.fillStyle = C.batt; rr(ctx, -w / 2, -h / 2, w, h, u * .07); ctx.fill();
-  ctx.fillStyle = C.battDark; ctx.beginPath();
-  ctx.moveTo(u * .04, -h * .38); ctx.lineTo(-u * .1, h * .06); ctx.lineTo(-u * .01, h * .06);
-  ctx.lineTo(-u * .05, h * .4); ctx.lineTo(u * .1, -h * .08); ctx.lineTo(u * .01, -h * .08); ctx.closePath(); ctx.fill();
-  ctx.restore();
-}
-// a phone-style battery: an outline that empties as it runs down, with the turns left written in it
-// a battery's full charge, to show how empty it is. Levels have one battery, so it's the biggest
-// starting charge on the map (sockets and carried batteries use it too)
+// the most charge any battery in the level starts with, which is what a full meter means
 const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b < FOREVER)) || POWER;
-function battMeter(ctx, cx, cy, u, n, max, big = .62) {
-  // the cell (body without the nub) is centered on cx, and the number on the cell
-  const w = u * .56, h = u * .3, tip = u * .05, x0 = cx - w / 2, y0 = cy - h / 2, rim = u * .035, pad = u * .04;
-  const pale = n > 0 ? "#cfe9c6" : "#6b7088";
-  ctx.save();
-  // a dark inside, so the pale number reads on any tile (a lit socket included)
-  ctx.fillStyle = "#000"; rr(ctx, x0, y0, w, h, u * .07); ctx.fill();
-  ctx.strokeStyle = pale; ctx.lineWidth = rim; rr(ctx, x0, y0, w, h, u * .07); ctx.stroke();
-  ctx.fillStyle = pale; rr(ctx, x0 + w + rim / 2, cy - h * .2, tip, h * .4, u * .02); ctx.fill();
-  const f = Math.max(0, Math.min(1, n / max)), fw = (w - pad * 2) * f;
-  if (f > 0) { ctx.fillStyle = C.batt; rr(ctx, x0 + pad, y0 + pad, fw, h - pad * 2, u * .04); ctx.fill(); }
-  // the number twice, like a phone: pale over the empty part, dark over the green
-  ctx.font = `700 ${Math.round(h * big)}px Inter, system-ui, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  const ty = cy + h * .04;
-  if (n >= FOREVER) { // never runs out: full, with an infinity sign big enough to read
-    ctx.fillStyle = C.battDark; ctx.strokeStyle = "#0d2309"; ctx.lineWidth = Math.max(1.5, u * .045); ctx.beginPath();
-    for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, q = 1 + Math.sin(a) ** 2; ctx.lineTo(cx + (u * .17 * Math.cos(a)) / q, cy + (u * .2 * Math.sin(a) * Math.cos(a)) / q); }
-    ctx.closePath(); ctx.stroke(); ctx.restore(); return;
-  }
-  ctx.fillStyle = pale; ctx.fillText(String(n), cx, ty);
-  if (f > 0) {
-    ctx.beginPath(); ctx.rect(x0 + pad, y0, fw, h); ctx.clip();
-    ctx.fillStyle = "#0d1a0b"; ctx.fillText(String(n), cx, ty);
-  }
-  ctx.restore();
-}
-// a chunky upright key: ring bow on top, shaft down, two teeth to the right
-function keyGlyph(ctx, cx, cy, u, angle = 0) {
-  ctx.save(); ctx.translate(cx, cy); ctx.rotate(angle);
-  const path = () => {
-    ctx.beginPath();
-    ctx.arc(0, -u * .22, u * .2, 0, Math.PI * 2);
-    ctx.moveTo(-u * .06, -u * .04); ctx.lineTo(u * .06, -u * .04); ctx.lineTo(u * .06, u * .1);
-    ctx.lineTo(u * .17, u * .1); ctx.lineTo(u * .17, u * .18); ctx.lineTo(u * .06, u * .18);
-    ctx.lineTo(u * .06, u * .24); ctx.lineTo(u * .14, u * .24); ctx.lineTo(u * .14, u * .32);
-    ctx.lineTo(u * .06, u * .32); ctx.lineTo(u * .06, u * .4); ctx.lineTo(-u * .06, u * .4); ctx.closePath();
-  };
-  path(); ctx.lineWidth = Math.max(1.5, u * .07); ctx.strokeStyle = C.goldDark; ctx.lineJoin = "round"; ctx.stroke();
-  path(); ctx.fillStyle = C.gold; ctx.fill();
-  ctx.beginPath(); ctx.arc(0, -u * .22, u * .085, 0, Math.PI * 2); ctx.fillStyle = C.goldDark; ctx.fill();
-  ctx.strokeStyle = C.goldHi; ctx.globalAlpha = .7; ctx.lineWidth = Math.max(1, u * .035);
-  ctx.beginPath(); ctx.arc(0, -u * .22, u * .15, Math.PI * 1.1, Math.PI * 1.6); ctx.stroke();
-  ctx.restore();
-}
 
+// what the screens on its chest and back say
+const chest = (c) => (CHEST === "turn" ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
-  const pad = s * .14, w = s - pad * 2;
-  ctx.save();
-  ctx.globalAlpha = o.alpha;
-  ctx.fillStyle = colorAt(c.k, c.local ?? 0);
-  rr(ctx, px + pad, py + pad, w, w, s * .2); ctx.fill();
-  if (o.live) { ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.5, s * .06); ctx.stroke(); }
-  // eyes look where it last tried to go
-  const [fx, fy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[c.face] || [0, 1];
-  ctx.fillStyle = "#0c0d18";
-  for (const sx of [-1, 1]) {
-    ctx.beginPath();
-    ctx.ellipse(px + s / 2 + sx * s * .13 + fx * s * .07, py + s * .44 + fy * s * .07, s * .06, s * .08, 0, 0, 7);
-    ctx.fill();
-  }
-  // age: how many steps this stretch of you has lived, counting from the very start
-  if (!o.noAge) {
-    ctx.fillStyle = "rgba(12,13,24,.7)";
-    ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
-  }
-  ctx.restore();
-  // the battery it's carrying sits on its head, big enough to read the charge
-  if (c.batts > 0) {
-    ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
-    // (u = 1.5 tiles keeps the digit 10px+ tall on a folded phone)
-    const u = s * 1.5, cx = px + s / 2 - u * .025, cy = py + s * .06;
-    battMeter(ctx, cx, cy, u, c.batts, Math.max(battCap(S.L), c.batts), .85);
-    ctx.restore();
-  }
-  // keys it's carrying: one key at its side, with a count badge from 2 up
-  if (c.keys > 0) {
-    ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
-    keyGlyph(ctx, px + s * .78, py + s * .56, s * .42, .3);
-    if (c.keys > 1) {
-      const bx = px + s * .86, by = py + s * .84, r = s * .12;
-      ctx.fillStyle = "#0c0d18"; ctx.beginPath(); ctx.arc(bx, by, r, 0, 7); ctx.fill();
-      ctx.strokeStyle = C.gold; ctx.lineWidth = Math.max(1.5, s * .03); ctx.stroke();
-      ctx.fillStyle = C.gold; ctx.font = `700 ${Math.round(s * .18)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(String(c.keys), bx, by + s * .005); ctx.textBaseline = "alphabetic";
-    }
-    ctx.restore();
-  }
+  robot(ctx, px, py, s, { show: o.fresh ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
 }
 
 // where the paradox on screen breaks
 const theBreak = () => S.settle?.breaks?.[(S.replay?.laps ?? 0) % S.settle.breaks.length];
-// The paradox's red: faint until the timeline breaks, stronger after. The one who goes wrong gets a
+// The room turns red (style.css): faintly until the timeline breaks, strongly after. The one who goes wrong gets a
 // ring and a crack where it happens, and from then on a dashed ghost shows where it should have been
 function drawBreak(ctx, L, s, f, turn) {
-  const b = theBreak(), W = L.w * s, H = L.h * s, broken = turn >= b.turn;
+  const b = theBreak(), broken = turn >= b.turn;
   ctx.save();
-  ctx.fillStyle = `rgba(224,60,85,${broken ? .2 : .08})`; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = C.danger; ctx.lineWidth = Math.max(3, s * .08); ctx.globalAlpha = broken ? 1 : .5; ctx.strokeRect(ctx.lineWidth / 2, ctx.lineWidth / 2, W - ctx.lineWidth, H - ctx.lineWidth);
   if (broken) {
     const mid = (p) => [(p % L.w + .5) * s, (Math.floor(p / L.w) + .5) * s];
     const was = b.ref.frames[Math.min(turn, b.ref.frames.length - 1)]?.copies[b.copy], c = f.copies[b.copy];
     if (was?.here && !(c?.here && c.pos === was.pos)) {
       const [x, y] = mid(was.pos);
-      ctx.strokeStyle = "#fff"; ctx.globalAlpha = .75; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .09, s * .07]);
+      ctx.strokeStyle = C.text; ctx.globalAlpha = .75; ctx.lineWidth = Math.max(1.5, s * .045); ctx.setLineDash([s * .09, s * .07]);
       rr(ctx, x - s * .36, y - s * .36, s * .72, s * .72, s * .2); ctx.stroke(); ctx.setLineDash([]);
     }
     if (turn === b.turn && c && c.pos >= 0) {
@@ -1109,29 +747,25 @@ function startReplay() {
   updateHint();
 }
 
-// The pocketwatch at the bottom middle: one tick per turn, twelve to a lap, with the turn written
-// beside it. Going back through a portal spins the hand all the way back to t=0 (Mike)
-const watch = { shown: 0, from: 0, to: 0, t0: 0, dur: 1, text: "" };
+// The turn on the wall's time screen. Going back through a portal runs it all the way back to t=0 (Mike)
+const watch = { shown: 0, from: 0, to: 0, t0: 0, dur: 1, back: false };
 function showClock(turn) {
-  const now = performance.now(), el = $("clock");
+  const now = performance.now();
   if (turn !== watch.to) {
     const back = turn < watch.to, far = watch.to - turn;
-    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? Math.min(900, 350 + far * 30) : 130 });
-    el.classList.toggle("back", back && far > 1);
+    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? S.replay ? 240 : Math.min(900, 350 + far * 30) : 130 });
+    watch.back = back && far > 1;
   }
   const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
   watch.shown = watch.from + (watch.to - watch.from) * ease;
-  if (k >= 1) el.classList.remove("back");
-  const text = String(Math.round(watch.shown));
-  if (text !== watch.text) el.querySelector("b").textContent = watch.text = text;
-  $("watch-hand").setAttribute("transform", `rotate(${(watch.shown * 30).toFixed(1)} 32 38)`);
+  if (k >= 1) watch.back = false;
 }
 // how far up each door is, sliding toward open or shut (the same in play and in the replay)
 let lifts = { L: null, v: [] };
 function doorLift(i, open) {
-  const now = performance.now(), want = open ? 1 : 0;
+  const now = performance.now(), b = S.beat, want = open ? 1 : 0;
   if (lifts.L !== S.L) lifts = { L: S.L, v: [] };
-  const d = lifts.v[i] ??= { k: want, at: now }, step = (now - d.at) / 170;
+  const d = lifts.v[i] ??= { k: want, at: now }, from = b.on + (want ? b.fill : 0), step = Math.max(0, now - Math.max(d.at, from)) / (want ? b.open : 260);
   d.at = now; d.k = d.k < want ? Math.min(want, d.k + step) : Math.max(want, d.k - step);
   return d.k;
 }
@@ -1166,28 +800,24 @@ function render() {
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
   showClock(turn);
   ctx.clearRect(0, 0, L.w * s, L.h * s);
-  // floor
-  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
-    const i = y * L.w + x;
-    if (L.tiles[i] === "wall") continue;
-    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
-    ctx.fillRect(x * s, y * s, s, s);
+  drawWorld(L, s);
+  // the editor's grid: every square you can paint, inside the walls and out
+  if (S.editing) {
+    ctx.strokeStyle = C.text; ctx.globalAlpha = .16; ctx.lineWidth = 1; ctx.beginPath();
+    for (let x = 1; x < L.w; x++) { ctx.moveTo(x * s, 0); ctx.lineTo(x * s, L.h * s); }
+    for (let y = 1; y < L.h; y++) { ctx.moveTo(0, y * s); ctx.lineTo(L.w * s, y * s); }
+    ctx.stroke(); ctx.globalAlpha = .4; ctx.strokeRect(.5, .5, L.w * s - 1, L.h * s - 1); ctx.globalAlpha = 1;
   }
-  const onTile = new Set(f ? f.copies.filter((c) => c.here).map((c) => c.pos) : []);
-  const crateOn = new Set(f ? f.crates : L.crates || []);
+  // until the step lands, plates, sockets and hands are as they were
+  const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;
+  const onTile = new Set(g ? g.copies.filter((c) => c.here).map((c) => c.pos) : []);
+  const crateOn = new Set(g ? g.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    drawTile(ctx, t, x * s, y * s, s, { lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
+    if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
-    const bt = f ? f.batts?.[i] : L.batts?.[i];
-    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
-    const k = t === "lock" ? 0 : f ? f.keys[i] : L.keys[i];
-    if (k > 0) {
-      drawTile(ctx, "key", x * s, y * s, s);
-      if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
-    }
   }
   const ahead = S.mode === "play" && !S.editing;
   const tlArgs = ahead ? [derived().forecast, turn, derived().live.frames.length - 1] : [sim, turn, null];
@@ -1197,18 +827,22 @@ function render() {
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4; ctx.lineWidth = Math.max(1.5, s * .05);
-      ctx.setLineDash([s * .06, s * .1]); ctx.beginPath();
-      let started = false, last = null;
+      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
-        if (!fc || !fc.here) break;
-        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .5) * s;
-        if (!started) { ctx.moveTo(X, Y); started = true; } else ctx.lineTo(X, Y);
-        last = [X, Y];
+        if (!fc || !(fc.here || fc.gone || fc.done)) break;
+        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + SEAT.track) * s; const q = pts[pts.length - 1];
+        if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
+        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
+        if (!fc.here) break;
       }
-      ctx.stroke(); ctx.setLineDash([]);
-      if (last) { ctx.fillStyle = colorAt(c.k, c.local); ctx.beginPath(); ctx.arc(last[0], last[1], s * .07, 0, 7); ctx.fill(); }
+      if (pts.length > 1) {
+        ctx.beginPath(); ctx.moveTo(...pts[0]);
+        for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
+        ctx.lineTo(...pts[pts.length - 1]);
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .15;
+        ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
+      }
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time
@@ -1222,27 +856,6 @@ function render() {
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
   }
-  // plates and locks someone is standing on: the player hides the tile, so light a ring round it,
-  // and show the lock's keyholes filling with the keys the one on it holds
-  for (const c of f.copies) {
-    if (!c.here) continue;
-    const t = L.tiles[c.pos];
-    if (t !== "plate" && t !== "lock" && t !== "socket") continue;
-    const x = c.pos % L.w, y = Math.floor(c.pos / L.w), on = t === "plate" || (t === "lock" ? f.latched[c.pos] : f.power[c.pos] > 0);
-    ctx.strokeStyle = PAL[Math.max(0, L.color?.[c.pos] ?? 0)].main; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
-    if (!on) ctx.setLineDash([s * .07, s * .06]);
-    rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (t === "socket" && f.power[c.pos] > 0) {
-      // the charge left, above the tile while someone stands on it
-      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .38, y * s - s * .34, s * .76, s * .4, s * .1); ctx.fill();
-      battMeter(ctx, x * s + s * .5, y * s - s * .14, s, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));
-    }
-    if (t === "lock") {
-      const n = L.lockN[c.pos] ?? 2;
-      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .3, s * .72, s * .36, s * .1); ctx.fill();
-      lockSlots(ctx, x * s + s * .5, y * s - s * .14, s * 1.15, n, Math.min(f.keys[c.pos], n));
-    }
-  }
   // the first level points at its flag until you move
   if (S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && turn === 0 && L.goal >= 0) {
     const gx = (L.goal % L.w + .5) * s, gy = (Math.floor(L.goal / L.w) + .5) * s;
@@ -1253,11 +866,23 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
+  wallClock(ctx, L, s, Math.round(watch.shown), watch.back);
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
-  drawWires(ctx, L, s, f);
+  drawWires(ctx, L, s, g);
+  // loose keys and batteries lie on top of the cables
+  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
+    const i = y * L.w + x, t = L.tiles[i];
+    const bt = g ? g.batts?.[i] : L.batts?.[i];
+    if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
+    const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];
+    if (k > 0) {
+      drawTile(ctx, "key", x * s, y * s, s);
+      if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
+    }
+  }
   // copies, tweened from the last frame shown
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
-  const ease = 1 - (1 - k) * (1 - k);
+  const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   if (k >= 1) S.anim = null;
   // crates, sliding with the same step as the copies
   const crateK = S.anim?.crates ? ease : 1;
@@ -1270,24 +895,26 @@ function render() {
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
   for (const m of shown) {
-    const c = m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
-    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;
+    const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
+    // stepping through a door that is opening right now: wait a beat, then roll in under it
+    const e = m.late ? Math.pow(k, 2.2) : ease;
+    let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;
     const alpha = m.fadeIn ? ease : 1;
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
+    const under = !c.batts && L.tiles[Math.round(y) * L.w + Math.round(x)] === "door" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;
+    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }
     drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });
+    ctx.restore();
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
+  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
-    const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w = s * .8, h = s * .24, top = y + s * .7;
-    ctx.fillStyle = colorAt(c.k, c.local); ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = Math.max(1.5, s * .04);
-    rr(ctx, x + (s - w) / 2, top, w, h, h * .45); ctx.fill(); ctx.stroke();
-    ctx.lineCap = "round"; ctx.beginPath();
-    for (const ex of [.36, .64]) { const e = s * .05, X = x + s * ex, Y = top + h / 2; ctx.moveTo(X - e, Y - e); ctx.lineTo(X + e, Y + e); ctx.moveTo(X + e, Y - e); ctx.lineTo(X - e, Y + e); }
-    ctx.stroke(); ctx.lineCap = "butt";
+    ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
+    robot(ctx, 0, 0, s, { hue: hueOf(lifeOffset(c.k) + c.local), face: "down", keys: 0, batts: 0, crushed: true }); ctx.restore();
   }
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
@@ -1315,6 +942,8 @@ function render() {
       ctx.beginPath(); ctx.arc(x, y, s * (fl.seal ? 1.1 - t * .75 : .3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
     }
   }
+  document.body.classList.toggle("paradox", S.mode === "paradox");
+  document.body.classList.toggle("broken", S.mode === "paradox" && turn >= theBreak().turn);
   if (S.mode === "paradox") drawBreak(ctx, L, s, f, turn);
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
@@ -1325,10 +954,10 @@ function render() {
     else if (!id) { ctx.strokeStyle = C.text; ctx.lineWidth = 2; rr(ctx, x + 3, y + 3, s - 6, s - 6, s * .16); ctx.stroke(); }
     else if (id === "key" || id === "crate") drawTile(ctx, id, x, y, s);
     else if (id === "battery") drawTile(ctx, id, x, y, s, { power: POWER });
-    else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true });
+    else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
     else {
       const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
-      if (base !== "wall" && base !== "cell") { ctx.fillStyle = C.floor; ctx.fillRect(x, y, s, s); }
+      if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
       drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
     ctx.restore();
@@ -1337,11 +966,21 @@ function render() {
   if (box) {
     ctx.save(); ctx.lineWidth = 2;
     rr(ctx, box.x * s + 1, box.y * s + 1, box.w * s - 2, box.h * s - 2, s * .16);
-    ctx.fillStyle = "rgba(230,232,239,.1)"; ctx.fill();
+    ctx.fillStyle = C.text + "1a"; ctx.fill();
     ctx.strokeStyle = C.bg; ctx.stroke(); ctx.strokeStyle = C.text; ctx.setLineDash([6, 5]); ctx.stroke();
     ctx.restore();
   }
   drawTimeline(...tlArgs);
+}
+
+// the room, on a canvas behind the board as big as the window, so its walls can run past the board
+let worldKey = null;
+function drawWorld(L, s) {
+  const cv = $("world"), r = board.getBoundingClientRect(), dpr = window.devicePixelRatio || 1, W = innerWidth, H = innerHeight;
+  const key = [r.left, r.top, s, W, H, dpr, L.tiles.join(""), S.screen].join();
+  if (key === worldKey) return; worldKey = key;
+  cv.width = W * dpr; cv.height = H * dpr; const c = cv.getContext("2d"); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  room(c, L, s, r.left, r.top, { x0: Math.floor(-r.left / s) - 1, y0: Math.floor(-r.top / s) - 1, x1: Math.ceil((W - r.left) / s) + 1, y1: Math.ceil((H - r.top) / s) + 1 });
 }
 
 // ---------- timeline: a row for you and one for each past self ----------
@@ -1367,10 +1006,10 @@ function drawTimeline(sim, turn, nowT) {
     for (const c of sim.copies) if (c.k !== S.game.live) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[c.k]?.length || 0));
     end = Math.min(end, busy + 1);
   }
-  const chip = tight ? 11 : 16, th = tight ? 6 : 9, lab = chip + 10 + th / 2, rightPad = th / 2 + 2, last = Math.max(end, 10);
+  const chip = tight ? 13 : 20, th = tight ? 6 : 9, lab = chip + 10 + th / 2, rightPad = th / 2 + 2, last = Math.max(end, 10);
   const X = (t) => lab + (t / last) * (W - lab - rightPad);
   tgeo = { X, lab, last, W, end, rightPad };
-  const laneTop = top, laneBot = top + rows * rowH, px = Math.round(X(turn));
+  const laneTop = top, laneBot = top + rows * rowH, px = X(turn);
   const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];
   for (const c of sim.copies) {
     const y = laneTop + c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
@@ -1378,10 +1017,7 @@ function drawTimeline(sim, turn, nowT) {
     let here = fr?.copies[c.k];
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const col = colorAt(c.k, here?.local ?? 0);
-    ctx.fillStyle = col; rr(ctx, 2, y - chip / 2, chip, chip, chip * .28); ctx.fill();
-    if (isLive && S.mode !== "solved") { ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5; ctx.stroke(); }
-    ctx.fillStyle = "#0c0d18";
-    for (const sx of [-1, 1]) { ctx.beginPath(); ctx.ellipse(2 + chip / 2 + sx * chip * .17, y - chip * .05, chip * .07, chip * .1, 0, 0, 7); ctx.fill(); }
+    robot(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", keys: 0, batts: 0, noShadow: true });
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = stop >= 0 ? Math.min(stop, end) : end;
     // waiting inside the portal before it came out
@@ -1398,13 +1034,13 @@ function drawTimeline(sim, turn, nowT) {
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
-  if (nowT != null && end > nowT) { ctx.fillStyle = "rgba(12,13,24,.55)"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
+  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + "8c"; ctx.fillRect(X(nowT) + 1, laneTop, X(end) - X(nowT) + rightPad, rows * rowH); }
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
   // the playhead: a round handle on your lane, like a video player's, with a thin line through the
-  // rest of the lanes. The pocketwatch says which turn it is
+  // rest of the lanes. The screen on the wall says which turn it is
   const hy = laneTop + Math.min(S.game.live, sim.copies.length - 1) * rowH + rowH / 2, hr = tight ? 6 : 8;
-  if (rows > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, rows * rowH); }
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = 2;
+  if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
 }
 
@@ -1451,7 +1087,7 @@ function buildTools() {
     const cv = document.createElement("canvas");
     cv.width = cv.height = 48;
     const c = cv.getContext("2d");
-    if (id !== "wall") { c.fillStyle = C.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
+    if (id !== "wall") { c.fillStyle = K.room.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
     const base = id.replace(/[BC]$/, "");
     if (id === "move") {

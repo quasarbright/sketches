@@ -1,6 +1,8 @@
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
+import { STAND } from "./skins.js";
+const LOW = STAND.track - .5; // cables on the floor run along the line the wheels do
 const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FADE_MS = 170;
 const EDGE = new URLSearchParams(location.search).has("dark") ? "#070b12" : "#17202e";
 const REACH = { cell: .43, plate: .43, socket: .44, lock: .44, door: .47, belt: .47, portal: .47, goal: .47 };
@@ -43,16 +45,17 @@ function plan(L, segs) {
 function spots(L, segs, lane) {
   const open = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && !["wall", "cell"].includes(L.tiles[y * L.w + x]);
   const up = new Map(), root = (k) => { while (up.has(k)) k = up.get(k); return k; }, join = (a, b) => { a = root(a); b = root(b); if (a !== b) up.set(a, b); };
-  for (const [, a, b] of segs) { const ax = Math.abs(a - b) === 1 ? "y" : "x"; join(ax + a, ax + b); }
+  const flat = new Set(); // tiles a cable crosses sideways
+  for (const [, a, b] of segs) { const ax = Math.abs(a - b) === 1 ? "y" : "x"; join(ax + a, ax + b); if (ax === "y") flat.add(a).add(b); }
   const wish = new Map(), ask = (k, v) => { k = root(k); wish.set(k, [...(wish.get(k) ?? []), v]); };
   for (const i of new Set(segs.flatMap(([, a, b]) => [a, b]))) {
     const x = i % L.w, y = Math.floor(i / L.w), any = (...at) => at.some(([a, b]) => open(x + a, y + b));
-    if (L.tiles[i] === "plate") { ask("x" + i, 0); ask("y" + i, 0); }
+    if (L.tiles[i] === "plate") { ask("x" + i, 0); ask("y" + i, LOW); }
     if (L.tiles[i] !== "wall") continue;
     const r = any([1, -1], [1, 0], [1, 1]), l = any([-1, -1], [-1, 0], [-1, 1]), u = any([-1, -1], [0, -1], [1, -1]), d = any([-1, 1], [0, 1], [1, 1]);
     if (r && !l) ask("x" + i, .32); if (l && !r) ask("x" + i, -.32); if (u && !d) ask("y" + i, -.33);
   }
-  const off = (k) => { const w = wish.get(root(k)) ?? [0]; return w.every((v) => v === w[0]) ? w[0] : 0; };
+  const off = (k) => { const none = k[0] === "y" && flat.has(+k.slice(1)) ? LOW : 0, w = wish.get(root(k)) ?? [none]; return w.every((v) => v === w[0]) ? w[0] : none; };
   return (i) => [i % L.w + .5 + off("x" + i) + lane, Math.floor(i / L.w) + .5 + off("y" + i) + lane];
 }
 // the run as a fine polyline in tile units, corners rounded, stopping at the edge of what it plugs into

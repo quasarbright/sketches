@@ -1,0 +1,42 @@
+// Every color in the game's art, and where the robot sits in its tile. Nothing else here draws.
+// The page's own colors (text, buttons, screens) are set from `ui` in main.js.
+export const K = {
+  ui: { page: "#c3ccd7", ink: "#17212f", muted: "#3c4858", accent: "#5b35c9", onAccent: "#ffffff", scrim: "#d6dde6", card: "#e6ebf1", goal: "#12894f", danger: "#c9213f", portal: "#6d3fe0", key: "#6b4300" },
+  // the two colors of things that open doors, and the green of battery doors: `on` is lit up,
+  // `mid` is the resting face, `dark` its shadow and unlit cables, `pale` a light marking on it
+  sets: [
+    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", pale: "#d3fbf5", on: "#5eead4" },
+    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", pale: "#dde5ff", on: "#9db5ff" },
+    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", pale: "#e4f8d8", on: "#a6ec7f" },
+  ],
+  // the past selves' colors, as numbers on the timeline and tracks: hsl(hue, this)
+  selfInk: "75%, 50%",
+  room: {
+    outside: "#c3ccd7", floor: "#f3f5f8", floorAlt: "#ebeff3", seam: "#dbe1e8", wallShade: "rgba(45,62,88,.2)",
+    cap: "#64748c", capSide: "#46546a", capEdge: "#2a3445", capLight: "#94a5bd", drop: "rgb(173,184,198)",
+    mortar: "#77869b", bricks: ["#a3b1c4", "#aebbcc", "#a9b6c8"], foot: "#3a475c", brickShade: "rgba(20,30,46,.28)",
+  },
+  shadow: "rgba(30,42,62,.24)",
+  plate: { side: "#9aa8ba", rim: "#c9d2dd" },
+  door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
+  exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc", "#ffffff"], sign: "#ffffff" },
+  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"] },
+  battery: { case: "#ffffff", body: "#121a26", gold: "#ffc93d", tip: "#e0a526", charge: "#6fdc4b", shine: "rgba(255,255,255,.35)", text: "#ffffff", textEdge: "#0b1a08" },
+  slot: "#0e1624",
+  lock: { side: "#8796a9", face: "#dfe5ec", hole: "#f3f5f8" },
+  key: { edge: "#7a5210", face: "#ffcf4d" },
+  crate: { side: "#c4601a", rim: "#ffa54a", top: "#f0872a", grip: "#7c380a", rib: "#a94e12" },
+  belt: { edge: "#66758a", bed: "#39445a", arrow: "#c5cfdb" },
+  cell: { frame: "#1d2736", empty: "#46566c" },
+  start: "#93a1b4",
+  gate: { bar: "#5d6c81", shut: "#2a3445", sign: "#1d2736", signText: "#ffffff" },
+  screen: { frame: "#e6ecf3", glass: "#0e1624", lit: "#8df3ff", unlit: "#1b2f44", backGlass: "rgba(160,110,255,.35)", backLit: "#e2ccff" },
+  robot: { sat: 78, light: 65, tire: "#1c2432", tread: "#66758c", hub: "#c5cfdb", metal: "#3d4a5f", face: "#141b2c", eyes: "#eafcff", outline: "#111827", halo: "#ffffff" },
+  cable: { case: "#17202e", core: "#ffffff" },
+  badge: { rim: "#ffffff", bolt: "#ffd23f", text: "#ffffff" },
+};
+// Where the robot stands, in tiles: how far its whole body is moved down from the drawing's own place,
+// and the height in the tile that its tire tracks run along.
+export const SEAT = { robot: 0, track: .7 };
+// what the screens on the robot say: "lived" is how many turns that robot has lived, "turn" the level's turn
+export const CHEST = "lived";

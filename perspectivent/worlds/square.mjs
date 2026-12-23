@@ -330,7 +330,7 @@ export function build(ctx) {
   }
   // ---- pigeons on the pavement
   {
-    const P = [at1(new THREE.SphereGeometry(0.11, 12, 8), 0xa9b2c4, 0, 0.17, 0, 0.85, 0.85, 1.4), at1(new THREE.SphereGeometry(0.055, 10, 8), 0x5f8f96, 0, 0.3, 0.13, 1, 1.1, 1), box(0.1, 0.03, 0.16, 0x707a90, 0, 0.16, -0.2), box(0.02, 0.02, 0.05, 0xf0a040, 0, 0.29, 0.2), ...[-0.04, 0.04].map((x) => box(0.012, 0.09, 0.012, 0xe07050, x, 0, 0.01))];
+    const P = [at1(new THREE.SphereGeometry(0.11, 12, 8), 0xa9b2c4, 0, 0.17, 0, 0.85, 0.85, 1.4), at1(new THREE.SphereGeometry(0.055, 10, 8), 0x7d8598, 0, 0.31, 0.13, 0.9, 1, 1.05), at1(new THREE.SphereGeometry(0.058, 12, 8), 0x5d8f86, 0, 0.255, 0.1, 0.95, 0.75, 0.95), at1(new THREE.SphereGeometry(0.06, 12, 8), 0x84709c, 0, 0.225, 0.105, 1, 0.6, 1), box(0.1, 0.03, 0.16, 0x707a90, 0, 0.16, -0.2), box(0.014, 0.014, 0.032, 0x3b3d48, 0, 0.292, 0.196), ...[-0.04, 0.04].map((x) => box(0.012, 0.09, 0.012, 0xe07050, x, 0, 0.01))];
     const flock = []; for (const [x, z, n, r] of [[-4.0, 7, 5, 1.1], [3.6, 3, 7, 1.0], [12, 12, 14, 3], [-6.6, -12, 6, 1.4], [14, -72, 12, 4], [3.7, -26, 5, 0.9]]) for (let i = 0; i < n; i++) { const a = rnd() * 6.3, q = r * Math.sqrt(rnd()); flock.push({ x: x + Math.sin(a) * q, z: z + Math.cos(a) * q, r: rnd() * 6.3, s: 0.9 + rnd() * 0.25 }); }
     K.add(P, plain, flock);
   }
