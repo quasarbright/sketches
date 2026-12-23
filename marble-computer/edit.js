@@ -2,12 +2,12 @@
 // brush strokes, box selection, and moving, turning, mirroring and pasting groups of parts. Each
 // one takes a design and gives back a new one, so a drag can be redone from its start on every
 // mouse move, and undo is just the design from before.
-import { Design, DIRS, KINDS, EAST, SOUTH } from "./engine.js";
+import { Design, DIRS, KINDS, EAST, SOUTH, ONE_WAY } from "./engine.js";
 
 export const clone = (d) => Design.from(JSON.parse(JSON.stringify(d)));
 
 // how tall each part is, for pointing at it
-export const HEIGHT = { track: 0.5, lever: 0.62, gate: 0.62, pad: 0.4, trigger: 0.62 };
+export const HEIGHT = { track: 0.5, plate: 0.5, stopper: 0.5, switch: 0.6, lever: 0.62, gate: 0.62, pad: 0.4, trigger: 0.62 };
 
 // ---------- pointing ----------
 
@@ -67,9 +67,9 @@ export function autoDir(design, kind, x, y, z, fallback = EAST) {
   for (let d = 0; d < 4; d++) {
     const bx = x - DIRS[d][0], bz = z - DIRS[d][1];
     const n = design.at(bx, y, bz), up = design.at(bx, y + 1, bz);
-    const feeds = (p) => p && ((p.kind === "track" || p.kind === "ramp") ? p.dir === d : (p.kind === "lever" || p.kind === "gate") && p.dir % 2 === d % 2);
+    const feeds = (p) => p && (ONE_WAY.has(p.kind) ? p.dir === d : (p.kind === "lever" || p.kind === "gate") && p.dir % 2 === d % 2);
     if (kind === "ramp" ? feeds(up) : feeds(n)) {
-      // a lever or gate sits across the way in, showing 0
+      // a lever or gate sits across the way in
       return kind === "lever" || kind === "gate" ? (d % 2 ? EAST : SOUTH) : d;
     }
   }

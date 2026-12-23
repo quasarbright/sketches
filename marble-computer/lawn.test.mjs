@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Design, Sim, EAST, SOUTH } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
-import { ballAt, R } from "./lawn.js";
+import { Lawn, ballAt, R } from "./lawn.js";
 import { marbleAt, flapWith, gone, FLAT } from "./motion.js";
 
 const run = (d, n, each = () => {}) => { const s = new Sim(d); for (let i = 0; i < n; i++) { s.step(); each(s); } return s; };
@@ -68,4 +68,30 @@ test("a lever's flap comes up before the marble moves, and always touches it whi
     if (x > 0.05 && x < 0.65) { assert.ok(Math.abs(ahead - R) < 0.02, `${t} ${ahead}`); shoved++; }
   }
   assert.ok(shoved > 15); assert.ok(Math.abs(was - (Math.PI - FLAT)) < 0.01);
+});
+
+// marbles put straight on the floor: [x, z, vx, vz]
+const table = (...list) => {
+  const l = new Lawn(), d = new Design();
+  l.balls = list.map(([x, z, vx, vz], i) => ({ id: i + 1, x, z, y: 0, vx, vz, vy: 0, go: null, home: null, still: 0, fade: 0, path: [] }));
+  return (beats) => { for (let i = 0; i < beats; i++) l.step(d); return l.balls; };
+};
+const near = (v, w, by = 0.1) => assert.ok(Math.abs(v - w) < by, `${v.toFixed(3)} should be about ${w}`);
+
+test("on the floor, a marble that hits a resting one stops and the other rolls off, down a whole row", () => {
+  const [a, b] = table([0, 0, 1, 0], [2, 0, 0, 0])(3);
+  near(a.vx, 0); assert.ok(b.vx > 0.6 && b.x > 2.4);
+  const row = table([0, 0, 1, 0], [2, 0, 0, 0], [2.44, 0, 0, 0], [2.88, 0, 0, 0], [3.32, 0, 0, 0])(4);
+  for (const m of row.slice(0, 4)) near(m.vx, 0, 0.12);
+  assert.ok(row[4].vx > 0.45, `the last one goes: ${row.map((m) => m.vx.toFixed(2))}`);
+});
+test("on the floor, two that meet head on bounce apart", () => {
+  const [a, b] = table([0, 0, 0.9, 0], [3, 0, -0.9, 0])(3);
+  assert.ok(a.vx < -0.5 && b.vx > 0.5); near(a.vz, 0, 0.01); near(a.vx, -b.vx, 0.01);
+});
+test("on the floor, two that meet at 90 degrees leave by the other two sides", () => {
+  // one from the west and one from the north, reaching the middle together
+  const [a, b] = table([-1.5, 0, 0.9, 0], [0, -1.5, 0, 0.9])(3);
+  near(a.vx, 0, 0.12); near(b.vz, 0, 0.12);
+  assert.ok(a.vz > 0.5 && b.vx > 0.5, `south and east: ${[a.vx, a.vz, b.vx, b.vz].map((v) => v.toFixed(2))}`);
 });
