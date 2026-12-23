@@ -712,16 +712,16 @@ export const LEVELS = [
     name: "Second Pair",
     map: `
 ############
-#....##....#
-#.#S.##.#S.#
-#.pPD###qPE#
 #..#G##..#G#
+#...D##..#E#
+#P..S##P.#S#
+#p#..##q...#
 ############`,
-    // a portal in each room, and it's the same rule: both of you or neither. On the right the only way to the plate is
-    // over the portal, so the other one has to be somewhere else as you cross it. One wall is different
+    // a portal in each room, and it's the same rule: both of you or neither. On the left the only way to the plate is
+    // over the portal, so the other one has to be somewhere else as you cross it. Both stretches need you out of step
     solution: [
-      ["up", "left", "left", "down", "down", "up", "right", "right", "up", "down", "down", "left", "right", "right"],
-      ["up", "up", "up", "up", "up", "up", "up", "down", "down", "right", "down", "down", "down", "down"],
+      ["down", "left", "up", "left", "left", "up", "down", "down", "down", "up"],
+      ["up", "right", "right", "down", "down", "right", "right", "up", "up", "up"],
     ],
   },
   {
@@ -730,15 +730,15 @@ export const LEVELS = [
     name: "Crossed Wires",
     map: `
 ############
-#.S.P##.S.P#
-#..#p##..#q#
-#...###...##
-#..EG###.DG#
+#G#..##G##.#
+#E...##D...#
+#p#..##q#..#
+#P.S.##P.S.#
 ############`,
-    // each room's plate opens the other room's door
+    // each room's plate opens the other room's door, and both stretches need you out of step
     solution: [
-      ["down", "down", "down", "left", "up", "up", "up", "right", "right", "down", "right", "down", "up"],
-      ["left", "left", "down", "down", "right", "up", "up", "up", "up", "up", "up", "down", "right"],
+      ["up", "up", "up", "down", "down", "left", "left", "up", "left", "left", "down", "down"],
+      ["down", "right", "right", "right", "up", "up", "left", "left", "left", "up", "left", "up"],
     ],
   },
 ];

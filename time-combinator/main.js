@@ -1,13 +1,13 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798069105";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798069105";
-import { LEVELS } from "./levels.js?v=1798069105";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798069105";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069105";
-import { cables } from "./cables.js?v=1798069105";
-import { hueOf } from "./turns.js?v=1798069105";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798069105";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798069105";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798069105";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798069633";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798069633";
+import { LEVELS } from "./levels.js?v=1798069633";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798069633";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798069633";
+import { cables } from "./cables.js?v=1798069633";
+import { hueOf } from "./turns.js?v=1798069633";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798069633";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798069633";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798069633";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1137,6 +1137,11 @@ function render() {
     const x = exit % L.w, y = Math.floor(exit / L.w);
     ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
+  }
+  if (sides() > 1) {
+    const free = (i) => f.owner?.[L.pairOf[i]] == null, there = (kind) => [0, 1].map((n) => glide(kind + "light" + n, g.copies.some((c) => c.k % 2 === n && L.tiles[c.pos] === kind && (kind === "goal" ? c.here || c.done : c.here && free(c.pos))) ? 1 : 0));
+    const goalOn = there("goal"), portalOn = there("portal");
+    L.tiles.forEach((t, i) => { if (t === "goal" || (t === "portal" && free(i))) pairLights(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, t, t === "goal" ? goalOn : portalOn); });
   }
   // a red ring round someone who was just crushed
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
