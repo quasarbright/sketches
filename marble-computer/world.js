@@ -15,11 +15,11 @@ export const COLORS = {
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
   plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", note: "#6b4630", drain: "#4a5468",
 };
-// mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
-// marbles and dark grid lines all show up on it
-export const FLOOR = { color: "#66784f", far: "#c3d2cf", sky: "#6fa3c7", line: "#1d2614", strength: 0.85 };
+// The plain ground in the About box, the color of the mat in the workshop: nearly every part is wood, and
+// shadows, white marbles and grid lines all show up on it.
+export const FLOOR = { color: "#4f6b7b", far: "#8fa3ad", sky: "#6d8794", line: "#dbe8ee", strength: 0.5 };
 let ground = null;
-// speckled grass, drawn once and repeated every 8 cells
+// speckled, drawn once and repeated every 8 cells
 function groundMap() {
   if (ground) return ground;
   const n = 512, c = document.createElement("canvas"); c.width = c.height = n;
@@ -321,7 +321,7 @@ export class World {
     // the nearest few lit lamps really shine on what's around them
     this.shine = floor ? Array.from({ length: 4 }, () => { const l = new THREE.PointLight("#ffb14a", 0, 5, 1.6); this.scene.add(l); return l; }) : [];
     if (floor) this.addFloor();
-    if (floor && Object.hasOwn(ROOMS, room)) this.addRoom(ROOMS[room]());
+    if (floor && Object.hasOwn(ROOMS, room)) this.setRoom(room);
   }
 
   addFloor() {
@@ -347,7 +347,7 @@ export class World {
     };
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), g);
     this.ground.receiveShadow = true; this.ground.renderOrder = -2; this.grid.renderOrder = -1;
-    // hazy at the horizon, where the grass fades out, and bluer higher up
+    // hazy at the horizon, where the ground fades out, and darker higher up
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 48), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false,
       uniforms: { low: { value: new THREE.Color(FLOOR.far) }, high: { value: new THREE.Color(FLOOR.sky) } },
@@ -361,30 +361,37 @@ export class World {
     this.scene.add(this.grid, this.ground, this.sky);
   }
 
-  // a room in place of the grass
-  addRoom(room) {
+  // a room in place of the plain ground
+  setRoom(name) {
+    const was = this.room, room = ROOMS[name].make();
+    if (was) { this.scene.remove(was.group); was.dispose(); }
     this.room = room; this.scene.add(room.group);
     this.scene.remove(this.ground, this.sky);
     this.scene.background = new THREE.Color(room.look.outside);
     const [sky, ground, k] = room.look.hemi;
     this.hemi.color.set(sky); this.hemi.groundColor.set(ground); this.hemi.intensity = k; this.sun.color.set(room.look.sun);
-    // the grid lies right on the top, so the top leaves no depth of its own
-    Object.assign(room.top.material, { transparent: true, depthWrite: false }); room.top.renderOrder = -2;
+    this.centered = false;
+    if (this.design) this.stretch(this.design);
   }
-  // the machine goes in the middle of it
-  center() {
-    const b = this.design.bounds();
-    this.room.group.position.set(...(b ? [Math.round((b.min[0] + b.max[0] + 1) / 2), 0, Math.round((b.min[2] + b.max[2] + 1) / 2)] : [0, 0, 0]));
-    const { width: w, height: d } = this.room.top.geometry.parameters, { x, z } = this.room.group.position;
-    this.grid.material.uniforms.edge.value.set(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
-    this.centered = true;
+  // Another machine goes in the middle of the room. After that the room only grows to stay under what's
+  // built, a few cells past it, and comes back in when that's gone.
+  stretch(design) {
+    const b = design.bounds(), room = this.room, [w, d] = room.size, k = room.margin;
+    if (!this.centered) {
+      const x = b ? Math.round((b.min[0] + b.max[0] + 1) / 2) : 0, z = b ? Math.round((b.min[2] + b.max[2] + 1) / 2) : 0;
+      this.home = [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
+    }
+    const h = this.home, to = b ? [Math.min(h[0], b.min[0] - k), Math.min(h[1], b.min[2] - k), Math.max(h[2], b.max[0] + 1 + k), Math.max(h[3], b.max[2] + 1 + k)] : h;
+    if (!this.centered) { this.centered = true; this.edges = this.goal = to; this.settle(to); }
+    else if (to.some((v, i) => v !== this.goal[i])) { this.goal = to; this.from = { at: performance.now(), edges: this.edges }; }
   }
+  settle(to) { this.edges = to; this.room.place(...to); this.grid.material.uniforms.edge.value.set(...to); }
 
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
   // parts above `level` are faint.
-  setDesign(design, { selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
+  setDesign(design, { stands = design, selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
     this.design = design; this.level = level;
-    if (this.room && !this.centered) this.center();
+    if (this.room) this.stretch(stands);
     const groups = design.groups(), seen = new Set();
     const feeds = (p, d) => {  // does the neighbor on side d of p send marbles into it?
       const n = design.at(p.x + DIRS[d][0], p.y, p.z + DIRS[d][1]);
@@ -725,6 +732,11 @@ export class World {
       this.grid.material.uniforms.reach.value = size * 0.32;
       // a raised grid is a different color, so it can't be taken for the floor
       this.grid.material.uniforms.strength.value = y ? 0.95 : (this.room?.look ?? FLOOR).strength;
+      if (this.from) {
+        const u = Math.min(1, (performance.now() - this.from.at) / 320), k = 1 - (1 - u) ** 3;
+        this.settle(this.goal.map((v, i) => this.from.edges[i] + (v - this.from.edges[i]) * k));
+        if (u === 1) this.from = null; else this.easing = true;
+      }
       this.room?.look_(camera);
       this.grid.material.uniforms.line.value.set(y ? "#ffb347" : (this.room?.look ?? FLOOR).line);
     }

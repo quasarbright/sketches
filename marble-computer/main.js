@@ -6,6 +6,7 @@ import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
 import { beatSounds, sound, ring, rolling, rollers, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
+import { ROOMS } from "./rooms.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
 const $ = (s) => document.querySelector(s);
@@ -21,7 +22,7 @@ const ICON = {
   cord: svg('<circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M6 8c2 9 10 9 12 0"/>'),
   erase: svg('<path d="M7 21l-4.3-4.3a1.5 1.5 0 0 1 0-2.1L13 4.3a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L10.5 21H21"/><path d="M8 9.5l7 7"/>'),
   undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redo: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'),
-  fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
+  fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), room: svg('<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
   share: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   sound: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'), mute: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>'),
   up: svg('<path d="M6 15l6-6 6 6"/>'), down: svg('<path d="M6 9l6 6 6-6"/>'),
@@ -57,7 +58,7 @@ let playing = true, speed = 8, t = 0, stepping = false, dirty = true;
 
 const viewDesign = () => shown?.design ?? design;
 function refresh() {
-  const look = { selected, level };
+  const look = { stands: design, selected, level };
   if (shown) {
     if (shown.look === "ghost") look.ghost = new Set(shown.ids); else look.selected = new Set(shown.ids);
   } else if (tool === "erase" && hoverId) look.bad = new Set([hoverId]);
@@ -121,10 +122,15 @@ function glideTo(set) {
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
 const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : { yaw: -0.42, pitch: 0.72 });
-// In a room it starts lower and farther back, so the first look shows where the machine is.
-const inRoom = new URLSearchParams(location.search).get("room");
-document.body.classList.toggle("mc-room", !!inRoom);
-const start = () => { home(); fit(); if (inRoom) Object.assign(rig, { pitch: design.bounds() ? 0.42 : 0.34, dist: rig.dist * 1.3 }); };
+// It starts low enough and far enough back that the first look shows where the machine is.
+const start = () => { home(); fit(); Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
+let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
+function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); glideTo(start); dirty = true; showRooms(); }
+function showRooms(open = !$("#rooms").hidden) {
+  $("#rooms").hidden = !open; $('[data-act="rooms"]').classList.toggle("is-active", open); $('[data-act="rooms"]').setAttribute("aria-expanded", open);
+  for (const b of document.querySelectorAll("[data-room]")) { b.classList.toggle("is-active", b.dataset.room === place); b.setAttribute("aria-checked", b.dataset.room === place); }
+}
+addEventListener("pointerdown", (e) => { if (!$("#rooms").hidden && !e.target.closest("#rooms, [data-act=rooms]")) showRooms(false); }, true);
 // at its closest there are still a few cells around the part
 const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view(), 18);
 // if any of the parts are off screen or behind the panels, back up until they, and `also`, are in view
@@ -715,6 +721,7 @@ function erase() { if (selected.size) { const d = E.remove(design, selected); se
 function selectAll() { setTool("select"); selected = new Set(design.parts.keys()); region = null; refresh(); inspect(); }
 function escape() {
   if (drag) return cancelDrag();
+  if (!$("#rooms").hidden) return showRooms(false);
   if (pasting) { if (pasting.last) selected = new Set(pasting.last); pasting = null; shown = null; refresh(); inspect(); return hover(); }
   if (tool !== "select") return setTool("select");
   selected = new Set(); region = null; refresh(); inspect();
@@ -749,8 +756,9 @@ function build() {
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
-    + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}</div>`
+    + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}${ico("rooms", "room", "Room", "", "where the machine stands")}</div>`
     + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
+  $("#rooms").innerHTML = Object.entries(ROOMS).map(([id, r]) => `<button role="menuitemradio" data-room="${id}">${r.name}</button>`).join("");
   $("#level").innerHTML = `<span class="name">Y-level</span>${ico("levelup", "up", "Y-level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Y-level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every y-level (\\)">Show all</button>`;
   $("#bar").innerHTML = `<div class="mc-group">${ico("back", "back", "Back One Beat", ",", "put every marble back where it was")}${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
@@ -872,6 +880,7 @@ const ACT = {
     if (rig.pitch > 1.5) { if (wasTop.on) Object.assign(rig, { yaw: wasTop.yaw, pitch: wasTop.pitch }); else home(); }
     else { Object.assign(wasTop, { on: true, yaw: rig.yaw, pitch: rig.pitch }); rig.yaw = Math.round(rig.yaw / (Math.PI / 2)) * (Math.PI / 2); rig.pitch = 1.5707; }
   }),
+  rooms: () => showRooms($("#rooms").hidden),
   share: async () => {
     const link = location.href.split("#")[0] + "#m=" + pack(JSON.stringify(design));
     try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch { history2(link); toast("The link is in the address bar"); }
@@ -1010,6 +1019,7 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.tool) setTool(b.dataset.tool);
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
+  else if (b.dataset.room) { setRoom(b.dataset.room); showRooms(false); }
   else if (b.dataset.lit !== undefined) setProps([...selected][0], { on: !!b.dataset.lit });
   else if (b.dataset.pitch) { lastPitch = +b.dataset.pitch; setProps([...selected][0], { pitch: lastPitch }); ring(lastPitch); }
   else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
@@ -1140,7 +1150,7 @@ await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new P
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer, { room: inRoom });   // the rooms are only being tried out
+world = new World(renderer, { room: place }); showRooms(false);
 let first = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
