@@ -979,7 +979,7 @@ document.addEventListener("click", (e) => {
   if (!b.closest(".cohesion-modal")) b.blur();
 });
 function open(id) {
-  doc = id; history = historyOf(id); store.set("open", id);
+  doc = id; history = historyOf(id); store.set("open", id); world.centered = false;
   selected = new Set(); region = null; pasting = null; shown = null; load = null; tool = "select";
   use(Design.from(JSON.parse(history.now)));
   setLevel(null); lastLevel = null;
@@ -1097,7 +1097,7 @@ await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new P
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer);
+world = new World(renderer, { room: new URLSearchParams(location.search).get("room") });   // the rooms are only being tried out
 let first = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);

@@ -7,6 +7,7 @@ import { DIRS, ONE_WAY } from "./engine.js";
 import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
 import { bloom } from "./bloom.js";
+import { ROOMS } from "./rooms.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
@@ -284,7 +285,7 @@ function glowMap() {
 const smooth = (a, b, t) => { t = Math.min(1, Math.max(0, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class World {
-  constructor(renderer, { floor = true } = {}) {
+  constructor(renderer, { floor = true, room = null } = {}) {
     this.scene = new THREE.Scene();
     if (!envs.has(renderer)) {
       const pm = new THREE.PMREMGenerator(renderer);
@@ -299,7 +300,7 @@ export class World {
 
     this.matFull = this.mat.clone(); this.matFull.color.set("#ff8a80"); this.matFull.emissive.set("#ff1f1f"); this.matFull.emissiveIntensity = 0.5;
 
-    this.scene.add(new THREE.HemisphereLight("#dfe8ff", "#4b4038", 0.55));
+    this.scene.add((this.hemi = new THREE.HemisphereLight("#dfe8ff", "#4b4038", 0.55)));
     this.sun = new THREE.DirectionalLight("#fff1dc", 2.1);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -315,16 +316,17 @@ export class World {
     // the nearest few lit lamps really shine on what's around them
     this.shine = floor ? Array.from({ length: 4 }, () => { const l = new THREE.PointLight("#ffb14a", 0, 5, 1.6); this.scene.add(l); return l; }) : [];
     if (floor) this.addFloor();
+    if (floor && Object.hasOwn(ROOMS, room)) this.addRoom(ROOMS[room]());
   }
 
   addFloor() {
     const m = new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      uniforms: { eye: { value: new THREE.Vector3() }, line: { value: new THREE.Color("#8b98b5") }, reach: { value: 40 }, strength: { value: 0.3 } },
+      uniforms: { eye: { value: new THREE.Vector3() }, line: { value: new THREE.Color("#8b98b5") }, reach: { value: 40 }, strength: { value: 0.3 }, edge: { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) } },
       vertexShader: "varying vec3 p; void main(){ vec4 w = modelMatrix * vec4(position, 1.); p = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: `varying vec3 p; uniform vec3 eye, line; uniform float reach, strength;
+      fragmentShader: `varying vec3 p; uniform vec3 eye, line; uniform float reach, strength; uniform vec4 edge;
         float grid(float s){ vec2 q = p.xz / s, w = fwidth(q); vec2 g = abs(fract(q - .5) - .5) / w; return (1. - min(min(g.x, g.y), 1.)) * clamp(1.4 - max(w.x, w.y) * 3., 0., 1.); }
-        void main(){ float a = max(grid(1.) * .55, grid(4.)) * strength * (1. - smoothstep(reach * .5, reach, distance(p.xz, eye.xz))); gl_FragColor = vec4(line, a);
+        void main(){ if (p.x < edge.x || p.z < edge.y || p.x > edge.z || p.z > edge.w) discard; float a = max(grid(1.) * .55, grid(4.)) * strength * (1. - smoothstep(reach * .5, reach, distance(p.xz, eye.xz))); gl_FragColor = vec4(line, a);
           #include <colorspace_fragment>
         }`,
     });
@@ -354,10 +356,30 @@ export class World {
     this.scene.add(this.grid, this.ground, this.sky);
   }
 
+  // a room in place of the grass
+  addRoom(room) {
+    this.room = room; this.scene.add(room.group);
+    this.scene.remove(this.ground, this.sky);
+    this.scene.background = new THREE.Color(room.look.outside);
+    const [sky, ground, k] = room.look.hemi;
+    this.hemi.color.set(sky); this.hemi.groundColor.set(ground); this.hemi.intensity = k; this.sun.color.set(room.look.sun);
+    // the grid lies right on the top, so the top leaves no depth of its own
+    Object.assign(room.top.material, { transparent: true, depthWrite: false }); room.top.renderOrder = -2;
+  }
+  // the machine goes in the middle of it
+  center() {
+    const b = this.design.bounds();
+    this.room.group.position.set(...(b ? [Math.round((b.min[0] + b.max[0] + 1) / 2), 0, Math.round((b.min[2] + b.max[2] + 1) / 2)] : [0, 0, 0]));
+    const { width: w, height: d } = this.room.top.geometry.parameters, { x, z } = this.room.group.position;
+    this.grid.material.uniforms.edge.value.set(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
+    this.centered = true;
+  }
+
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
   // parts above `level` are faint.
   setDesign(design, { selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
     this.design = design; this.level = level;
+    if (this.room && !this.centered) this.center();
     const groups = design.groups(), seen = new Set();
     const feeds = (p, d) => {  // does the neighbor on side d of p send marbles into it?
       const n = design.at(p.x + DIRS[d][0], p.y, p.z + DIRS[d][1]);
@@ -670,8 +692,9 @@ export class World {
       this.grid.material.uniforms.eye.value.copy(camera.position);
       this.grid.material.uniforms.reach.value = size * 0.32;
       // a raised grid is a different color, so it can't be taken for the floor
-      this.grid.material.uniforms.strength.value = y ? 0.95 : FLOOR.strength;
-      this.grid.material.uniforms.line.value.set(y ? "#ffb347" : FLOOR.line);
+      this.grid.material.uniforms.strength.value = y ? 0.95 : (this.room?.look ?? FLOOR).strength;
+      this.room?.look_(camera);
+      this.grid.material.uniforms.line.value.set(y ? "#ffb347" : (this.room?.look ?? FLOOR).line);
     }
   }
 }
