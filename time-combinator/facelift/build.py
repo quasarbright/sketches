@@ -13,7 +13,7 @@ for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'".
 # its own copies, so a change to the live game can't break the mocks
 sounds = lambda t: t.replace("`sounds/", "`../sounds/")
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -28,7 +28,8 @@ sub('function drawTile(ctx, type, x, y, s, o = {}) {', '''function drawTile(ctx,
 sub('function drawCopy(ctx, c, px, py, s, o) {', '''// what the screens on its chest and back say: how many turns it has lived, or with ?chest=t the level's turn
 const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
-  self(ctx, px, py, s, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+  const Z = STAND.size; // the wheel touches the ground at STAND.at, and the rest of it rises from there
+  self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;''')
 # cables that fill with light, and stay off the clock on the wall
 a = m.index("  // wires run down the middle of a tile; a color only"); z = m.index("// one tile's art; also used for the editor's", a)
@@ -45,7 +46,7 @@ m = m[:a] + '''      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
         if (!fc || !(fc.here || fc.gone || fc.done)) break;
-        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .7) * s; const q = pts[pts.length - 1];
+        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + STAND.track) * s; const q = pts[pts.length - 1];
         if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
         if (!fc.here) break;
@@ -54,7 +55,7 @@ m = m[:a] + '''      const pts = [];
         ctx.beginPath(); ctx.moveTo(...pts[0]);
         for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
         ctx.lineTo(...pts[pts.length - 1]);
-        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .15;
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .2;
         ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.globalAlpha = 1;
@@ -90,7 +91,7 @@ sub('''    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
   drawWorld(L, s);
   const onTile''')
 sub('  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {\n    const i = y * L.w + x, t = L.tiles[i];\n    if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }',
-    '  ctx.beginPath(); ctx.roundRect(0, 0, L.w * s, L.h * s, 6); ctx.clip(); world(ctx, L, s, 0, 0, { x0: 0, y0: 0, x1: L.w, y1: L.h });\n  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {\n    const i = y * L.w + x, t = L.tiles[i];')
+    '  if (LOOK_ID === "lab") { const k = L.h / (L.h + .7); ctx.translate(L.w * s * (1 - k) / 2, 0); ctx.scale(k, k); } // room for the wall under the last row\n  else { ctx.beginPath(); ctx.roundRect(0, 0, L.w * s, L.h * s, 6); ctx.clip(); }\n  world(ctx, L, s, 0, 0, LOOK_ID === "lab" ? { x0: -1, y0: 0, x1: L.w + 1, y1: L.h + 1 } : { x0: 0, y0: 0, x1: L.w, y1: L.h });\n  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {\n    const i = y * L.w + x, t = L.tiles[i];')
 sub('// ---------- timeline: a row', '''// the whole window is the world: the level's walls carry on to the edges
 let worldKey = null;
 function drawWorld(L, s) {
@@ -132,10 +133,8 @@ m = re.sub(r"  // each unused portal's .*?\n.*?\n", "", m, count=1)
 sub('  // copies still waiting inside the portal', '  if (tagged) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);\n  // copies still waiting inside the portal')
 sub('if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel);', 'if (o.tlabel && tagged) tag(ctx, x, y, s, o.tlabel);')
 # an open door's box hangs over whoever stands under it
-sub('  // copies still waiting inside the portal', '  if (doorTop) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "door" && f.open?.[Math.max(0, L.color?.[c.pos] ?? 0)]) doorTop(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color?.[c.pos], open: true });\n  // copies still waiting inside the portal')
 # and nobody's hair pokes out over the top of the box
 a = "    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== \"paradox\" && S.mode !== \"solved\" });"
-sub(a, "    const under = doorTop && L.tiles[Math.round(y) * L.w + Math.round(x)] === \"door\" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;\n    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }\n" + a + "\n    ctx.restore();")
 # the tile itself and its cable say it's on, so no ring round whoever stands on it
 sub('    if (!on) ctx.setLineDash([s * .07, s * .06]);\n', '    if (LOOK_ID === "lab") ctx.globalAlpha = 0; else if (!on) ctx.setLineDash([s * .07, s * .06]);\n')
 sub('if (rows > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, rows * rowH); }', 'if (sim.copies.length > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }')
@@ -153,6 +152,15 @@ m = m[:a] + """    ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floo
 sub('  const onTile = new Set(f ? f.copies', '  // until the step lands, plates, sockets and hands are as they were\n  const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;\n  const onTile = new Set(g ? g.copies')
 # in the replay, the clock has to be back at 0 before the next turn
 sub('back && far > 1 ? Math.min(900', 'back && far > 1 ? S.replay ? 240 : Math.min(900')
+# everything that stands up is drawn from the back of the room to the front: a door's box over whoever is still
+# behind it, a crate over whoever is behind the crate, a robot over whoever is behind the robot
+sub("    drawTile(ctx, \"crate\", x * s, y * s, s);\n  });", "    stands.push([y + .95, () => drawTile(ctx, \"crate\", x * s, y * s, s)]);\n  });\n  if (doorTop) L.tiles.forEach((t, i) => { if (t === \"door\" && f.open?.[Math.max(0, L.color?.[i] ?? 0)]) { const x = i % L.w, y = Math.floor(i / L.w); stands.push([y + .15, () => doorTop(ctx, x * s, y * s, s, { col: L.color?.[i], open: true })]); } });\n  stands.sort((a, b) => a[0] - b[0]);\n  const upTo = (y) => { while (stands.length && stands[0][0] <= y) stands.shift()[1](); };")
+sub("  (f.crates || []).forEach((pos, ci) => {", "  const stands = [];\n  (f.crates || []).forEach((pos, ci) => {")
+sub("  for (const m of shown) {", "  const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;\n  for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {")
+sub("    drawCopy(ctx, c, x * s, y * s, s, {", "    upTo(y + STAND.at);\n    drawCopy(ctx, c, x * s, y * s, s, {")
+sub("  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === \"door\"", "  upTo(Infinity);\n  for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === \"door\"")
+# no label peeking out from behind whoever stands on the portal
+sub('t === "portal" ? `t=', 't === "portal" ? onTile.has(i) ? "" : `t=')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
