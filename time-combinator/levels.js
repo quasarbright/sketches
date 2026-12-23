@@ -428,6 +428,28 @@ export const LEVELS = [
     ],
   },
   {
+    id: "jinn-battery",
+    chapter: "Heirlooms",
+    name: "Regift",
+    map: `
+#############
+#S..........#
+###########.#
+####s.b.s...#
+######P#D####
+#######uF####
+########G####
+@ ∞ 11`,
+    // the door has to open early, before the gate shuts, and you're the only one near the sockets in time. So you fill
+    // both: the battery you came back with, then the level's own before your past self gets to it. Your past self finds the
+    // second socket full, takes that one and carries it in, so it's the level's one battery in both sockets. Searched every
+    // timeline: this is forced. But your past self needn't know, the walk to the portal picks it up by itself
+    solution: [
+      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
+      ["up", "up", "left", "left", ...rep("right", 4), "down", "down", "down"],
+    ],
+  },
+  {
     id: "overcast",
     chapter: "Heirlooms",
     name: "Overcast",
@@ -504,28 +526,6 @@ export const LEVELS = [
     solution: [
       [...rep("right", 7), "down", "down", "left", "left", "left", "wait", "right", "left", "down", ...rep("left", 4)],
       ["up", "right", "right", "down", ...rep("right", 3), ...rep("wait", 5), "down", "down"],
-    ],
-  },
-  {
-    id: "jinn-battery",
-    chapter: "Paradoxes",
-    name: "Regift",
-    map: `
-#############
-#S..........#
-###########.#
-####s.b.s...#
-######P#D####
-#######uF####
-########G####
-@ ∞ 11`,
-    // the door has to open early, before the gate shuts, and you're the only one near the sockets in time. So you fill
-    // both: the battery you came back with, then the level's own before your past self gets to it. Your past self finds the
-    // second socket full, takes that one and carries it in, so it's the level's one battery in both sockets. Searched every
-    // timeline: this is forced. But your past self needn't know, the walk to the portal picks it up by itself
-    solution: [
-      [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
-      ["up", "up", "left", "left", ...rep("right", 4), "down", "down", "down"],
     ],
   },
   {
