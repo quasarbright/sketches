@@ -43,10 +43,10 @@ function derived() {
   const L = S.L, g = S.game;
   const live = liveSim(L, g);
   // where the ghosts went last time the timeline settled, to show when you've knocked one off course
-  const expected = g.live > 0 ? simulate(L, g.tapes.slice(0, g.live), g.arrivals.slice(0, g.live - 1)) : null;
+  const expected = g.live > 0 ? simulate(L, g.tapes.slice(0, g.live), g.arrivals.slice(0, g.live - 1), { through: g.before }) : null;
   // where the ghosts will go if you stand still from here
   const tapes = g.tapes.map((t, k) => (k === g.live ? t.concat(Array(80).fill("wait")) : t));
-  const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
+  const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live, through: g.through });
   cache = { game: g, L, live, expected, forecast, rows: rowsOf(live, forecast, expected, g.live) };
   return cache;
 }
@@ -571,10 +571,10 @@ function showFailure(s, attempted, before) {
   const L = S.L, a = liveSim(L, attempted), d = derived();
   let k = s.copy ?? 0, sims = [s.sim];
   if (s.reason === "cycle") {
-    k = Math.max(0, s.cycle[0].findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(s.cycle[1 % s.cycle.length][i])));
+    k = Math.max(0, s.cycle[0].arrivals.findIndex((c, i) => JSON.stringify(c) !== JSON.stringify(s.cycle[1 % s.cycle.length].arrivals[i])));
     // the versions it flips between, first the one where you did come back, and got in the way
-    const first = Math.max(0, s.cycle.findIndex((c) => c[k]));
-    sims = s.cycle.map((_, i) => simulate(L, attempted.tapes, s.cycle[(first + i) % s.cycle.length]));
+    const first = Math.max(0, s.cycle.findIndex((c) => c.arrivals[k]));
+    sims = s.cycle.map((_, i) => { const c = s.cycle[(first + i) % s.cycle.length]; return simulate(L, attempted.tapes, c.arrivals, { through: c.through }); });
   }
   // where it had to go: what it did last time the loop held, or for you, what you just played
   const known = k < S.game.live && d.expected ? d.expected : a;

@@ -9,6 +9,12 @@
 // - Portals are single use: once someone goes into one, it's sealed from then on (a wall). So a
 //   level gives you one trip back per portal. Once you've been through one it's your past self's from
 //   turn 0 on: anyone else bumps into it as if it were sealed already (Mike, 2026-12-23).
+// - With `vanish` (L.vanish; Mike hasn't decided on it for every level yet) a portal that's been used is gone instead of a
+//   wall: from t=0 it's bare floor to everyone but the past self whose portal it is, who still goes in there.
+//   Then a crate can take a portal's one trip too: pushed into it at turn T, it's back on that square at turn 0, so until
+//   T there are two of it. Like an older you, you only meet that one once you've gone back yourself, and only the crate that
+//   went in goes in again: to the one that came out it's floor. Someone has to push that one off before then, or the
+//   first can't get in, and the loop can't hold.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
 //   (walking into a wall) fails quietly.
@@ -49,7 +55,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   → ← ↑ ↓ / ⇒ ⇐ ⇑ ⇓  powered belt (A / B): only runs on turns that start with its color on (the
 //      same thing that opens that color's doors)
 //   c  crate: pushed one tile when you walk into it, if there's room. Holds plates down. Can only
-//      sit on floor and plates
+//      sit on floor, plates and belts (and go through portals, with `vanish`)
 export function parseLevel(text, meta = {}) {
   let rows = text.trim().split("\n").map((r) => r.trim());
   // an optional last line "@ 5 8" gives the gates' shut turns, so a level's text says everything
@@ -89,7 +95,7 @@ export function parseLevel(text, meta = {}) {
   const pairOf = tiles.map(() => -1);
   pins.forEach((i, n) => { pairOf[i] = n; pouts.push(i); });
   const portalT = pins.map(() => 0);
-  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, pins, pouts, pairOf, portalT, vanish: !!meta.vanish, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 const CHAR = { plate: "pq", door: "DEF", socket: "str", lock: "12" };
@@ -127,6 +133,9 @@ export function checkLevel(L) {
   return missing;
 }
 
+// what owner says for a portal that crate `i` goes through, where a self would be its number
+export const crateId = (i) => "crate" + i;
+
 const MAX_TURNS = 600;
 export const POWER = 4;
 // a battery that never runs out, written ∞ on a level's "@" line
@@ -148,7 +157,7 @@ function infoOf(L) {
 // The state of one timeline at one moment, and the rules that move it on one turn. simulate() runs
 // a whole timeline with it; a search can clone it to try several presses from the same moment.
 export class World {
-  constructor(L, arrivals, n, credit = true, lent = {}) {
+  constructor(L, arrivals, n, credit = true, lent = {}, through = []) {
     this.L = L; this.last = n - 1; this.credit = credit; this.lent = lent;
     // with a portal still to go, a later you can still pay a locker back, so until then a past self keeps what it took
     this.onLoan = !!L && credit && n - 1 < L.pins.length;
@@ -173,8 +182,11 @@ export class World {
     this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = []; this.closed = L.tiles.map(() => false);
     this.sealed = L.pins.map(() => false);
     // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
-    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? null : k; });
+    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - 1).findIndex((a) => a.via === p); return k < 0 ? (through[p] != null ? crateId(through[p]) : null) : k; });
+    // the crates on the map, then one place for each portal, for the crate that comes out of it at t=0. -1: not on the board
     this.crates = (L.crates || []).slice();
+    if (L.vanish && this.crates.length) L.pins.forEach((i, p) => this.crates.push(this.owner[p] != null && through[p] != null ? i : -1));
+    this.through = L.pins.map(() => null); // which crate has gone into each portal this time round
     this.queue = this.copies.slice(1).map((c) => c.k);
     const c0 = this.copies[0];
     c0.pos = L.start; c0.emerged = 0;
@@ -187,7 +199,7 @@ export class World {
     w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.through = this.through.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -241,15 +253,24 @@ export class World {
   shut(i, t) { return this.L.tiles[i] === "gate" && infoOf(this.L).gateT[i] <= t; }
   // a portal that `c` can't go into: used, or a past self's to use
   taken(p, c) { return this.sealed[p] || (this.owner[p] != null && this.owner[p] !== c?.k); }
+  // a used portal that's bare floor to `c` (a self, or a crate's { k: crateId })
+  gone(i, c) { return this.L.vanish && this.L.tiles[i] === "portal" && this.taken(this.L.pairOf[i], c); }
   // is square i closed to c?
   blocked(i, t, c) {
     const L = this.L, tl = L.tiles[i];
-    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && this.taken(L.pairOf[i], c)) || this.shut(i, t);
+    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && !L.vanish && this.taken(L.pairOf[i], c)) || this.shut(i, t);
   }
-  // a crate only goes onto bare floor or a plate
-  crateFits(i) {
-    const L = this.L;
-    return (L.tiles[i] === "floor" || L.tiles[i] === "plate" || L.tiles[i] === "belt") && i !== L.start && !this.keys[i] && !this.batts[i] && this.crateAt(i) < 0 && !this.occupant(i);
+  // the kinds of square crate `box` can go onto: bare floor, a plate, a belt, and with `vanish` a portal, used or not
+  crateSits(i, box) {
+    const L = this.L, tl = L.tiles[i];
+    return (tl === "floor" || tl === "plate" || tl === "belt" || (tl === "portal" && L.vanish && !this.blocked(i, 0, { k: crateId(box) }))) && i !== L.start && !this.keys[i] && !this.batts[i];
+  }
+  crateFits(i, box) { return this.crateSits(i, box) && this.crateAt(i) < 0 && !this.occupant(i); }
+  // put crate `box` on square i, or in the portal there if it's one it can go into
+  moveCrate(box, i) {
+    const p = this.L.tiles[i] === "portal" && !this.gone(i, { k: crateId(box) }) ? this.L.pairOf[i] : -1;
+    this.crates[box] = p < 0 ? i : -1;
+    if (p >= 0) { this.sealed[p] = true; this.through[p] = box; }
   }
   // arrivals come out of their portal at its target turn: everyone due comes out at once, each from
   // their own portal, as soon as that tile is clear
@@ -278,7 +299,7 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "through", "queue", "locker", "stocked", "opens", "closed"]) this[k].splice(0, this[k].length, ...w[k]);
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
@@ -321,8 +342,8 @@ export class World {
       if (box >= 0) {
         // a crate in the way slides one tile along, if there's room
         if (!inBounds(bx, by)) return "fail";
-        if (!this.crateFits(beyond)) return leaving(this.occupant(beyond)) ? "wait" : "fail";
-        this.crates[box] = beyond;
+        if (!this.crateFits(beyond, box)) return leaving(this.occupant(beyond)) ? "wait" : "fail";
+        this.moveCrate(box, beyond);
       } else if (other) {
         // someone about to step away: wait for them rather than shove them
         if (leaving(other)) return "wait";
@@ -393,14 +414,14 @@ export class World {
         const to = dest(r);
         let ok = to >= 0;
         if (r.c) { r.c.belt = r.dir; if (!ok || this.blocked(to, t, r.c)) { ok = false; r.c.walled = true; } }
-        if (ok && r.box != null) ok = ["floor", "plate", "belt"].includes(L.tiles[to]) && to !== L.start && !this.keys[to] && !this.batts[to];
+        if (ok && r.box != null) ok = this.crateSits(to, r.box);
         if (ok && (this.occupant(to) || this.crateAt(to) >= 0)) {
           if (riderAt(to)) continue; // wait for the rider ahead to move on
           ok = false;
         }
         if (ok) {
           if (r.c) { r.c.pos = to; r.c.belted = true; this.enter(r.c, t); }
-          else this.crates[r.box] = to;
+          else this.moveCrate(r.box, to);
         }
         pending = pending.filter((o) => o !== r);
         progress = true;
@@ -425,7 +446,7 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), through: this.through.slice(), owner: this.owner,
       copies: this.copies.map((c) => ({ k: c.k, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
@@ -437,14 +458,16 @@ export class World {
 //   arrivals: arrivals[k] = { keys, batts, via }: copy k+1 comes back out of portal `via` carrying
 //             those, or null if copy k never went in (then copy k+1 and everyone after it never
 //             exist). A bare number means { keys: n, via: 0 }.
+//   through:  through[p] is the crate (its number in World.crates) that goes into portal p, so it's on that square at
+//             t=0, or null
 //   live:     index of the copy you're playing, or -1 when re-running a finished timeline.
 //             The live copy's tape is all it has done so far; the run stops there.
 // Returns every turn's state plus what each copy did.
-export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) {
+export function simulate(L, tapes, arrivals, { live = -1, credit = true, through = [] } = {}) {
   // which of your past selves took each locker's battery out of the future, in the life you've had so far
   const lent = {};
-  if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, n - 1)).opens) if (o.owed) lent[o.i] ??= o.k;
-  const W = new World(L, arrivals, tapes.length, credit, lent), copies = W.copies;
+  if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, n - 1), { through }).opens) if (o.owed) lent[o.i] ??= o.k;
+  const W = new World(L, arrivals, tapes.length, credit, lent, through), copies = W.copies;
   const frames = [];
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {
@@ -468,7 +491,7 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
     W.turn(t, (c) => tapes[c.k][c.local]);
   }
   return {
-    frames, stuck, opens: W.opens,
+    frames, stuck, opens: W.opens, through: W.through.slice(),
     copies: copies.map((c) => ({ k: c.k, emerged: c.emerged, gone: c.gone, goneKeys: c.goneKeys, via: c.via, exit: c.exit, goal: c.goal, dead: c.dead, keys: c.keys })),
     exists: W.exists,
     // departures[k] = keys copy k carried in, or null if it never went in
@@ -480,53 +503,50 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-// Find the consistent timeline. `start` is round 0: the departures from what you played.
+// Find the consistent timeline. `start` is round 0: the departures from what you played, and `through` the crates
+// that went into a portal in it (see simulate).
 //   upTo: copies 0..upTo-1 must all go into the portal (the copies whose tapes are complete)
 //   goalCopy: if set, that copy must reach the goal in the settled timeline
-// Returns { ok, reason, rounds, arrivals, sim, cycle }
-export function settle(L, tapes, start, { upTo, goalCopy = -1, maxRounds = 24 } = {}) {
-  start = start.map(arrival);
-  const rounds = [start];
-  let D = start;
+// Returns { ok, reason, rounds, arrivals, through, sim, cycle }. A round is { arrivals, through }
+export function settle(L, tapes, start, { upTo, goalCopy = -1, maxRounds = 24, through = [] } = {}) {
+  let D = { arrivals: start.map(arrival), through: L.pins.map((_, p) => through[p] ?? null) };
+  const rounds = [D];
   for (let r = 0; r < maxRounds; r++) {
-    const sim = simulate(L, tapes, D);
-    const next = sim.leaves.slice(0, upTo);
+    const sim = simulate(L, tapes, D.arrivals, { through: D.through });
+    const next = { arrivals: sim.leaves.slice(0, upTo), through: sim.through };
     const prevIdx = rounds.findIndex((x) => same(x, next));
+    const end = (res) => ({ rounds, ...next, sim, ...res });
     if (prevIdx === rounds.length - 1) {
       // two rounds in a row agree: consistent
-      const missing = next.findIndex((d) => d == null);
-      if (missing >= 0) return { ok: false, reason: "vanish", copy: missing, rounds, arrivals: next, sim };
-      if (goalCopy >= 0 && !(sim.copies[goalCopy] && sim.copies[goalCopy].goal >= 0))
-        return { ok: false, reason: "nogoal", copy: goalCopy, rounds, arrivals: next, sim };
-      if (sim.stuck) return { ok: false, reason: "stuck", rounds, arrivals: next, sim };
-      return { ok: true, rounds, arrivals: next, sim };
+      const missing = next.arrivals.findIndex((d) => d == null);
+      if (missing >= 0) return end({ ok: false, reason: "vanish", copy: missing });
+      if (goalCopy >= 0 && !(sim.copies[goalCopy] && sim.copies[goalCopy].goal >= 0)) return end({ ok: false, reason: "nogoal", copy: goalCopy });
+      if (sim.stuck) return end({ ok: false, reason: "stuck" });
+      return end({ ok: true });
     }
-    if (prevIdx >= 0) {
-      const cycle = rounds.slice(prevIdx);
-      return { ok: false, reason: "cycle", rounds: rounds.concat([next]), cycle, arrivals: next, sim };
-    }
+    if (prevIdx >= 0) return end({ ok: false, reason: "cycle", rounds: rounds.concat([next]), cycle: rounds.slice(prevIdx) });
     rounds.push(next);
     D = next;
   }
-  return { ok: false, reason: "diverge", rounds, arrivals: D, sim: simulate(L, tapes, D) };
+  return { ok: false, reason: "diverge", rounds, ...D, sim: simulate(L, tapes, D.arrivals, { through: D.through }) };
 }
 
 // ---- a playthrough: the state the page keeps, with undo ----
 
 export function newGame(L) {
-  return { tapes: [[]], arrivals: [], live: 0, solved: null };
+  return { tapes: [[]], arrivals: [], through: [], live: 0, solved: null };
 }
 
 // what the live copy sees right now
 export function liveSim(L, g) {
-  return simulate(L, g.tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
+  return simulate(L, g.tapes.slice(0, g.live + 1), g.arrivals, { live: g.live, through: g.through });
 }
 
 // A run ended, but someone took a battery from a locker that nobody put there: what really happens is that they find
 // it empty. The settled timeline for that, or null
 function emptyLocker(L, tapes, start, s) {
   if (!L.tiles.includes("locker") || (s.ok && !s.sim.opens.some((o) => o.owed))) return null;
-  const arrivals = s.ok ? s.arrivals : start.map(arrival), sim = simulate(L, tapes, arrivals, { credit: false }), owed = sim.opens.find((o) => o.owed);
+  const arrivals = s.ok ? s.arrivals : start.map(arrival), sim = simulate(L, tapes, arrivals, { credit: false, through: s.through }), owed = sim.opens.find((o) => o.owed);
   return owed ? { ...s, ok: false, reason: "empty", copy: owed.k, owed, arrivals, sim } : null;
 }
 
@@ -541,21 +561,23 @@ export function press(L, g, action) {
   const game = { ...g, tapes };
   const sim = liveSim(L, game);
   const me = sim.copies[g.live];
+  // the crates in portals: as you played it, and one that hasn't gone in yet is assumed to, like a past self below
+  const through = L.pins.map((_, p) => sim.through[p] ?? g.through?.[p] ?? null);
   if (me && me.dead >= 0) return { game, event: { type: "dead", sim } };
   if (me && me.gone >= 0) {
     // round 0 is what you played; past selves that haven't reached their portal yet are assumed
     // to do what they did last time
     const start = sim.leaves.slice(0, g.live + 1).map((l, k) => l ?? (k < g.live ? g.arrivals[k] : null));
-    const s = settle(L, tapes, start, { upTo: g.live + 1 });
+    const s = settle(L, tapes, start, { upTo: g.live + 1, through });
     if (!s.ok) return { game, event: { type: "loop", settle: emptyLocker(L, tapes, start, s) ?? s } };
     return {
-      game: { tapes: tapes.concat([[]]), arrivals: s.arrivals, live: g.live + 1, solved: null },
+      game: { tapes: tapes.concat([[]]), arrivals: s.arrivals, through: s.through, before: g.through, live: g.live + 1, solved: null },
       event: { type: "loop", settle: s },
     };
   }
   if (me && me.goal >= 0) {
     const start = sim.leaves.slice(0, g.live).map((l, k) => l ?? g.arrivals[k]);
-    const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live });
+    const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live, through });
     const empty = emptyLocker(L, tapes, start, s);
     if (empty) return { game, event: { type: "goal", settle: empty } };
     return { game: { ...game, solved: s.ok ? s : null }, event: { type: "goal", settle: s } };

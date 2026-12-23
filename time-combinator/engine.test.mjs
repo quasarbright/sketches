@@ -800,3 +800,35 @@ test("keys and locks are out of the game's own levels", () => {
   for (const lv of LEVELS) { const L = parseLevel(lv.map); assert.ok(!L.tiles.includes("lock") && !L.keys.some((k) => k > 0), lv.name); assert.ok(!lv.name.includes("∞"), lv.name); }
   assert.equal(new Set(LEVELS.map((l) => l.name)).size, LEVELS.length);
 });
+
+// ---- crates through portals (only with `vanish`, which no level uses yet) ----
+const VANISH = { vanish: true };
+
+test("vanish: a crate pushed into a portal is back on its square at t=0, and can be pushed off like any other", () => {
+  const L = parseLevel("#########\n#Sc.P...#\n#....P.G#\n#########", VANISH), [p] = L.pins, c = L.crates[0];
+  const tape = ["right", "right"];
+  // in the life where you push it in it's just gone, and the portal is floor from then on
+  const s = simulate(L, [[...tape, "right", "right"]], []);
+  assert.deepEqual(s.frames[2].crates, [-1, -1, -1]); assert.deepEqual(s.through, [0, null]);
+  assert.equal(s.frames[4].copies[0].pos, p + 1);
+  // the next time round there are two of it until the first goes in, which it can't while the other is on the square
+  const s2 = simulate(L, [tape], [], { through: [0, null] });
+  assert.deepEqual(s2.frames[0].crates, [c, p, -1]);
+  assert.deepEqual(s2.frames[2].crates, [c + 1, p, -1]); assert.deepEqual(s2.through, [null, null]);
+});
+
+test("vanish: the loop holds only if someone pushes the crate that came out off its square in time", () => {
+  const L = parseLevel("########\n#..#...#\n#Sc.P..#\n#P.....#\n#.....G#\n########", VANISH);
+  const life = (g, tape) => { let e = null; for (const a of tape) { const r = press(L, g, a); g = r.game; e = r.event ?? e; } return { g, e }; };
+  // the crate into the upper portal, then back and into the lower one; it takes 5 turns
+  const first = ["right", "right", "left", "left", "down"];
+  assert.equal(L.pins.length, 2);
+  const one = life(newGame(L), first);
+  // nobody has pushed it off yet, so the first crate can't go in, so none comes out, so it can: a paradox
+  assert.equal(one.e.type, "loop"); assert.equal(one.e.settle.ok, false); assert.equal(one.e.settle.reason, "cycle");
+});
+
+test("without vanish a crate still bumps into a portal", () => {
+  const s = simulate(parseLevel("#ScP.G#"), [["right"]], []);
+  assert.equal(s.frames[1].crates[0], 2); assert.deepEqual(s.through, [null]);
+});
