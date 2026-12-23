@@ -22,7 +22,7 @@ const BRIGHT = {
   shadow: "rgba(30,42,62,.24)",
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
   door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
-  exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc", "#ffffff"], sign: "#ffffff" },
+  exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc"], floor: "#f3cf7c", sign: "#ffffff", lamp: "#6df59a", steel: { face: "#aebaca", edge: "#7c8ba1", light: "#cfd8e3" } },
   portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"] },
   battery: { case: "#ffffff", body: "#121a26", nub: "#b9c6d8", charge: "#6fdc4b", shine: "rgba(255,255,255,.35)", text: "#ffffff", textEdge: "#0b1a08" },
   slot: "#0e1624",
@@ -36,6 +36,7 @@ const BRIGHT = {
   // `lamp` is the light on the antenna of the robot you're moving, and `glow` round it
   robot: { sat: 78, light: 65, metal: "#5d6c81", face: "#0e1624", eyes: "#ffffff", lamp: "#ffab1a", glow: "255,170,30", glowing: .55 },
   cable: { case: "#17202e" },
+  lines: ["#00b8a6", "#2b5cff", "#38b016"], // on the timeline, while a color's doors are open
   sign: { back: "#ffffff", edge: "#8493a8", held: (S) => S.main },
 };
 // a plate that's up (`well`, `face`, `top`) and the arrows of a belt that's stopped
@@ -58,12 +59,13 @@ const DARK = {
   shadow: "rgba(0,0,0,.4)",
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
   door: { ...BRIGHT.door, sill: "#171e2b", way: "#2a3547" },
-  exit: { ...BRIGHT.exit, frame: "#3d4b63" },
+  exit: { ...BRIGHT.exit, frame: "#3d4b63", steel: { face: "#8292ab", edge: "#55647d", light: "#a6b4c9" } },
   belt: { ...BRIGHT.belt, edge: "#5b6a83", bed: "#121925" },
   start: "#7384a0",
   screen: { ...BRIGHT.screen, frame: "#a9b7cc" },
   robot: { ...BRIGHT.robot, lamp: "#ffd98f", glow: "255,186,84", glowing: .5 },
   cable: { ...BRIGHT.cable, case: "#070b12" },
+  lines: ["#2ce8cb", "#3f78ff", "#7dea45"],
   sign: { back: "#0e1624", edge: "#45536b", held: (S) => S.on },
 };
 // the look being drawn now: everything reads its colors from here as it draws, so it can change at any time

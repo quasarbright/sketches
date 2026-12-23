@@ -1,8 +1,9 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798019077";
-import { digitsOf } from "./turns.js?v=1798019077";
+import { K, STAND } from "./look.js?v=1798019952";
+import { digitsOf } from "./turns.js?v=1798019952";
+import { exitBack } from "./exit.js?v=1798019952";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -142,11 +143,7 @@ function piece(c, type, o) {
   if (type === "portal") {
     portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
   }
-  if (type === "goal") {
-    // the way out: a doorway full of daylight, under an exit sign
-    R(c, .04, .03, .92, .94, .06, K.exit.frame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], K.exit.light[0]); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], K.exit.light[1]); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], K.exit.light[2]);
-    T(c, "EXIT", .5, .19, .235, K.exit.sign); return;
-  }
+  if (type === "goal") return exitBack(c);
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -331,8 +328,7 @@ export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
     }
     c.restore();
   };
-  if (kind === "plate") { O(c, .5, .56, .5, .4, K.slot); O(c, .5, .56, .45, .35, S.main); O(c, .5, .47, .32, .22, S.on); }
-  else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
+  if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
   else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
   else if (kind === what) thing(.5, .5, .95);
   else {
