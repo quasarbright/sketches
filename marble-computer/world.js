@@ -38,7 +38,10 @@ function groundMap() {
   return ground;
 }
 // a color for every key, the same in both octaves, like the bars of a toy xylophone
-export const barColor = (pitch) => "#" + new THREE.Color().setHSL(((pitch % 12) / 12 + 0.985) % 1, 0.8, 0.42).getHexString();
+// one color for each letter, and paler an octave up
+export const barColor = (pitch) => "#" + new THREE.Color().setHSL(((pitch % 12) / 12 + 0.985) % 1, 0.8, [0.42, 0.7, 0.8][Math.floor(pitch / 12)]).getHexString();
+const RINGING = new THREE.Color("#fffdf4");
+let ringMap = null;   // a soft ring of light on the floor
 export const CORD = { rest: "#a01228", lit: "#ff5cb0" };
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
@@ -541,17 +544,20 @@ export class World {
     if (p.kind === "trigger") o.flap = add(shape("flap", () => [box(-0.31, 0, -0.31, 0.31, 0.05, 0.31, "#fff0b8")]));
     if (p.kind === "note") {
       // higher notes have shorter bars, as they do on a real one
-      const c = barColor(p.pitch), half = 0.46 - p.pitch * 0.005, bar = new THREE.Group(); turned.add(bar);
+      const c = barColor(p.pitch), half = 0.46 - p.pitch * 0.0055, bar = new THREE.Group(); turned.add(bar);
       const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, envMapIntensity: 0.7, emissive: look === "sel" ? "#ffb347" : look === "bad" ? "#ff2c3c" : c, emissiveIntensity: look === "sel" ? 0.22 : look === "bad" ? 0.5 : 0, transparent: see < 1, opacity: see, depthWrite: look !== "faint" });
       const wood = add(shape("bar" + p.pitch, () => [round(0.5, 0.06, 0.115, 0.18, "#fff").scale(half / 0.5, 1, 0.6)]), bar); wood.material = m;
       for (const s of [-1, 1]) add(shape("bar-pin", () => [can(0.04, 0.04, 0.18, 0.2, "#dfe4ec")]), bar).position.set(s * (half - 0.08), 0, s * 0.21);
       const t = words(NAMES[p.pitch % 12], { color: "#1b1a18", size: 128 }), name = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * t.userData.ratio, 0.3), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
       // the name reads from the front whichever way the bar points
       name.rotation.set(-Math.PI / 2, 0, 0); name.position.set(0, 0.184, 0); group.add(name);
-      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.45, 1, 0.45).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.45 })));
-      const own = m.emissiveIntensity;
+      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.5, 1, 0.62).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.8 }))).children.at(-1).position.x = half - 0.44;
+      const own = m.emissiveIntensity, rest = m.color.clone(), glow = m.emissive.clone();
+      ringMap ??= (() => { const v = document.createElement("canvas"); v.width = v.height = 128; const g = v.getContext("2d"), f = g.createRadialGradient(64, 64, 20, 64, 64, 64); f.addColorStop(0, "rgba(255,250,225,0)"); f.addColorStop(0.55, "rgba(255,250,225,.35)"); f.addColorStop(0.8, "rgba(255,250,225,1)"); f.addColorStop(1, "rgba(255,250,225,0)"); g.fillStyle = f; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(v); })();
+      const wave = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringMap, transparent: true, depthWrite: false })); wave.position.y = 0.2; wave.visible = false; group.add(wave);
       // `k` is how hard it's still ringing
-      o.ring = (k, t) => { bar.position.y = -0.03 * k * Math.abs(Math.cos(t * 26)); m.emissiveIntensity = own + 0.9 * k; name.position.y = 0.184 + bar.position.y; };
+      o.ring = (k, t) => { bar.position.y = -0.055 * k * Math.abs(Math.cos(t * 13)); m.color.copy(rest).lerp(RINGING, 0.85 * k); m.emissive.copy(glow).lerp(RINGING, k); m.emissiveIntensity = own + 0.55 * k;
+        const w = Math.min(1, t / 1.5); wave.visible = k > 0 && w < 1; wave.scale.setScalar(1 + 1.3 * w); wave.material.opacity = 0.95 * (1 - w) * see; name.position.y = 0.184 + bar.position.y; };
     }
     if (p.kind === "tally") {
       o.faces = [];

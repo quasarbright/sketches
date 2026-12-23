@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, charge, tag, through, world } from "./skins.js";
+import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, pocketwatch } from "./skins.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
 // earlier hue of you. step = presses before this stretch of your life + presses into it
@@ -592,7 +592,6 @@ function courseWarning() {
   if (!d.expected) return "";
   for (let k = 0; k < S.game.live; k++) {
     const was = d.expected.departures[k], now = d.ahead.departures[k];
-    if (was != null && now == null) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
     const wl = d.expected.leaves[k], nl = d.ahead.leaves[k];
     if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
     if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
@@ -1189,11 +1188,15 @@ function render() {
     const alpha = m.fadeIn ? ease : 1;
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
+    const under = doorTop && L.tiles[Math.round(y) * L.w + Math.round(x)] === "door" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;
+    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }
     drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });
+    ctx.restore();
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   for (const c of f.copies) if (c.here && L.tiles[c.pos] === "portal" && !S.anim) tag(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, `t=${L.portalT?.[L.pairOf[c.pos]] ?? 0}`);
+  if (doorTop) for (const c of f.copies) if (c.here && L.tiles[c.pos] === "door" && f.open?.[Math.max(0, L.color?.[c.pos] ?? 0)]) doorTop(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color?.[c.pos], open: true });
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
     const waiting = f.copies.filter((c) => c.waiting && c.exit === exit).length;
@@ -1273,6 +1276,16 @@ let tgeo = null;
 // nowT: in play, the turn you've reached; the rest of the rows is what happens if you wait, dimmed
 // the timeline: a lane per stretch of you, labeled by a little square of that self, and a playhead
 // that carries the turn number (there's no separate clock)
+const watch = { at: 0, from: 0, to: 0, t0: 0, ms: 1 };
+function drawWatch(turn) {
+  const cv = $("watch"), w = cv.clientWidth; if (!w) return;
+  const t = performance.now();
+  if (turn !== watch.to) Object.assign(watch, { from: watch.at, to: turn, t0: t, ms: turn < watch.at - 1 ? Math.min(1100, 450 + 40 * (watch.at - turn)) : 160 });
+  const k = Math.min(1, (t - watch.t0) / watch.ms), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
+  watch.at = watch.from + (watch.to - watch.from) * e;
+  const px = Math.round(w * bigUI() * (window.devicePixelRatio || 1)); if (cv.width !== px) { cv.width = px; cv.height = Math.round(px * 1.25); }
+  const c = cv.getContext("2d"); c.setTransform(px, 0, 0, px, 0, 0); c.clearRect(0, 0, 1, 1.25); pocketwatch(c, watch.at, `t=${Math.round(watch.at)}`);
+}
 function drawTimeline(sim, turn, nowT) {
   const wrap = $("timeline-wrap"), dpr = window.devicePixelRatio || 1;
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
@@ -1332,7 +1345,7 @@ function drawTimeline(sim, turn, nowT) {
   const bx = Math.max(lab - th / 2, Math.min(W - w, px - w / 2));
   rr(ctx, bx, 2, w, 19, 7); ctx.fill();
   ctx.beginPath(); ctx.moveTo(px - 4, 20); ctx.lineTo(px + 4, 20); ctx.lineTo(px, 25); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = K.page; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(`t=${turn}`, bx + w / 2, 12);
+  ctx.fillStyle = K.page; ctx.textAlign = "center"; ctx.textBaseline = "middle"; drawWatch(turn); ctx.fillText(`t=${turn}`, bx + w / 2, 12);
 }
 
 function turnAt(ev) {

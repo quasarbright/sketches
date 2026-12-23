@@ -58,3 +58,9 @@ body.touch .tc-bar .btn { text-shadow: none; }
 .tc-head, .tc-acts, .tc-title-card, .tc-levels-card { zoom: var(--z, 1); }
 #timeline-wrap { max-width: calc(760px * var(--z, 1)); }
 mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }
+/* the pocketwatch sits between undo and restart, at the bottom middle */
+#watch { width: 66px; height: 82.5px; flex: none; }
+.tc-acts { align-items: center; }
+body:not(.touch) .tc-acts .btn { min-width: 104px; }
+body.look-garden #watch, body.look-house #watch { display: none; }
+@media (max-width: 700px) { #watch { width: 54px; height: 67.5px; } }

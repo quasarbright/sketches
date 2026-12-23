@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797997697";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797997697";
-import { LEVELS } from "./levels.js?v=1797997697";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, loopSearch, press, POWER, DIRS } from "./engine.js?v=1797998777";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797998777";
+import { LEVELS } from "./levels.js?v=1797998777";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -570,7 +570,7 @@ function setHintText() {
     return;
   }
   if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
-  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b> Press <kbd>Z</kbd> to undo.`; return; }
+  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b>${touch() ? "" : " Press <kbd>Z</kbd> to undo."}`; return; }
   if (S.viewTurn != null) {
     const now = derived().live.frames.length - 1;
     h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Any key brings you back.`;
@@ -583,13 +583,29 @@ function setHintText() {
   h.innerHTML = warn || "&nbsp;";
 }
 
-// said the moment a past self is knocked off course, so a paradox isn't a surprise at the end
+// a past self isn't where it was at this turn last time
+function offCourse(d, k) {
+  const turn = d.live.frames.length - 1, now = d.live.frames[turn].copies[k], then = d.expected.frames[Math.min(turn, d.expected.frames.length - 1)]?.copies[k];
+  return !!then && !!now && (then.here !== now.here || (then.here && then.pos !== now.pos));
+}
+// true once no press of yours could still get every past self into its portal. Working that out can
+// take a moment, so render() keeps the search going a few ms a frame and the warning waits for it
+function loopDead() {
+  const d = derived();
+  d.search ??= loopSearch(S.L, S.game);
+  d.alive ??= d.search.run(0);
+  return d.alive === false;
+}
+// said once a past self is knocked off course for good, so a paradox isn't a surprise at the end
 function courseWarning() {
   const d = derived();
   if (!d.expected) return "";
   for (let k = 0; k < S.game.live; k++) {
     const was = d.expected.departures[k], now = d.ahead.departures[k];
-    if (was != null && now == null) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
+    if (was != null && now == null) {
+      if (offCourse(d, k) && loopDead()) return `<b style="color:${C.danger}">${LifeName(k)} won't reach the portal now.</b> If that holds, you could never have come back.`;
+      continue;
+    }
     const wl = d.expected.leaves[k], nl = d.ahead.leaves[k];
     if (wl && nl && wl.via !== nl.via) return `<b style="color:${C.key}">${LifeName(k)} will now go into a different portal.</b>`;
     if (was != null && now !== was) return `<b style="color:${C.key}">${LifeName(k)} will now go into the portal with ${now} key${now === 1 ? "" : "s"}, not ${was}.</b>`;
@@ -925,8 +941,12 @@ function drawTile(ctx, type, x, y, s, o = {}) {
 // the turn a portal sends you back to ("t=0"), in its top-left corner
 function timeLabel(ctx, x, y, s, text, alpha) {
   ctx.save(); ctx.globalAlpha = alpha;
-  ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.textBaseline = "top";
-  ctx.fillText(text, x + s * .05, y + s * .03); ctx.restore();
+  // on a dark tag, and never too small to read on a phone
+  const px = Math.max(11, Math.round(s * .2));
+  ctx.font = `700 ${px}px "JetBrains Mono", monospace`; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+  const w = ctx.measureText(text).width + px * .5, h = px * 1.25;
+  ctx.fillStyle = "rgba(12,13,24,.85)"; rr(ctx, x + s * .02, y + s * .02, w, h, px * .3); ctx.fill();
+  ctx.fillStyle = C.portal; ctx.fillText(text, x + s * .02 + px * .25, y + s * .02 + h * .54); ctx.restore();
 }
 // one keyhole per key a lock needs, centered on (cx, cy); the first `filled` are gold
 function lockSlots(ctx, cx, cy, s, n, filled) {
@@ -1017,18 +1037,17 @@ function drawCopy(ctx, c, px, py, s, o) {
     ctx.fill();
   }
   // age: how many steps this stretch of you has lived, counting from the very start
-  // (while it carries a battery, the battery sits there instead)
-  if (!o.noAge && !(c.batts > 0)) {
+  if (!o.noAge) {
     ctx.fillStyle = "rgba(12,13,24,.7)";
     ctx.font = `700 ${Math.round(s * .2)}px "JetBrains Mono", monospace`; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.fillText(String(lifeOffset(c.k) + c.local), px + s / 2, py + s - pad - s * .07);
   }
   ctx.restore();
-  // the battery it's carrying sits on its body where the age goes, big enough to read the charge
+  // the battery it's carrying sits on its head, big enough to read the charge
   if (c.batts > 0) {
     ctx.save(); ctx.globalAlpha = Math.max(o.alpha, .85);
     // (u = 1.5 tiles keeps the digit 10px+ tall on a folded phone)
-    const u = s * 1.5, cx = px + s / 2 - u * .025, cy = py + s * .74;
+    const u = s * 1.5, cx = px + s / 2 - u * .025, cy = py + s * .06;
     battMeter(ctx, cx, cy, u, c.batts, Math.max(battCap(S.L), c.batts), .85);
     ctx.restore();
   }
@@ -1108,6 +1127,7 @@ function render() {
   const L = S.L, s = geo.s, ctx = bctx;
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
   showClock(turn);
+  if (S.mode === "play" && cache.search && cache.alive == null && cache.game === S.game) { cache.alive = cache.search.run(6); if (cache.alive != null) updateHint(); }
   ctx.clearRect(0, 0, L.w * s, L.h * s);
   // floor
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
@@ -1122,7 +1142,7 @@ function render() {
     const i = y * L.w + x, t = L.tiles[i];
     drawTile(ctx, t, x * s, y * s, s, { on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
     const bt = f ? f.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
@@ -1222,6 +1242,17 @@ function render() {
     if (m.leaving) continue;
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
+  // whoever a door crushed stays there, flattened, so you can see what happened
+  if (!S.anim) for (const c of f.copies) if (c.dead) {
+    const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w = s * .8, h = s * .24, top = y + s * .7;
+    ctx.fillStyle = colorAt(c.k, c.local); ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = Math.max(1.5, s * .04);
+    rr(ctx, x + (s - w) / 2, top, w, h, h * .45); ctx.fill(); ctx.stroke();
+    ctx.lineCap = "round"; ctx.beginPath();
+    for (const ex of [.36, .64]) { const e = s * .05, X = x + s * ex, Y = top + h / 2; ctx.moveTo(X - e, Y - e); ctx.lineTo(X + e, Y + e); ctx.moveTo(X + e, Y - e); ctx.lineTo(X - e, Y + e); }
+    ctx.stroke(); ctx.lineCap = "butt";
+  }
+  // each unused portal's "t=0", over anyone standing on it
+  L.pins.forEach((pos, p) => { if (!f.sealed?.[p]) timeLabel(ctx, (pos % L.w) * s, Math.floor(pos / L.w) * s, s, `t=${L.portalT?.[p] ?? 0}`, 1); });
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
     const waiting = f.copies.filter((c) => c.waiting && c.exit === exit).length;
@@ -1251,7 +1282,7 @@ function render() {
   if (S.mode === "paradox") {
     const which = Math.floor(performance.now() / 800) % 2 ? "B" : "A";
     ctx.fillStyle = "rgba(224,85,107,.12)"; ctx.fillRect(0, 0, L.w * s, L.h * s);
-    const h = $("hint"), txt = `<b style="color:${C.danger}">Paradox.</b> Showing version ${which} at turn ${turn}. Press <kbd>Z</kbd> to undo.`;
+    const h = $("hint"), txt = `<b style="color:${C.danger}">Paradox.</b> Showing version ${which} at turn ${turn}.${touch() ? "" : " Press <kbd>Z</kbd> to undo."}`;
     if (h.innerHTML !== txt) h.innerHTML = txt;
   }
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)

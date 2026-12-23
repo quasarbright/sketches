@@ -79,10 +79,11 @@ kbd { font: 500 .76rem var(--font-mono); padding: 1px 6px; border-radius: 5px; b
 .mc-seg button { flex: 1; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: 500 .82rem var(--font-ui); cursor: pointer; }
 .mc-seg button:hover { color: var(--text); }
 .mc-seg button.is-active { background: var(--accent); color: var(--on-accent); }
-.mc-keys { position: relative; height: 74px; border-radius: 7px; overflow: hidden; background: #10141d; }
+.mc-inspect.is-note { width: 292px; }
+.mc-keys { position: relative; height: 104px; border-radius: 7px; overflow: hidden; background: #10141d; }
 .mc-keys button { position: absolute; top: 0; left: calc(var(--at) * 100% / var(--n)); padding: 0; border: 0; cursor: pointer; }
 .mc-keys .white { width: calc(100% / var(--n) - 1px); height: 100%; background: #f1ede4; border-radius: 0 0 3px 3px; }
-.mc-keys .black { width: calc(64% / var(--n)); height: 60%; background: #1b1e27; border-radius: 0 0 2px 2px; z-index: 1; }
+.mc-keys .black { width: calc(64% / var(--n)); height: 55%; background: #1b1e27; border-radius: 0 0 2px 2px; z-index: 1; }
 .mc-keys .white:hover { background: #ffdfa8; } .mc-keys .black:hover { background: #6b5533; }
 .mc-keys button.is-active, .mc-keys button.is-active:hover { background: var(--accent); }
 .mc-step { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .86rem; }
