@@ -213,15 +213,16 @@ export const LEVELS = [
 ##########
 #S.c.q..s#
 #........#
-#P###D##E#
-#####G##b#
+##v####E##
+##P.DG#b##
 ##########
 @ 1`,
     // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
-    // your past self powers it. First the crate has to hold the blue door so you can fetch the battery
+    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
+    // one way, so you can't come back up to hold it yourself)
     solution: [
-      [...rep("right", 3), "down", ...rep("right", 4), "down", "down", ...rep("up", 3), "down", ...rep("left", 7), "down"],
-      [...rep("wait", 7), "up", ...rep("right", 4), "down", "down"],
+      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
+      ["right", ...rep("wait", 11), "right", "right"],
     ],
   },
   {
