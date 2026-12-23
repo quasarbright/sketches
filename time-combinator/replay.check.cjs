@@ -1,6 +1,6 @@
 // The replay after you solve a level (Mike):
 // 1. Nothing but the timeline, undo or restart stops it: clicks on the board, the empty space or the
-//    Solved card, and move keys, leave it running. Paused on the timeline, a click or key carries on.
+//    word Solved, and move keys, leave it running. Paused on the timeline, a click or key carries on.
 // 2. It plays the "back to t=0" portal sound on each lap only when someone really comes out of a
 // portal at t=0 (Mike: Head Start has no portal, so it must not sound like it does).
 //   node time-combinator/replay.check.cjs <page url>
@@ -48,14 +48,10 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
   };
   const box = await p.locator("#board").boundingBox(), mid = [box.x + box.width / 2, box.y + box.height / 2];
   const line = await p.locator("#timeline-wrap").boundingBox();
-  await p.mouse.click(...mid); await expect("click the board, card up", true);
-  await p.locator("#card h2").click(); await expect("click the card's title", true);
+  await p.mouse.click(...mid); await expect("click the board", true);
+  await p.locator("#hint b").click(); await expect("click the word Solved", true);
   await p.keyboard.press("ArrowRight"); await expect("move key", true);
-  await p.keyboard.press("Space"); await expect("wait key", true);
   await p.mouse.click(5, 400); await expect("click the empty space", true);
-  await p.click("#card >> text=hide"); await p.mouse.click(...mid); await expect("click the board while the card fades", true);
-  await p.waitForTimeout(400);
-  await p.mouse.click(...mid); await expect("click the board, card gone", true);
   const pause = async () => { const g = await p.evaluate(() => { const g = window.__tc.timeline(); return (g.lab + 3 / g.last * (g.W - g.lab - g.rightPad)) / g.W; }); await p.mouse.click(line.x + line.width * g, line.y + line.height * .6); await expect("click the timeline", false); return (await st()).turn; };
   for (const [what, go] of [["click the board when paused", () => p.mouse.click(...mid)]]) {
     const t = await pause();

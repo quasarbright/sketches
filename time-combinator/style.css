@@ -1,6 +1,6 @@
 /* the page's colors, dark unless you turn the lights on; the art's are in look.js, and main.js reads the ones it
    needs from here. `cap` is the face of a raised key or button, `side` the edge it stands on */
-:root, .tc-card {
+:root {
   --bg: #0f141d;
   --text: #e8edf5;
   --muted: #a3b3c9;
@@ -88,7 +88,6 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
   display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto;
   padding: 12px 16px 34px; gap: 8px;
 }
-/* every part has its own row, so the result card can sit over the timeline and controls */
 .tc-head { grid-row: 1; grid-column: 1; } #board-wrap { grid-row: 2; grid-column: 1; } #timeline-wrap { grid-row: 3; grid-column: 1; } .tc-bar { grid-row: 4; grid-column: 1; }
 body.editing #stage { padding-left: 72px; }
 /* in the editor, leave room for its panel on the right so it never sits on the board */
@@ -105,28 +104,6 @@ body.editing #stage { padding-left: 72px; }
 #board-wrap { position: relative; min-height: 0; display: grid; place-items: center; }
 #board { position: absolute; left: 50%; transform: translateX(-50%); display: block; touch-action: none; }
 body.editing #board { cursor: crosshair; }
-
-/* result card (a settled loop, a paradox, a solved level): a screen on the wall like the clock's, with the same
-   frame and dark glass whether the lights are on or off. It covers the timeline and the controls (Mike), so the
-   board and its replay stay in full view. It's out of the page's flow, so nothing moves when it comes up (Mike;
-   shift.check.cjs), and one row, so it's no taller than what it covers */
-.tc-card {
-  --frame: #a9b7cc; --frame-side: #64748c; --lit: #8df3ff;
-  position: absolute; grid-row: 3 / -1; grid-column: 1 / -1; align-self: center; justify-self: center; z-index: 5;
-  display: flex; justify-content: center; align-items: center; gap: 6px 20px; text-align: left;
-  width: max-content; max-width: min(900px, 100%); box-sizing: border-box;
-  color: var(--text); background: #0e1624; border: 5px solid var(--frame); border-radius: 13px;
-  box-shadow: 0 5px 0 var(--frame-side), var(--shadow);
-  padding: 8px 16px; font-size: .95rem; line-height: 1.35;
-}
-.tc-card h2 { margin: 0; font: 700 1.5rem/1.1 var(--font-display); letter-spacing: .01em; color: var(--lit); white-space: nowrap; }
-.tc-card.bad { --lit: #ff8b9a; }
-.tc-card p { margin: 0; color: #c3d0e2; text-wrap: balance; }
-.tc-card p b { color: var(--text); }
-.tc-card .btn-row { margin: 0; gap: 10px; flex-wrap: nowrap; justify-content: center; }
-.tc-card button.btn { min-height: 40px; }
-.tc-card.paradox { --frame: #e0566c; --frame-side: #8f1f34; }
-.tc-card.paradox h2 { font-size: 1.6rem; letter-spacing: .05em; text-transform: uppercase; }
 
 #timeline-wrap { min-height: 0; } body:is(.ended, .halted) #timeline-wrap { cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
@@ -150,7 +127,7 @@ body:not(.touch) .tc-acts { display: flex; }
 .tc-acts .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .tc-acts kbd { margin: 0 0 0 2px; display: inline-flex; align-items: center; gap: 1px; }
 .tc-acts .btn:disabled kbd { color: inherit; opacity: .55; }
-.tc-ico { flex: none; display: block; } .tc-card .tc-ico { display: inline-block; vertical-align: -3px; margin-right: 6px; }
+.tc-ico { flex: none; display: block; }
 body.touch :is(.tc-keys, .tc-acts kbd) { display: none; }
 body.ended .tc-keys { visibility: hidden; }
 body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto; gap: 14px; width: 100%; max-width: 760px; justify-self: center; }
@@ -204,11 +181,6 @@ body.touch .tc-acts .btn { height: 44px; }
 body.touch #board-wrap { grid-row: 2; grid-column: 1; }
 body.touch #timeline-wrap { grid-row: 3; }
 body.touch #board-wrap { place-items: start center; }
-/* the touch controls float over the bottom of the board, so the card covers them there */
-body.touch .tc-card { grid-row: 2 / -1; align-self: end; margin-bottom: 8px; }
-/* while the card is up, the controls under it are covered (the see-through touch ones would show through) */
-#stage:has(#card:not([hidden]):not(.fading)) :is(.tc-bar, #timeline-wrap) { visibility: hidden; }
-
 /* solved, or watching the replay: nothing left to press but undo */
 body.ended .tc-pad { visibility: hidden; }
 /* solved: a way on to the next level that stays while the replay loops */
@@ -218,9 +190,12 @@ body.has-next .tc-acts .tc-next { display: inline-flex; align-items: center; jus
 body:not(.touch) .tc-acts { position: relative; }
 body:not(.touch) .tc-acts .tc-next { position: absolute; right: calc(100% + 6px); top: 0; }
 body.touch .tc-acts .tc-next { position: absolute; right: 0; bottom: 0; }
-.tc-card.fading { opacity: 0; transition: opacity .25s ease; pointer-events: none; }
-/* a result card is up (crushed, paradox): moving does nothing until you undo */
+/* crushed, or a paradox: moving does nothing until you take it back, so undo stands out */
 body.halted .tc-pad { opacity: .35; pointer-events: none; }
+body.halted .tc-keys { opacity: .45; }
+body.halted .tc-acts button.tc-undo { --side: var(--accent-side); --cap: var(--accent); --cap-hi: var(--accent-hi); border-color: var(--accent-side); color: var(--on-accent); }
+body.halted .tc-acts [data-act="restart"] { border-color: var(--accent); }
+body.halted .tc-undo kbd { background: color-mix(in srgb, var(--accent) 70%, white); border-color: var(--accent-side); color: #150d2e; }
 
 /* ---------- menus: the title and the level select sit over the board, which keeps playing behind ---------- */
 .tc-screen {
@@ -263,7 +238,7 @@ body.on-title #board-wrap { grid-row: 1 / -1; }
 .tc-chapter h3 b { color: var(--muted); font-weight: 600; margin-right: 8px; }
 .tc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
 .tc-lv {
-  display: grid; grid-template-rows: 112px auto; gap: 8px; padding: 0; text-align: center; cursor: pointer;
+  display: grid; grid-template-rows: 112px auto auto; gap: 8px; padding: 0; text-align: center; cursor: pointer;
   background: none; border: 0; border-radius: 8px; color: var(--text); font: inherit; transition: transform .12s;
 }
 .tc-lv:hover:not(:disabled) { transform: translateY(-2px); }
@@ -272,6 +247,7 @@ body.on-title #board-wrap { grid-row: 1 / -1; }
 .tc-lv-name { display: flex; align-items: baseline; justify-content: center; gap: 6px; font-size: .95rem; font-weight: 600; white-space: nowrap; overflow: hidden; }
 .tc-lv-name .tc-num { font-size: .95rem; }
 .tc-lv { position: relative; }
+.tc-lv-best { height: 1.2em; margin-top: -6px; font-size: .82rem; line-height: 1.2; color: var(--muted); }
 .tc-lv-name .tick { color: var(--success); font-weight: 800; }
 .tc-edited { position: absolute; top: -8px; left: 9px; padding: 1px 7px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--accent); color: var(--text); font: 600 .68rem/1.4 var(--font-mono); }
 .tc-lv.is-next .tc-lv-name { color: var(--accent); }
@@ -280,7 +256,7 @@ body.on-title #board-wrap { grid-row: 1 / -1; }
 .tc-lv .lock { margin-left: auto; color: var(--muted); }
 @media (max-width: 700px) {
   .tc-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; }
-  .tc-lv { grid-template-rows: 76px auto; }
+  .tc-lv { grid-template-rows: 76px auto auto; }
   .tc-lv canvas { height: 76px; }
   .tc-lv-name { gap: 5px; font-size: .77rem; }
   .tc-levels-head h2 { font-size: 1.3rem; }
@@ -315,10 +291,7 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch .tc-pad { --padk: 50px; grid-column: 2; grid-row: 3 / 5; align-self: end; }
   body.touch .tc-pad .btn { pointer-events: auto; }
   body.touch .tc-acts .tc-next { right: 10px; bottom: 30px; }
-  body.touch .tc-card { grid-row: 3 / -1; }
 }
-/* too narrow for one row: the card stacks, and still covers no more than the controls */
-@media (max-width: 560px) { .tc-card { flex-direction: column; align-self: end; text-align: center; gap: 8px; min-width: min(320px, 100%); padding: 9px 14px; } }
 /* the editor panel's buttons: an even two by two */
 .tc-ed-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-ed-acts .btn { padding-inline: 6px; white-space: nowrap; }
@@ -341,13 +314,18 @@ body.editing .tc-edbar { display: flex; }
 }
 .tc-ed-acts #clear { grid-column: 1 / -1; }
 .tc-hint .tc-warn { color: var(--danger); }
+/* how it ended, in a word that pops in as it happens */
+.tc-hint .tc-end { display: inline-block; font-weight: 800; font-size: 1.2em; line-height: 1.1; margin-right: 2px; transform-origin: 0 70%; animation: tc-pop .28s ease-out; }
+.tc-hint .tc-good { color: var(--success); } .tc-hint .tc-bad { color: var(--danger); }
+@keyframes tc-pop { from { transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { .tc-hint .tc-end { animation: none; } }
 /* with the lights on, the plain red is too close to the red room */
-:root[data-look="bright"] .tc-hint .tc-warn { color: #7f0c20; }
+:root[data-look="bright"] .tc-hint :is(.tc-warn, .tc-bad) { color: #960f28; }
 
 /* big screens: the header, timeline, buttons and menus grow with the board */
-@media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.2; } }
-@media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 1.6; } }
-@media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-card, .tc-screen > * { zoom: 2; } }
+@media (min-width: 1800px) and (min-height: 1000px) { .tc-head, #timeline-wrap, .tc-bar, .tc-screen > * { zoom: 1.2; } }
+@media (min-width: 2400px) and (min-height: 1300px) { .tc-head, #timeline-wrap, .tc-bar, .tc-screen > * { zoom: 1.6; } }
+@media (min-width: 3000px) and (min-height: 1600px) { .tc-head, #timeline-wrap, .tc-bar, .tc-screen > * { zoom: 2; } }
 /* a folded phone: the hint gets the full width under the header's buttons */
 @media (max-width: 560px) {
   .tc-head { flex-wrap: wrap; row-gap: 2px; }
