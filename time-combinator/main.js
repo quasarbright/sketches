@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798015209";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798015209";
-import { LEVELS } from "./levels.js?v=1798015209";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798015209";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798015209";
-import { cables } from "./cables.js?v=1798015209";
-import { hueOf } from "./turns.js?v=1798015209";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798016131";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798016131";
+import { LEVELS } from "./levels.js?v=1798016131";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798016131";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798016131";
+import { cables } from "./cables.js?v=1798016131";
+import { hueOf } from "./turns.js?v=1798016131";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -45,8 +45,20 @@ function derived() {
   // where the ghosts will go if you stand still from here
   const tapes = g.tapes.map((t, k) => (k === g.live ? t.concat(Array(80).fill("wait")) : t));
   const forecast = simulate(L, tapes.slice(0, g.live + 1), g.arrivals, { live: g.live });
-  cache = { game: g, L, live, expected, forecast };
+  cache = { game: g, L, live, expected, forecast, rows: rowsOf(live, forecast, expected, g.live) };
   return cache;
+}
+
+// What the timeline shows before a run is settled: each past self's whole recorded life, up to its portal, whatever
+// you're doing to it now, and your own row from `mine`. Someone is crushed only once it has happened in `real` (Mike)
+function rowsOf(real, mine, expected, me) {
+  const past = (k) => expected && k < me, n = Math.max(mine.frames.length, expected?.frames.length ?? 0), at = (sim, t) => sim.frames[Math.min(t, sim.frames.length - 1)];
+  const rows = {
+    copies: mine.copies.map((c, k) => ({ ...(past(k) ? expected.copies[k] : c), dead: real.copies[k]?.dead ?? -1 })),
+    frames: Array.from({ length: n }, (_, t) => ({ ...at(mine, t), copies: mine.copies.map((_, k) => at(past(k) ? expected : mine, t).copies[k]) })),
+  };
+  deeds.set(rows, mine.copies.map((_, k) => deedsOf(past(k) ? expected : mine)[k]));
+  return rows;
 }
 
 // ---------- levels ----------
@@ -338,6 +350,7 @@ function shownSim() {
   if (S.viewTurn != null && S.mode === "play") return derived().forecast;
   return derived().live;
 }
+function crushedRows(sim) { return (S.settle.rows ??= rowsOf(sim, sim, derived().expected, S.game.live)); }
 function shownTurn(sim) {
   if (S.viewTurn != null) return Math.min(S.viewTurn, sim.frames.length - 1);
   if (S.mode === "play") return sim.frames.length - 1;
@@ -355,17 +368,10 @@ function shownFrame() {
   const sim = shownSim();
   return sim.frames[shownTurn(sim)] || null;
 }
-// a jump to another moment: whoever isn't carried across fades out where they were, and in where they are now
-function swapIn(before, after, moves, sim) {
-  before.copies.forEach((b) => {
-    if (!b.here || (after.copies[b.k]?.here && after.copies[b.k].pos === b.pos)) return;
-    const c = sim?.copies[b.k]; if (c && c.gone === before.t + 1) return; // into a portal on that last step
-    moves.push({ c: b, from: b.pos, to: b.pos, vanish: true });
-  });
-}
+// a jump to another moment. Robots cut, they never fade (Mike); only the room's own things may
 function cutTo(before) {
   const after = shownFrame(); S.anim = null; if (!before || !after) return;
-  const moves = []; swapIn(before, after, moves);
+  const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
   S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: true })), t0: performance.now(), dur: 180, before: null };
 }
@@ -401,7 +407,6 @@ function showStep(before, after, sim) {
   // a jump back to t=0 (the replay wrapping, or you stepping into a portal); undo passes no sim
   const wrap = !!sim && after.t < before.t;
   const moves = [];
-  if (wrap) swapIn(before, after, moves, sim);
   const handedOff = new Set();
   if (wrap) sim.copies.forEach((c) => {
     // whoever stepped into a portal on that last step: if the copy that comes back out of it is on
@@ -416,7 +421,7 @@ function showStep(before, after, sim) {
     if (handedOff.has(c.k)) return;
     const b = before.copies[c.k];
     if (c.here) {
-      // same timeline: slide from where it was; a jump back cuts; someone new fades in (or is just there, on a portal)
+      // same timeline: slide from where it was; a jump back cuts; someone new is just there
       if (wrap) { const b0 = before.copies[c.k]; moves.push({ c, from: c.pos, to: c.pos, appear: !(b0?.here && b0.pos === c.pos) }); }
       // a move that's blocked (a wall, a shut door, a crate with no room, someone in the way)
       // nudges toward what stopped it and springs back; two heading for the same square go far enough
@@ -426,7 +431,7 @@ function showStep(before, after, sim) {
     } else if (!wrap && b?.here && (c.gone || c.done || c.dead)) {
       // leaving the board, into a portal, onto the goal or under a door: slide there, then gone
       moves.push({ c, from: b.pos, to: c.pos, leaving: true, into: !!c.gone });
-    }
+    } else if (!wrap && c.done) moves.push({ c, from: c.pos, to: c.pos, leaving: true }); // out already: stays standing on the exit
   });
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
@@ -454,8 +459,8 @@ function showStep(before, after, sim) {
   const at = now + dur;
   after.copies.forEach((c, i) => {
     const b = before.copies[i];
-    // a door closing on someone: a red flash and a squash
-    if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos, squash: colorAt(c.k, c.local) });
+    // a door closing on someone: a red ring, and it's flattened
+    if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos });
   });
 }
 
@@ -805,7 +810,7 @@ function drawBreak(ctx, L, s, f, turn) {
   ctx.save();
   if (g) {
     const age = ageOf({ k: b.copy, local: g.was.local });
-    ghost(ctx, g.x * s, g.y * s, s, { ...looks({ ...g.was, k: "ghost", local: 0 }, g.x * s, g.y * s, s, age), show: age, alpha: turn === b.turn ? g.k : 1 });
+    ghost(ctx, g.x * s, g.y * s, s, { ...looks({ ...g.was, k: "ghost", local: 0 }, g.x * s, g.y * s, s, age), show: age, alpha: 1 });
   }
   if ((turn === b.turn || turn === b.end) && c && c.pos >= 0) {
     // round the robot, wherever it is in its step
@@ -934,20 +939,22 @@ function render() {
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
-  const tlArgs = ahead ? [derived().forecast, turn, derived().live.frames.length - 1] : [sim, turn, null];
+  const tlArgs = S.mode === "fail" && !S.editing ? [crushedRows(sim), turn, null] : ahead ? [derived().rows, turn, derived().live.frames.length - 1] : [sim, turn, null];
   if (!f) return drawTimeline(...tlArgs);
-  const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
-  // where the ghosts are headed if you wait: from where each robot is this moment, over the cables and under the robots
+  const d = (S.mode === "play" || S.mode === "fail") && S.viewTurn == null && !S.editing ? derived() : null;
+  // where your past selves went the first time, up to their portals, whatever you do to them now (Mike): from where
+  // each robot is this moment, over the cables and under the robots
   const lines = [], middle = (x, y) => [x + .5, y + STAND.mid];
   const whereNow = (c) => { const p = S.anim && poses.get(c.k); return p?.L === L ? middle(p.x, p.y) : middle(c.pos % L.w, Math.floor(c.pos / L.w)); };
   if (d) {
     const set = L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2]));
     for (const c of f.copies) {
-      if (c.k === S.game.live || !c.here) continue;
-      const pts = [], p = S.anim && poses.get(c.k);
+      const F = d.expected?.frames, was = F?.[Math.min(turn, F.length - 1)]?.copies[c.k];
+      if (c.k >= S.game.live || !was?.here) continue;
+      const pts = [], p = c.here && c.pos === was.pos && S.anim && poses.get(c.k);
       if (p?.L === L) for (const [a, b] of [[p.x, p.y], ...p.rest]) pts.push([...middle(a, b), p.age]);
-      for (let t = turn; t < d.forecast.frames.length; t++) {
-        const fc = d.forecast.frames[t].copies[c.k], q = pts[pts.length - 1];
+      for (let t = turn; t < F.length; t++) {
+        const fc = F[t].copies[c.k], q = pts[pts.length - 1];
         if (!fc || !(fc.here || fc.gone || fc.done)) break;
         let [X, Y] = middle(fc.pos % L.w, Math.floor(fc.pos / L.w));
         if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
@@ -1009,7 +1016,7 @@ function render() {
   const upTo = (y) => { while (stands.length && stands[0][0] <= y) stands.shift()[1](); };
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
-  const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
+  const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here || c.done).map((c) => ({ c, from: c.pos, to: c.pos, leaving: c.done }));
   const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
@@ -1017,8 +1024,7 @@ function render() {
     // stepping through a door that is opening right now: wait a beat, then roll in under it
     const e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : ease;
     let [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], e);
-    const cuts = L.tiles[m.to] === "portal"; if (m.vanish && cuts) continue;
-    const alpha = (m.fadeIn || m.appear) && !cuts ? ease : m.fadeIn || m.appear ? 1 : m.vanish || (m.leaving && !m.into && m.c.done) ? 1 - Math.max(0, m.vanish ? ease : (e - .55) / .45) : 1, live = !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved";
+    const live = !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved";
     // through a portal and back: the first half is who went in, the second who came out, standing on it
     if (m.trip) {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
@@ -1029,17 +1035,16 @@ function render() {
     }
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
-    if (!m.vanish && !m.leaving) poses.set(c.k, { L, x, y, rest, age });
+    if (!m.leaving) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
     if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
-    else drawCopy(ctx, c, x * s, y * s, s, { alpha, live, age });
+    else drawCopy(ctx, c, x * s, y * s, s, { live, age });
     if (m.leaving) continue;
-    if (c.nudged && !m.vanish) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9 * (S.anim ? ease : 1); rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
+    if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9 * (S.anim ? ease : 1); rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   upTo(Infinity);
-  L.tiles.forEach((t, i) => { if (t === "goal") drawTile(ctx, "goalsign", (i % L.w) * s, Math.floor(i / L.w) * s, s); });
   // whoever a door crushed stays there, flattened, so you can see what happened
-  if (!S.anim) for (const c of f.copies) if (c.dead) {
+  for (const c of f.copies) if (c.dead && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
     robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
   }
   // copies still waiting inside the portal for the exit to clear
@@ -1050,12 +1055,11 @@ function render() {
     ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
   }
-  // someone crushed: flattened against the floor by the door, with a red ring, fading out
+  // a red ring round someone who was just crushed
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
   for (const fl of S.flashes) {
     const t = (performance.now() - fl.at) / 900; if (t < 0) continue; // not yet: it lands when its step's slide does
-    const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s, h = s * .7 * Math.max(.12, 1 - t * 2.5), w = s * .7 * (1 + Math.min(1, t * 2.5) * .35);
-    ctx.fillStyle = fl.squash; ctx.globalAlpha = 1 - t; rr(ctx, x - w / 2, y + s * .35 - h, w, h, Math.min(h / 2, s * .12)); ctx.fill();
+    const x = (fl.pos % L.w + .5) * s, y = (Math.floor(fl.pos / L.w) + .5) * s; ctx.globalAlpha = 1 - t;
     ctx.strokeStyle = C.danger; ctx.lineWidth = s * .08; ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   }
   document.body.classList.toggle("paradox", S.mode === "paradox");
@@ -1112,28 +1116,28 @@ function rainbow(ctx, sim, k, from, to, X) {
 }
 // the empty lane ahead of now, for waiting into: dots, and what to do with it until you've done it once. While you
 // drag, how many turns you've waited
-function drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight }) {
+function drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight }) {
   if (nowT == null || !S.playable) return;
-  const y = laneTop + S.game.live * rowH + rowH / 2, x0 = X(nowT), x1 = X(last), n = grip && !grip.look ? liveTurn() - grip.now0 : 0;
+  const y = barAt(S.game.live) - (tight ? 0 : 1), x0 = X(nowT), x1 = X(last), n = grip && !grip.look ? liveTurn() - grip.now0 : 0;
   ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = C.text;
   ctx.font = `600 ${tight ? 11 : 13}px Outfit, Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
   const say = n > 0 ? `waited ${n}` : !waited && turn === nowT ? "drag to wait" : "", wide = say ? ctx.measureText(say).width : 0, dead = sim.copies[S.game.live]?.dead ?? -1, fits = say && x0 + 16 + wide < (dead >= 0 ? Math.min(W - 4, X(dead) - 8) : W - 4);
   ctx.globalAlpha = .45; ctx.lineWidth = tight ? 2 : 2.5; ctx.setLineDash([.1, tight ? 6 : 7]);
   const from = fits ? x0 + 16 + wide + 9 : x0 + (tight ? 9 : 12); if (from < x1) { ctx.beginPath(); ctx.moveTo(from, y); ctx.lineTo(x1, y); ctx.stroke(); } ctx.setLineDash([]);
-  if (say) { ctx.globalAlpha = .85; ctx.fillStyle = C.text; if (fits) ctx.fillText(say, x0 + 16, y + .5); else if (n > 0) { ctx.globalAlpha = 1; const x = px - 16 - wide; ctx.fillStyle = C.bg; rr(ctx, x - 6, y - rowH / 2 + 1, wide + 12, rowH - 2, 6); ctx.fill(); ctx.fillStyle = C.text; ctx.fillText(say, x, y + .5); } }
+  if (say) { ctx.globalAlpha = .85; ctx.fillStyle = C.text; if (fits) ctx.fillText(say, x0 + 16, y + .5); else if (n > 0) { ctx.globalAlpha = 1; const x = px - 16 - wide; ctx.fillStyle = C.bg; rr(ctx, x - 6, y - 8, wide + 12, 15, 6); ctx.fill(); ctx.fillStyle = C.text; ctx.fillText(say, x, y + .5); } }
   // arrows by the handle, where it can go
   if (!fits && turn === nowT && !n) { ctx.globalAlpha = .8; ctx.lineWidth = 2; ctx.lineJoin = "round"; const a = px + (tight ? 10 : 13), h = tight ? 2.5 : 3.5; ctx.beginPath(); ctx.moveTo(a, y - h); ctx.lineTo(a + h, y); ctx.lineTo(a, y + h); ctx.stroke(); }
   ctx.restore();
 }
-// the signs for what each of you did, bright once it has happened. The row's own colors stay clear, since they say
-// who it is and when: a held plate is a strip along its top edge for as long as it's held. When there isn't room for them all,
+// the signs for what each of you did, bright once it has happened. They sit above the bar, which stays whole, since
+// its colors say who it is and when: a held plate is a strip along the bar's top edge for as long as it's held. When there isn't room for them all,
 // pushed crates go first, then things picked up
 let signs = []; // where each one is, for hovering and tapping: { x0, x1, y0, y1, text }
-function drawDeeds(ctx, sim, nowT, head, { X, laneTop, rowH, th, lab, W, rightPad, end, tight }) {
-  const all = deedsOf(sim), z = tight ? 12 : 16, hi = W - Math.max(rightPad, z / 2);
+function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, rightPad, end, tight }) {
+  const all = deedsOf(sim), z = tight ? 10 : 14, hi = W - Math.max(rightPad, z / 2);
   signs = [];
   sim.copies.forEach((c) => {
-    const upTo = nowT != null && c.k === S.game.live ? nowT : end, y = laneTop + c.k * rowH + rowH / 2;
+    const upTo = nowT != null && c.k === S.game.live ? nowT : end, y = barAt(c.k), up = laneTop + c.k * rowH + z / 2 + .5;
     let list = all[c.k].filter((d) => d.t <= upTo), xs;
     for (const drop of [null, ["crate"], ["batt", "key"]]) {
       if (drop) list = list.filter((d) => !drop.includes(d.kind));
@@ -1141,10 +1145,10 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, rowH, th, lab, W, rightPa
       if (list.every((d, i) => Math.abs(xs[i] - X(d.t)) <= z)) break;
     }
     const lit = (d) => (d.t <= head + .5 ? 1 : .5);
-    list.forEach((d, i) => { if (d.kind !== "plate") return; const x1 = X(Math.min(d.to, upTo)), h = tight ? 3 : 4, top = y - th / 2 - h + 1; if (x1 <= xs[i]) return; ctx.globalAlpha = lit(d); ctx.fillStyle = K.slot; rr(ctx, xs[i], top - 1, x1 - xs[i] + 1, h + 2, 2); ctx.fill(); ctx.fillStyle = K.sets[d.col].on; ctx.fillRect(xs[i], top, x1 - xs[i], h); });
+    list.forEach((d, i) => { if (d.kind !== "plate") return; const x1 = X(Math.min(d.to, upTo)), h = tight ? 2 : 3, top = y - th / 2 - h; if (x1 <= xs[i]) return; ctx.globalAlpha = lit(d); ctx.fillStyle = K.sign.held(K.sets[d.col]); ctx.fillRect(xs[i], top, x1 - xs[i], h); });
     list.forEach((d, i) => {
-      const w = z * markWidth(d.kind), x = xs[i] - w / 2; ctx.globalAlpha = lit(d); mark(ctx, x, y - z / 2, z, d.kind, d.col);
-      signs.push({ x0: x, x1: x + w, y0: y - rowH / 2, y1: y + rowH / 2, text: deedText(d, upTo) });
+      const w = z * markWidth(d.kind), x = xs[i] - w / 2; ctx.globalAlpha = lit(d); mark(ctx, x, up - z / 2, z, d.kind, d.col);
+      signs.push({ x0: x, x1: x + w, y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
     });
   });
   ctx.globalAlpha = 1;
@@ -1175,7 +1179,7 @@ function drawTimeline(sim, turn, nowT) {
   // room for every stretch of you the level allows (one per portal, plus the first), so the board
   // doesn't shrink when you go back in time and a lane is added
   const rows = Math.max(1, sim.copies.length, (S.L?.pins.length ?? 0) + 1);
-  const tight = rows > 5, rowH = tight ? 15 : 22, top = 4, bottom = 4;
+  const tight = rows > 5, rowH = tight ? 18 : 26, top = 2, bottom = 4;
   const W = wrap.offsetWidth, H = top + rows * rowH + bottom;
   if (tl.width !== Math.round(W * dpr) || tl.height !== Math.round(H * dpr)) { tl.width = Math.round(W * dpr); tl.height = Math.round(H * dpr); tl.style.height = H + "px"; }
   const ctx = tctx;
@@ -1187,7 +1191,7 @@ function drawTimeline(sim, turn, nowT) {
     for (const c of sim.copies) if (c.k !== S.game.live) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[c.k]?.length || 0));
     end = Math.min(end, busy + 1);
   }
-  const chip = tight ? 13 : 20, th = tight ? 6 : 9, lab = chip + 10 + th / 2, rightPad = th / 2 + 2; let last = Math.max(end, 10, nowT != null ? nowT + 4 : 0); // there's always room ahead to wait into
+  const chip = tight ? 13 : 20, th = tight ? 5 : 7, barAt = (k) => laneTop + (k + 1) * rowH - th / 2 - (tight ? 2 : 3.5), lab = chip + 10 + th / 2, rightPad = th / 2 + 2; let last = Math.max(end, 10, nowT != null ? nowT + 4 : 0); // there's always room ahead to wait into
   // the scale and the playhead glide along with the step
   const scale = (S.tl ??= {}); if (scale.L !== S.L) Object.assign(scale, { L: S.L, last, head: turn, from: turn });
   if (grip?.held && nowT != null) scale.last = last = Math.max(scale.last, end, nowT + 1); // it doesn't slide under your finger
@@ -1200,12 +1204,12 @@ function drawTimeline(sim, turn, nowT) {
   tgeo = { lab, last, W, end, rightPad, px };
   const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];
   for (const c of sim.copies) {
-    const y = laneTop + c.k * rowH + rowH / 2, isLive = c.k === S.game.live;
+    const y = barAt(c.k), mid = laneTop + (c.k + .5) * rowH, isLive = c.k === S.game.live;
     // the self's color on the board right now (before it's out, the color it comes out with)
     let here = fr?.copies[c.k];
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const age = here?.here && poses.get(c.k)?.L === S.L ? poses.get(c.k).age : lifeOffset(c.k) + (here?.local ?? 0);
-    robot(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(age), face: "down", live: isLive && S.mode !== "solved", small: true });
+    robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), face: "down", live: isLive && S.mode !== "solved", small: true });
     const mine = isLive && nowT != null; // your own row: the turns ahead aren't played yet
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = mine ? nowT : stop >= 0 ? Math.min(stop, end) : end;
@@ -1224,13 +1228,13 @@ function drawTimeline(sim, turn, nowT) {
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
   if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
-  drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight });
-  drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, rowH, th, lab, W, rightPad, end, tight });
+  drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight });
+  if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, barAt, rowH, th, lab, W, rightPad, end, tight });
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
   // the playhead: a round handle on your lane, like a video player's, with a thin line through the
   // rest of the lanes. The screen on the wall says which turn it is
-  const hy = laneTop + Math.min(S.game.live, sim.copies.length - 1) * rowH + rowH / 2, hr = tight ? 6 : 8;
-  if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  const hy = barAt(Math.min(S.game.live, sim.copies.length - 1)), hr = tight ? 5.5 : 7;
   ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
 }
@@ -1842,4 +1846,4 @@ else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel, showScreen };
+window.__tc = { derived, crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel, showScreen };

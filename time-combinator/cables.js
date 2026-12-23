@@ -1,4 +1,4 @@
-import { K, STAND } from "./look.js?v=1798015209";
+import { K, STAND } from "./look.js?v=1798016131";
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
@@ -105,9 +105,9 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
       trace(c, r, 0, r.long); c.strokeStyle = S.cable; c.lineWidth = .1; c.stroke();
       if (v > 0 && a > 0) {
         trace(c, r, 0, r.long * v); c.strokeStyle = S.on; c.globalAlpha = .28 * a; c.lineWidth = .34; c.stroke(); c.globalAlpha = .3 * a; c.lineWidth = .25; c.stroke();
-        c.globalAlpha = a; c.lineWidth = .115; c.stroke(); c.strokeStyle = K.cable.core; c.globalAlpha = .85 * a; c.lineWidth = .035; c.stroke();
+        c.globalAlpha = a; c.lineWidth = .115; c.stroke(); c.strokeStyle = S.core; c.globalAlpha = .85 * a; c.lineWidth = .035; c.stroke();
         // beads of light keep running toward the door while it's on
-        if (v === 1) { c.strokeStyle = K.cable.core; c.lineWidth = .08; c.setLineDash([.001, .55]); c.lineDashOffset = -((now / 700) % 1) * .55; c.stroke(); c.setLineDash([]); }
+        if (v === 1) { c.strokeStyle = S.core; c.lineWidth = .08; c.setLineDash([.001, .55]); c.lineDashOffset = -((now / 700) % 1) * .55; c.stroke(); c.setLineDash([]); }
         c.globalAlpha = 1;
       }
     }
@@ -117,6 +117,6 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
     }
   });
   // where cables join: lit once everything it waits for is on
-  for (const [q, S, on] of joints.values()) { c.fillStyle = K.cable.case; c.beginPath(); c.arc(q[0], q[1], .15, 0, 7); c.fill(); c.fillStyle = on ? K.cable.core : S.mid; c.beginPath(); c.arc(q[0], q[1], .085, 0, 7); c.fill(); }
+  for (const [q, S, on] of joints.values()) { c.fillStyle = K.cable.case; c.beginPath(); c.arc(q[0], q[1], .15, 0, 7); c.fill(); c.fillStyle = on ? S.on : S.mid; c.beginPath(); c.arc(q[0], q[1], .085, 0, 7); c.fill(); }
   c.restore();
 }

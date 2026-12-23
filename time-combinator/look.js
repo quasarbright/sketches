@@ -3,11 +3,11 @@
 const BRIGHT = {
   // the two colors of things that open doors, and the green of battery doors: `on` is lit up,
   // `mid` is the resting face, `dark` its shadow, `pale` a light marking on it, `bed` the sunken floor of a socket
-  // or lock, `dim` anything switched off and `cable` a cable that's off. On glows a little, off is clearly dimmer (Mike)
+  // or lock, `core` the thin light down the middle of a lit cable (a tint, never white, or it stops looking neon: Mike), `dim` anything switched off and `cable` a cable that's off. On glows a little, off is clearly dimmer (Mike)
   sets: [
-    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", pale: "#d3fbf5", on: "#5eead4", cable: "#0b5f59", dim: "#0d9488", bed: "#d3fbf5" },
-    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", pale: "#dde5ff", on: "#9db5ff", cable: "#1c3497", dim: "#2f55e6", bed: "#dde5ff" },
-    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", pale: "#e4f8d8", on: "#a6ec7f", cable: "#28610f", dim: "#3f8f1f", bed: "#e4f8d8" },
+    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", pale: "#d3fbf5", on: "#2ce8cb", core: "#a5fff0", cable: "#0b5f59", dim: "#0b5f59", bed: "#d3fbf5" },
+    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", pale: "#dde5ff", on: "#3f78ff", core: "#8db0ff", cable: "#1c3497", dim: "#1c3497", bed: "#dde5ff" },
+    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", pale: "#e4f8d8", on: "#7dea45", core: "#d2ffb5", cable: "#28610f", dim: "#28610f", bed: "#e4f8d8" },
   ],
   // the past selves' colors, as numbers on the timeline and tracks: hsl(hue, this)
   selfInk: "75%, 50%",
@@ -35,7 +35,8 @@ const BRIGHT = {
   screen: { frame: "#e6ecf3", glass: "#0e1624", lit: "#8df3ff", unlit: "#1b2f44" },
   // `lamp` is the light on the antenna of the robot you're moving, and `glow` round it
   robot: { sat: 78, light: 65, metal: "#5d6c81", face: "#0e1624", eyes: "#ffffff", lamp: "#ffab1a", glow: "255,170,30", glowing: .55 },
-  cable: { case: "#17202e", core: "#ffffff" },
+  cable: { case: "#17202e" },
+  sign: { back: "#ffffff", edge: "#8493a8", held: (S) => S.main },
 };
 // a plate that's up (`well`, `face`, `top`) and the arrows of a belt that's stopped
 for (const s of BRIGHT.sets) Object.assign(s, { well: s.dark, face: s.main, top: s.mid, arrow: s.dark, railOff: s.dark });
@@ -63,6 +64,7 @@ const DARK = {
   screen: { ...BRIGHT.screen, frame: "#a9b7cc" },
   robot: { ...BRIGHT.robot, lamp: "#ffd98f", glow: "255,186,84", glowing: .5 },
   cable: { ...BRIGHT.cable, case: "#070b12" },
+  sign: { back: "#0e1624", edge: "#45536b", held: (S) => S.on },
 };
 // the look being drawn now: everything reads its colors from here as it draws, so it can change at any time
 export const K = {};
