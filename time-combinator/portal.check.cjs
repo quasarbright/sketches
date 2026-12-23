@@ -40,7 +40,7 @@ const { chromium } = require("playwright");
   const seen = await p.evaluate(async () => {
     const S = __tc.S, faint = new Set(), c = document.getElementById("board").getContext("2d"), text = c.fillText.bind(c), fill = c.fill.bind(c); let texts = 0, on = false;
     c.fillText = (t, ...a) => { if (on && t === "t=0") { texts++; if (c.globalAlpha < 1) faint.add("t=0 at " + c.globalAlpha.toFixed(2)); } return text(t, ...a); };
-    c.fill = (...a) => { if (on && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
+    c.fill = (...a) => { if (on && c.fillStyle === "#1e1145" && c.globalAlpha < 1 && c.globalAlpha > 0) { const m = c.getTransform(), L = S.L, s = c.canvas.width / L.w, at = Math.floor((m.a * .5 + m.e) / s) + Math.floor((m.d * .5 + m.f) / s) * L.w; if (S.anim?.moves.some((q) => (q.into || q.trip) && q.to === at)) faint.add("someone dimmed on the way in"); } if (on && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
     for (const id of ["closing-time", "two-plates", "relay", "airlock"]) {
       const lv = __tc.LEVELS.find((l) => l.id === id); on = false; __tc.playLevel(lv); for (let i = 0; i < 30; i++) tick(16); on = true;
       for (const a of lv.solution.flat()) { __tc.act(a); for (let i = 0; i < 30; i++) tick(16); }

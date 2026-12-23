@@ -188,7 +188,7 @@ function drawThumb(cv, L) {
   room(ctx, L, s, 0, 0);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, soon: 1, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i], inside: t === "lock" ? L.keys[i] : 0 });
+    if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, shut: 1, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i], inside: t === "lock" ? L.keys[i] : 0 });
     if (L.keys[i] && t !== "lock") drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
     if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true, small: true });
@@ -530,18 +530,19 @@ function showFailure(s, attempted, before) {
   if (turn == null && sims[1]) { ref = sims[1]; turn = firstDifference(sim, ref, k); }
   const last = sim.frames.length - 1, there = ref.frames.findIndex((f) => f.copies[k]?.gone || f.copies[k]?.done);
   turn = Math.min(turn ?? last, last);
-  const end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  let end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  if (s.owed) { turn = s.owed.t; const off = sim.frames.findIndex((f, t) => t > turn && f.copies[k]?.pos !== s.owed.i); end = off < 0 ? last : off; }
   // on course right up to the portal, but someone already used it
   const blocker = turn === there && !sim.frames[turn].copies[k]?.gone ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c?.gone && c.via === ref.frames[there].copies[k].via) : -1;
   // the card says what the picture shows
   const me = sim.frames[end].copies[k], who = LifeName(k), many = k >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
-  const line = s.reason === "debt" ? `${who} opened the locker at t=${s.owed.t}, but nobody had put a battery in it.` : s.reason === "nogoal" ? "Next time round the loop, you don't make it to the exit."
+  const line = s.reason === "debt" ? `Nobody had put a battery in the locker by t=${s.owed.t - 1}, so it was empty when ${lifeName(k)} opened it.` : s.reason === "nogoal" ? "Next time round the loop, you don't make it to the exit."
     : me?.dead ? `A door closes on ${lifeName(k)}, so you could never have come back.`
     : blocker >= 0 ? `${LifeName(blocker)} used up the portal, so ${lifeName(k)} can't go in.`
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal, so you could never have come back.`
     : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "go" : "goes"} into the portal ${me.keys || me.batts ? "carrying something else" : "with empty hands"}, so the loop can't close.`
     : `${who} ${many ? "get" : "gets"} to the portal another way, so the loop can't close.`;
-  S.mode = "paradox"; S.settle = { ...s, sim, break: { turn, end, copy: k, ref, blocker: blocker >= 0 ? blocker : null } };
+  S.mode = "paradox"; S.settle = { ...s, sim, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
   setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
@@ -754,7 +755,7 @@ function drawWires(ctx, L, s, f) {
 function lockerAt(i, f, sim) {
   const o = sim?.opens.find((q) => q.i === i), full = glide("locker" + i, f?.locker?.[i] ? 1 : 0, 150);
   const paid = !!o && !o.owed && f && f.t >= o.t; // put in and taken out again: it's just empty
-  return { full, soon: glide("soon" + i, o || f?.locker?.[i] ? 0 : 1, 150), want: o && !paid ? o.t : null };
+  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, o || f?.locker?.[i] ? 0 : 1, 150) };
 }
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
@@ -798,7 +799,7 @@ const theBreak = () => S.settle?.break;
 // who is in the way
 function ghostAt(L, turn) {
   const b = S.mode === "paradox" ? theBreak() : null;
-  if (!b || turn < b.turn) return null;
+  if (!b || turn < b.turn || b.locker != null) return null;
   const at = (t) => b.ref.frames[Math.max(0, Math.min(t, b.ref.frames.length - 1))]?.copies[b.copy], was = at(turn), from = at(turn - 1);
   if (!was || was.pos < 0) return null;
   const k = S.anim?.before ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, p = from?.pos >= 0 ? from.pos : was.pos;
@@ -816,7 +817,7 @@ function drawBreak(ctx, L, s, f, turn) {
   }
   if ((turn === b.turn || turn === b.end) && c && c.pos >= 0) {
     // round the robot, wherever it is in its step
-    const at = S.drawn.find((d) => d.k === b.copy) ?? { x: c.pos % L.w, y: Math.floor(c.pos / L.w) };
+    const at = b.locker != null ? { x: b.locker % L.w, y: Math.floor(b.locker / L.w) } : S.drawn.find((d) => d.k === b.copy) ?? { x: c.pos % L.w, y: Math.floor(c.pos / L.w) };
     const x = (at.x + .5) * s, y = (at.y + .5) * s, a = g?.k ?? 1;
     ctx.strokeStyle = C.danger; ctx.lineWidth = s * .09; ctx.globalAlpha = a;
     ctx.beginPath(); ctx.arc(x, y, s * .56, 0, 7); ctx.stroke();
@@ -1082,7 +1083,7 @@ function render() {
     else {
       const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
-      drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", soon: 1, tlabel: base === "portal" ? "t=0" : "" });
+      drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", shut: 1, tlabel: base === "portal" ? "t=0" : "" });
     }
     ctx.restore();
   }
@@ -1125,7 +1126,7 @@ function drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, ti
   const y = laneTop + S.game.live * rowH + rowH / 2, x0 = X(nowT), x1 = X(last), n = grip && !grip.look ? liveTurn() - grip.now0 : 0;
   ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = C.text;
   ctx.font = `600 ${tight ? 11 : 13}px Outfit, Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  const say = n > 0 ? `waited ${n}` : !waited && turn === nowT ? "drag to wait" : "", wide = say ? ctx.measureText(say).width : 0, dead = sim.copies[S.game.live]?.dead ?? -1, fits = say && x0 + 16 + wide < (dead >= 0 ? Math.min(W - 4, X(dead) - 8) : W - 4);
+  const say = n > 0 ? `waited ${n}` : !waited && turn === nowT ? "" : "", wide = say ? ctx.measureText(say).width : 0, dead = sim.copies[S.game.live]?.dead ?? -1, fits = say && x0 + 16 + wide < (dead >= 0 ? Math.min(W - 4, X(dead) - 8) : W - 4);
   ctx.globalAlpha = .45; ctx.lineWidth = tight ? 2 : 2.5; ctx.setLineDash([.1, tight ? 6 : 7]);
   const from = fits ? x0 + 16 + wide + 9 : x0 + (tight ? 9 : 12); if (from < x1) { ctx.beginPath(); ctx.moveTo(from, y); ctx.lineTo(x1, y); ctx.stroke(); } ctx.setLineDash([]);
   if (say) { ctx.globalAlpha = .85; ctx.fillStyle = C.text; if (fits) ctx.fillText(say, x0 + 16, y + .5); else if (n > 0) { ctx.globalAlpha = 1; const x = px - 16 - wide; ctx.fillStyle = C.bg; rr(ctx, x - 6, y - rowH / 2 + 1, wide + 12, rowH - 2, 6); ctx.fill(); ctx.fillStyle = C.text; ctx.fillText(say, x, y + .5); } }
@@ -1157,14 +1158,14 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, rowH, th, lab, W, rightPa
   });
   // on your own row: the turn an earlier you takes a battery that nobody has put in yet
   if (nowT != null) for (const o of sim.opens) if (o.owed && o.k < S.game.live) {
-    const w = z * markWidth("battNeed"), x = X(o.t), y = laneTop + S.game.live * rowH + rowH / 2;
+    const w = z * markWidth("battNeed"), x = X(o.t - 1), y = laneTop + S.game.live * rowH + rowH / 2;
     ctx.globalAlpha = 1; ctx.strokeStyle = K.portal.rim[1]; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, laneTop + o.k * rowH + rowH / 2 + z / 2); ctx.lineTo(x, y - z / 2); ctx.stroke();
-    mark(ctx, x - w / 2, y - z / 2, z, "battNeed", 3); signs.push({ x0: x - w / 2, x1: x + w / 2, y0: y - rowH / 2, y1: y + rowH / 2, text: deedText({ kind: "battNeed", col: 3, t: o.t }) });
+    mark(ctx, x - w / 2, y - z / 2, z, "battNeed", 3); signs.push({ x0: x - w / 2, x1: x + w / 2, y0: y - rowH / 2, y1: y + rowH / 2, text: deedText({ kind: "battNeed", col: 3, t: o.t - 1 }) });
   }
   ctx.globalAlpha = 1;
 }
 function deedText(d, upTo) {
-  if (d.col === 3) return `t=${d.t}: ${d.kind === "battNeed" ? "this battery has to be in the locker before now" : d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
+  if (d.col === 3) return `t=${d.t}: ${d.kind === "battNeed" ? "a battery has to be in the locker by now" : d.kind === "battIn" ? "put the battery in the locker" : "took the battery out of the locker"}`;
   const color = ["teal", "blue"][d.col], to = Math.min(d.to, upTo);
   return `t=${d.t}${to > d.t ? ` to ${to}` : ""}: ` + { plate: `stood on the ${color} plate`, batt: "picked up a battery", battIn: `put the battery in the ${color} socket`, battOut: `took the battery out of the ${color} socket`,
     key: "picked up a key", keyIn: `put the key in the ${color} lock`, keyOut: `took the key out of the ${color} lock`, crate: "pushed a crate", portal: "went into the portal" }[d.kind];
@@ -1380,7 +1381,7 @@ function buildTools() {
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
     } else if (id === "start") robot(c, 1, 1, 46, { hue: hueOf(0), small: true });
-    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, soon: 1, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, shut: 1, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
     if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);
     const pick = () => pickTool(id);

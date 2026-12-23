@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798016131";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798016131";
-import { LEVELS } from "./levels.js?v=1798016131";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798016131";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798016131";
-import { cables } from "./cables.js?v=1798016131";
-import { hueOf } from "./turns.js?v=1798016131";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798017548";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798017548";
+import { LEVELS } from "./levels.js?v=1798017548";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798017548";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798017548";
+import { cables } from "./cables.js?v=1798017548";
+import { hueOf } from "./turns.js?v=1798017548";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -249,7 +249,7 @@ const PLAY_KEYS = {
 };
 
 function act(a) {
-  if (!dragging) grip = null; // a press takes over from the timeline
+  grip = null; // a press takes over from the timeline
   if (a === "undo") return undo();
   if (a === "redo") return redo();
   if (!redoing) S.redo = [];
@@ -296,7 +296,8 @@ function act(a) {
 }
 
 // what you can do about being crushed or a paradox (Mike: undo and restart, not just undo)
-const DEAD_END = [{ label: "undo", primary: true, run: () => undo() }, { label: "restart", run: () => restart(true) }, { label: "look", run: () => hideCard() }];
+const icon = (n) => `<svg class="tc-ico" width="18" height="18" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const DEAD_END = [{ label: icon("undo") + "undo", primary: true, run: () => undo() }, { label: icon("restart") + "restart", run: () => restart(true) }, { label: "look", run: () => hideCard() }];
 const liveTurn = () => derived().live.frames.length - 1;
 // back to turn t of this stretch of you, dropping what came after. False if there's nothing to drop
 // in a level you've finished
@@ -311,15 +312,11 @@ function rewindTo(t) {
 let redoing = false;
 function redo() {
   if (!S.redo.length) return;
-  const a = S.redo.pop(), before = shownFrame();
+  const a = S.redo.pop();
   redoing = true;
   try {
     S.viewTurn = null;
-    if (typeof a === "string") return act(a);
-    // a drag's waits come back together, as they went
-    const id = {};
-    for (let i = 0; i < a.waits; i++) { S.hist.push(S.game); S.game = press(S.L, S.game, "wait").game; waitedBy.set(S.game, id); }
-    cutTo(before); hideCard(); updateHint();
+    act(a);
   } finally { redoing = false; }
 }
 function undo() {
@@ -328,13 +325,7 @@ function undo() {
     S.redo.push(S.tried); S.mode = "play"; S.settle = null; hideCard(); updateHint(); return; }
   if (!S.hist.length) return;
   if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
-  const before = shownFrame(), id = waitedBy.get(S.game);
-  // the waits of one drag of the timeline are one undo
-  if (id && !dragging) {
-    let waits = 0;
-    while (waitedBy.get(S.game) === id && S.hist.length) { S.game = S.hist.pop(); waits++; }
-    S.redo.push({ waits }); cutTo(before); hideCard(); updateHint(); return;
-  }
+  const before = shownFrame();
   const prev = S.hist.pop(), now = S.game;
   // the press that got from there to here: an earlier restart, or the last one on that stretch's tape
   S.redo.push(now.live === 0 && !now.tapes[0].length ? "restart" : now.tapes[prev.live].at(-1));
@@ -371,6 +362,8 @@ function shownFrame() {
 // a jump to another moment. Robots cut, they never fade (Mike); only the room's own things may
 function cutTo(before) {
   const after = shownFrame(); S.anim = null; if (!before || !after) return;
+  dropHeld();
+  S.drawn = after.copies.filter((c) => c.here).map((c) => ({ k: c.k, x: c.pos % S.L.w, y: Math.floor(c.pos / S.L.w) })); // so a portal's label is right from the first picture
   const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
   S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: true })), t0: performance.now(), dur: 180, before: null };
@@ -405,7 +398,7 @@ function showStep(before, after, sim) {
   if (!before || !after) { S.anim = null; return; }
   const now = performance.now(), L = S.L;
   // a jump back to t=0 (the replay wrapping, or you stepping into a portal); undo passes no sim
-  const wrap = !!sim && after.t < before.t;
+  const wrap = !!sim && after.t < before.t; if (wrap) dropHeld();
   const moves = [];
   const handedOff = new Set();
   if (wrap) sim.copies.forEach((c) => {
@@ -776,14 +769,19 @@ function glide(id, want, ms = 110) {
 // the same for something that's there or not: how much of it to draw, and what it last was
 const lasts = new Map();
 const thing = (id, val) => { if (val > 0) lasts.set(id, val); const k = glide(id, val > 0 ? 1 : 0); return { k: k * k * (3 - 2 * k), val: val > 0 ? val : k > 0 ? lasts.get(id) ?? 0 : 0 }; };
+// at a jump, whatever everyone holds is just there (or not), it doesn't grow in their hands
+const dropHeld = () => { for (const id of glides.keys()) if (/^(batt|key)\d/.test(id)) glides.delete(id); };
 // what a robot looks like; `age`, the turns it has lived, sets its color and can be part way between two
 const ageOf = (c) => lifeOffset(c.k) + (c.local ?? 0);
 const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "left" : to < from ? "up" : "down");
 // in a paradox, whoever goes the wrong way turns red as they do
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
-  const b = thing("batt" + c.k, c.batts || 0), k = thing("key" + c.k, c.keys || 0);
-  return { who: c.k, show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  // on a trip through a portal its younger self is on the board too, so what it holds is its own, not shared by number
+  const own = c.trip, b = own ? { val: c.batts || 0, k: 1 } : thing("batt" + c.k, c.batts || 0), k = own ? { val: c.keys || 0, k: 1 } : thing("key" + c.k, c.keys || 0);
+  // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
+  const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
+  return { who: own ? "trip" : c.k, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha });
@@ -868,7 +866,6 @@ function doorLift(i, open) {
 }
 function render() {
   requestAnimationFrame(render);
-  stepDrag();
   if (!S.L) return;
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
@@ -892,6 +889,9 @@ function render() {
   // the level is over: no moving, so the move buttons go away (undo is on the card and Z)
   document.body.classList.toggle("ended", S.mode === "solved");
   document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing && !!nextLevel());
+  // nothing to take back, or to bring back: the button stays where it is, dimmed
+  const able = (a, on) => { const b = document.querySelector(`#bar [data-act=${a}]`); if (b.disabled === on) b.disabled = !on; };
+  able("undo", S.hist.length > 0 || S.mode === "paradox" || S.mode === "fail"); able("redo", S.redo.length > 0);
   document.body.classList.toggle("halted", S.mode === "paradox" || S.mode === "fail");
   sizeBoard();
   const L = S.L, s = geo.s, ctx = bctx;
@@ -1030,12 +1030,12 @@ function render() {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
       poses.set(c.k, { L, x, y, rest, age });
       S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: false }); upTo(y + STAND.at);
-      if (going) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks({ ...m.trip, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
+      if (going) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
       continue;
     }
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
-    if (!m.leaving) poses.set(c.k, { L, x, y, rest, age });
+    if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
     if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
     else drawCopy(ctx, c, x * s, y * s, s, { live, age });
@@ -1114,21 +1114,6 @@ function rainbow(ctx, sim, k, from, to, X) {
   stop(to);
   return g;
 }
-// the empty lane ahead of now, for waiting into: dots, and what to do with it until you've done it once. While you
-// drag, how many turns you've waited
-function drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight }) {
-  if (nowT == null || !S.playable) return;
-  const y = barAt(S.game.live) - (tight ? 0 : 1), x0 = X(nowT), x1 = X(last), n = grip && !grip.look ? liveTurn() - grip.now0 : 0;
-  ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = C.text;
-  ctx.font = `600 ${tight ? 11 : 13}px Outfit, Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  const say = n > 0 ? `waited ${n}` : !waited && turn === nowT ? "drag to wait" : "", wide = say ? ctx.measureText(say).width : 0, dead = sim.copies[S.game.live]?.dead ?? -1, fits = say && x0 + 16 + wide < (dead >= 0 ? Math.min(W - 4, X(dead) - 8) : W - 4);
-  ctx.globalAlpha = .45; ctx.lineWidth = tight ? 2 : 2.5; ctx.setLineDash([.1, tight ? 6 : 7]);
-  const from = fits ? x0 + 16 + wide + 9 : x0 + (tight ? 9 : 12); if (from < x1) { ctx.beginPath(); ctx.moveTo(from, y); ctx.lineTo(x1, y); ctx.stroke(); } ctx.setLineDash([]);
-  if (say) { ctx.globalAlpha = .85; ctx.fillStyle = C.text; if (fits) ctx.fillText(say, x0 + 16, y + .5); else if (n > 0) { ctx.globalAlpha = 1; const x = px - 16 - wide; ctx.fillStyle = C.bg; rr(ctx, x - 6, y - 8, wide + 12, 15, 6); ctx.fill(); ctx.fillStyle = C.text; ctx.fillText(say, x, y + .5); } }
-  // arrows by the handle, where it can go
-  if (!fits && turn === nowT && !n) { ctx.globalAlpha = .8; ctx.lineWidth = 2; ctx.lineJoin = "round"; const a = px + (tight ? 10 : 13), h = tight ? 2.5 : 3.5; ctx.beginPath(); ctx.moveTo(a, y - h); ctx.lineTo(a + h, y); ctx.lineTo(a, y + h); ctx.stroke(); }
-  ctx.restore();
-}
 // the signs for what each of you did, bright once it has happened. They sit above the bar, which stays whole, since
 // its colors say who it is and when: a held plate is a strip along the bar's top edge for as long as it's held. When there isn't room for them all,
 // pushed crates go first, then things picked up
@@ -1172,6 +1157,8 @@ function pointAtSign(ev, tap) {
   signTip.style.left = Math.max(6, Math.min(innerWidth - w - 6, cx - w / 2)) + "px"; signTip.style.top = r.top + s.y0 * r.width / tgeo.W - signTip.offsetHeight - 6 + "px";
   if (tap) signTimer = setTimeout(() => (signTip.hidden = true), 2500);
 }
+// how many turns a level's timeline starts with: 20, or a bit more than its usual solve takes
+const roomFor = (id, L) => { const lv = LEVELS.find((l) => l.id === id); return Math.max(20, ...(lv?.solution ?? []).map((t) => Math.ceil(t.length * 1.25) + 1)); };
 function drawTimeline(sim, turn, nowT) {
   // big screens zoom the controls (style.css): draw in the canvas's own pixels, at the sharpness on screen
   const wrap = $("timeline-wrap"), box = wrap.getBoundingClientRect(), zoom = box.width / wrap.offsetWidth || 1;
@@ -1191,11 +1178,14 @@ function drawTimeline(sim, turn, nowT) {
     for (const c of sim.copies) if (c.k !== S.game.live) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[c.k]?.length || 0));
     end = Math.min(end, busy + 1);
   }
-  const chip = tight ? 13 : 20, th = tight ? 5 : 7, barAt = (k) => laneTop + (k + 1) * rowH - th / 2 - (tight ? 2 : 3.5), lab = chip + 10 + th / 2, rightPad = th / 2 + 2; let last = Math.max(end, 10, nowT != null ? nowT + 4 : 0); // there's always room ahead to wait into
-  // the scale and the playhead glide along with the step
-  const scale = (S.tl ??= {}); if (scale.L !== S.L) Object.assign(scale, { L: S.L, last, head: turn, from: turn });
-  if (grip?.held && nowT != null) scale.last = last = Math.max(scale.last, end, nowT + 1); // it doesn't slide under your finger
-  else scale.last = S.anim ? scale.last + (last - scale.last) * .2 : Math.abs(last - scale.last) < .05 ? last : scale.last + (last - scale.last) * .3; last = scale.last;
+  const chip = tight ? 13 : 20, th = tight ? 5 : 7, barAt = (k) => laneTop + (k + 1) * rowH - th / 2 - (tight ? 2 : 3.5), lab = chip + 10 + th / 2, rightPad = th / 2 + 2;
+  // How many turns fit across. It starts with room to spare, so moves don't shift anything, and once now gets close to
+  // the end it grows by half, in one glide (Mike). It never shrinks in a level, so undo and restart don't shift it either
+  const scale = (S.tl ??= {}), clock = performance.now(); if (scale.L !== S.L) { const n = roomFor(S.levelId, S.L); Object.assign(scale, { L: S.L, last: n, want: n, at: clock, head: turn, from: turn }); }
+  if (nowT != null && nowT > scale.want - 4) scale.want = Math.ceil(Math.max(scale.want, nowT) * 1.5);
+  scale.want = Math.max(scale.want, end);
+  scale.last += (scale.want - scale.last) * (1 - Math.exp(-(clock - scale.at) / 90)); scale.at = clock; if (Math.abs(scale.want - scale.last) < .02) scale.last = scale.want;
+  const last = scale.last;
   if (S.anim && S.anim !== scale.anim) { scale.anim = S.anim; scale.from = scale.head; }
   const tk = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1; scale.head = scale.from + (turn - scale.from) * (S.anim?.rolling ? tk : 1 - (1 - tk) * (1 - tk)); if (!S.anim) scale.head = turn;
   const X = (t) => lab + (t / last) * (W - lab - rightPad);
@@ -1218,7 +1208,7 @@ function drawTimeline(sim, turn, nowT) {
     if (c.emerged >= 0 && to > from) {
       // full color up to now, dim after it: the playhead is the boundary
       const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
-      ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
+      ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + (mine ? th / 2 : th), th, mine ? [th / 2, 0, 0, th / 2] : th / 2); ctx.clip(); // your own ends square, at now
       ctx.fillStyle = rainbow(ctx, sim, c.k, from, to, X); ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
       ctx.globalAlpha = K.later; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
@@ -1228,12 +1218,12 @@ function drawTimeline(sim, turn, nowT) {
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
   if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
-  drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight });
-  if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  if (sim.copies.length > 1 || nowT != null) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, barAt, rowH, th, lab, W, rightPad, end, tight });
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
-  // the playhead: a round handle on your lane, like a video player's, with a thin line through the
-  // rest of the lanes. The screen on the wall says which turn it is
+  // where you are is the thin line through the lanes. When it can be dragged it has a round handle, like a video
+  // player's. The screen on the wall says which turn it is
+  if (nowT != null) return;
   const hy = barAt(Math.min(S.game.live, sim.copies.length - 1)), hr = tight ? 5.5 : 7;
   ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
@@ -1282,61 +1272,33 @@ function spread(xs, widths, lo, hi) {
 }
 
 // ---------- dragging the timeline ----------
-// Back over the turns you've played, it looks at them. Past now, you wait: the room plays on a turn at a time
-// after the handle, and dragging back takes those waits back (Mike). The whole drag is one undo.
-// grip: { id, live, now0 (the turn it started from), want, edge (held at the far end: keeps waiting), held }
-let grip = null, dragging = false;
-const waitedBy = new WeakMap(); // a game reached by a drag's wait → that drag's id
-const DRAG_MS = 80, EDGE_MS = 170;
+// Only in a replay, or once a run has ended: it looks at any turn. While you play it's just a picture, and undo and
+// redo are how you go back and forth (Mike: scrubbing as well was confusing)
+let grip = null; // { off } while it's dragged
 function dragTo(ev) {
   const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width + grip.off;
-  const t = Math.max(0, Math.round((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad) * tgeo.last));
-  if (S.mode !== "play") { const v = Math.min(tgeo.end, t); if (v !== S.viewTurn) { S.viewTurn = v; updateHint(); } return; }
-  // coming back from an earlier turn, the handle stops at now, and waits only if you pull well past it (Pam)
-  if (t < grip.now0) grip.stop = true;
-  if (grip.stop && x < tgeo.lab + grip.now0 / tgeo.last * (tgeo.W - tgeo.lab - tgeo.rightPad) + 30) { grip.want = Math.min(t, grip.now0); grip.edge = false; return; }
-  grip.stop = false; grip.want = t; grip.edge = t >= tgeo.last;
+  const v = Math.min(tgeo.end, Math.max(0, Math.round((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad) * tgeo.last)));
+  if (v !== S.viewTurn) { S.viewTurn = v; updateHint(); }
 }
-function stepDrag() {
-  if (!grip || S.mode !== "play" || S.game.live !== grip.live) { if (grip && !grip.look) grip = null; return; }
-  const now = liveTurn(), want = grip.edge && grip.held ? now + 1 : grip.want;
-  if (want <= grip.now0 && now === grip.now0) {
-    const v = want < now ? want : null;
-    if (v !== S.viewTurn) { S.viewTurn = v; S.anim = null; updateHint(); }
-    if (!grip.held) grip = null;
-    return;
-  }
-  if (now === want) { if (!grip.held) grip = null; return; }
-  if (performance.now() - grip.at < (grip.edge ? EDGE_MS : DRAG_MS)) return;
-  grip.at = performance.now(); dragging = true;
-  try {
-    if (now < want) {
-      S.viewTurn = null; act("wait");
-      if (S.mode === "play" && S.game.live === grip.live) waitedBy.set(S.game, grip.id);
-      if (!waited) { waited = true; localStorage.setItem("tc:waited", "1"); }
-    } else { undo(); S.redo = []; }
-  } finally { dragging = false; }
-}
-let waited = !!localStorage.getItem("tc:waited"); // you know you can drag to wait, so the timeline stops saying it
 tl.addEventListener("pointerdown", (e) => {
   if (S.editing || !tgeo) return;
+  if (S.mode === "play") return pointAtSign(e, true);
   tl.setPointerCapture(e.pointerId);
   // the tooltip would cover the board you're dragging to see: put it away until you let go
   const w = $("timeline-wrap"), tip = w.dataset.tooltip;
   if (tip) { delete w.dataset.tooltip; tl.addEventListener("lostpointercapture", () => { w.dataset.tooltip = tip; }, { once: true }); }
   const r = tl.getBoundingClientRect(), off = tgeo.px - (e.clientX - r.left) * tgeo.W / r.width;
   if (S.replay) { S.replay = null; S.anim = null; }
-  // picked up by the handle, it doesn't jump to the pointer
-  grip = { id: {}, live: S.game.live, now0: S.mode === "play" ? liveTurn() : 0, off: Math.abs(off) < 14 ? off : 0, held: true, at: 0, look: S.mode !== "play", stop: S.mode === "play" && S.viewTurn != null && S.viewTurn < liveTurn() };
+  grip = { off: Math.abs(off) < 14 ? off : 0 }; // picked up by the handle, it doesn't jump to the pointer
   pointAtSign(e, true);
   dragTo(e);
 });
 tl.addEventListener("pointermove", (e) => {
-  if (grip?.held && tl.hasPointerCapture(e.pointerId)) { const x = e.clientX; if (Math.abs(x - (grip.x0 ??= x)) > 4) signTip.hidden = true; dragTo(e); }
+  if (grip && tl.hasPointerCapture(e.pointerId)) { const x = e.clientX; if (Math.abs(x - (grip.x0 ??= x)) > 4) signTip.hidden = true; if (S.mode !== "play") dragTo(e); }
   else if (!S.editing && tgeo && e.pointerType === "mouse") pointAtSign(e);
 });
 tl.addEventListener("pointerleave", (e) => { if (!grip && e.pointerType === "mouse") pointAtSign(e); });
-tl.addEventListener("lostpointercapture", () => { if (!grip) return; if (grip.look) grip = null; else { grip.held = false; if (grip.edge) grip.want = liveTurn(); } });
+tl.addEventListener("lostpointercapture", () => { grip = null; });
 
 // ---------- editor ----------
 const TOOLS = [
@@ -1735,7 +1697,7 @@ document.addEventListener("keydown", (e) => {
     if (ARROW && S.sel) run = () => { step(); moveSelTo(S.sel.x + ARROW[0], S.sel.y + ARROW[1]); };
     else if (k === "escape" && S.sel) run = () => { S.sel = null; showEditBar(); };
     else if (k === "enter" && !e.target.closest("button")) run = () => setEditing(false);
-    else run = { delete: ED.delete, backspace: ED.delete, z: ED.undo, v: () => pickTool("move"), e: () => pickTool("floor"), w: () => pickTool("wall"), i: () => pickTile(S.hover) }[k];
+    else run = { delete: ED.delete, backspace: ED.delete, z: e.shiftKey ? ED.redo : ED.undo, v: () => pickTool("move"), e: () => pickTool("floor"), w: () => pickTool("wall"), i: () => pickTile(S.hover) }[k];
   }
   if (!run) return;
   e.preventDefault(); e.stopImmediatePropagation(); run();
@@ -1747,9 +1709,9 @@ for (const id of ["editor-panel", "edbar"]) $(id).addEventListener("click", (e) 
 // ---------- wiring ----------
 const HOLD_MS = 240; let lastKeyAct = 0;
 document.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); const now = performance.now(); if (e.repeat && now - lastKeyAct < HOLD_MS) return; lastKeyAct = now; if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
   if (e.target.closest("input, textarea, select")) return;
-  const a = PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
+  const a = e.shiftKey && e.key.toLowerCase() === "z" ? "redo" : PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a && e.key === "Enter" && !S.screen && S.mode === "solved" && nextLevel() && !e.target.closest("button")) { e.preventDefault(); return act("next"); }
   if (!a) return;
   e.preventDefault();
@@ -1813,9 +1775,9 @@ $("look").onclick = () => {
 };
 lookLabel();
 // a key drawn on screen goes down with the real one
-const drawn = (e) => document.querySelectorAll(`kbd[data-k="${CSS.escape(e.key.length === 1 ? e.key.toLowerCase() : e.key)}"]`);
+const drawn = (e, both) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; return document.querySelectorAll(k === "z" && both ? `kbd[data-k$="z"]` : `kbd[data-k="${CSS.escape(k === "z" && e.shiftKey ? "shift+z" : k)}"]`); };
 document.addEventListener("keydown", (e) => drawn(e).forEach((k) => k.classList.add("down")), true);
-document.addEventListener("keyup", (e) => drawn(e).forEach((k) => k.classList.remove("down")), true);
+document.addEventListener("keyup", (e) => drawn(e, true).forEach((k) => k.classList.remove("down")), true);
 addEventListener("blur", () => document.querySelectorAll("kbd.down").forEach((k) => k.classList.remove("down")));
 $("l-back").onclick = () => showScreen("title");
 $("t-play").onclick = () => playLevel(firstUnsolved());

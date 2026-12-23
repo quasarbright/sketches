@@ -93,12 +93,18 @@ export const SCENES = {
     }
     return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: m }, tags: [["A", 1, 0.3, 4.8], ["One every round", -1, 0.3, 4.8], ["A was on", -4, 0.3, -0.1], ["NOT A", -1, 0.3, -5.5]] };
   } },
-  counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: () => ({ sim: marbleCounter() }) },
-  lined: { name: "Counter, green groove", title: "The Counter with only the groove green", says: "Wood blocks. The groove and the arrows are green, so it still says boosted.", yaw: -0.42, pitch: 0.6, long: 60, lined: true, make: () => ({ sim: marbleCounter() }) },
-  today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: () => ({ sim: marbleCounter() }) },
-  gates: { name: "Logic gates", title: "Logic gates: a marble in the Stopper is a yes", says: "Every jar that's on drops one marble. A Stopper keeps one, and lets both go when a second comes.", yaw: 0, pitch: 0.7, zoom: 0.84, long: 20, today: true, make: () => fourGates(0) },
-  more: { name: "More gates", title: "The opposites, and a half adder", says: "One more marble, always sent, turns each yes into a no. The half adder counts A and B.", yaw: 0, pitch: 0.7, zoom: 0.84, long: 20, today: true, make: () => fourGates(1) },
+  counter: { name: "Counter, new look", title: "The Counter with grooved track", says: "The same machine as today, with the same marbles in the same places.", yaw: -0.42, pitch: 0.6, long: 60, make: count },
+  lined: { name: "Counter, green groove", title: "The Counter with only the groove green", says: "Wood blocks. The groove and the arrows are green, so it still says boosted.", yaw: -0.42, pitch: 0.6, long: 60, lined: true, make: count },
+  today: { name: "Counter, today", title: "The Counter today", says: "Track with walls, for comparison.", yaw: -0.42, pitch: 0.6, long: 60, today: true, make: count },
+  gates: { name: "Logic gates", title: "Logic gates: a marble in the Stopper is a yes", says: "Here A is on and B is off, so OR and XOR say yes. A jar that's on drops one marble.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(0) },
+  more: { name: "More gates", title: "The opposites, and a half adder", says: "A is on and B is off. One more marble, always sent, turns each yes into a no. The half adder counts A and B.", yaw: 0, pitch: 0.7, zoom: 0.9, long: 20, today: true, make: () => fourGates(1) },
 };
+// the Counter, with each number standing right behind its own Flipper
+function count() {
+  const d = marbleCounter(), signs = [...d.parts.values()].filter((p) => p.kind === "label"), flippers = [...d.parts.values()].filter((p) => p.kind === "lever");
+  for (const s of signs) { const f = flippers.find((p) => p.x === s.x); d.move(s.id, f.x, f.y, f.z - 2); }
+  return { sim: d };
+}
 function greens() {
   const { d, at, boost } = kit();
   boost(-4, 0, E); boost(-3, 0, E, W); boost(-2, 0, N, W); boost(-2, -1, E, S); boost(-1, -1, E, W); boost(-1, 0, E); boost(0, 0, E, W); boost(0, -1, E, W);
@@ -107,12 +113,12 @@ function greens() {
   boost(3, 0, E, W); boost(4, 0, S, W); at("track", 4, 1, { dir: S, ways: [S, N, W] }); at("drain", 4, 2, { ways: [N] });
   return { d, still: [[-3, 0], [-1, -1], [2, 1]], tags: [["Lift", 1, 3, -1], ["Flipper on green", 2.1, 1.0, 0], ["Flipper on red", 3, 0.3, 1.9], ["Boosted track", -3, 0.3, 0.8]] };
 }
-export function fourGates(page, on = [true, true]) {
-  const d = new Design(), tags = [];
+export function fourGates(page, on = [true, false]) {
+  const d = new Design();
   [["NOT", "AND", "OR", "XOR"], ["NAND", "NOR", "XNOR", "Half adder"]][page].forEach((n, i) => {
-    const x = [[-8, -3, 1, 5], [-9, -4, 1, 6]][page][i];
+    const x = [[-10, -4, 1, 6], [-11, -5, 1, 7]][page][i];
     if (n === "Half adder") return adds(d, x, 0, on);
-    gate(d, n, x, 0, on); tags.push(["Answer", x - 1.1, 0.25, 1.1]);
+    gate(d, n, x, 0, on);
   });
-  return { sim: d, tags };
+  return { sim: d };
 }

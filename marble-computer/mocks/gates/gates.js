@@ -29,13 +29,14 @@ export function jars(d, x, y, z, names, on) {
     return jar(d, x + dx, y + 1, z + dz, name, on[i]);
   });
 }
-// One gate over (x, z), at most 4 wide. `answer` is the Stopper: yes is a marble in it.
+// One gate over (x, z), at most 5 wide with its signs. `answer` is the Stopper: yes is a marble in it.
 export function gate(d, name, x, z, on) {
   const g = GATES[name], ids = jars(d, x, 1, z, g.jars, on);
   if (g.first === undefined) d.add("track", x, 0, z, { dir: SOUTH });
   else { d.add("lever", x, 0, z, { dir: g.first }); d.add("drain", x, 0, z - 1); }
   const answer = d.add("stopper", x, 0, z + 1, { dir: SOUTH });
   if (g.always) { d.add("track", x + 1, 0, z + 1, { dir: WEST }); d.add("track", x + 2, 0, z + 1, { dir: WEST }); ids.push(d.add("source", x + 2, 1, z + 1, { every: "once" }).id); d.add("label", x + 2, 0, z + 2, { text: "Always" }); }
+  d.add("label", x - 2, 0, z + 1, { text: "Answer" });
   if (g.always || g.first === undefined) d.add("drain", x, 0, z + 2);
   d.add("label", x, 0, z + 3, { text: name });
   return { name, jars: ids, answer: { id: answer.id } };
@@ -48,7 +49,7 @@ export function adds(d, x, z, on) {
   const sum = d.add("stopper", x, 1, z + 1, { dir: SOUTH });
   d.add("lever", x, 0, z + 2, { dir: NORTH }); d.add("drain", x, 0, z + 1);
   const carry = d.add("stopper", x, 0, z + 3, { dir: SOUTH });
-  d.add("label", x + 1, 1, z + 1, { text: "Sum" }); d.add("label", x + 2, 0, z + 3, { text: "Carry" });
+  d.add("label", x - 2, 1, z + 1, { text: "Sum" }); d.add("label", x - 2, 0, z + 3, { text: "Carry" });
   d.add("label", x, 0, z + 5, { text: on.length > 2 ? "Full adder" : "Half adder" });
   return { jars: ids, sum: { id: sum.id }, carry: { id: carry.id } };
 }
