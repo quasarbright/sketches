@@ -15,6 +15,8 @@ import { drawAbout3D, FUNCTIONS, FUNCTION_PERIOD, sensorSweep, setEngine } from 
 import { SCENE3, axes } from "./render3d.mjs";
 import { drawGraphDemo, GRAPHS } from "./graph-demo.mjs";
 import { PHYS, COURSE, TOWER } from "./course.mjs";
+import { PLACES, nextPlace } from "./places.mjs";
+import { first, store, slowPlaces } from "./first.mjs";
 
 // Under ?background the shared lib removes the panel, so its controls aren't in the page. The
 // code that drives them still runs, on stand-ins that nobody sees.
@@ -39,7 +41,6 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
-renderer.setClearColor(0xdde8f1); // the sky's horizon color, behind the sky dome
 
 const scene = new THREE.Scene();
 // The camera object only supplies the view matrix. Projection happens in the lens shader.
@@ -188,21 +189,15 @@ vec4 lensProject(vec4 mv) {
 }
 `;
 
-// Haze: past about 2 km the ground fades into the air, and below the horizon the sky is that same
-// air over far-off grass. Both take the color from the direction you look (its sine of elevation),
-// so where the ground ends 4 km out it's already the sky's color there and no edge shows, from the
-// ground or from high up. The far haze has no texture, so nothing in it can slide as you move.
+// Each place brings its own shader code (see worlds/): its sky, its haze and its ground, as functions
+// of a direction or a spot. The far haze takes the sky's color below the horizon and is complete
+// before the ground ends 4 km out, so no edge shows, from the ground or from high up.
 const linHex = (h) => { const c = new THREE.Color(h); return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`; };
-const HAZE_NEAR = 2000, HAZE_FAR = 3800;
-const HAZE = /* glsl */`
-vec3 pvHaze(float e) { // linear color; e = sine of the elevation, 0 at the horizon, -1 straight down
-  return mix(${linHex(0xdde8f1)}, ${linHex(0x93b08a)}, smoothstep(0.0, 0.3, -e));
-}
-float pvHazeAmount(vec3 p, vec3 eye) { return smoothstep(${HAZE_NEAR.toFixed(1)}, ${HAZE_FAR.toFixed(1)}, length(p.xz - eye.xz)); }`;
-function lensify(mat, extra, uniforms = lensUniforms) {
+const NO_HAZE = "vec3 wHaze(vec3 d) { return vec3(0.0); } float wHazeAmt(vec3 p, vec3 eye) { return 0.0; }"; // the About's little scene
+function lensify(mat, extra, uniforms = lensUniforms, glsl = NO_HAZE, id = "") {
   // three.js caches compiled programs by onBeforeCompile's source text, which is the same for
   // every material here, so materials with extra shader code need their own key
-  mat.customProgramCacheKey = () => "lens:" + (extra ? extra.toString() : "");
+  mat.customProgramCacheKey = () => `lens:${id}:` + (extra ? extra.toString() : "");
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -212,7 +207,7 @@ function lensify(mat, extra, uniforms = lensUniforms) {
         THREE.ShaderChunk.project_vertex.replace(
           "gl_Position = projectionMatrix * mvPosition;", "gl_Position = lensProject(mvPosition);"));
     sh.fragmentShader = sh.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vLensDepth;\nvarying vec2 vLensSign;\nvarying vec4 vLensDir;\nvarying vec2 vLensP;\nuniform vec3 lensW;\nvarying vec3 vHazeW;\n" + HAZE)
+      .replace("#include <common>", "#include <common>\nvarying float vLensDepth;\nvarying vec2 vLensSign;\nvarying vec4 vLensDir;\nvarying vec2 vLensP;\nuniform vec3 lensW;\nvarying vec3 vHazeW;\n" + glsl)
       .replace("void main() {", "void main() {\nif (min(abs(vLensSign.x), abs(vLensSign.y)) < 0.999) discard;\n"
         // On the sphere a triangle is drawn straight between its corners, which is only right when
         // it covers a small patch of longitude. One straddling the seam straight behind you (its
@@ -231,15 +226,15 @@ function lensify(mat, extra, uniforms = lensUniforms) {
         + " if (abs(atan(dd.x, -dd.z) - vLensDir.w) * max(length(dd.xz), 0.05) > 0.06) discard; }")
       .replace("#include <dithering_fragment>",
         "#include <dithering_fragment>\n"
-        // the far haze (see HAZE), after the color space conversion so it converts too
-        + "gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(pvHaze(normalize(vHazeW - cameraPosition).y), 1.0)).rgb, pvHazeAmount(vHazeW, cameraPosition));\n"
+        // the far haze (see worlds/), after the color space conversion so it converts too
+        + "gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(wHaze(normalize(vHazeW - cameraPosition)), 1.0)).rgb, wHazeAmt(vHazeW, cameraPosition));\n"
         + "gl_FragDepth = vLensDepth < -0.5 ? gl_FragCoord.z : clamp(vLensDepth, 0.0, 1.0);");
     if (extra) extra(sh);
   };
   return mat;
 }
 
-const RAIL_H = 0.17;   // how far the rails stand above the ties you walk on
+const RAIL_H = 0.17;   // how far the rails stand above the ties you walk on (worlds/tracks.mjs), the tallest thing underfoot in any place
 const EYE = 1.65;     // your eye, above whatever you stand on
 
 /* =====================================================================
@@ -324,49 +319,17 @@ function stepMorph(now) {
 }
 
 /* =====================================================================
- * the world
- * Everything is cut into small pieces so curved lenses bend edges smoothly.
+ * the places
+ * Each one is a module in worlds/ that builds itself into its own group, loaded when it's first
+ * shown and kept after that. Everything is cut into small pieces so curved lenses bend edges
+ * smoothly: every lens but the normal camera bends straight edges, and the graphics card cuts
+ * triangles at the eye plane as if edges stayed straight. A long triangle that crosses the eye
+ * plane gets cut in the wrong place and smears across the screen, so pieces are about half a meter.
  * ===================================================================== */
-const COL = {
-  ground: 0x5f8a43, ballast: 0x8c877e, tie: 0x6b513c, rail: 0xc3c8cf, pole: 0x7a5f45,
-  chalk: 0xe9e4d8, ochre: 0xd6a756, board: 0x23262c, red: 0xe8553d, blue: 0x5aa9e6,
-};
-const lambert = (color, extra) => lensify(new THREE.MeshLambertMaterial({ color }), extra);
-const colliders = []; // { min: Vector3, max: Vector3 }
-
-// Curved lenses (1/z) bend the lower rays up out of the ground, so they meet things from below.
-// The ground hides a sunken box from there, unless the box still has a bottom face under it.
-// Every lens but the normal camera bends straight edges, and the graphics card cuts triangles at
-// the eye plane as if edges stayed straight. A long triangle that crosses the eye plane gets cut
-// in the wrong place and smears across the screen, so everything is made of pieces about half a
-// meter across.
 const fine = (geo, edge = 0.5) => new TessellateModifier(edge, 12).modify(geo);
 
-function openBottom(geo) {
-  const g = geo.groups[3], idx = Array.from(geo.index.array); // BoxGeometry's -y face
-  idx.splice(g.start, g.count);
-  geo.setIndex(idx); geo.clearGroups();
-  return geo;
-}
-
-function addBox(w, h, d, x, y, z, color, { collide = false, seg = 0.5, mat } = {}) {
-  const onGround = y === 0;
-  if (onGround) { y = -0.05; h += 0.05; } // sink into the ground so no seam shows at its foot
-  const geo = new THREE.BoxGeometry(w, h, d,
-    Math.max(1, Math.ceil(w / seg)), Math.max(1, Math.ceil(h / seg)), Math.max(1, Math.ceil(d / seg)));
-  if (onGround) openBottom(geo);
-  const m = new THREE.Mesh(geo, mat || lambert(color));
-  m.position.set(x, y + h / 2, z);
-  m.castShadow = m.receiveShadow = true;
-  scene.add(m);
-  if (collide) colliders.push({
-    min: new THREE.Vector3(x - w / 2, y, z - d / 2), max: new THREE.Vector3(x + w / 2, y + h, z + d / 2),
-  });
-  return m;
-}
-
-// ground: a grid that follows you, dense near you and coarse far away (sinh-spaced rows), with
-// grid lines drawn per pixel in world space so they never swim.
+// ground: a grid that follows you, dense near you and coarse far away (sinh-spaced rows), painted
+// per pixel in world space so nothing on it swims.
 const groundGeo = (() => {
   const n = 320, c = 3, A = Math.asinh(4000 / c);
   const g = new THREE.PlaneGeometry(2, 2, n, n);
@@ -380,340 +343,36 @@ const groundGeo = (() => {
   g.computeBoundingSphere();
   return g;
 })();
-const groundMat = lambert(COL.ground, (sh) => {
-  sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vGroundW;")
-    .replace("#include <worldpos_vertex>", "#include <worldpos_vertex>\nvGroundW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-  sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vGroundW;\n" + /* glsl */`
-      float pvGrid(vec2 p, float spacing, float width) {
-        vec2 q = p / spacing;
-        vec2 fw = fwidth(q);
-        vec2 d = abs(fract(q - 0.5) - 0.5) / max(fw, 1e-5);
-        float line = 1.0 - clamp(min(d.x, d.y) - width, 0.0, 1.0);
-        float fade = 1.0 - smoothstep(0.15, 0.5, max(fw.x, fw.y)); // drop lines finer than a pixel
-        return line * fade;
-      }`)
-    .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
-    .replace("#include <dithering_fragment>", /* glsl */`
-      // a little variation so the grass isn't flat paint, then a faint grid
-      float n = fract(sin(dot(floor(vGroundW.xz * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
-      gl_FragColor.rgb *= 0.94 + 0.08 * n;
-      float minor = pvGrid(vGroundW.xz, 1.0, 0.0);
-      float major = pvGrid(vGroundW.xz, 10.0, 0.6);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.18, minor * 0.5);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, gl_FragColor.rgb * 1.35, major * 0.6);
-      #include <dithering_fragment>`);
-});
-// Curved lenses (1/z) bend rays so they come up to the ground from below. The point they hit is
-// still the same patch of grass, so both sides look and light the same.
-groundMat.side = THREE.DoubleSide;
-const ground = new THREE.Mesh(groundGeo, groundMat);
-ground.receiveShadow = true;
-scene.add(ground);
-
-// Clouds: one flat see-through layer 600 m up, on the same grid as the ground (fine near you, coarse
-// far off, so every lens bends it smoothly). Three octaves of value noise per pixel make the
-// puffs; it's one cheap pass, seen from below or, flying higher, from above.
-const CLOUD_Y = 600;
-const cloudMat = lensify(new THREE.MeshBasicMaterial({
-  color: 0xf6f9fd, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false }), (sh) => {
-  sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vCloudW;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCloudW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-  sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", `#include <common>
-      varying vec3 vCloudW;
-      float vhash(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
-      float vnoise(vec2 q) {
-        vec2 i = floor(q), f = fract(q);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(vhash(i), vhash(i + vec2(1, 0)), f.x), mix(vhash(i + vec2(0, 1)), vhash(i + vec2(1, 1)), f.x), f.y);
-      }`)
-    .replace("vec4 diffuseColor = vec4( diffuse, opacity );", `
-      vec2 cp = vCloudW.xz / 900.0;
-      float cn = 0.55 * vnoise(cp) + 0.3 * vnoise(cp * 2.3 + 7.1) + 0.15 * vnoise(cp * 5.1 + 3.7);
-      // thin out toward the far edge of the layer, so it melts into the sky at the horizon
-      float far = 1.0 - smoothstep(2200.0, 3800.0, length(vCloudW.xz - cameraPosition.xz));
-      float ca = smoothstep(0.5, 0.72, cn) * 0.9 * far;
-      if (ca < 0.01) discard;
-      vec4 diffuseColor = vec4(diffuse * (0.93 + 0.07 * cn), ca);`);
-});
-const clouds = new THREE.Mesh(groundGeo, cloudMat);
-clouds.renderOrder = 1; // after the solid world, so it's see-through over it
-scene.add(clouds);
-
-// the railroad: ballast, ties, two rails, straight to the horizon
-const TRACK_START = 30, TRACK_LEN = 3000, GAUGE = 1.435;
-// The track near you is drawn a second time, cut ten times finer, and moves with you; the long
-// track leaves a gap for it. Very wide lenses (the sphere) bend the rails and ties right under you
-// sharply, and 0.5 m pieces showed there as straight segments with kinks.
-const TIE_GAP = 0.65, NEAR_TRACK = 30.5 * TIE_GAP; // half its length: its ends fall between ties
-const nearTrackUniforms = { nearTrackZ: { value: 1e9 } };
-const outsideNearTrack = (sh) => {
-  sh.uniforms.nearTrackZ = nearTrackUniforms.nearTrackZ;
-  sh.vertexShader = sh.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying float vTrackZ;")
-    .replace("#include <begin_vertex>", `#include <begin_vertex>
-      { vec4 pvW = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-        pvW = instanceMatrix * pvW;
-        #endif
-        vTrackZ = (modelMatrix * pvW).z; }`);
-  sh.fragmentShader = sh.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying float vTrackZ;\nuniform float nearTrackZ;")
-    .replace("void main() {", `void main() {\nif (abs(vTrackZ - nearTrackZ) < ${NEAR_TRACK.toFixed(4)}) discard;`);
-};
-// ballast, ties and two rails from z0 back len meters, cut into pieces `step` meters long, with
-// `count` ties from tie0 back
-function buildTrack(len, z0, step, fine, tie0, count) {
-  const group = new THREE.Group(), n = Math.round(len / step);
-  const mat = (c) => fine ? lambert(c) : lambert(c, outsideNearTrack);
-  const ballast = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.25, len, fine ? 34 : 8, 1, n), mat(COL.ballast));
-  ballast.position.set(0, 0.125, z0 - len / 2); ballast.receiveShadow = true; group.add(ballast);
-
-  const tieGeo = new THREE.BoxGeometry(2.6, 0.16, 0.24, fine ? 26 : 6, fine ? 2 : 1, fine ? 3 : 1);
-  const ties = new THREE.InstancedMesh(tieGeo, mat(COL.tie), count);
-  const mtx = new THREE.Matrix4();
-  for (let i = 0; i < count; i++) {
-    mtx.makeTranslation(0, 0.25 + 0.08, tie0 - i * TIE_GAP);
-    ties.setMatrixAt(i, mtx);
-  }
-  ties.castShadow = ties.receiveShadow = true; group.add(ties);
-
-  // rail: a little I-beam profile (head, web, foot), extruded along z
-  const prof = new THREE.Shape();
-  [[-0.075, 0], [0.075, 0], [0.075, 0.015], [0.015, 0.03], [0.012, 0.12], [0.035, 0.13],
-   [0.035, RAIL_H], [-0.035, RAIL_H], [-0.035, 0.13], [-0.012, 0.12], [-0.015, 0.03], [-0.075, 0.015]]
-    .forEach(([x, y], i) => (i ? prof.lineTo(x, y) : prof.moveTo(x, y)));
-  const railGeo = new THREE.ExtrudeGeometry(prof, { depth: len, steps: n, bevelEnabled: false });
-  const railMat = mat(COL.rail);
-  for (const sx of [-1, 1]) {
-    const r = new THREE.Mesh(railGeo, railMat);
-    r.position.set(sx * GAUGE / 2, 0.41, z0 - len);
-    r.castShadow = r.receiveShadow = true; group.add(r);
-  }
-  for (const o of group.children) o.frustumCulled = false;
-  scene.add(group);
-  return group;
+const skyGeo = new THREE.PlaneGeometry(2, 2);
+function makeWorld(id, look) {
+  const group = new THREE.Group(), colliders = []; // { min: Vector3, max: Vector3 }
+  const lens = (mat, extra) => lensify(mat, extra, lensUniforms, look.glsl, id);
+  const groundMat = lens(new THREE.MeshLambertMaterial({ color: 0xffffff }), (sh) => {
+    sh.fragmentShader = sh.fragmentShader
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
+      .replace("#include <color_fragment>", "diffuseColor.rgb = wGround(vHazeW.xz);")
+      .replace("#include <opaque_fragment>", "#include <opaque_fragment>\ngl_FragColor.rgb += diffuseColor.rgb * wGlow(vHazeW, vec3(0.0, 1.0, 0.0));");
+  });
+  // Curved lenses (1/z) bend rays so they come up to the ground from below. The point they hit is
+  // still the same patch of ground, so both sides look and light the same.
+  groundMat.side = THREE.DoubleSide;
+  const ground = new THREE.Mesh(groundGeo, groundMat), sky = makeSky(look.glsl), earth = makeEarth(look.glsl);
+  ground.receiveShadow = true;
+  group.add(ground, sky, earth);
+  const follow = look.build({ THREE, scene: group, lensify: lens, colliders, mulberry, COURSE, TOWER, fine, mergeGeometries, renderer, groundGeo, id });
+  group.traverse((o) => { o.frustumCulled = false; }); // three.js would cull for its own camera, not the lens
+  const blocks = [];
+  group.traverse((o) => { if (o.userData.ball) blocks.push(o); });
+  return { id, look, group, colliders, rounds: look.rounds, ground, sky, earth, follow, blocks,
+    floorAt: look.floorAt ?? (() => 0), start: new THREE.Vector3(...look.start), sunDir: new THREE.Vector3(...look.sunDir).normalize() };
 }
-buildTrack(TRACK_LEN, TRACK_START, 0.5, false, TRACK_START - 0.3, Math.floor(TRACK_LEN / TIE_GAP));
-// the fine piece, centered on a tie: it runs exactly over the long track's gap, with ties at the
-// same places
-// (5 cm longer at each end, so its end caps sit inside the long track's rails and bed)
-const nearTrack = buildTrack(2 * NEAR_TRACK + 0.1, NEAR_TRACK + 0.05, 0.05, true, 30 * TIE_GAP, 61);
-function placeNearTrack(z) {
-  // center it on the tie nearest z (tie i sits at TRACK_START - 0.3 - i * TIE_GAP), inside the track
-  const iMax = Math.floor(TRACK_LEN / TIE_GAP) - 31;
-  const i = Math.min(iMax, Math.max(30, Math.round((TRACK_START - 0.3 - z) / TIE_GAP)));
-  const c = TRACK_START - 0.3 - i * TIE_GAP;
-  nearTrackUniforms.nearTrackZ.value = c;
-  nearTrack.position.z = c;
-}
+let world = null; // the place you're in
 
-// telegraph poles every 50 m on the left, with sagging wires between them
-{
-  const n = 60, gap = 50, x = -4.5;
-  const poleGeo = new THREE.CylinderGeometry(0.13, 0.16, 9, 10, 9);
-  const armGeo = new THREE.BoxGeometry(2.4, 0.14, 0.14, 6, 1, 1);
-  const poles = new THREE.InstancedMesh(poleGeo, lambert(COL.pole), n);
-  const arms = new THREE.InstancedMesh(armGeo, lambert(COL.pole), n);
-  const mtx = new THREE.Matrix4();
-  for (let i = 0; i < n; i++) {
-    const z = 10 - i * gap;
-    poles.setMatrixAt(i, mtx.makeTranslation(x, 4.5, z));
-    arms.setMatrixAt(i, mtx.makeTranslation(x, 8.4, z));
-  }
-  poles.castShadow = arms.castShadow = true;
-  scene.add(poles, arms);
-  const wirePts = [];
-  for (const dx of [-1, 1]) for (let i = 0; i < n - 1; i++) {
-    const z0 = 10 - i * gap;
-    const seg = 16;
-    for (let k = 0; k < seg; k++) {
-      for (const kk of [k, k + 1]) {
-        const t = kk / seg;
-        wirePts.push(x + dx, 8.55 - 1.4 * 4 * t * (1 - t), z0 - t * gap);
-      }
-    }
-  }
-  const wg = new THREE.BufferGeometry();
-  wg.setAttribute("position", new THREE.Float32BufferAttribute(wirePts, 3));
-  scene.add(new THREE.LineSegments(wg, lensify(new THREE.LineBasicMaterial({ color: 0x15171b }))));
-}
-
-// a signal gantry over the track, 10 m ahead of where you start. Its signal hangs over the middle
-// of the track, so even the narrow orthographic window on a phone (under 2 m wide) opens with
-// something standing in it. Any distance works for orthographic; 10 m keeps it from looming in
-// perspective.
-{
-  const z = 6, post = 2.6, top = 3.7;
-  for (const x of [-post, post]) addBox(0.2, top + 0.3, 0.2, x, 0, z, COL.pole, { collide: true, seg: 0.5 });
-  addBox(2 * post + 0.2, 0.3, 0.2, 0, top, z, COL.pole);
-  addBox(0.08, 0.3, 0.08, 0, top - 0.3, z, COL.pole);
-  addBox(0.46, 1.1, 0.24, 0, top - 1.4, z, 0x1d1f23);
-  for (const [y, c] of [[3.08, 0xd8362b], [2.62, 0x2fb45a]])
-    addBox(0.24, 0.24, 0.04, 0, y - 0.12, z + 0.13, 0, { mat: lensify(new THREE.MeshBasicMaterial({ color: c })) });
-}
-
-// distance signs on the right of the track, all the same size, so far ones are only readable
-// with a lens that doesn't shrink them
-const SIGN_DISTS = [10, 25, 50, 100, 200, 400, 800, 1600];
-async function buildSigns() {
-  try { await document.fonts.load("700 120px 'JetBrains Mono'"); } catch {}
-  for (const d of SIGN_DISTS) {
-    const cv = document.createElement("canvas");
-    cv.width = 512; cv.height = 256;
-    const g = cv.getContext("2d");
-    g.fillStyle = "#23262c"; g.fillRect(0, 0, 512, 256);
-    g.strokeStyle = "#e9e4d8"; g.lineWidth = 10; g.strokeRect(14, 14, 484, 228);
-    g.fillStyle = "#e9e4d8"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.font = "700 124px 'JetBrains Mono', monospace";
-    g.fillText(`${d} m`, 256, 134);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-    const z = -d;
-    const board = new THREE.Mesh(new THREE.PlaneGeometry(3, 1.5, 6, 3),
-      lensify(new THREE.MeshBasicMaterial({ map: tex })));
-    board.position.set(3.6, 3.2, z);
-    scene.add(board);
-    const back = addBox(3.1, 1.6, 0.08, 3.6, 2.4, z - 0.06, COL.board);
-    back.castShadow = true;
-    addBox(0.12, 2.4, 0.12, 3.6, 0, z - 0.06, COL.pole, { seg: 0.5 });
-  }
-}
-buildSigns();
-
-// a small city ahead and to the right, past the distance signs: a grid of blocks with office
-// towers, taller toward the middle, banded with window rows. Plain boxes with per-face colors,
-// merged into one mesh, so it costs nothing to download.
-{
-  const rnd = mulberry(29);
-  const WALLS = [0xb9b4aa, 0x9ea3a8, 0xc7b79a, 0x8d949c, 0xd5d0c6, 0xa89a88];
-  const GLASS = [0x55677a, 0x5d7186, 0x626a74]; // soft contrast, so far-off window rows don't shimmer
-  const parts = [];
-  const wallC = new THREE.Color(), glassC = new THREE.Color(), roofC = new THREE.Color(0x6d6f73);
-  // a tower: sides in 1.75 m rows, every other row a band of windows
-  function tower(x, z, w, d, h) {
-    wallC.setHex(WALLS[Math.floor(rnd() * WALLS.length)]);
-    glassC.setHex(GLASS[Math.floor(rnd() * GLASS.length)]);
-    const rows = Math.ceil(h / 1.75), rowH = h / rows;
-    const g = new THREE.BoxGeometry(w, h, d, Math.ceil(w / 4), rows, Math.ceil(d / 4))
-      .toNonIndexed();
-    g.translate(x, h / 2, z);
-    const pos = g.attributes.position, nrm = g.attributes.normal, n = pos.count;
-    const col = new Float32Array(n * 3);
-    for (let t = 0; t < n; t += 3) {
-      const yc = (pos.getY(t) + pos.getY(t + 1) + pos.getY(t + 2)) / 3;
-      const side = Math.abs(nrm.getY(t)) < 0.5;
-      const row = Math.floor(yc / rowH); // both triangles of a row's quad share a color
-      const c = !side ? roofC : row > 0 && row % 2 === 1 && yc < h - 1 ? glassC : wallC;
-      for (let k = 0; k < 3; k++) col.set([c.r, c.g, c.b], 3 * (t + k));
-    }
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    g.deleteAttribute("uv");
-    parts.push(g);
-    colliders.push({ min: new THREE.Vector3(x - w / 2, 0, z - d / 2), max: new THREE.Vector3(x + w / 2, h, z + d / 2) });
-  }
-  const BLOCK = 34, X0 = 70, Z0 = -190;
-  for (let i = 0; i < 6; i++) for (let j = 0; j < 9; j++) {
-    const bx = X0 + i * BLOCK, bz = Z0 - j * BLOCK;
-    // taller toward the middle of the grid
-    const mid = 1 - Math.hypot((i - 2.5) / 3, (j - 4) / 4.5);
-    const lots = rnd() < 0.5 ? 1 : 2;
-    for (let k = 0; k < lots; k++) {
-      const w = lots === 1 ? 16 + rnd() * 8 : 10 + rnd() * 3, d = 16 + rnd() * 8;
-      const x = bx + (lots === 1 ? 0 : (k ? 6.5 : -6.5)), z = bz + (rnd() - 0.5) * 4;
-      const h = 12 + Math.max(0, mid) * (40 + rnd() * 45) + rnd() * 10;
-      tower(x, z, w, d, h);
-      if (h > 40 && rnd() < 0.6) { // a smaller box on the roof
-        const g = new THREE.BoxGeometry(w * 0.4, 3, d * 0.4, 2, 2, 2).toNonIndexed();
-        g.translate(x, h + 1.5, z); g.deleteAttribute("uv");
-        const c = new Float32Array(g.attributes.position.count * 3);
-        for (let q = 0; q < c.length; q += 3) c.set([roofC.r, roofC.g, roofC.b], q);
-        g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-        parts.push(g);
-      }
-    }
-  }
-  const city = new THREE.Mesh(mergeGeometries(parts), lensify(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  city.castShadow = city.receiveShadow = true;
-  scene.add(city);
-}
-
-// a suburb on the left, behind the power lines: two rows of houses with gable roofs, facing the
-// tracks, and a tree in most yards. All of it is merged into one mesh with per-vertex colors.
-{
-  const rnd = mulberry(11);
-  const WALLS = [0xe8dcc0, 0xa9b89a, 0x9fb7c9, 0xa65a46, 0xecebe6, 0xe3c76a, 0xc9b49a];
-  const ROOFS = [0x4a3f3a, 0x5b5f66, 0x6e3b2e, 0x3f4a52];
-  const parts = [];
-  const tint = (geo, hex) => {
-    const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { a[3 * i] = c.r; a[3 * i + 1] = c.g; a[3 * i + 2] = c.b; }
-    geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
-    return geo;
-  };
-  const part = (geo, hex, x, y, z) => {
-    geo = geo.index ? geo.toNonIndexed() : geo;
-    for (const k of Object.keys(geo.attributes)) if (!["position", "normal", "uv"].includes(k)) geo.deleteAttribute(k);
-    if (!geo.attributes.uv) geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 2), 2));
-    geo.translate(x, y, z);
-    parts.push(tint(geo, hex));
-  };
-  const box = (w, h, d, open = false) => {
-    const g = new THREE.BoxGeometry(w, h, d, Math.ceil(w / 0.5), Math.ceil(h / 0.5), Math.ceil(d / 0.5));
-    return open ? openBottom(g) : g;
-  };
-  function house(x, z) {
-    const w = 7 + rnd() * 3, d = 8 + rnd() * 4, floors = rnd() < 0.45 ? 2 : 1, h = floors * 2.9 + 0.3;
-    const wall = WALLS[Math.floor(rnd() * WALLS.length)], roof = ROOFS[Math.floor(rnd() * ROOFS.length)];
-    part(box(w, h + 0.05, d, true), wall, x, h / 2 - 0.05, z);
-    colliders.push({ min: new THREE.Vector3(x - w / 2, 0, z - d / 2), max: new THREE.Vector3(x + w / 2, h, z + d / 2) });
-    // gable roof, ridge running along the tracks, with a little overhang
-    const rh = 1.6 + rnd() * 1.2, ow = w / 2 + 0.4;
-    const tri = new THREE.Shape();
-    tri.moveTo(-ow, 0); tri.lineTo(ow, 0); tri.lineTo(0, rh); tri.lineTo(-ow, 0);
-    const roofGeo = new THREE.ExtrudeGeometry(tri, { depth: d + 0.8, steps: Math.ceil(d / 0.5), bevelEnabled: false });
-    part(fine(roofGeo), roof, x, h, z - d / 2 - 0.4);
-    // the side facing the tracks (+x): a door and windows on each floor
-    const fx = x + w / 2 + 0.03;
-    part(box(0.08, 2.1, 1.0, true), 0x5a3d2b, fx, 1.05, z + (rnd() - 0.5) * (d - 3));
-    for (let f = 0; f < floors; f++) {
-      for (const dz of [-d / 3.2, d / 3.2]) part(box(0.08, 1.2, 1.3), 0x2c3a46, fx, 1.6 + f * 2.9, z + dz);
-    }
-    if (rnd() < 0.5) part(box(0.7, 1.6, 0.7), 0x7b6a5e, x - w / 4, h + rh * 0.55, z + d / 4);
-    // a tree in the yard, between the house and the tracks
-    if (rnd() < 0.75) {
-      const tx = x + w / 2 + 1.6 + rnd() * 1.4, tz = z + (rnd() - 0.5) * d, th = 2 + rnd() * 1.5;
-      part(new THREE.CylinderGeometry(0.15, 0.22, th, 6, Math.ceil(th / 0.5), true), 0x6b4f3a, tx, th / 2, tz);
-      const r = 1.6 + rnd() * 1.2;
-      part(fine(new THREE.IcosahedronGeometry(r, 2)), rnd() < 0.5 ? 0x4f7d3a : 0x3f6d34, tx, th + r * 0.8, tz);
-    }
-  }
-  for (let z = 6; z > -760; z -= 20 + rnd() * 8) house(-14 - rnd() * 1.5, z);
-  for (let z = -4; z > -760; z -= 22 + rnd() * 8) house(-33 - rnd() * 3, z);
-  const geo = mergeGeometries(parts);
-  const suburb = new THREE.Mesh(geo, lensify(new THREE.MeshLambertMaterial({ vertexColors: true })));
-  suburb.castShadow = suburb.receiveShadow = true;
-  scene.add(suburb);
-}
-
-// a jumping course on the right: steps up to a lookout tower (course.mjs)
-for (const { x, z, w, top } of COURSE) addBox(w, 0.5, w, x, top - 0.5, z, COL.ochre, { collide: true });
-// pillars holding the steps up
-for (const { x, z, top } of COURSE) addBox(0.3, top - 0.5, 0.3, x, 0, z, COL.pole, { seg: 1 });
-// the tower: a block with a lookout deck on top
-addBox(TOWER.w, TOWER.top - 0.5, TOWER.w, TOWER.x, 0, TOWER.z, COL.chalk, { collide: true });
-addBox(TOWER.deckW, 0.5, TOWER.deckW, TOWER.x, TOWER.top - 0.5, TOWER.z, COL.ochre, { collide: true });
-
-// the sky: pale at the horizon and deeper blue overhead. It's infinitely far away, so each pixel
+// the sky. It's infinitely far away, so each pixel
 // asks the lens where its ray is heading out there (its position at a very far depth) and takes
 // the color for that direction. A sphere mesh doesn't work: lenses like z² bend its huge
 // triangles into fans with gaps between them.
 const SKY_R = 4500;
-const EARTH_COLOR = 0x5b8a3e; // the grass as it looks lit from above
 const skyUniforms = {
   skyG: { value: new THREE.Vector2(1, 1) },     // the lens at SKY_R, x and y
   skyHalf: { value: new THREE.Vector2(1, 1) },
@@ -721,9 +380,6 @@ const skyUniforms = {
   skyW: { value: new THREE.Vector3(1, 0, 0) }, // the mix of lenses (see lensW)
   skyLL: { value: new THREE.Vector2(1, 1) },
   skyFE: { value: new THREE.Vector2(1, 1) },
-  horizon: { value: new THREE.Color(0xdde8f1) },
-  mid: { value: new THREE.Color(0xa9c8e6) },
-  zenith: { value: new THREE.Color(0x5f97cf) },
 };
 // a pixel's direction in the world for the sphere lens (sky and ground backdrop)
 const SPHERE_PIX = /* glsl */`
@@ -738,7 +394,7 @@ vec3 spherePix(vec2 ndc, vec3 sph, mat3 rot) {
   float lon = ndc.x * sph.y, lat = ndc.y * sph.z;
   return rot * vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
 }`;
-const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
   uniforms: skyUniforms, depthTest: false, depthWrite: false,
   vertexShader: /* glsl */`
     varying vec2 vNdc;
@@ -748,18 +404,16 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateri
     uniform mat3 skyRot;
     uniform vec3 skyW;
     uniform vec2 skyLL, skyFE;
-    uniform vec3 horizon, mid, zenith;
     ${SPHERE_PIX}
-    ${HAZE}
+    ${glsl}
     varying vec2 vNdc;
     vec3 skyColor(vec3 sph) {
-      vec3 c = horizon;
+      vec3 c = wHaze(vec3(0.0, 0.0, -1.0));
       bool sphere = sph.x > 0.5;
       if (sphere || (abs(skyG.x) > 1e-6 && abs(skyG.y) > 1e-6)) { // (crossed rays come in with g < 0: flipped)
         vec3 d = sphere ? spherePix(vNdc, sph, skyRot)
           : skyRot * vec3(vNdc.x * skyHalf.x * skyG.x, vNdc.y * skyHalf.y * skyG.y, -${SKY_R.toFixed(1)});
-        float e = normalize(d).y; // sine of the elevation
-        c = e < 0.0 ? pvHaze(e) : e < 0.25 ? mix(horizon, mid, e / 0.25) : mix(mid, zenith, min(1.0, (e - 0.25) / 0.6));
+        c = wSky(normalize(d));
         // a fisheye pixel more than 180° from straight ahead has no direction of its own (it would
         // show the world a second time), so it's the page's dark instead
         if (fishOut(vNdc, sph)) c = ${linHex(0x14161a)};
@@ -776,26 +430,21 @@ const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMateri
       #include <colorspace_fragment>
     }`,
 }));
-sky.renderOrder = -1;
-scene.add(sky);
+const behind = (mat) => { const m = new THREE.Mesh(skyGeo, mat); m.renderOrder = -1; return m; };
 // The earth is solid. Every lens sends its rays out from your eye (a point for a normal camera,
 // a plane the size of the screen for orthographic), always centered on your eye so the eye is in
 // the same place for every lens. Rays that start below the ground are inside the earth, so they
 // see the ground and nothing beyond it. Which patch of ground: the one where the ray's line
-// crosses the surface, the same rule as for every ray that starts above it, so the ground (grid,
-// track bed and all) runs on unbroken. A ray running level never crosses it: plain grass.
+// crosses the surface, the same rule as for every ray that starts above it, so the ground (paving,
+// track bed and all) runs on unbroken. A ray running level never crosses it: the ground's own cut.
 const earthUniforms = {
   earthG: { value: new THREE.Vector2(0, 0) },   // the lens at the eye plane, x and y
   earthDG: { value: new THREE.Vector2(0, 0) },  // and how fast it changes with depth there
   earthHalf: { value: new THREE.Vector2(1, 1) },
   earthWorld: { value: new THREE.Matrix4() },
   earthSphere: { value: new THREE.Vector3(0, 1, 1) }, // the lat-long sphere lens (see lensSphere)
-  earthColor: { value: new THREE.Color(EARTH_COLOR) },
-  ballastColor: { value: new THREE.Color(COL.ballast) },
-  tieColor: { value: new THREE.Color(COL.tie) },
-  railColor: { value: new THREE.Color(COL.rail) },
 };
-const earth = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
   uniforms: earthUniforms, depthTest: true, depthWrite: true,
   vertexShader: /* glsl */`
     varying vec2 vNdc;
@@ -805,77 +454,35 @@ const earth = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMate
     uniform mat4 earthWorld;
     uniform vec3 earthSphere;
     ${SPHERE_PIX}
-    ${HAZE}
-    uniform vec3 earthColor, ballastColor, tieColor, railColor;
+    ${glsl}
     varying vec2 vNdc;
-    float pvGrid(vec2 p, float spacing, float width) {
-      vec2 q = p / spacing;
-      vec2 fw = fwidth(q);
-      vec2 d = abs(fract(q - 0.5) - 0.5) / max(fw, 1e-5);
-      float line = 1.0 - clamp(min(d.x, d.y) - width, 0.0, 1.0);
-      float fade = 1.0 - smoothstep(0.15, 0.5, max(fw.x, fw.y));
-      return line * fade;
-    }
     void main() {
       // The sphere lens's rays all start at your eye, above the ground. There the earth is only a
-      // backdrop: the ground and track painted flat, behind everything, filling the spots right
-      // below you and straight behind you that the sphere can't draw as triangles.
+      // backdrop: the ground painted flat, behind everything, filling the spots right below you and
+      // straight behind you that the sphere can't draw as triangles.
       bool sphere = earthSphere.x > 0.5;
       if (sphere) {
         vec3 sd = spherePix(vNdc, earthSphere, mat3(earthWorld));
         if (sd.y > -1e-4 || fishOut(vNdc, earthSphere)) discard;
         vec4 eye = earthWorld * vec4(0.0, 0.0, 0.0, 1.0);
-        // at the heights of the tie tops, then the bed, then the grass, so where it meets the real
-        // track the two line up
-        vec2 q = eye.xz - sd.xz * ((eye.y - 0.41) / sd.y);
-        float tz = mod(${(TRACK_START - 0.3).toFixed(2)} - q.y + 0.12, 0.65);
-        bool along = q.y < ${TRACK_START.toFixed(1)} && q.y > ${(TRACK_START - TRACK_LEN).toFixed(1)};
-        vec3 k = earthColor;
-        if (along && abs(q.x) < 1.3 && tz < 0.24) k = tieColor;
-        else {
-          q = eye.xz - sd.xz * ((eye.y - 0.25) / sd.y);
-          along = q.y < ${TRACK_START.toFixed(1)} && q.y > ${(TRACK_START - TRACK_LEN).toFixed(1)};
-          if (along && abs(q.x) < 1.7) k = ballastColor;
-          else q = eye.xz - sd.xz * (eye.y / sd.y);
-        }
-        k = mix(k, pvHaze(normalize(sd).y), pvHazeAmount(vec3(q.x, 0.0, q.y), eye.xyz));
+        vec2 q;
+        vec3 k = wBackdrop(eye.xyz, sd, q);
+        k = mix(k, wHaze(normalize(sd)), wHazeAmt(vec3(q.x, 0.0, q.y), eye.xyz));
         gl_FragColor = vec4(k, 1.0);
         #include <colorspace_fragment>
         gl_FragDepth = 1.0;
         return;
       }
       vec4 start = earthWorld * vec4(vNdc.x * earthHalf.x * earthG.x, vNdc.y * earthHalf.y * earthG.y, -${NEAR.toFixed(3)}, 1.0);
-      // the track bed is solid too (the same heights you walk on), and a hair above the surface
-      // counts, so no sliver shows where the real surface is clipped
-      bool onTrack = start.z < ${TRACK_START.toFixed(1)} && start.z > ${(TRACK_START - TRACK_LEN).toFixed(1)};
-      float floorY = onTrack && abs(start.x) < 1.3 ? 0.41 : onTrack && abs(start.x) < 1.7 ? 0.25 : 0.0;
-      if (start.y >= floorY + 0.02) discard;
+      // a hair above the surface counts, so no sliver shows where the real surface is clipped
+      if (start.y >= wFloorY(start.xyz) + 0.02) discard;
       vec3 dir = mat3(earthWorld) * vec3(vNdc.x * earthHalf.x * earthDG.x, vNdc.y * earthHalf.y * earthDG.y, -1.0);
-      vec3 c = earthColor;
-      if (abs(dir.y) < 1e-5) { // looking level: the bed's own cross-section
-        if (floorY > 0.0 && start.y > 0.0) c = start.y > 0.25 ? tieColor : ballastColor;
-        gl_FragColor = vec4(c, 1.0);
-      #include <colorspace_fragment>
-      gl_FragDepth = 0.0; return; }
-      // painted as one flat plan of the ground and track at y = 0, so ties stay straight bars
-      vec2 p = start.xz - dir.xz * (start.y / dir.y);
-      float n = fract(sin(dot(floor(p * 0.5), vec2(12.9898, 78.233))) * 43758.5453);
-      c *= 0.94 + 0.08 * n;
-      c = mix(c, c * 1.18, pvGrid(p, 1.0, 0.0) * 0.5);
-      c = mix(c, c * 1.35, pvGrid(p, 10.0, 0.6) * 0.6);
-      if (abs(p.x) < 1.7 && p.y < ${TRACK_START.toFixed(1)} && p.y > ${(TRACK_START - TRACK_LEN).toFixed(1)}) {
-        c = ballastColor;
-        float tz = mod(${(TRACK_START - 0.3).toFixed(2)} - p.y + 0.12, 0.65);
-        if (abs(p.x) < 1.3 && tz < 0.24) c = tieColor;
-        if (abs(abs(p.x) - ${(GAUGE / 2).toFixed(4)}) < 0.04) c = railColor;
-      }
+      vec3 c = abs(dir.y) < 1e-5 ? wCut(start.xyz) : wPlan(start.xz - dir.xz * (start.y / dir.y));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
       gl_FragDepth = 0.0;
     }`,
 }));
-earth.renderOrder = -1;
-scene.add(earth);
 
 function updateSky() {
   skyUniforms.skyG.value.set(lutFn(shown, 0)(SKY_R), lutFn(shown, 1)(SKY_R));
@@ -889,8 +496,6 @@ function updateSky() {
   earthUniforms.earthWorld.value.copy(camera.matrixWorld);
 }
 
-for (const o of scene.children) o.frustumCulled = false;
-
 function mulberry(a) {
   return () => {
     a |= 0; a = (a + 0x6d2b79f5) | 0;
@@ -901,15 +506,32 @@ function mulberry(a) {
 }
 
 /* lights */
-scene.add(new THREE.HemisphereLight(0xcfe2f5, 0x4a5a32, 1.5));
-const sun = new THREE.DirectionalLight(0xfff1dc, 2.2);
+const hemi = new THREE.HemisphereLight(), sun = new THREE.DirectionalLight(); // colored by the place (enter)
+scene.add(hemi);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 200 });
+const SHADOW_HALF = 80, SHADOW_PX = matchMedia("(pointer: coarse)").matches ? 2048 : 4096;
+sun.shadow.mapSize.set(SHADOW_PX, SHADOW_PX);
+Object.assign(sun.shadow.camera, { left: -SHADOW_HALF, right: SHADOW_HALF, top: SHADOW_HALF, bottom: -SHADOW_HALF, near: 1, far: 400 });
 sun.shadow.bias = -0.0006;
 sun.shadow.normalBias = 0.06;
 scene.add(sun, sun.target);
-const SUN_DIR = new THREE.Vector3(0.45, 1, 0.3).normalize();
+// Nothing that casts a shadow moves, so the shadows are only drawn again when their box moves. It
+// follows you in steps of about 4 m, a whole number of the shadow picture's pixels each way, so
+// shadow edges don't crawl.
+const shadowBox = { key: "", x: new THREE.Vector3(), y: new THREE.Vector3(), at: new THREE.Vector3() };
+function placeSun() {
+  const d = world.sunDir, step = 2 * SHADOW_HALF / SHADOW_PX * Math.round(4 / (2 * SHADOW_HALF / SHADOW_PX));
+  shadowBox.x.set(0, 1, 0).cross(d).normalize(); shadowBox.y.crossVectors(d, shadowBox.x);
+  // centered ahead of where the place runs, or on you when you've gone past everything
+  const at = shadowBox.at.set(player.pos.x, 0, player.pos.z - 35);
+  const u = Math.round(at.dot(shadowBox.x) / step) * step, v = Math.round(at.dot(shadowBox.y) / step) * step;
+  const key = `${world.id},${u.toFixed(2)},${v.toFixed(2)}`;
+  if (key === shadowBox.key) return false;
+  shadowBox.key = key;
+  sun.target.position.copy(d).multiplyScalar(at.dot(d)).addScaledVector(shadowBox.x, u).addScaledVector(shadowBox.y, v);
+  sun.position.copy(sun.target.position).addScaledVector(d, 200);
+  return true;
+}
 
 // No body in the main view, and nothing that casts your shadow: you are only an eye. (A body
 // shadow on the ground in front of you read as a third-person camera, Mike 2026-11-19.)
@@ -918,10 +540,9 @@ const SUN_DIR = new THREE.Vector3(0.45, 1, 0.3).normalize();
  * moving around
  * ===================================================================== */
 const { RADIUS, HEIGHT } = PHYS;
-const START = { pos: new THREE.Vector3(0, 0.41, 16), yaw: 0, pitch: 0 };
 const player = {
-  pos: START.pos.clone(), vel: new THREE.Vector3(), onGround: false, air: 0,
-  yaw: START.yaw, pitch: START.pitch,
+  pos: new THREE.Vector3(), vel: new THREE.Vector3(), onGround: false, air: 0,
+  yaw: 0, pitch: 0,
   mode: "walk",
 };
 const keys = new Set();
@@ -943,8 +564,8 @@ function setMode(m) {
   updateHint();
 }
 function resetPlayer() {
-  player.pos.copy(START.pos); player.vel.set(0, 0, 0);
-  player.yaw = START.yaw; player.pitch = START.pitch;
+  player.pos.copy(world.start); player.vel.set(0, 0, 0);
+  player.yaw = 0; player.pitch = 0;
 }
 
 function look(dx, dy) {
@@ -957,7 +578,7 @@ function collide(axis, pos, vel) {
   const minX = pos.x - RADIUS, maxX = pos.x + RADIUS, minZ = pos.z - RADIUS, maxZ = pos.z + RADIUS;
   const minY = pos.y, maxY = pos.y + HEIGHT;
   let hitGround = false;
-  for (const c of colliders) {
+  for (const c of world.colliders) {
     if (maxX <= c.min.x || minX >= c.max.x || maxY <= c.min.y || minY >= c.max.y ||
         maxZ <= c.min.z || minZ >= c.max.z) continue;
     if (axis === "y") {
@@ -977,15 +598,24 @@ function collide(axis, pos, vel) {
   }
   return hitGround;
 }
-
-// the track bed is a low ledge you step onto
-function floorAt(x, z) {
-  if (Math.abs(x) < 1.7 && z < TRACK_START && z > TRACK_START - TRACK_LEN) {
-    return Math.abs(x) < 1.3 ? 0.41 : 0.25;
+// round things (posts, statues) push you out sideways, so you slide around them; dead center goes right
+function slideRound(p) {
+  for (const o of world.rounds) {
+    if (p.y >= o.h || p.y + HEIGHT <= 0) continue;
+    let dx = p.x - o.x, dz = p.z - o.z; const d = Math.hypot(dx, dz), r = o.r + RADIUS;
+    if (d >= r) continue;
+    const vx = player.vel.x, vz = player.vel.z, v = Math.hypot(vx, vz);
+    if (v > 0.1 && d > 1e-6) { // moving nearly straight at it: lean to the side you're already on
+      const side = (dx * -vz + dz * vx) / (v * d); // > 0: passing on the right
+      if (Math.abs(side) < 0.25) { const s = side < -0.01 ? -1 : 1; dx += s * -vz / v * 0.12; dz += s * vx / v * 0.12; }
+    }
+    const n = Math.hypot(dx, dz) || 1; p.x = o.x + dx / n * r; p.z = o.z + dz / n * r;
   }
-  return 0;
 }
 
+const floorAt = (x, z) => world.floorAt(x, z); // the train tracks have a low ledge you step onto
+
+let moved = false;
 const touchMove = { x: 0, y: 0 };
 let touchJump = false, touchDown = false;
 
@@ -1010,7 +640,7 @@ function update(dt) {
 
     const p = player.pos;
     p.x += player.vel.x * dt; collide("x", p, player.vel);
-    p.z += player.vel.z * dt; collide("z", p, player.vel);
+    p.z += player.vel.z * dt; collide("z", p, player.vel); slideRound(p);
     p.y += player.vel.y * dt;
     let grounded = collide("y", p, player.vel);
     const fl = floorAt(p.x, p.z);
@@ -1039,16 +669,20 @@ function update(dt) {
   camera.updateMatrixWorld();
 
   // the ground grid follows you in 8 m steps (its lines are drawn in world space)
+  const { ground } = world;
   ground.position.set(Math.round(player.pos.x / 8) * 8, 0, Math.round(player.pos.z / 8) * 8);
-  clouds.position.set(ground.position.x, CLOUD_Y, ground.position.z);
-  sun.target.position.copy(player.pos);
-  sun.position.copy(player.pos).addScaledVector(SUN_DIR, 100);
+  world.follow?.(player.pos, ground);
+  // the hint on small screens goes once you've got going
+  if (!moved && Math.hypot(player.pos.x - world.start.x, player.pos.z - world.start.z) > 1.5) { moved = true; document.body.classList.add("pv-moved"); }
 }
 
 /* input */
 addEventListener("keydown", (e) => {
-  if (e.target.closest?.("input, textarea")) return;
+  // typing a function is typing; a slider you've just moved only keeps its arrow keys
+  const field = e.target.closest?.("input, textarea");
+  if (field && (field.type !== "range" || e.code.startsWith("Arrow"))) return;
   if (e.code === "KeyF" && !e.repeat) { setMode(player.mode === "walk" ? "fly" : "walk"); return; }
+  if (e.code === "KeyP" && !e.repeat && !e.metaKey && !e.ctrlKey) { goTo(nextPlace(going ?? world.id)); return; }
   if (e.code === "KeyR" && !e.repeat && !e.metaKey && !e.ctrlKey) { resetPlayer(); return; }
   keys.add(e.code);
   if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
@@ -1112,7 +746,8 @@ const ICON_WALK = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_FLY = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>`;
 function updateModeButton() {
   // offers the other mode
-  $("mode").innerHTML = player.mode === "walk" ? `${ICON_FLY} fly` : `${ICON_WALK} walk`;
+  $("mode").innerHTML = player.mode === "walk" ? `${ICON_FLY}<span class="lbl">fly</span>` : `${ICON_WALK}<span class="lbl">walk</span>`;
+  $("mode").setAttribute("aria-label", player.mode === "walk" ? "fly" : "walk");
 }
 const kbd = (k) => `<kbd>${k}</kbd>`;
 function updateHint() {
@@ -1123,9 +758,9 @@ function updateHint() {
   } else if (!locked) {
     h = "Click the view to look around.";
   } else if (player.mode === "walk") {
-    h = `${kbd("WASD")} walk · ${kbd("Space")} jump · ${kbd("F")} fly · ${kbd("Esc")} free the mouse`;
+    h = `${kbd("WASD")} walk · ${kbd("Space")} jump · ${kbd("F")} fly · ${kbd("P")} next place · ${kbd("Esc")} free the mouse`;
   } else {
-    h = `${kbd("WASD")} fly · ${kbd("Space")}/${kbd("Ctrl")} up and down · ${kbd("Shift")} fast · ${kbd("F")} walk`;
+    h = `${kbd("WASD")} fly · ${kbd("Space")}/${kbd("Ctrl")} up and down · ${kbd("Shift")} fast · ${kbd("F")} walk · ${kbd("P")} next place`;
   }
   $("hint").innerHTML = h;
 }
@@ -1159,7 +794,7 @@ for (const p of PRESETS) {
 {
   const b = document.createElement("button");
   b.className = "pv-chip"; b.dataset.id = "mixed";
-  b.title = "Orthographic side to side, perspective up and down: the rails stay parallel while the poles still shrink.";
+  b.title = "Orthographic side to side, perspective up and down: things keep their width however far away they are, but still get shorter.";
   b.textContent = "ortho x, persp y";
   b.addEventListener("click", () => {
     state.sphere = false;
@@ -1186,6 +821,20 @@ for (const p of PRESETS) {
   b.textContent = "fisheye";
   b.addEventListener("click", () => { state.sphere = true; state.fish = true; syncPanel(); });
   chipsEl.appendChild(b);
+}
+
+// each lens's rays as a little picture (its real f), for the list layout
+{
+  for (const b of chipsEl.children) {
+    const p = PRESETS.find((q) => q.id === b.dataset.id), lines = [];
+    if (p) {
+      const f = parseExpr(p.src), top = Math.max(...Array.from({ length: 25 }, (_, i) => Math.abs(f(0.5 + i * 0.5))));
+      for (const v of [-1, -0.5, 0, 0.5, 1]) lines.push(Array.from({ length: 25 }, (_, i) => `${i ? "L" : "M"}${(2 + i * 1.25).toFixed(1)} ${(10 - v * 8.5 * f(0.5 + i * 0.5) / top).toFixed(1)}`).join(""));
+    } else if (b.dataset.id === "mixed") lines.push("M2 3H32", "M2 10H32", "M2 17H32", "M2 10L32 5", "M2 10L32 15");
+    else if (b.dataset.id === "sphere") lines.push("M4 3H30V17H4Z", "M4 10H30", "M13 3V17", "M21 3V17");
+    else lines.push("M8 10a9 9 0 1 0 18 0a9 9 0 1 0 -18 0", "M8 10H26", "M17 1V19", "M11 4Q17 8 23 4", "M11 16Q17 12 23 16");
+    b.insertAdjacentHTML("afterbegin", `<svg viewBox="0 0 34 20" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="${lines.join("")}"/></svg>`);
+  }
 }
 
 function activeAxis() { return state.split ? state.active : "x"; }
@@ -1223,6 +872,7 @@ function sameLens(ax, p) {
   return state[ax].src.replace(/\s/g, "") === p.src.replace(/\s/g, "");
 }
 
+let shownChip = null;
 function syncPanel() {
   const ax = activeAxis();
   for (const a of ["x", "y"]) {
@@ -1235,7 +885,7 @@ function syncPanel() {
     }
   }
   $("fyRow").hidden = !state.split;
-  $("fxLabel").textContent = state.split ? "horizontal: f(z) =" : "f(z) =";
+  $("fxLabel").textContent = state.split ? "horizontal =" : "f(z) =";
   $("fxField").classList.toggle("pv-active", state.split && ax === "x");
   $("fyField").classList.toggle("pv-active", state.split && ax === "y");
   for (const id of ["fRow", "pRow"]) $(id).hidden = state.sphere;
@@ -1250,6 +900,8 @@ function syncPanel() {
   // (past 180° tall it can't be: the height stops at straight up and down)
   $("ahVal").textContent = Math.round(state.ah) + "°" + (state.ahFit && state.aw / camera.aspect <= 180 ? " · undistorted" : "");
   $("ahTick").value = undistortedAh();
+  $("angle").hidden = !state.sphere;
+  $("angle").textContent = state.fish ? `${state.fw}° wide` : `${state.aw}° × ${Math.round(state.ah)}°`;
   const mixedOn = state.split && sameLens("x", { src: "1", s: 1 }) && sameLens("y", { src: "z", s: 0 });
   for (const b of chipsEl.children) {
     const id = b.dataset.id;
@@ -1260,11 +912,15 @@ function syncPanel() {
     const p = PRESETS.find((q) => q.id === id);
     b.classList.toggle("is-on", !mixedOn && sameLens(ax, { src: p.src, s: p.s ?? null }));
   }
+  // on small screens the row scrolls: keep the one in use in view
+  const on = chipsEl.querySelector(".is-on");
+  if (on && on !== shownChip && chipsEl.scrollWidth > chipsEl.clientWidth) chipsEl.scrollTo({ left: on.offsetLeft - (chipsEl.clientWidth - on.offsetWidth) / 2, behavior: "smooth" });
+  shownChip = on;
   const ss = sensorSpread();
   $("sRow").classList.toggle("pv-na", !ss);
   if (ss) { $("s").value = 2 * ss.A; $("sVal").textContent = ss.A < 1e-9 ? "a point (your eye)" : fmtD(2 * ss.A); }
   else $("sVal").textContent = "rays are curved";
-  $("sNote").textContent = ss && ss.A < 1e-9 ? "A point: your eye, a normal camera." : ss && ss.A > A_MAX - 1e-3 ? "As tall as it gets without reaching the rails." : "";
+  $("sNote").textContent = ss && ss.A < 1e-9 ? "A point: your eye, a normal camera." : ss && ss.A > A_MAX - 1e-3 ? "As tall as it gets without reaching the ground." : "";
   const phi = ss ? ss.phi : zoomPhi();
   $("p").value = 2 * phi / DEG;
   $("pVal").textContent = Math.round(2 * phi / DEG) + "°";
@@ -1381,7 +1037,14 @@ function updateCaption() {
     else if (Math.abs(s - 1) < 1e-9) c = "Rays are <b>parallel</b>, so nothing shrinks. Looking level, the ground is edge-on.";
     else c = `The rays start on a <b>${fmtD(2 * s * state.H)}</b> sensor and come together, crossing <b>${fmtD(convergenceDepth(s, state.D))}</b> ahead. Past that the world is upside down.`;
   } else {
-    c = `Rays bend to follow <b>f(z) = ${escapeHtml(st.src)}</b>.`;
+    // what you'll see through it (the function itself is right above); nothing for one you typed
+    const p = PRESETS.find((q) => sameLens(ax, { src: q.src, s: q.s ?? null }));
+    c = { reverse: "Far things look <b>bigger</b> than near ones.",
+      log: "Things shrink with distance, but <b>much more slowly</b> than in a normal camera.",
+      sqrt: "Things shrink <b>more slowly</b> with distance than in a normal camera.",
+      square: "Things shrink <b>faster</b> with distance than in a normal camera.",
+      exp: "Things shrink slowly up close, then <b>faster and faster</b> farther out.",
+      wobble: "Sizes <b>swell and shrink in waves</b> as things get farther away." }[p?.id] ?? "";
   }
   if (state.split) {
     const short = (a) => {
@@ -1396,8 +1059,6 @@ function updateCaption() {
   if (state.sphere && state.fish) c = `A <b>${state.fw}° × ${Math.round(Math.min(360, state.fw / camera.aspect))}°</b> fisheye: a thing's distance from the middle of the picture is its angle from straight ahead. More than 180° across or up and down, it sees behind you.`;
   else if (state.sphere) c = `A <b>${state.aw}° × ${Math.round(state.ah)}°</b> latitude-longitude view, like a world map of everything around you: across is the angle left and right, up is the angle up and down.`;
   $("caption").innerHTML = c;
-  // only the numbers change while the fisheye's slider moves: its box keeps the tallest height
-  $("caption").classList.toggle("pv-fish", state.sphere && state.fish);
 }
 const escapeHtml = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 
@@ -1551,8 +1212,7 @@ const INSET = 1; // layer for things only the side view sees
 const insetCam = new THREE.PerspectiveCamera(40, 2, 0.1, 3000);
 // The side view fades the world into haze past the figure, so the eye, screen and rays stand out.
 // The main view keeps the same fog with its range pushed out of reach, so both use one shader.
-const FOG_COLOR = 0xc9d9e6;
-const insetFog = new THREE.Fog(FOG_COLOR, 1e8, 2e8);
+const insetFog = new THREE.Fog(0xffffff, 1e8, 2e8);
 const noFog = { near: 1e8, far: 2e8 };
 scene.fog = insetFog;
 insetCam.layers.enable(INSET);
@@ -1579,7 +1239,7 @@ const planeEdge = new LineSegments2(rectGeo, fat(0x3d9be9, 2.5));
 const RAY_U = [-1, 0, 1], RAY_STEPS = 48, N_RAYS = RAY_U.length ** 2;
 const rayPos = new Float32Array(N_RAYS * RAY_STEPS * 2 * 3);
 const rayGeo = new LineSegmentsGeometry();
-const rays = new LineSegments2(rayGeo, fat(0xffd23f, 2));
+const rays = new LineSegments2(rayGeo, fat(0xffd23f, 2.4));
 rays.frustumCulled = false;
 // the sphere lens's screen: a curved lat-long patch, rebuilt as its angles change
 const SPH_U = 48, SPH_V = 24;
@@ -1749,11 +1409,12 @@ function insetSide(sph, side, eye, fwd) {
   side.look.copy(eye).addScaledVector(fwd, state.D * 0.45);
   side.fog[0] = dist * 0.7; side.fog[1] = dist * 2.6;
 }
-const panelEl = document.querySelector("control-panel");
+const panelEl = $("hud");
+let uiScale = 1;
 const dctx = diag.getContext("2d");
 const _size = new THREE.Vector2();
 function renderInset() {
-  if (!panelEl || panelEl.hasAttribute("collapsed") || isBg) return;
+  if (isBg) return;
   const r = diag.getBoundingClientRect();
   if (!r.width || !r.height) return;
   const w = Math.round(r.width), h = Math.round(r.height), pr = renderer.getPixelRatio();
@@ -1761,15 +1422,16 @@ function renderInset() {
   if (cw > renderer.domElement.width || ch > renderer.domElement.height) return;
   updateInset(w / h);
   for (const m of fatMats) m.resolution.set(w, h);
-  lensUniforms.lensOn.value = 0; sky.visible = earth.visible = false;
+  lensUniforms.lensOn.value = 0; world.sky.visible = world.earth.visible = false;
+  skipBlocks((b) => b.center.distanceTo(insetCam.position) - b.radius > insetFog.far); // lost in the haze
   renderer.setScissorTest(true);
   renderer.setViewport(0, 0, w, h); renderer.setScissor(0, 0, w, h);
-  renderer.setClearColor(FOG_COLOR);
   renderer.render(scene, insetCam);
   if (diag.width !== cw || diag.height !== ch) { diag.width = cw; diag.height = ch; }
   dctx.drawImage(renderer.domElement, 0, renderer.domElement.height - ch, cw, ch, 0, 0, cw, ch);
   // labels, on plates like the rest of the page's text over the scene
-  dctx.font = `600 ${12 * pr}px 'JetBrains Mono', monospace`; dctx.textBaseline = "middle";
+  const lp = pr * uiScale; // labels grow with the UI
+  dctx.font = `600 ${12 * lp}px 'JetBrains Mono', monospace`; dctx.textBaseline = "middle";
   // labels already placed: a new one that would overlap one moves clear of it (above, or below
   // when there's no room above)
   const placed = [];
@@ -1777,15 +1439,15 @@ function renderInset() {
     _v.copy(p).project(insetCam);
     if (_v.z > 1 || Math.abs(_v.x) > 1 || Math.abs(_v.y) > 1) return;
     const x = (_v.x * 0.5 + 0.5) * cw;
-    let y = Math.min(ch - 9 * pr, Math.max(9 * pr, (-_v.y * 0.5 + 0.5) * ch + dy * pr));
+    let y = Math.min(ch - 9 * lp, Math.max(9 * lp, (-_v.y * 0.5 + 0.5) * ch + dy * lp));
     const tw = dctx.measureText(txt).width;
     for (const o of placed) {
-      if (Math.abs(x - o.x) < (tw + o.tw) / 2 + 8 * pr && Math.abs(y - o.y) < 18 * pr) {
-        y = o.y - 18 * pr >= 9 * pr ? o.y - 18 * pr : o.y + 18 * pr;
+      if (Math.abs(x - o.x) < (tw + o.tw) / 2 + 8 * lp && Math.abs(y - o.y) < 18 * lp) {
+        y = o.y - 18 * lp >= 9 * lp ? o.y - 18 * lp : o.y + 18 * lp;
       }
     }
     placed.push({ x, y, tw });
-    dctx.fillStyle = "rgba(17,19,23,0.88)"; dctx.fillRect(x - tw / 2 - 4 * pr, y - 8 * pr, tw + 8 * pr, 16 * pr);
+    dctx.fillStyle = "rgba(17,19,23,0.88)"; dctx.fillRect(x - tw / 2 - 4 * lp, y - 8 * lp, tw + 8 * lp, 16 * lp);
     dctx.fillStyle = color; dctx.fillText(txt, x - tw / 2, y);
   };
   const top = (o, sy) => _w.set(0, 0.5 * sy, 0).applyQuaternion(o.quaternion).multiplyScalar(o.scale.y).add(o.position);
@@ -1795,50 +1457,34 @@ function renderInset() {
   }
   tag(planeEdge.visible ? "sensor" : "eye", planeEdge.visible ? top(planeEdge, -1) : camera.position, "#7cc0f2", planeEdge.visible ? 11 : -30);
   insetFog.near = noFog.near; insetFog.far = noFog.far;
-  lensUniforms.lensOn.value = 1; sky.visible = earth.visible = true;
+  lensUniforms.lensOn.value = 1; world.sky.visible = world.earth.visible = true;
   renderer.setScissorTest(false);
   renderer.getSize(_size); renderer.setViewport(0, 0, _size.x, _size.y);
-  renderer.setClearColor(0xdde8f1);
 }
 
 /* =====================================================================
  * main loop
  * ===================================================================== */
-// The view stops above the button bar, so the bottom of the picture (where orthographic shows the
-// ground line and the track bed) is never hidden behind it. On phones it also starts below the
-// title and hint. The ?background variant keeps the whole window.
 function resize() {
-  const cv = renderer.domElement, bg = document.body.classList.contains("pv-background");
-  const top = !bg && innerWidth <= 700 ? Math.ceil($("hint").getBoundingClientRect().bottom) + 8 : 0;
-  const bottom = bg ? 0 : Math.ceil(innerHeight - document.querySelector(".pv-bar").getBoundingClientRect().top) + 8;
-  const w = innerWidth, h = Math.max(1, innerHeight - top - bottom);
-  cv.style.top = top + "px"; cv.style.height = h + "px";
-  document.querySelector(".pv-crosshair").style.top = top + h / 2 + "px";
-  renderer.setSize(w, h, false);
-  camera.aspect = w / h;
-  // The open Lens panel stops above the button bar when the two would overlap (a narrow or short
-  // window); otherwise it can use the window's height. Past that its body scrolls.
-  const pan = document.querySelector("control-panel");
-  if (pan && !bg) {
-    const bar = document.querySelector(".pv-bar").getBoundingClientRect();
-    const pw = Math.min(300, innerWidth - 32), overlaps = bar.width > 0 && bar.right > innerWidth - 16 - pw - 8;
-    pan.style.maxHeight = Math.max(120, (overlaps ? bar.top - 8 : innerHeight - 16) - 16) + "px";
-  }
+  // on a big window the whole UI grows with it
+  uiScale = Math.max(1, Math.min(innerWidth / 1440, innerHeight / 860));
+  document.documentElement.style.setProperty("--k", uiScale);
+  renderer.setSize(innerWidth, innerHeight, false);
+  camera.aspect = innerWidth / innerHeight;
 }
 addEventListener("resize", resize);
-{ const ro = new ResizeObserver(() => resize()); ro.observe($("hint")); ro.observe(document.querySelector(".pv-bar")); }
 resize();
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  const rawMs = now - last, dt = Math.min(0.05, rawMs / 1000);
   last = now;
   if (aboutOpen) { requestAnimationFrame(frame); return; }
+  pace.frame(rawMs);
   update(dt);
   const morphing = stepMorph(now);
   if (!morph) shownH = state.H;
   lensUniforms.lensHalf.value.set(shownH * camera.aspect, shownH);
-  placeNearTrack(player.pos.z);
   // the window's shape changed: keep an undistorted sphere undistorted
   if (state.sphere && state.ahFit && Math.abs(undistortedAh() - state.ah) > 0.01) syncPanel();
   if (state.sphere && state.fish) lensUniforms.lensSphere.value.set(2, ...fishHalf());
@@ -1852,12 +1498,18 @@ function frame(now) {
   renderInset();
   // the ground painted behind follows whichever lens the blend is closer to
   earthUniforms.earthSphere.value.copy(kindSph(mainKind()));
-  renderer.shadowMap.needsUpdate = true; // once a frame, for the main view; the side view reuses it
+  const newShadows = placeSun();
+  renderer.shadowMap.needsUpdate = newShadows; // for the main view; the side view reuses it
+  // the f(z) lenses only see what's in front of you
+  const flatOnly = lensUniforms.lensW.value.x > 0.999, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
+  skipBlocks((b) => flatOnly && !newShadows && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius);
   renderer.render(scene, camera);
+  if (swap) swapNow();
   if (!morphing && morph === null && wasMorphing) syncPanel();
   wasMorphing = morphing;
   requestAnimationFrame(frame);
 }
+const skipBlocks = (skip) => { for (const m of world.blocks) m.visible = !skip(m.userData.ball); };
 let wasMorphing = false;
 // Switching between kinds of lens (an f(z) lens, lat-long, fisheye) blends from the mix on screen
 // to all of the new kind, over the same time the f(z) lenses morph in (see lensProject). Within
@@ -1880,25 +1532,114 @@ const mainKind = () => { const W = lensUniforms.lensW.value; return W.x >= W.y &
 const kindSph = (k, out = new THREE.Vector3()) => k === 0 ? out.set(0, 1, 1)
   : k === 1 ? out.set(1, lensUniforms.lensLL.value.x, lensUniforms.lensLL.value.y)
   : out.set(2, lensUniforms.lensFE.value.x, lensUniforms.lensFE.value.y);
-const redrawDiagram = () => {}; // the side view redraws every frame
-for (const id of ["s", "p", "fx", "fy"]) $(id).addEventListener("input", redrawDiagram);
-chipsEl.addEventListener("click", redrawDiagram);
-new ResizeObserver(redrawDiagram).observe(diag);
 
-if (matchMedia("(max-width: 700px)").matches) document.querySelector("control-panel")?.setAttribute("collapsed", "");
-// on touch screens the open panel covers most of the view, so a tap outside it closes it
-document.addEventListener("pointerdown", (e) => {
-  if (e.pointerType !== "touch") return;
-  const panel = document.querySelector("control-panel");
-  if (panel && !panel.hasAttribute("collapsed") && !panel.contains(e.target)) panel.setAttribute("collapsed", "");
+/* =====================================================================
+ * going from place to place
+ * ===================================================================== */
+const built = new Map();
+let going = null, swap = null; // the place being loaded, and one that's ready for the next frame
+async function ready(id) {
+  if (!built.has(id)) {
+    const look = await PLACES.find((p) => p.id === id).load();
+    if (!built.has(id)) { const t0 = performance.now(); built.set(id, makeWorld(id, look)); performance.measure?.(`build ${id}`, { start: t0 }); };
+  }
+  const w = built.get(id);
+  // compile its shaders before it's shown, so the picture never stalls on it
+  if (!w.compiled) { await renderer.compileAsync(w.group, camera, scene); w.compiled = true; }
+  return w;
+}
+function enter(w) {
+  if (world) scene.remove(world.group);
+  world = w;
+  scene.add(w.group);
+  const { look } = w;
+  hemi.color.set(look.hemi[0]); hemi.groundColor.set(look.hemi[1]); hemi.intensity = look.hemi[2];
+  sun.color.set(look.sun[0]); sun.intensity = look.sun[1];
+  renderer.setClearColor(look.fogColor); insetFog.color.set(look.fogColor); rays.material.color.set(look.rayColor);
+  document.body.dataset.place = w.id;
+  store.set("last", w.id);
+  resetPlayer();
+  syncPlaces();
+  pace.reset();
+}
+// The old place stays on screen, and keeps running, until the new one is ready. Then its last
+// frame is laid over the view and fades out. Your lens and its settings stay as they are.
+async function goTo(id) {
+  if (id === (going ?? world.id)) return;
+  going = id; syncPlaces();
+  if (id === world.id) { swap = null; going = null; syncPlaces(); return; } // changed your mind
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); // show the tap first
+  try {
+    const w = await ready(id);
+    if (going === id) swap = w;
+  } catch (e) { if (going === id) { going = null; syncPlaces(); } throw e; }
+}
+const veil = $("veil");
+function swapNow() { // right after a frame is drawn, while it can still be copied
+  const from = renderer.domElement, w = swap;
+  swap = null; going = null;
+  veil.width = from.width; veil.height = from.height;
+  veil.getContext("2d").drawImage(from, 0, 0);
+  veil.style.transition = "none"; veil.style.opacity = 1; veil.hidden = false;
+  enter(w);
+  requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.transition = ""; veil.style.opacity = 0; }));
+}
+veil.addEventListener("transitionend", () => { veil.hidden = true; veil.width = veil.height = 1; });
+
+// How this device keeps up. When frames take too long the picture gets coarser, and if that isn't
+// enough, the place is left out of the random picks from then on (a link or a tap still opens it).
+const pace = {
+  n: 0, sum: 0, skip: 30,
+  reset() { this.n = this.sum = 0; this.skip = 30; },
+  frame(ms) {
+    if (document.hidden || going || ms > 400) return;
+    if (this.skip-- > 0) return;
+    this.sum += ms;
+    if (++this.n < 90) return;
+    const avg = this.sum / this.n, pr = renderer.getPixelRatio();
+    this.n = this.sum = 0;
+    if (avg < 28) { if (slowPlaces().includes(world.id)) store.set("slow", slowPlaces().filter((p) => p !== world.id).join()); this.skip = 1e9; return; }
+    if (pr > 1) { renderer.setPixelRatio(Math.max(1, pr * 0.75)); resize(); this.skip = 10; }
+    else { if (avg > 34 && !slowPlaces().includes(world.id)) store.set("slow", [...slowPlaces(), world.id].join()); this.skip = 1e9; }
+  },
+};
+
+const placesEl = $("places"), placeBtn = $("placeBtn");
+for (const p of PLACES) {
+  const b = document.createElement("button");
+  b.className = "pv-place"; b.dataset.place = p.id; b.type = "button"; b.setAttribute("role", "option");
+  b.innerHTML = `<img src="places/${p.id}.webp" alt="" width="320" height="200" /><span>${p.name}</span>`;
+  b.addEventListener("click", () => { goTo(p.id); openPlaces(false); });
+  placesEl.appendChild(b);
+}
+function openPlaces(on = placesEl.hidden) { placesEl.hidden = !on; placeBtn.setAttribute("aria-expanded", on); }
+placeBtn.addEventListener("click", () => openPlaces());
+addEventListener("pointerdown", (e) => { // a click elsewhere only closes it: it doesn't grab the mouse too
+  if (placesEl.hidden || e.target.closest?.("#places, #placeBtn")) return;
+  openPlaces(false); e.stopPropagation();
 }, true);
-if (isBg) { document.body.classList.add("pv-background"); resize(); }
-resetPlayer();
+addEventListener("keydown", (e) => { if (e.key === "Escape" && !placesEl.hidden) { openPlaces(false); placeBtn.focus(); } });
+function syncPlaces() {
+  const p = PLACES.find((q) => q.id === (going ?? world.id));
+  $("placePic").src = `places/${p.id}.webp`; $("placeName").textContent = p.name;
+  placeBtn.classList.toggle("is-loading", !!going);
+  for (const b of placesEl.children) { b.classList.toggle("is-on", b.dataset.place === p.id); b.setAttribute("aria-selected", b.dataset.place === p.id); }
+}
+
+// on small screens the sliders, the caption and the side view fold away behind this
+$("more").addEventListener("click", () => {
+  const on = panelEl.classList.toggle("is-open");
+  $("more").setAttribute("aria-expanded", on);
+});
+
+if (isBg) document.body.classList.add("pv-background");
+enter(await ready(first));
+resize();
 applyLens(false);
 syncPanel();
 updateModeButton();
 updateHint();
-requestAnimationFrame(frame);
+requestAnimationFrame((t) => { last = t; frame(t); document.body.classList.add("pv-ready"); });
 
 // for testing from the console / automation
-window.pv = { state, player, setMode, applyLens, syncPanel, setSensorSpread, renderer, scene, camera };
+window.pv = { state, player, setMode, applyLens, syncPanel, setSensorSpread, renderer, scene, camera, goTo, get place() { return world.id; }, get going() { return going; }, get world() { return world; } };

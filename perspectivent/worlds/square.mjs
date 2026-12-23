@@ -1,6 +1,6 @@
 // An Italian square in late afternoon: a checkered pavement, a long arcade, an avenue of stone
 // balls and a round domed temple, the kind of place perspective drawing was invented on.
-import { NOISE, kit } from "./kit.mjs";
+import { NOISE, FLAT, kit } from "./kit.mjs";
 
 export const fogColor = 0xe9d3a4;
 export const hemi = [0xbfe0dc, 0xb98a58, 1.55];
@@ -56,7 +56,7 @@ vec3 wGround(vec2 p) {
   vec3 field = mix(L3(196.0,164.0,96.0), L3(140.0,140.0,78.0), smoothstep(0.35, 0.65, wfbm(p * 0.012)));
   return mix(c, field, out1);
 }
-`;
+` + FLAT;
 
 const STONE = /* glsl */`
   float up = step(0.7, abs(n.y));
