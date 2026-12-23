@@ -312,14 +312,24 @@ export class World {
     const add = (geo, to = turned) => { const m = new THREE.Mesh(geo, mat); m.castShadow = look !== "faint"; m.receiveShadow = true; to.add(m); return m; };
     add(shape(p.kind + (open ? open.map(Number).join("") : ""), () => SHAPES[p.kind](open)));
     if (p.kind === "lever" || p.kind === "gate") {
-      o.plate = new THREE.Group();
-      o.plate.position.y = 0.32;
-      add(shape(p.kind + "-plate", plateGeo(p.kind === "lever" ? "#ffd9c9" : "#cfe0ff")), o.plate);
-      turned.add(o.plate);
-      // the bit it's showing, turned to face whoever's looking
-      o.digit = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: see }));
-      o.digit.position.y = 0.034;
-      o.plate.add(o.digit);
+      const c = COLORS[p.kind], pale = p.kind === "lever" ? "#ffd9c9" : "#cfe0ff";
+      o.bits = [];
+      // a number painted on a board. `side` is which way it leans when it's showing.
+      const number = (side, to, x, w) => {
+        const bit = (side > 0 ? p.dir : (p.dir + 2) % 4) >= 2 ? 1 : 0;
+        const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: words(String(bit), { color: bit ? "#201400" : "#59606e", bg: bit ? "#ffcf3f" : "#f1f3f7", size: 160, fill: 1.02 }), transparent: true, depthWrite: false, opacity: see }));
+        f.position.set(x, 0.032, 0); f.userData.w = w; to.add(f); o.bits.push(f);
+      };
+      const r = new THREE.Group(); r.position.y = 0.235; turned.add(r);
+      add(shape(p.kind + "-page", () => [box(0, -0.028, -0.3, 0.46, 0.028, 0.3, pale), box(-0.045, -0.045, -0.47, 0.045, 0.045, 0.47, "#4a4038")]), r);
+      const under = new THREE.Group(); under.rotation.z = Math.PI; r.add(under);
+      number(-1, r, 0.245, 0.41); number(1, under, -0.245, 0.41);
+      // the plate a marble presses on its way out, on both sides. A gate has none: marbles can't flip it.
+      const tread = p.kind === "gate" ? [] : [1, -1].map((s) => add(shape("lever-tread" + s, () => [box(s > 0 ? 0.13 : -0.45, 0, -0.29, s > 0 ? 0.45 : -0.13, 0.05, 0.29, "#ffb39d")])));
+      o.pose = (lean, press) => {
+        r.rotation.z = Math.PI / 2 + lean * (Math.PI / 2 - 0.05);
+        tread.forEach((m, k) => { const s = k ? -1 : 1; m.position.y = 0.155 + 0.05 * Math.max(0, lean * s) - (press === s ? 0.05 : 0) * 0.9; });
+      };
     }
     if (p.kind === "pad") {
       o.spring = add(shape("pad-plate", () => [box(-0.4, 0, -0.4, 0.4, 0.07, 0.4, "#7fe3ab"), box(-0.22, 0.07, -0.22, 0.22, 0.085, 0.22, "#2f8f5c")]));
@@ -367,15 +377,11 @@ export class World {
     const passed = new Set(sim.passed.map((p) => p.id));
     for (const [id, o] of this.parts) {
       const p = o.part;
-      if (o.plate) {
+      if (o.pose) {
         const now = sim.flipped.has(id) ? -1 : 1, was = sim.wasFlipped.has(id) ? -1 : 1;
-        const lean = was + (now - was) * smooth(0.4, 0.85, t);
-        o.plate.rotation.z = -lean * 0.2;
-        const dir = lean >= 0 ? p.dir : (p.dir + 2) % 4, bit = dir >= 2 ? 1 : 0;
-        if (o.bit !== bit) { o.bit = bit; o.digit.material.map = words(String(bit), { color: bit ? "#201400" : "#6d7482", bg: bit ? "#ffcf3f" : "#e9ebf0", size: 160, fill: 1.02 }); o.digit.material.needsUpdate = true; }
-        o.digit.rotation.y = (quarter * Math.PI) / 2 + (p.dir * Math.PI) / 2;
-        // the plate is longer the way it tips; stretch the digit along it, since it's seen at a slant
-        o.digit.scale.z = (quarter + p.dir) % 2 ? 1.3 : 1;
+        o.pose(was + (now - was) * smooth(0.5, 0.88, t), passed.has(id) && t > 0.12 && t < 0.6 ? was : 0);
+        // the numbers turn to face whoever's looking
+        for (const f of o.bits) { const across = (quarter + p.dir) % 2; f.rotation.y = ((quarter + p.dir) * Math.PI) / 2; f.scale.set(across ? 0.42 : f.userData.w, 1, across ? f.userData.w : 0.42); }
       }
       if (o.spring) o.spring.position.y = 0.2 + (passed.has(id) ? 0.22 * beat : 0);
       if (o.flap) o.flap.position.y = 0.3 - (passed.has(id) ? 0.18 * beat : 0);

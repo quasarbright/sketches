@@ -1042,5 +1042,7 @@ window.marble = {
   get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
   rig, renderer, world, screen, gizmo, EXAMPLES,
-  freeze(on) { playing = !on; }, showing: () => shown,
+  freeze(on) { playing = !on; },
+  // for making clips: move on by `beats` and draw it right away
+  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); renderer.render(world.scene, rig.camera); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
 };

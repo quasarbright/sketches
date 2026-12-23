@@ -1,6 +1,8 @@
 // Where marbles are between beats. The machine only knows cells; this turns each move into a smooth
 // path that stays out of the walls. No drawing here, so it can be tested on its own.
 
+import { DIRS } from "./engine.js";
+
 export const RADIUS = 0.22;
 const REST = { ramp: 0.98, lever: 0.52, gate: 0.52, pad: 0.5 };
 const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
@@ -83,6 +85,15 @@ export function throwPath(design, pad) {
 export const throwHits = (design, pad) => (throwPath(design, pad), throws.get(design).get(pad.id).hits);
 export const arc = (design, pad, u) => along(throwPath(design, pad), u);
 
+// a lever or a gate holds a marble a little to the side it's about to leave by
+const ASIDE = 0.13;
+function aside(d, cell, flipped, q) {
+  const p = d.at(...cell);
+  if (p?.kind !== "lever" && p?.kind !== "gate") return;
+  const [x, z] = DIRS[p.dir], s = flipped.has(p.id) ? -ASIDE : ASIDE;
+  q[0] += x * s; q[2] += z * s;
+}
+
 // where a marble is, `t` of the way through the beat that was just stepped
 export function marbleAt(sim, m, t) {
   const d = sim.design, kindAt = (c) => d.at(...c)?.kind, s = m.seg;
@@ -94,8 +105,14 @@ export function marbleAt(sim, m, t) {
     return arc(d, { id: pad?.id ?? 0, x, y, z, tx: f.to[0] - x, ty: f.to[1] - y, tz: f.to[2] - z }, u);
   }
   const a = center(s.from, kindAt(s.from));
-  if (s.kind !== "roll") return a;
-  const b = center(s.to, kindAt(s.to)), move = s.to.map((v, i) => v - s.from[i]);
+  if (s.kind !== "roll") {
+    const b = [...a];
+    aside(d, s.from, sim.wasFlipped, a); aside(d, s.from, sim.flipped, b);
+    return a.map((v, i) => v + (b[i] - v) * t * t * (3 - 2 * t));
+  }
+  const b = center(s.to, kindAt(s.to));
+  aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
+  const move = s.to.map((v, i) => v - s.from[i]);
   const to = s.to[1] < 0 ? [s.to[0], s.to[1] - 1, s.to[2]] : sim.next(...s.to);
   const next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
   const from = through(kindAt(s.from), m.came, move), into = through(kindAt(s.to), move, next);
