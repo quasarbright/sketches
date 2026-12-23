@@ -45,13 +45,12 @@ mike-footer { z-index: 30; }
 }
 /* on a computer: no movement buttons, undo and restart in one row, the rest is board */
 body:not(.touch) .tc-pad { display: none; }
-body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto 1fr; gap: 26px; }
-.tc-keys { grid-column: 1; justify-self: end; } body:not(.touch) :is(#watch, .tc-acts) { grid-row: 1; } body:not(.touch) #watch { grid-column: 2; } body:not(.touch) .tc-acts { grid-column: 3; }
+body:not(.touch) .tc-bar { display: grid; grid-template-columns: 1fr auto; gap: 40px; }
+.tc-keys { grid-column: 1; justify-self: start; } body:not(.touch) .tc-acts { grid-row: 1; grid-column: 2; }
 .tc-keys kbd, .tc-acts kbd { font-family: var(--font-display); color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); border-color: color-mix(in srgb, var(--text) 45%, transparent); }
-.tc-clock { display: none; } /* the pocketwatch has the turn */
+body.look-lab .tc-clock { display: none; } /* the screen on the wall has the turn */
 body:not(.touch) .tc-acts { display: flex; gap: 6px; }
-.tc-head-text { padding-top: 9px; } .tc-acts .btn { text-transform: capitalize; }
-@media (max-width: 700px) { .tc-head-text { padding-top: 11px; } }
+.tc-title { line-height: 44px; } .tc-hint { margin-top: -9px; } .tc-acts .btn { text-transform: capitalize; }
 .tc-head, .tc-bar, #timeline-wrap { position: relative; z-index: 2; } .tc-card { z-index: 5; }
 body.touch .tc-bar .tc-pad .btn { background: color-mix(in srgb, var(--text) 13%, transparent); border-color: transparent; color: var(--text); text-shadow: none; }
 body.touch .tc-bar .btn { text-shadow: none; }
@@ -59,8 +58,4 @@ body.touch .tc-bar .btn { text-shadow: none; }
 @media (max-width: 700px) { body.on-title #stage { padding-top: 70px; } }
 #timeline-wrap { max-width: 760px; }
 mike-footer { color: var(--muted) !important; opacity: 1 !important; text-shadow: none !important; }
-/* the pocketwatch, at the bottom middle */
-#watch { width: 66px; height: 82.5px; flex: none; }
 .tc-acts { align-items: center; }
-body.look-garden #watch, body.look-house #watch { display: none; }
-@media (max-width: 700px) { #watch { width: 54px; height: 67.5px; } }
