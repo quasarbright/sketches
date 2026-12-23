@@ -54,7 +54,7 @@ $("first").addEventListener("click", () => show(true));
 $("pauseBtn").addEventListener("click", () => setPaused(!paused));
 $("againBtn").addEventListener("click", begin);
 $("newBtn").addEventListener("click", begin);
-$("backBtn").addEventListener("click", () => { location.href = "../"; });
+for (const id of ["backBtn", "overMenuBtn"]) $(id).addEventListener("click", () => { location.href = "../"; });
 // a button you clicked doesn't keep the Space key to itself
 for (const b of document.querySelectorAll("button")) b.addEventListener("click", (e) => { if (e.detail) b.blur(); });
 $("speed").addEventListener("pointerup", () => $("speed").blur());

@@ -5,12 +5,13 @@ import { DIRS, SOLID } from "./engine.js";
 import { R as RADIUS } from "./lawn.js";
 
 export { RADIUS };
-const REST = { ramp: 0.98, lever: 0.41, gate: 0.41, pad: 0.5 };
+const REST = { ramp: 0.98, lever: 0.41, gate: 0.41, pad: 0.5, wall: 1 + RADIUS, bumper: 1 + RADIUS, lamp: 0.95 + RADIUS, switch: 0.4 + RADIUS };
 export const restY = (kind) => REST[kind] ?? 0.18 + RADIUS;
 const isFall = (m) => m && !m[0] && !m[2];
 
 // Velocities (in cells per beat) at a part or in the open, rolling in by the move `a` and out by `b`.
 function through(kind, a, b) {
+  if (kind === "lift") return { arrive: [0, 0, 0], leave: b ? b.map((n) => n * 0.4) : [0, 0, 0] };   // it sits still in a cup
   if (kind === "lever") return { arrive: [0, 0, 0], leave: [0, 0, 0] };   // it stops on the plate
   if (a && isFall(a)) return { leave: b ? [b[0] * 0.5, kind === "ramp" ? -0.5 : 0, b[2] * 0.5] : [0, 0, 0], hit: true };
   if (!SOLID.has(kind)) return { arrive: kind === "grass" && a ? [a[0], 0, a[2]] : [0, -1, 0], leave: b ?? [0, 0, 0] };   // leaving one: the part was taken away mid-roll
@@ -33,9 +34,9 @@ const center = ([x, y, z], kind, low = 0) => [x + 0.5, y + restY(kind) - (SOLID.
 // takes a whole number of beats, and the longer it takes, the higher it goes. Into a part with walls
 // it's aimed at the top of the opening, and the marble drops straight in from there. It's thrown as
 // high as it takes to clear those walls and whatever is in between.
-const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, lever: 0.72, gate: 0.72 };
-const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, lever: 0.62, gate: 0.62, ramp: 1, pad: 0.32 };
-const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, lever: 0.33, gate: 0.33 };
+const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, plate: 0.72, stopper: 0.72, lever: 0.72, gate: 0.72 };
+const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, pad: 0.32 };
+const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, plate: 0.33, stopper: 0.33, lever: 0.33, gate: 0.33 };
 function path(from, to, kind, beats) {
   const a = center(from, "pad"), b = center(to, kind, to[1] ? 0 : 0.18), v = (b[1] - a[1]) / beats + beats;
   const up = MOUTH[kind] === undefined ? 0 : to[1] + MOUTH[kind] - a[1], under = v * v - 4 * up;
@@ -154,8 +155,9 @@ export function marbleAt(sim, m, t) {
   }
   if (s.kind !== "roll") {
     const b = spot(s.from, s.end, s.off);
+    if (s.bump && !s.off) return a.map((v, i) => v + s.bump[i] * 0.28 * (1 - Math.abs(2 * t - 1)));   // against a bumper and back
     if (s.off && !s.was && m.came) {   // it was rolling, and it stops when it touches
-      const to = sim.next(...s.from, m.via), v = through(kindAt(s.from), m.came, Array.isArray(to) ? to.map((n, i) => n - s.from[i]) : null).leave;
+      const to = sim.next(...s.from, m.via, m.back), v = through(kindAt(s.from), m.came, Array.isArray(to) ? to.map((n, i) => n - s.from[i]) : null).leave;
       return a.map((n, i) => hermite(n, v[i], b[i], 0, t));
     }
     aside(d, s.from, sim.wasFlipped, a); aside(d, s.from, sim.flipped, b);
@@ -163,10 +165,11 @@ export function marbleAt(sim, m, t) {
     if (gate) p[1] += rock(Math.hypot(p[0] - s.from[0] - 0.5, p[2] - s.from[2] - 0.5));
     return p;
   }
+  if (s.to[1] > s.from[1]) return [a[0], a[1] + t, a[2]];   // in a cup, going up
   const b = spot(s.to, s.end, s.off);
   aside(d, s.from, sim.wasFlipped, a); aside(d, s.to, sim.flipped, b);
   const move = s.to.map((v, i) => v - s.from[i]), open = !SOLID.has(kindAt(s.to));
-  const to = open ? null : sim.next(...s.to, m.via), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
+  const to = open ? null : sim.next(...s.to, m.via, m.back), next = Array.isArray(to) ? to.map((v, i) => v - s.to[i]) : null;
   const from = through(kindAt(s.from), s.was ? null : m.came, move), into = s.off ? { arrive: [0, 0, 0] } : through(open && s.to[1] === 0 ? "grass" : kindAt(s.to), move, next);
   // on a lever it waits for the flap to come up and shove it
   const wait = kindAt(s.from) === "lever" ? WAIT : 0;

@@ -97,7 +97,8 @@ export class Lawn {
       } else { dx /= d; dz /= d; }
       b.x += dx * (R - d); b.z += dz * (R - d);
       const v = b.vx * dx + b.vz * dz;
-      if (v < 0) { b.vx -= 1.7 * v * dx; b.vz -= 1.7 * v * dz; if (v < -0.12) this.clacks++; }
+      if (v < 0) { const k = p.kind === "bumper" ? 2 : 1; b.vx -= k * v * dx; b.vz -= k * v * dz;   // only a bumper sends it back
+        if (v < -0.12) this.clacks++; }
     }
   }
 }

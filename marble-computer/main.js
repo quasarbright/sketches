@@ -3,9 +3,9 @@ import { Design, Sim, KINDS, EAST, opposite } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
-import { PARTS, PART } from "./parts.js";
+import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
-import { beatSounds, isMuted, setMuted } from "./sound.js";
+import { beatSounds, sound, isMuted, setMuted } from "./sound.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
 const $ = (s) => document.querySelector(s);
@@ -108,7 +108,7 @@ function resize() {
 const EMPTY = { min: [-4, 0, -3], max: [4, 2, 3] };
 let glide = null;
 let trackpad = (store.get("trackpad") ?? (mac ? "1" : "0")) === "1";   // which one the hint talks about; the first scroll settles it
-const looking = () => (trackpad ? `Two fingers look around, a pinch zooms, ${K("W")} ${K("A")} ${K("S")} ${K("D")} fly.` : `Right-drag to look around, scroll to zoom, ${K("W")} ${K("A")} ${K("S")} ${K("D")} fly.`);
+const looking = () => (trackpad ? "Two fingers turn, a two-finger double tap centers, a pinch zooms, " : "Right-drag turns, double right-click centers, scroll zooms, ") + `${K("W")} ${K("A")} ${K("S")} ${K("D")} fly.`;
 // far enough to see the whole machine small, and no farther
 function farthest() { const b = design.bounds() ?? EMPTY; return Math.max(60, 7 * Math.hypot(...b.max.map((v, i) => v + 1 - b.min[i]))); }
 // move the camera there instead of jumping
@@ -311,6 +311,7 @@ function startSelect(e) {
       if (!moved) {
         region = null;
         const id = h.part?.id;
+        if (h.part?.kind === "switch" && !add && !sub) { press(id); selected = new Set(); refresh(); return inspect(); }
         if (add || sub) { if (id) { selected = new Set(selected); if (!selected.delete(id) && add) selected.add(id); } }
         else selected = new Set(id ? [id] : []);
       } else if (!selected.size) region = null;
@@ -707,11 +708,19 @@ function escape() {
   if (tool !== "select") return setTool("select");
   selected = new Set(); region = null; refresh(); inspect();
 }
+// throw a switch. If everything had come to rest, it happens right now and not at the end of a beat.
+function press(id) {
+  if (sim.done) t = 1;
+  sim.press(id); sound("switch"); dirty = true;
+  if (!playing) toast("Paused. Its cord waits until you press play");
+}
+// a machine with switches is never over: it waits for the next one
+const ended = () => { if (!sim.done) return false; for (const p of design.parts.values()) if (p.kind === "switch") return false; return true; };
 function flip(id) {
   const d = E.clone(design), p = d.parts.get(id);
   p.dir = opposite(p.dir);
-  // a finished machine still shows its answer; changing a starting bit takes it back to the start
-  if (sim.done) { sim.reset(); t = 1; playing = false; toast("Back at the start"); }
+  // a finished machine still shows its answer; changing the start takes it back to the start
+  if (ended()) { sim.reset(); t = 1; playing = false; toast("Back at the start"); }
   commit(d);
 }
 function setProps(id, props) { const d = E.clone(design); Object.assign(d.parts.get(id), props); commit(d); }
@@ -765,7 +774,7 @@ function showButtons() {
   hint();
 }
 function showPlay() {
-  const b = $('[data-act="play"]'), over = sim.done, on = playing && !over;
+  const b = $('[data-act="play"]'), over = ended(), on = playing && !over;
   if (b.dataset.on === String(on)) return;
   b.dataset.on = on; b.innerHTML = ICON[on ? "pause" : "play"]; b.setAttribute("aria-label", on ? "Pause" : "Play");
   b.dataset.tooltip = `${on ? "Pause" : "Play"} (Space)`;
@@ -779,14 +788,14 @@ function hint() {
   else if (drag?.shifting) s = `Hold ${K(mac ? "⌥" : "Alt")} to leave a copy behind. ${K("Esc")} puts it back.`;
   else if (pasting) s = `Click to place it, as many times as you like. ${K("R")} turns, ${K("M")} mirrors, ${K("Esc")} finishes.`;
   else if (tool === "place") s = `${PART[kind].does}<br>${KINDS[kind].turns ? `${K("R")} turns. ` : ""}${K("Shift")} keeps a stroke straight. ${K(CMD.trim())} replaces the part you point at. ${K(mac ? "⌥" : "Alt")} click picks up its kind.`;
-  else if (tool === "cord") s = `Drag from one part to another to tie them together. Do it again to untie them.<br>When a marble pulls the cord, levers and gates on it flip, sources drop a marble, and tallies go to 0.`;
+  else if (tool === "cord") s = `Drag from one part to another to tie them together. Do it again to untie them.<br>When a marble or a switch pulls the cord, levers, gates and lamps on it flip, sources drop a marble, and stoppers let one go.`;
   else if (tool === "erase") s = "Click or drag over parts and cords to remove them.";
   else if (covering().length) s = `This covers ${count(covering().length)}. Move it off and they come back; leave it here and they're replaced.`;
   else if (selected.size) s = `Drag it, or pull an arrow. Arrow keys nudge it too, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.${region ? " The white dots resize the box." : ""}<br>${K("R")} turns, ${K("M")} mirrors, ${K(CMD + "D")} duplicates, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.`;
   else {
     const x = EXAMPLES.find((q) => q.id === about);
     s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("]")} raises the grid), then drag track under it.<br>`
-      : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 ? `Finished. ${K("Space")} runs it again. ` : "Drag to select, or pick a part to build with. "}`;
+      : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 && ended() ? `Finished. ${K("Space")} runs it again. ` : "Drag to select. "}`;
     s += looking();
   }
   const el = $("#hint");
@@ -802,14 +811,15 @@ function inspect() {
   const typing = el.contains(document.activeElement) && document.activeElement.tagName === "INPUT" && el.dataset.for === String(p?.id);
   if (typing) return;   // don't rebuild the box out from under the keyboard
   let s = p ? `<h2><img src="${thumbs[p.kind]}" alt="">${PART[p.kind].name}</h2><p>${PART[p.kind].does}</p>` : `<h2>${count(selected.size)}</h2>`;
-  if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field"><span>Starts at<em></em></span><div class="mc-seg">${[0, 1].map((b) => `<button data-bit="${b}" class="${(p.dir >= 2 ? 1 : 0) === b ? "is-active" : ""}">${b}</button>`).join("")}</div></div>`;
+  if (p?.kind === "lever" || p?.kind === "gate") s += `<div class="mc-field"><span>Way it leans</span><div class="mc-seg"><button data-act="flip" data-tooltip="Lean the other way (double-click it)">Flip</button></div></div>`;
+  if (p?.kind === "lamp") s += `<div class="mc-field"><span>Starts</span><div class="mc-seg">${[["", "Off"], ["1", "On"]].map(([k, n]) => `<button data-lit="${k}" class="${!!p.on === !!k ? "is-active" : ""}">${n}</button>`).join("")}</div></div>`;
   if (p?.kind === "source") {
     const mode = typeof p.every === "number" ? "every" : p.every;
     s += `<div class="mc-field"><span>Drops a marble</span><div class="mc-seg">${[["once", "Once"], ["every", "Repeat"], ["cord", "On cord"]].map(([k, n]) => `<button data-mode="${k}" class="${mode === k ? "is-active" : ""}">${n}</button>`).join("")}</div>`;
     if (mode === "every") s += `<div class="mc-step">Every ${ico("less", "minus", "Fewer", "")}<b>${p.every}</b>${ico("more", "plus", "More", "")} beats</div>`;
     s += `</div>`;
     if (mode === "once") s += `<p>One marble at the start. A cord drops more.</p>`;
-    if (mode === "cord") s += `<p>Only when a marble pulls its cord.</p>`;
+    if (mode === "cord") s += `<p>Only when its cord is pulled, by a marble or a switch.</p>`;
   }
   if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
@@ -840,9 +850,9 @@ const ACT = {
   mute: () => { setMuted(!isMuted()); showMute(); },
   levelup: () => setLevel(level === null ? lastLevel ?? 1 : level + 1),
   leveldown: () => setLevel(level === null ? lastLevel ?? topLevel() : level - 1),
+  flip: () => flip([...selected][0]),
   levelall: () => setLevel(null),
-  play: () => { if (sim.done) { restart(); playing = true; } else playing = !playing; dirty = true; },
-  step: () => { if (sim.done) restart(); playing = false; stepping = true; },
+  play: () => { if (ended()) { restart(); playing = true; } else playing = !playing; dirty = true; },
   slower: () => setSpeed(speed / 2), faster: () => setSpeed(speed * 2),
   restart: () => restart(),
   reset: () => { selected = new Set(); region = null; pasting = null; commit(Design.from(JSON.parse(original(doc)))); restart(); glideTo(() => fit()); },
@@ -858,7 +868,7 @@ function bump(n) {
 }
 function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
 function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
-function restart() { if (sim.done) playing = true; sim.reset(); sim.step(); t = 0; dirty = true; }
+function restart() { if (ended()) playing = true; sim.reset(); sim.step(); t = 0; dirty = true; }
 
 const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
@@ -873,7 +883,7 @@ canvas.addEventListener("pointerdown", (e) => {
   document.activeElement?.blur?.();
   track(e); mouse.over = true;
   canvas.setPointerCapture(e.pointerId);
-  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; grabbed = null; grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); canvas.style.cursor = "grabbing"; return; }
+  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey, right: e.button === 2 || (mac && e.ctrlKey), x: e.clientX, y: e.clientY, at: e.timeStamp }; grabbed = null; grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); canvas.style.cursor = "grabbing"; return; }
   if (e.button || drag) return;
   if (pasting) {
     const h = hit(e = point(e));
@@ -886,28 +896,51 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 const shownNow = () => { dirty = true; };
 canvas.addEventListener("pointermove", (e) => {
-  const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
-  track(e); mouse.over = true; dirty = true;
-  if (look) { if (!grabbed) grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); return look.pan ? pan(dx, dy) : orbit(dx, dy); }
+  const held = locked(), dx = held ? e.movementX : e.clientX - mouse.x, dy = held ? e.movementY : e.clientY - mouse.y;
+  if (held) Object.assign(mouse, { shift: e.shiftKey, alt: e.altKey }); else track(e);
+  mouse.over = true; dirty = true;
+  if (look) {
+    if (!look.moved) {
+      if (Math.hypot(e.clientX - look.x, e.clientY - look.y) < 4) return;
+      look.moved = true; stay();
+    }
+    if (!grabbed) grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); return look.pan ? pan(dx, dy) : orbit(dx, dy);
+  }
   if (drag) drag.move(point(e)); else hoverSoon = true;
 });
-let hoverSoon = false;
+let hoverSoon = false, lastRight = null;
+// While you drag the camera around, the cursor is held where it was, so it never runs into the edge of
+// the screen. If the browser won't do that, the drag works anyway.
+const locked = () => document.pointerLockElement === canvas;
+function stay() { try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch { /* it moves, then */ } }
+function free() { if (locked()) document.exitPointerLock(); }
+document.addEventListener("pointerlockchange", () => { if (locked() && !look) free(); });   // let go before it was held
 const release = (e) => {
-  if (look) { look = grabbed = null; hoverSoon = true; return; }
+  if (look) {
+    const l = look; look = grabbed = null; hoverSoon = true; free();
+    if (!l.right || l.moved) lastRight = null;
+    else if (lastRight && e.timeStamp - lastRight.at < 500 && Math.hypot(l.x - lastRight.x, l.y - lastRight.y) < 10) { lastRight = null; centerOn({ x: l.x, y: l.y }); }
+    else lastRight = { x: l.x, y: l.y, at: e.timeStamp };
+    return;
+  }
   if (!drag || e.button) return;
   const d = drag; d.up(point(e)); if (drag === d) drag = null;
   hint(); refresh(); hoverSoon = true;
 };
 canvas.addEventListener("pointerup", release);
-canvas.addEventListener("pointercancel", () => { look = null; if (drag) cancelDrag(); });
+canvas.addEventListener("pointercancel", () => { look = null; free(); if (drag) cancelDrag(); });
 canvas.addEventListener("pointerleave", () => { if (!drag && !look) { mouse.over = false; hoverSoon = true; } });
-// a double-click changes a bit, or brings anything else to the middle
+// a double right-click brings what's under it to the middle, whatever tool is out. So does a double-click
+// when you're not building, except that it flips a lever or gate.
+function centerOn(at) {
+  const p = see(at)?.part, { o, v } = ray(at), g = p ? null : E.onLevel(o, v, 0, 0);
+  if (p) center(new THREE.Vector3(p.x + 0.5, p.y + 0.4, p.z + 0.5));
+  else if (g && g.t < farthest() * 2) center(new THREE.Vector3(g.x, 0, g.z));
+}
 canvas.addEventListener("dblclick", (e) => {
   if (tool !== "select" && tool !== "frame") return;
-  const at = point(e), p = see(at)?.part, { o, v } = ray(at), g = p ? null : E.onLevel(o, v, 0, 0);
-  if (p?.kind === "lever" || p?.kind === "gate") flip(p.id);
-  else if (p) center(new THREE.Vector3(p.x + 0.5, p.y + 0.4, p.z + 0.5));
-  else if (g && g.t < farthest() * 2) center(new THREE.Vector3(g.x, 0, g.z));
+  const at = point(e), p = see(at)?.part;
+  if (p?.kind === "lever" || p?.kind === "gate") flip(p.id); else if (p?.kind !== "switch") centerOn(at);
 });
 // a mouse wheel zooms. On a trackpad two fingers look around, with shift they pan, and a pinch zooms.
 canvas.addEventListener("wheel", (e) => {
@@ -935,7 +968,7 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.tool) setTool(b.dataset.tool);
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
-  else if (b.dataset.bit) { const id = [...selected][0], p = design.parts.get(id); if ((p.dir >= 2 ? 1 : 0) !== +b.dataset.bit) flip(id); }
+  else if (b.dataset.lit !== undefined) setProps([...selected][0], { on: !!b.dataset.lit });
   else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
   if (!b.closest(".cohesion-modal")) b.blur();
 });
@@ -995,16 +1028,17 @@ document.addEventListener("cohesion-modal-open", (e) => { if (e.detail.className
 document.addEventListener("cohesion-modal-close", (e) => { if (e.detail.className?.includes("cohesion-about")) stopDiagrams(); });
 
 // ---------- go ----------
+const show = () => world.render(renderer, rig.camera, rig.cell(canvas.height));
 function pictures() {
   const w = new World(renderer, { floor: false }), r = new Rig(26);
   renderer.setPixelRatio(1); renderer.setSize(120, 120, false); renderer.setClearColor(0, 0);
-  for (const { kind } of PARTS) {
+  for (const { kind } of ALL_PARTS) {
     const d = new Design();
     d.add(kind, 0, 0, 0, kind === "label" ? { text: "A" } : kind === "pad" ? { tx: 0, ty: 1, tz: 0 } : {});
     w.setDesign(d);
     if (kind === "pad") w.parts.get(1).group.children.find((c) => c.isLine).visible = false;
     r.camera.aspect = 1;
-    r.target.set(0.5, kind === "ramp" ? 0.55 : { source: 0.45, tally: 0.45, label: 0.42 }[kind] ?? 0.24, 0.5); r.dist = kind === "ramp" ? 4.6 : kind === "label" ? 2.8 : 3.9; r.yaw = -0.55; r.pitch = 0.55;
+    r.target.set(0.5, { ramp: 0.55, source: 0.45, tally: 0.45, label: 0.42, wall: 0.5, bumper: 0.5, lift: 0.5, lamp: 0.42, switch: 0.32 }[kind] ?? 0.24, 0.5); r.dist = { ramp: 4.6, label: 2.8, wall: 4.4, bumper: 4.4, lift: 4.4, switch: 3.4 }[kind] ?? 3.9; r.yaw = -0.55; r.pitch = 0.55;
     r.place();
     w.update(new Sim(d), 0, r.camera);
     renderer.render(w.scene, r.camera);
@@ -1045,14 +1079,13 @@ function frame(now) {
   if (!dirty) return;
   dirty = false;
   rig.place();
-  const em = $("#inspect em"), one = em && design.parts.get([...selected][0]);
-  if (one) em.textContent = sim.flipped.has(one.id) ? `, now at ${sim.bit(one)}` : "";
   world.update(sim, Math.min(t, 1), rig.camera, rig.dist);
-  renderer.render(world.scene, rig.camera);
+  show();
   drawOver(); showPlay();
+  if (world.easing) dirty = true;   // a switch is still moving
 }
 // stepping by hand: finish this beat, or start the next one if it's finished
-ACT.step = () => { if (sim.done) restart(); else if (!playing && t >= 1) { sim.step(); beatSounds(sim); t = 0; } playing = false; stepping = true; dirty = true; };
+ACT.step = () => { if (ended()) restart(); else if (sim.done) return; else if (!playing && t >= 1) { sim.step(); beatSounds(sim); t = 0; } playing = false; stepping = true; dirty = true; };
 
 await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
@@ -1088,5 +1121,5 @@ window.marble = {
   rig, renderer, world, screen, gizmo, EXAMPLES,
   freeze(on) { playing = !on; },
   // for making clips: move on by `beats` and draw it right away
-  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); renderer.render(world.scene, rig.camera); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
+  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); show(); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
 };

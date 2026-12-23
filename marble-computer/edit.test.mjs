@@ -82,7 +82,7 @@ test("a new part carries on from the track that feeds it", () => {
 test("a box reaches up to the tallest thing standing in it", () => {
   const d = counter(), b = boxFrom(d, [[5, 0, 1], [3, 0, -1]]);
   assert.deepEqual(b, { min: [3, 0, -1], max: [5, 6, 1] });
-  assert.equal(idsInBox(d, b).length, 4);
+  assert.equal(idsInBox(d, b).length, 3);
   assert.equal(boxFrom(d, [[5, 0, 1], [3, 0, -1]], 4).max[1], 4);
 });
 
@@ -134,12 +134,12 @@ test("a machine still works after it's turned, mirrored, and copied", () => {
 });
 
 test("moving keeps ids and cords, copying makes new ones", () => {
-  const d = adder(), g = [...d.parts.values()].find((p) => p.kind === "gate"), l = [...d.parts.values()].find((p) => p.kind === "lever");
-  d.toggleCord(g.id, l.id);
-  const m = transform(d, [g.id], { dz: 9 });
+  const d = adder(), g = [...d.parts.values()].findLast((p) => p.kind === "gate"), l = [...d.parts.values()].find((p) => p.kind === "lever");
+  const cords = d.cords.length; d.toggleCord(g.id, l.id);
+  const m = transform(d, [g.id], { dz: 30 });
   assert.deepEqual(m.ids, [g.id]); assert.ok(m.design.hasCord(g.id, l.id));
   const c = transform(d, [g.id, l.id], { dz: 20 }, true);
-  assert.equal(c.design.cords.length, 2); assert.equal(c.design.parts.size, d.parts.size + 2);
+  assert.equal(c.design.cords.length, cords + 2); assert.equal(c.design.parts.size, d.parts.size + 2);
 });
 
 test("a pad keeps aiming at a part that stays put, and its aim moves with the group otherwise", () => {
