@@ -7,9 +7,10 @@ const STEPS = 12, DT = 1 / STEPS;
 export const GRAVITY = 2;       // cells per beat, per beat; the same for falls, throws and bounces
 const DRAG = 0.075;            // how much speed the grass takes, in cells per beat, per beat
 const G = GRAVITY, BOUNCE = 0.3;
-const MOST = 40, AGES = 160;   // how many can lie around, and for how many beats, before the oldest fades
+const MOST = 40, AGES = 64;   // how many can lie around, and for how many beats, before the oldest fades
 export const FADE = 4;
 const HALF = 0.485;
+const SHOVE = 0.7;
 const DIRS = [[0, 1], [1, 0], [-1, 0], [0, -1]];
 
 export class Lawn {
@@ -105,7 +106,8 @@ export class Lawn {
       b.x += dx * (R - d); b.z += dz * (R - d);
       const v = b.vx * dx + b.vz * dz;
       if (v >= 0) continue;
-      const k = p.kind === "bumper" ? 2 : 1; b.vx -= k * v * dx; b.vz -= k * v * dz;   // only a pusher sends it back
+      const k = p.kind === "bumper" ? 2 : 1, off = k * v - (k === 2 ? Math.max(0, SHOVE + v) : 0);
+      b.vx -= off * dx; b.vz -= off * dz;   // only a pusher sends it back, and never slower than SHOVE
       if (k === 2) this.shove(design, p, dx, dz); else if (v < -0.12) this.clacks++;
     }
   }

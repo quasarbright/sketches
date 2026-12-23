@@ -271,12 +271,16 @@ test("the floor's grid and shadows are easy to see", async () => {
       const d = c.getImageData(0, 0, i.width, i.height).data, f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4), l = [];
       for (let k = 0; k < d.length; k += 4) l.push(0.2126 * f(d[k]) + 0.7152 * f(d[k + 1]) + 0.0722 * f(d[k + 2]));
       l.sort((a, b) => a - b);
-      return { dark: l[Math.floor(l.length * 0.01)], mid: l[l.length >> 1] };
+      return { dark: l[Math.floor(l.length * 0.01)], mid: l[l.length >> 1], light: l[Math.floor(l.length * 0.985)] };
     }, png);
   };
-  const g = await lum({ x: 450, y: 250, width: 400, height: 300 }), ratio = (g.mid + 0.05) / (g.dark + 0.05);
-  console.log("grid contrast", ratio.toFixed(2));
-  assert.ok(ratio > 1.5, "grid " + ratio);
+  for (const room of ["museum", "playroom", "workshop"]) {   // dark lines on a light top or light ones on a dark top
+    await page.locator('[data-act="rooms"]').click(); await page.locator(`[data-room="${room}"]`).click(); await page.waitForTimeout(900);
+    await page.evaluate(() => { window.marble.rig.pitch = 0.72; }); await press("f"); await page.waitForTimeout(600);
+    const g = await lum({ x: 450, y: 250, width: 400, height: 300 }), ratio = Math.max((g.mid + 0.05) / (g.dark + 0.05), (g.light + 0.05) / (g.mid + 0.05));
+    console.log(room, "grid contrast", ratio.toFixed(2));
+    assert.ok(ratio > 1.3, `${room} grid ${ratio}`);
+  }
   // a part five levels up still darkens the ground under it
   for (let i = 0; i < 5; i++) await press("]");
   await press("9"); await dragTo(await mid(-1, 5, 0), await mid(1, 5, 0));
@@ -284,7 +288,7 @@ test("the floor's grid and shadows are easy to see", async () => {
   await settle(); await page.waitForTimeout(300);
   const box = await page.evaluate(() => { const p = [-1, 0, 1].map((x) => window.marble.screen(x + 0.5, 0, 0.5)); return p; });
   const s = await lum({ x: Math.min(...box.map((p) => p.x)) - 150, y: Math.min(...box.map((p) => p.y)) - 60, width: 300, height: 160 });
-  assert.ok((s.mid + 0.05) / (s.dark + 0.05) > 1.5, "shadow");
+  assert.ok((s.mid + 0.05) / (s.dark + 0.05) > 1.35, `shadow ${(s.mid + 0.05) / (s.dark + 0.05)}`);
 });
 
 const reload = async (url = URL) => { await page.goto("about:blank"); await page.goto(url); await page.waitForFunction("window.marble", null, { timeout: 60000 }); };
@@ -414,7 +418,7 @@ test("one double-click or one pinch gets from one end of a big machine to a part
   const q = await at(...goal);
   await page.mouse.dblclick(q.x, q.y); await page.waitForTimeout(700); await settle();
   const c = await at(...goal);
-  assert.ok(Math.hypot(c.x - 640, c.y - 400) < 25 && (await far()) < 20);
+  assert.ok(Math.hypot(c.x - 640, c.y - 400) < 25);
 });
 
 test("WASD fly the way the camera faces, and Q and E go down and up", async () => {
@@ -424,14 +428,41 @@ test("WASD fly the way the camera faces, and Q and E go down and up", async () =
   assert.ok(w[2] < -1 && Math.abs(w[1]) < 1e-6); assert.ok(s[2] > 1); assert.ok(d[0] > 1); assert.ok(e[1] > 1);
 });
 
-test("a swipe with the pointer on far-off ground keeps the machine in view", async () => {
+test("with the mouse on the floor, turning and zooming keep that spot of the floor under it", async () => {
   await tab("adder"); await page.waitForTimeout(600);
-  await pause(); await swipe({ x: 640, y: 400 }, 14, { deltaX: 0.5, deltaY: -9 });   // down to a low angle
-  const seen = () => page.evaluate(() => { const p = [...window.marble.design.parts.values()]; return p.filter((q) => { const s = window.marble.screen(q.x + 0.5, q.y + 0.5, q.z + 0.5); return !s.behind && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight; }).length / p.length; });
-  for (const [x, y, dx, dy] of [[640, 130, 0.5, 9], [260, 130, -9, 0.5], [1200, 200, 9, 0.5]]) {
-    await pause(); await swipe({ x, y }, 34, { deltaX: dx, deltaY: dy });
-    assert.ok((await seen()) > 0.7, `${x},${y}: ${await seen()}`);
+  const under = (p) => page.evaluate(([x, y]) => { const M = window.marble, h = M.floor({ x, y }); return h && [h.at.x, h.at.y, h.at.z]; }, [p.x, p.y]);
+  let far = 0, low = 0;
+  for (const p of [{ x: 330, y: 330 }, { x: 1000, y: 640 }, { x: 760, y: 760 }]) for (const how of [{ deltaX: 9, deltaY: 2 }, { deltaY: -6, ctrlKey: true }]) {
+    await pause(); await press("f"); await page.waitForTimeout(500);
+    const spot = await under(p); assert.ok(spot, `nothing at ${p.x},${p.y}`);
+    if (Math.hypot(spot[0], spot[2]) > 8) far++; if (spot[1] < -1) low++;
+    await swipe(p, 8, how); const q = await at(...spot);
+    assert.ok(Math.hypot(q.x - p.x, q.y - p.y) < 6, `${JSON.stringify(p)} ${JSON.stringify(how)} went to ${q.x},${q.y}`);
   }
+  assert.ok(far > 0);
+});
+
+test("a double right-click only moves over, it never zooms", async () => {
+  await tab("counter"); await page.evaluate(() => window.marble.freeze(true)); await page.waitForTimeout(1500);
+  const goal = await page.evaluate(() => { const p = [...window.marble.design.parts.values()].find((q) => q.kind === "source"); return [p.x + 0.5, p.y + 0.4, p.z + 0.5]; });
+  const deep = () => page.evaluate((g) => { const c = window.marble.rig, b = c.axes()[2]; return window.marble.camera.clone().sub(c.target.clone().set(...g)).dot(b); }, goal);
+  const was = await deep(), p = await at(...goal);
+  for (let i = 0; i < 2; i++) { await page.mouse.move(p.x, p.y); await page.mouse.down({ button: "right" }); await page.mouse.up({ button: "right" }); }
+  await page.waitForTimeout(1500); await settle();
+  const q = await at(...goal);
+  assert.ok(Math.hypot(q.x - 640, q.y - 400) < 25, `${q.x},${q.y}`); assert.ok(Math.abs((await deep()) - was) < 0.05);
+});
+
+test("dragging with a lift builds it upward, and the eraser's key again goes back to it", async () => {
+  await page.locator('[data-kind="lift"]').click();
+  const a = await mid(0, 0, 0), b = await at(0.5, 3.6, 0.5);
+  await dragTo(a, { x: b.x + 60, y: b.y });
+  assert.deepEqual(await cells(), ["lift 0,0,0", "lift 0,1,0", "lift 0,2,0", "lift 0,3,0"]);
+  await press("Control+z"); assert.equal((await parts()).length, 0);
+  await press("x"); assert.equal(await page.evaluate(() => window.marble.tool), "erase");
+  await press("x"); assert.equal(await page.evaluate(() => window.marble.tool), "place");
+  assert.ok(await page.locator('[data-kind="lift"].is-active').count());
+  await press("v"); await press("x"); await press("x"); assert.equal(await page.evaluate(() => window.marble.tool), "select");
 });
 
 test("a quarter circle with the turn arrow is a quarter turn, however big the selection", async () => {

@@ -97,6 +97,9 @@ export function walk(cells, to, straight = false) {
   return out;
 }
 
+// the cells from `first` up or down to level `y`
+export const stack = ([x, from, z], y) => Array.from({ length: Math.abs(y - from) + 1 }, (_, i) => [x, from + i * Math.sign(y - from), z]);
+
 // Paint a stroke of parts through `cells`. It stays on the level it started on and goes around
 // nothing: cells that already hold something are left alone, unless `replace` is on. Tracks point
 // along the stroke. Ramps go down one level per cell, the way the stroke goes, until the floor. A
