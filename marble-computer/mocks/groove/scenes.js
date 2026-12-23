@@ -38,7 +38,7 @@ export const SCENES = {
     at("hole", -4, 1); boost(-5, 1, E);
     return { d, still: [[-4.1, -2], [0, 1.2], [3, 0.4], [-4, 1, -DIP], [1, -4]], tags: [["Boosted track", -4, 0.35, -1.1], ["Track", -1, 0.35, 0.7], ["Crossing", 0, 0.35, 2.75], ["Floor", 3, 0.2, 1.75], ["Wall", 5, 0.7, 1.8], ["Ramp", -1, 1.5, -4.6], ["Hole", -4.2, 0.35, 1.8], ["Drain", 2, 0.35, -5.1]] };
   } },
-  arrows: { name: "Arrows on top", title: "Arrows on top, like the lift", says: "Boosted track, a lift and a Flipper side by side. The Flipper's green is brighter, and has a pale stripe.", yaw: -0.5, pitch: 0.8, make: () => greens() },
+  arrows: { name: "Arrows on top", title: "Arrows on top, like the lift", says: "Boosted track, a lift and a Flipper side by side. The Flipper's green is darker, and has a brass ring.", yaw: -0.5, pitch: 0.8, make: () => greens() },
   holes: { name: "Hole and drain", title: "A hole keeps a marble, a drain swallows it", zoom: 0.95, says: "The hole is a flat piece of floor. A marble sits in it until something shoves it, and leaves the way it was shoved.", yaw: 0, pitch: 1.05, make() {
     const { at, boost, d } = kit(), still = [];
     [-2, 1].forEach((z, i) => {
