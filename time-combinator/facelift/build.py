@@ -203,7 +203,8 @@ const aged = (c) => {
 };""", 1)
 for a, z in [("hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0))", "hueOf(aged(o.who))"), ("hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face,", "who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face,"), ("hueOf(lifeOffset(c.k) + (here?.local ?? 0))", "hueOf(here ? aged(here) : lifeOffset(c.k))"), ("const col = colorAt(c.k, here?.local ?? 0);", "const col = here ? hueColor(aged(here)) : colorAt(c.k, 0);"), ("fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local),", "fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)),"), ('batts: 0, noShadow: true });', 'batts: 0, noShadow: true, icon: true });')]:
     sub(a, z)
-sub("power: g?.power?.[i]", "stood: onTile.has(i), power: g?.power?.[i]")
+sub("power: g?.power?.[i]", 'across: t === "door" && ["wall", "cell"].includes(L.tiles[i - L.w]) && ["wall", "cell"].includes(L.tiles[i + L.w]), power: g?.power?.[i]')  # the way through runs left to right
+sub("power: g?.power?.[i]", "stood: onTile.has(i) || crateOn.has(i), power: g?.power?.[i]")
 # ?view=tilt or iso: the look test in 3D (view3d.js). What stands up is left out of the flat board and handed over instead
 sub('const board = $("board"), bctx = board.getContext("2d");', """const board = $("board"), bctx = board.getContext("2d");
 let view3 = null, up3 = null; // up3: what stands up this frame, while the 3D view is on

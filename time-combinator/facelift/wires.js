@@ -1,7 +1,7 @@
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
-import { STAND } from "./skins.js";
+import { STAND, FLAT, flatCable } from "./skins.js";
 const LOW = STAND.track - .5; // cables on the floor run along the line the wheels do
 const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FADE_MS = 170;
 const EDGE = new URLSearchParams(location.search).has("dark") ? "#070b12" : "#17202e";
@@ -53,6 +53,7 @@ function spots(L, segs, lane) {
     if (L.tiles[i] === "plate") { ask("x" + i, 0); ask("y" + i, LOW); }
     if (L.tiles[i] !== "wall") continue;
     const r = any([1, -1], [1, 0], [1, 1]), l = any([-1, -1], [-1, 0], [-1, 1]), u = any([-1, -1], [0, -1], [1, -1]), d = any([-1, 1], [0, 1], [1, 1]);
+    if (FLAT) { if (r !== l) ask("x" + i, r ? .29 : -.29); if (u !== d) ask("y" + i, d ? .29 : -.29); continue; } // the middle of the wall's band
     if (r && !l) ask("x" + i, .32); if (l && !r) ask("x" + i, -.32); if (u && !d) ask("y" + i, -.33);
   }
   const off = (k) => { const none = k[0] === "y" && flat.has(+k.slice(1)) ? LOW : 0, w = wish.get(root(k)) ?? [none]; return w.every((v) => v === w[0]) ? w[0] : none; };
@@ -100,6 +101,20 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
   }
   const c = ctx; c.save(); c.scale(s, s); c.lineJoin = "round"; c.setLineDash([]); c.globalAlpha = 1;
   const joints = new Map();
+  if (FLAT) {
+    // one plain line: dark, then bright from the end that's on, with dots running along it to the door
+    for (const pass of [0, 1, 2]) runs.forEach((r, i) => {
+      const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "butt";
+      if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = flatCable.edge; c.lineWidth = .19; c.stroke(); }
+      if (pass === 1) {
+        trace(c, r, 0, r.long); c.strokeStyle = flatCable.off(S); c.lineWidth = .1; c.stroke();
+        if (v > 0 && a > 0) { trace(c, r, 0, r.long * v); c.strokeStyle = flatCable.on(S); c.globalAlpha = a; c.lineWidth = .1; c.stroke(); if (v === 1) { c.lineCap = "round"; c.strokeStyle = S.dark; c.lineWidth = .055; c.setLineDash([.001, .4]); c.lineDashOffset = -((now / 700) % 1) * .4; c.stroke(); c.setLineDash([]); } c.globalAlpha = 1; }
+      }
+      if (pass === 2) for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.col + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.col + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
+    });
+    for (const [q, S, on] of joints.values()) { c.fillStyle = flatCable.edge; c.beginPath(); c.arc(q[0], q[1], .16, 0, 7); c.fill(); c.fillStyle = on ? flatCable.on(S) : flatCable.off(S); c.beginPath(); c.arc(q[0], q[1], .115, 0, 7); c.fill(); }
+    c.restore(); return;
+  }
   for (const pass of [0, 1, 2]) runs.forEach((r, i) => {
     const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "round";
     if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = EDGE; c.lineWidth = .17; c.stroke(); }

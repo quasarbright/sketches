@@ -1,9 +1,9 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798010221";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798010221";
-import { LEVELS } from "./levels.js?v=1798010221";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798010221";
-import { room, tile, robot, usedPortal, portalStep, ghost, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798010221";
-import { cables } from "./cables.js?v=1798010221";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798011121";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798011121";
+import { LEVELS } from "./levels.js?v=1798011121";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798011121";
+import { room, tile, robot, usedPortal, portalStep, ghost, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798011121";
+import { cables } from "./cables.js?v=1798011121";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -615,7 +615,7 @@ function setHintText() {
   }
   if (S.replay) { h.innerHTML = watchHint(); return; }
   if (S.mode === "solved") { h.innerHTML = SOLVED_HINT; return; }
-  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b>${touch() ? "" : " Press <kbd>Z</kbd> to undo."}`; return; }
+  if (S.mode !== "play") { h.innerHTML = `<b>${S.settle?.reason === "crushed" ? "Crushed." : "That can't happen."}</b>`; return; }
   if (S.viewTurn != null) {
     const now = derived().live.frames.length - 1;
     h.innerHTML = S.mode === "play" && S.viewTurn > now ? `Looking ahead to turn ${S.viewTurn}, if you wait until then. Any key brings you back.` : `Looking at turn ${S.viewTurn}. Move to carry on from here.`;
@@ -634,7 +634,7 @@ const STACKED = matchMedia("(max-width: 560px) and (orientation: portrait)");
 let geo = { s: 32, ox: 0, oy: 0 };
 let fitCache = { key: "", s: 0 };
 function fitUnderButtons(wrap, r, L, s0) {
-  const btns = [...document.querySelectorAll("#bar .btn")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
+  const btns = [...document.querySelectorAll("#bar .btn:not(.tc-next)")].map((b) => b.getBoundingClientRect()).filter((b) => b.width > 0);
   const key = [r.width, r.height, r.left, r.top, s0, L.w, L.h, L.tiles.join(""), btns.map((b) => b.left + "," + b.top).join(";")].join("|");
   if (fitCache.key === key) return fitCache;
   // the room is its open tiles with walls round them; the biggest size, nearest the middle, where no button touches it
