@@ -12,11 +12,13 @@ function heights() {
   const K = 210, base = 350, Y = (y) => base - y * K, cells = [];
   const block = (x, w, color, top) => `<rect x="${x}" y="${Y(top)}" width="${w}" height="${top * K}" fill="${color}"/>`;
   const marble = (x, y) => `<circle cx="${x}" cy="${Y(y)}" r="${R * K}" fill="#1450c8"/><circle cx="${x - 14}" cy="${Y(y) - 16}" r="7" fill="#fff" opacity=".7"/>`;
-  const G = 0.485 * K, groove = (cx, depth = 0, r = BORE, c = wood) => { const half = depth ? Math.sqrt(0.3 ** 2 - (0.44 - TOP) ** 2) : MOUTH, rr = depth ? 0.3 : r; return `<path d="M${cx - G} ${base} V${Y(TOP)} H${cx - half * K} A${rr * K} ${rr * K} 0 0 0 ${cx + half * K} ${Y(TOP)} H${cx + G} V${base} Z" fill="${c}"/>`; };
+  const G = 0.485 * K, groove = (cx) => `<path d="M${cx - G} ${base} V${Y(TOP)} H${cx - MOUTH * K} A${BORE * K} ${BORE * K} 0 0 0 ${cx + MOUTH * K} ${Y(TOP)} H${cx + G} V${base} Z" fill="${wood}"/>`;
+  // a flat floor piece with a shallow dish: part of a ball 0.4 in radius, 0.08 deep
+  const holed = (cx) => `<path d="M${cx - G} ${base} V${Y(LOW)} H${cx - 0.24 * K} A${0.4 * K} ${0.4 * K} 0 0 0 ${cx + 0.24 * K} ${Y(LOW)} H${cx + G} V${base} Z" fill="#e6c48f"/>`;
   const at = (i) => 260 + i * 222, name = (i, s) => text(at(i), base + 34, s, 'text-anchor="middle" font-weight="500" font-size="18"');
   cells.push(groove(at(0)) + marble(at(0), LOW + R) + name(0, "Track"));
   cells.push(block(at(1) - 0.5 * K, K, "#e6c48f", LOW) + marble(at(1), LOW + R) + name(1, "Floor"));
-  cells.push(groove(at(2), 1) + marble(at(2), LOW + R - 0.04) + name(2, "Hole"));
+  cells.push(holed(at(2)) + marble(at(2), LOW + R - 0.08) + name(2, "Hole"));
   cells.push(`<path d="M${at(3) - G} ${base} V${Y(TOP)} H${at(3) - 0.31 * K} V${base} Z M${at(3) + G} ${base} V${Y(TOP)} H${at(3) + 0.31 * K} V${base} Z" fill="#6a7690"/><rect x="${at(3) - 0.31 * K}" y="${Y(TOP)}" width="${0.62 * K}" height="${TOP * K}" fill="#050609"/>` + name(3, "Drain"));
   cells.push(`<rect x="${at(4) - G}" y="${Y(WALL)}" width="${2 * G}" height="${WALL * K}" rx="6" fill="#c08a4e"/>` + name(4, "Wall"));
   cells.push(`<rect x="${at(5) - 0.13 * K}" y="${Y(0.92)}" width="${0.26 * K}" height="${0.92 * K}" fill="#52617a"/>${[-1, 1].map((k) => `<rect x="${at(5) + k * 0.45 * K - 7}" y="${Y(0.74)}" width="14" height="${0.4 * K}" fill="#12a596"/>`).join("")}` + name(5, "Pusher"));

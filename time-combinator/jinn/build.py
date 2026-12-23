@@ -18,19 +18,19 @@ File("style.css").save()
 
 # ---- the rule ----
 e = File("engine.js")
-e.sub('//   F  battery door:', '//   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in\n//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,\n//      it works once: after something has been taken out, it stays shut\n//   F  battery door:')
+e.sub('//   F  battery door:', '//   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in\n//      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,\n//      it works once: after something has been taken out, it stays shut. Whoever put something in never takes it out again\n//   F  battery door:')
 e.sub('else if (c === "P") {', 'else if (c === "J") t = "locker";\n    else if (c === "P") {')
 e.sub(': t === "goal" ? "G"', ': t === "locker" ? "J" : t === "goal" ? "G"')
 e.sub("constructor(L, arrivals, n) {\n    this.L = L;", "constructor(L, arrivals, n, credit = true) {\n    this.L = L; this.credit = credit;")
-e.sub("    this.latched = L.lockN.map(() => false);\n", "    this.latched = L.lockN.map(() => false);\n    // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put\n    // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing\n    this.locker = L.tiles.map(() => 0); this.opens = [];\n")
-e.sub("w.L = this.L; w.exists", "w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.opens = this.opens.slice(); w.exists")
-e.sub('"sealed", "crates", "queue"]', '"sealed", "crates", "queue", "locker", "opens"]')
+e.sub("    this.latched = L.lockN.map(() => false);\n", "    this.latched = L.lockN.map(() => false);\n    // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put\n    // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing\n    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = [];\n")
+e.sub("w.L = this.L; w.exists", "w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists")
+e.sub('"sealed", "crates", "queue"]', '"sealed", "crates", "queue", "locker", "stocked", "opens"]')
 e.sub("  pickUp(c) {\n", "  pickUp(c, t = 0) {\n")
 e.sub('    if (L.tiles[c.pos] === "socket") {\n', '''    if (L.tiles[c.pos] === "locker") {
       const i = c.pos;
       if (this.opens.some((o) => o.i === i)) { /* used up */ }
-      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
-      else { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
+      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } }
+      else if (this.stocked[i] !== c.k) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
 ''')
@@ -59,11 +59,11 @@ a.sub('  if (type === "goal") {\n', '''  if (type === "locker") {
       const full = o.full || 0; faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
       if (o.want != null) faded(c, 1 - full, () => {
         c.strokeStyle = "#fff"; c.lineWidth = .028; c.setLineDash([.06, .045]); c.beginPath(); c.roundRect(.25, .25, .45, .26, .05); c.stroke(); c.setLineDash([]); R(c, .715, .33, .04, .1, .015, "#fff");
-        T(c, `by t=${o.want}`, .5, .68, .175, P0.text);
+        const small = px(c) / (window.devicePixelRatio || 1) < 40; T(c, small ? `${o.want}` : `by t=${o.want}`, .5, .68, small ? .33 : .175, P0.text); // on a phone only the number is big enough to read
       });
     });
     // the door slides up, as every door here does
-    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); bolt(c, .47, .425, .18, P0.rim[2]); c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
+    if (shut > 0) { c.save(); box(.15, .05); c.clip(); c.translate(0, (shut - 1) * .72); R(c, .15, .15, .7, .7, .03, M.side); R(c, .17, .17, .66, .64, .03, mix(M.side, M.rim, .45)); c.save(); c.translate(-.015, 0); if (!o.done) { R(c, .27, .3, .4, .25, .05, P0.hole); R(c, .68, .375, .05, .1, .015, P0.hole); R(c, .3, .33, .34, .19, .03, K.battery.charge); bolt(c, .47, .425, .15, K.battery.textEdge); } c.restore(); R(c, .38, .67, .24, .06, .03, P0.hole); c.restore(); }
     return;
   }
   if (type === "goal") {
@@ -82,7 +82,7 @@ m.sub("// one tile's art; also used", '''// What a locker shows. The forecast kn
 function lockerAt(i, f, sim) {
   const o = sim?.opens.find((q) => q.i === i), full = glide("locker" + i, f?.locker?.[i] ? 1 : 0, 150);
   const paid = !!o && !o.owed && f && f.t >= o.t; // put in and taken out again: it's just empty
-  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, o || f?.locker?.[i] ? 0 : 1, 150) };
+  return { full, want: o && !paid ? o.t - 1 : null, shut: glide("shut" + i, (o && !paid) || f?.locker?.[i] ? 0 : 1, 150), done: !!paid };
 }
 // one tile's art; also used''')
 m.sub("  const onTile = new Set(g ?", "  const ofLocker = S.mode === \"play\" && !S.editing ? derived().forecast : sim;\n  const onTile = new Set(g ?")

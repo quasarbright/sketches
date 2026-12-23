@@ -34,7 +34,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   A / B  a socket (A / B) that starts with a battery in it (its charge comes from the "@" line)
 //   J  locker: opened with empty hands, it gives you a battery that never runs out, even if nobody has put one in
 //      yet. Then a later you has to put one in before that turn: finishing without that is a paradox. Like a portal,
-//      it works once: after something has been taken out, it stays shut
+//      it works once: after something has been taken out, it stays shut. Whoever put something in never takes it out again
 //   F  battery door: open while a battery cell (u) has charge
 //   u  battery cell: a battery built into the wall with N turns of charge (N from the "@" line, in
 //      reading order with the gates). It burns one a turn and keeps battery doors (F) open while it lasts
@@ -164,7 +164,7 @@ export class World {
     this.latched = L.lockN.map(() => false);
     // what's in each locker, and every time one was opened with empty hands: { i, k, t, owed } (owed: nobody had put
     // anything in, so it came on credit). It works once: after that it takes nothing and gives nothing
-    this.locker = L.tiles.map(() => 0); this.opens = [];
+    this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = [];
     this.sealed = L.pins.map(() => false);
     this.crates = (L.crates || []).slice();
     this.queue = this.copies.slice(1).map((c) => c.k);
@@ -176,7 +176,7 @@ export class World {
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
+    w.L = this.L; w.credit = this.credit; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -202,8 +202,8 @@ export class World {
     if (L.tiles[c.pos] === "locker") {
       const i = c.pos;
       if (this.opens.some((o) => o.i === i)) { /* used up */ }
-      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; c.batts = 0; } }
-      else { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
+      else if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } }
+      else if (this.stocked[i] !== c.k) { this.opens.push({ i, k: c.k, t, owed: !this.locker[i] }); if (this.locker[i] || this.credit) c.batts = this.locker[i] || FOREVER; this.locker[i] = 0; }
     }
     if (L.tiles[c.pos] === "socket") {
       if (this.power[c.pos] === 0 && c.batts > 0) { this.power[c.pos] = c.batts; c.batts = 0; }
@@ -259,7 +259,7 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "opens"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens"]) this[k].splice(0, this[k].length, ...w[k]);
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;

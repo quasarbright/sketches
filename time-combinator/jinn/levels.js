@@ -45,15 +45,15 @@ export const LEVELS = [
 ############
 #S.....J.DG#
 #.........##
-##c##E##v###
-##↓##....###
-##→q#s.P####
+###c#E##v###
+###↓#....###
+##q←#s.P####
 ############`,
     // the battery does two jobs, and yours comes first: from the cellar you power the belt, which carries the crate your past
     // self pushed onto it to the plate, and that lets you out. Then you put the battery in the locker, your past self
     // takes it, and powers the same socket again to open the exit for you
     solution: [
-      "down right down up up right right right right wait wait wait wait right down right down left left left down up wait wait down up right right down".split(" "),
+      "down right right down up up right right right wait wait wait wait right down right down left left left down up wait wait down up right right down".split(" "),
       "up left left down up down up up up right right up right wait wait wait wait wait wait wait right right".split(" "),
     ],
   },
