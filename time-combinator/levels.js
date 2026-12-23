@@ -509,7 +509,7 @@ export const LEVELS = [
   {
     id: "jinn-battery",
     chapter: "Paradoxes",
-    name: "Jinn",
+    name: "Regift",
     map: `
 #############
 #S..........#
@@ -521,7 +521,8 @@ export const LEVELS = [
 @ ∞ 11`,
     // the door has to open early, before the gate shuts, and you're the only one near the sockets in time. So you fill
     // both: the battery you came back with, then the level's own before your past self gets to it. Your past self finds the
-    // second socket full, takes that one and carries it in, so the battery you came back with was never made by anyone
+    // second socket full, takes that one and carries it in, so it's the level's one battery in both sockets. Searched every
+    // timeline: this is forced. But your past self needn't know, the walk to the portal picks it up by itself
     solution: [
       [...rep("right", 10), "down", "down", ...rep("left", 5), "down"],
       ["up", "up", "left", "left", ...rep("right", 4), "down", "down", "down"],
