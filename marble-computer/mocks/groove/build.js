@@ -206,7 +206,7 @@ export class Grooved extends World {
   marble(id, at, size, live) {
     const c = at.map(Math.floor), p = !this.today && this.design.at(...c), gs = p && this.lines(p);
     if (gs && gs.some((g) => g.mid)) { const q = onto(gs, at[0] - c[0] - 0.5, at[2] - c[2] - 0.5); at = [c[0] + 0.5 + q.x, at[1], c[2] + 0.5 + q.z]; }
-    super.marble(id, at, size, live);
+    return super.marble(id, at, size, live);
   }
   // marbles from the mock's own physics: [{ id, at, dim }]
   place(list) {
