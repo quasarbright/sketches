@@ -1,4 +1,5 @@
-// The one thing to look at in the middle of the far end of a place, dead ahead of where you start.
+// Things to look at: one near where you start, and one in the middle of the far end, dead ahead, for
+// the lenses that zoom in there.
 // Each is built about 1 m tall, standing on y = 0 and facing +z, and returns the parts that move.
 export function things(ctx, K) {
   const { THREE, mergeGeometries, scene, lensify } = ctx, { box, cyl, ball, lathe, paint, limb } = K;
@@ -12,6 +13,17 @@ export function things(ctx, K) {
   const group = (to, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); to?.add(g); return g; };
   const mergeAll = (parts) => K.share(mergeGeometries(parts));
   const mirror = (f) => [-1, 1].flatMap(f);
+
+  // steam: thin at its edges, and thinner the higher it gets
+  const steamAt = { value: new THREE.Vector2(0, 1) }, steam = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8d989c, transparent: true, depthWrite: false });
+  lensify(steam, (sh) => {
+    sh.uniforms.steamAt = steamAt;
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec2 steamAt;")
+      .replace("#include <opaque_fragment>", `float up = clamp((vHazeW.y - steamAt.x) / steamAt.y, 0.0, 1.0), face = abs(dot(normal, normalize(vViewPosition)));
+        diffuseColor.a = 0.62 * smoothstep(0.05, 0.95, face) * (1.0 - smoothstep(0.15, 1.0, up));
+        #include <opaque_fragment>`);
+  });
+  steam.customProgramCacheKey = () => "steam";
 
   // An old steam engine, seen from the front: 1 m is the top of its chimney.
   function engine() {
@@ -48,20 +60,20 @@ export function things(ctx, K) {
     ], mat, G);
     mesh([drum(0.058, 0.012, 0xfff2b8, 0, cy + R + 0.065, 0.205, 40), ...mirror((s) => [drum(0.028, 0.01, 0xfff2b8, s * 0.3, 0.41, 0.264, 28)])], lit(), G);
     // wheels and rods
-    [0.0, -0.3, -0.6].forEach((z) => mirror((s) => { const w = group(G, s * 0.24, 0.15, z);
+    [0.0, -0.3, -0.6].forEach((z) => mirror((s) => { const w = group(G, s * 0.2, 0.15, z);
       mesh([torus(0.135, 0.016, IRON, 0, 0, 0), ...Array.from({ length: 5 }, (_, i) => box(0.018, 0.25, 0.02, CORAL, 0, -0.125, 0, 0.1).rotateZ(i * Math.PI / 5)), drum(0.03, 0.05, BRASS, 0, 0, 0, 20)].map((g) => g.rotateY(Math.PI / 2)), mat, w); return []; }));
     // a brass bell that swings, and steam
     mesh([...mirror((s) => [box(0.01, 0.09, 0.012, BRASS, s * 0.05, cy + R - 0.02, -0.08, 0.1)])], mat, G);
     const bell = group(G, 0, cy + R + 0.075, -0.08); mesh([lathe([[0.001, 0], [0.018, -0.002], [0.024, -0.025], [0.042, -0.055], [0.036, -0.055], [0.001, -0.02]], BRASS), ball(0.009, DARK, 0, -0.058, 0, 12)], smooth, bell);
     const blob = mergeAll([[0, 0, 0, 1], [0.7, 0.2, 0.1, 0.7], [-0.65, 0.1, 0.2, 0.75], [0.1, 0.6, -0.1, 0.72]].map(([x, y, z, r]) => at(S(r, 20), 0xffffff, x, y, z)));
-    const puffs = Array.from({ length: 9 }, (_, i) => { const m = new THREE.Mesh(blob, i % 2 ? steamA : steamB); m.frustumCulled = false; G.add(m); return m; });
+    const puffs = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(blob, steam); m.frustumCulled = false; m.renderOrder = 11; G.add(m); return m; });
     const stand = [box(0.6, 0.94, 0.9, 0xcbbfa6, 0, 0, -0.1, 0.1), box(0.76, 0.06, 1.1, 0x6d4f3c, 0, 0.94, -0.1, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t) {
+    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
       bell.rotation.x = 0.5 * Math.sin(t * 3.1);
-      puffs.forEach((p, i) => { const u = (t * 0.2 + i / 9) % 1, r = 0.035 + 0.13 * Math.pow(u, 0.7); p.position.set(0.05 * Math.sin(u * 5 + i) + 0.3 * u * u, cy + R + 0.24 + 0.85 * u, 0.05 - 0.1 * u); p.scale.setScalar(r * (u > 0.75 ? (1 - u) * 4 : 1)); p.rotation.y = i + u; });
+      steamAt.value.set(y0 + (cy + R + 0.24) * size, 1.05 * size);
+      puffs.forEach((p, i) => { const u = (t * 0.16 + i / 16) % 1, r = 0.04 + 0.17 * Math.pow(u, 0.7); p.position.set(0.05 * u * Math.sin(u * 5 + i * 2.4) + 0.3 * u * u, cy + R + 0.24 + 0.85 * u, 0.05 - 0.1 * u); p.scale.setScalar(r); p.rotation.y = i + u; });
     } };
   }
-  const steamA = K.light?.(0xffffff) ?? mat, steamB = K.light?.(0xeef4f6) ?? mat;
 
   // The stationmaster: a gull in a cap on a little handcar, swinging a lamp.
   function gull() {
@@ -98,7 +110,7 @@ export function things(ctx, K) {
     mesh([torus(0.03, 0.005, GOLD, 0, -0.02, 0, 28), cyl(0.012, 0.045, 0.035, NAVY, 0, -0.085, 0, 28), cyl(0.05, 0.05, 0.012, GOLD, 0, -0.092, 0, 28), cyl(0.05, 0.055, 0.02, GOLD, 0, -0.205, 0, 28), ...[0, 1, 2, 3].map((i) => cyl(0.004, 0.004, 0.1, GOLD, Math.sin(i * 1.571 + 0.78) * 0.044, -0.19, Math.cos(i * 1.571 + 0.78) * 0.044, 8))], mat, lamp);
     mesh([lathe([[0.001, 0], [0.034, 0.008], [0.04, 0.04], [0.034, 0.08], [0.001, 0.092]], 0xffe28a, 0, -0.188, 0, 28)], lit(), lamp);
     const stand = [box(0.62, 0.94, 0.4, 0xcbbfa6, 0, 0, 0, 0.1), box(0.8, 0.06, 0.5, 0x6d4f3c, 0, 0.94, 0, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t) {
+    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
       B.rotation.z = 0.035 * Math.sin(t * 1.7); H.rotation.z = 0.12 * Math.sin(t * 0.9); H.rotation.y = 0.35 * Math.sin(t * 0.55);
       lamp.rotation.z = 0.55 * Math.sin(t * 2.6);
       const b = (t % 3.7) / 0.16; lids.visible = b < 1; L.rotation.z = -0.12 - 0.05 * Math.sin(t * 1.7);
@@ -106,8 +118,16 @@ export function things(ctx, K) {
   }
 
   // A fountain with bronze turtles: the biggest one on top spouts, four climb the bowl's rim.
+  // bronze: shiny, with green in the grooves
+  const metal = lensify(new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0xffdcaa, shininess: 30, emissive: 0x2a1408 }));
+  metal.customProgramCacheKey = () => "metal";
+  // water along a curve, thin at the top and wider as it falls
+  const stream = (pts, r0, r1) => { const cv = new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), n = 28, g = new THREE.TubeGeometry(cv, n, 1, 10, false), p = g.attributes.position, m = new THREE.Vector3();
+    for (let i = 0; i <= n; i++) { cv.getPointAt(i / n, m); const r = r0 + (r1 - r0) * i / n; for (let k = 0; k <= 10; k++) { const q = i * 11 + k; p.setXYZ(q, m.x + (p.getX(q) - m.x) * r, m.y + (p.getY(q) - m.y) * r, m.z + (p.getZ(q) - m.z) * r); } }
+    return paint(g, 0xffffff); };
+  const fallTo = (x0, y0, x1, y1, up) => Array.from({ length: 9 }, (_, i) => { const u = i / 8, d = up * 4; return [0, y0 + d * u - (y0 - y1 + d) * u * u, x0 + (x1 - x0) * u]; });
   function turtles() {
-    const G = group(), STONE = 0xfff0d6, STONE2 = 0xf2dcb8, BRONZE = 0x4f9a86, LIGHT = 0x7cc4a8, DARK = 0x2f6a62, GOLD = 0xd99a48, WATER = 0x57b8c4;
+    const G = group(), STONE = 0xfff0d6, STONE2 = 0xf2dcb8, BRONZE = 0xc07a3a, LIGHT = 0xe09c50, DARK = 0x4fae92, GOLD = 0xc98a3c, WATER = 0x57b8c4;
     const seg = (r, y) => paint(new THREE.RingGeometry(0.002, r, 64, 8).rotateX(-Math.PI / 2), WATER).translate(0, y, 0);
     mesh([
       cyl(0.6, 0.62, 0.05, STONE2, 0, 0, 0, 8, 0.1), lathe([[0.56, 0.05], [0.56, 0.08], [0.52, 0.1], [0.5, 0.17], [0.53, 0.2], [0.53, 0.23], [0.47, 0.23], [0.46, 0.1], [0.001, 0.1]], STONE, 0, 0, 0, 72),
@@ -129,60 +149,32 @@ export function things(ctx, K) {
     const flip = (s, f) => [at(S(0.13, 28), BRONZE, s * 0.12, -0.03, f * 0.03, 1.15, 0.26, 0.62), at(S(0.06, 16), LIGHT, s * 0.2, -0.02, f * 0.03, 1, 0.3, 0.7)];
     const geos = { body: K.share(mergeGeometries(body)), head: K.share(mergeGeometries(head)), fl: [-1, 1].flatMap((s) => [1, -1].map((f) => ({ s, f, g: K.share(mergeGeometries(flip(s, f))) }))) };
     const one = (to, x, y, z, k, ry, rx) => { const T = group(to, x, y, z); T.rotation.set(rx, ry, 0, "YXZ"); T.scale.setScalar(k);
-      const add = (g, a, b, c) => { const m = new THREE.Mesh(g, smooth); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(a, b, c); T.add(m); return m; };
+      const add = (g, a, b, c) => { const m = new THREE.Mesh(g, metal); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(a, b, c); T.add(m); return m; };
       add(geos.body, 0, 0, 0); return { T, head: add(geos.head, 0, 0.02, 0.38), fl: geos.fl.map(({ s, f, g }) => ({ s, f, m: add(g, s * 0.27, 0, f * 0.24) })) }; };
     const top = one(G, 0, 0.69, 0, 0.44, 0.75, -0.3);
     const small = [0.62, -0.62, 2.5, -2.5].map((a) => one(G, Math.sin(a) * 0.4, 0.555, Math.cos(a) * 0.4, 0.2, a + Math.PI, -0.75));
     // water: an arc from the top turtle's mouth, and strands over the rim that shimmer downward
     const wet = K.light(0xdaf6fa), JET = group(G); JET.rotation.y = 0.75;
-    mesh([limb([[0, 0.815, 0.29], [0, 0.86, 0.34], [0, 0.8, 0.4], [0, 0.56, 0.45], [0, 0.2, 0.47]], 0.008, 0.017, 0xe4fbff, 12)], wet, JET);
-    mesh(Array.from({ length: 14 }, (_, i) => { const a = (i + 0.5) / 14 * 2 * Math.PI, s = Math.sin(a), c = Math.cos(a); return limb([[s * 0.375, 0.565, c * 0.375], [s * 0.405, 0.55, c * 0.405], [s * 0.42, 0.4, c * 0.42], [s * 0.43, 0.2, c * 0.43]], 0.004, 0.009, 0xe4fbff, 8); }), wet, G);
-    const dropG = at(S(0.012, 12), 0xffffff, 0, 0, 0, 1, 1.5, 1), drops = Array.from({ length: 26 }, (_, i) => { const m = new THREE.Mesh(dropG, wet); m.frustumCulled = false; (i < 14 ? G : JET).add(m); return m; });
+    mesh([stream(fallTo(0.285, 0.812, 0.45, 0.2, 0.05), 0.007, 0.013)], wet, JET);
+    mesh(Array.from({ length: 18 }, (_, i) => stream(fallTo(0.372, 0.566, 0.43, 0.2, 0.004), 0.0035, 0.0075 + 0.003 * (i % 3)).rotateY((i + 0.5) / 18 * 2 * Math.PI)), wet, G);
+    const dropG = at(S(0.0085, 12), 0xffffff, 0, 0, 0, 1, 1.3, 1), drops = Array.from({ length: 26 }, (_, i) => { const m = new THREE.Mesh(dropG, wet); m.frustumCulled = false; (i < 14 ? G : JET).add(m); return m; });
     const stand = [box(0.9, 0.93, 0.9, 0xf2dcb8, 0, 0, 0, 0.1), box(1.2, 0.07, 1.2, 0xfff0d6, 0, 0.93, 0, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t) {
+    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
       top.head.rotation.y = 0.0; top.head.rotation.x = 0.07 * Math.sin(t * 1.6);
       for (const { s, f, m } of top.fl) { m.rotation.z = s * (0.18 + 0.3 * Math.sin(t * 1.8 + (s * f > 0 ? 0 : Math.PI))); m.rotation.y = -s * f * 0.35; }
       small.forEach((o, i) => { o.head.rotation.y = 0.45 * Math.sin(t * 0.8 + i * 1.9); for (const { s, f, m } of o.fl) { m.rotation.y = -s * f * 0.4 + 0.35 * Math.sin(t * 2.1 + i + (s * f > 0 ? 0 : Math.PI)); } });
-      drops.forEach((d, i) => { const u = (t * 1.1 + i * 0.618) % 1, a = (i % 14 + 0.5) / 14 * 2 * Math.PI, r = i < 14 ? 0.4 + 0.03 * u : 0, k = i * 2.4;
-        if (i < 14) d.position.set(Math.sin(a) * r, 0.55 - 0.36 * u * u, Math.cos(a) * r); else d.position.set(Math.sin(k) * 0.09 * u, 0.2 + 0.32 * u * (1 - u), 0.47 + Math.cos(k) * 0.05 * u); });
+      // splashes where the water lands
+      drops.forEach((d, i) => { const u = (t * 1.5 + i * 0.618) % 1, k = i * 2.4 + Math.floor(t * 1.5 + i * 0.618) * 1.7, a = (i % 18 + 0.5) / 18 * 2 * Math.PI, far = 0.045 * u;
+        if (i < 14) d.position.set(Math.sin(a) * 0.43 + Math.sin(k) * far, 0.2 + 0.16 * u * (1 - u), Math.cos(a) * 0.43 + Math.cos(k) * far);
+        else d.position.set(Math.sin(k) * 0.08 * u, 0.2 + 0.3 * u * (1 - u), 0.45 + Math.cos(k) * 0.05 * u); });
     } };
   }
 
-  // The Mouth of Truth, the round marble face in Rome, on a stone stand. Its eyes look around.
-  function mouth() {
-    const G = group(), F = group(G, 0, 0.62, 0.05), bump = (x, y, a, b, sx, sy) => Math.exp(-(((x - a) / sx) ** 2 + ((y - b) / sy) ** 2));
-    const eye = { x: 0.125, y: 0.075, w: 0.066, h: 0.042 }, gap = { y: -0.165, w: 0.092, h: 0.036 };
-    const inEye = (x, y) => ((Math.abs(x) - eye.x) / eye.w) ** 2 + ((y - eye.y) / eye.h) ** 2, inGap = (x, y) => (x / gap.w) ** 2 + ((y - gap.y) / gap.h) ** 2;
-    const face = (x, y) => { const X = Math.abs(x), r = Math.hypot(x, y), a = Math.atan2(x, y);
-      let h = 0.075 * Math.sqrt(Math.max(0, 1 - (r / 0.43) ** 4)); // the round of the face
-      h += 0.032 * bump(X, y, 0.115, 0.142 - 0.35 * (X - 0.11) ** 2 * 4, 0.085, 0.022) + 0.045 * bump(X, y, 0.17, -0.055, 0.075, 0.07); // brows, cheeks
-      h += 0.085 * Math.exp(-((X / (0.026 + 0.12 * Math.max(0, 0.12 - y) * 0.7)) ** 2)) * THREE.MathUtils.smoothstep(y, -0.09, -0.045) * (1 - THREE.MathUtils.smoothstep(y, 0.06, 0.15)) * (0.55 + 0.45 * (1 - (y + 0.05) / 0.2)); // nose
-      h += 0.03 * bump(X, y, 0.036, -0.058, 0.02, 0.018);
-      h += 0.03 * Math.exp(-(((Math.sqrt(inGap(x, y)) - 1.25) / 0.28) ** 2)) + 0.014 * Math.exp(-(((Math.sqrt(inEye(x, y)) - 1.2) / 0.22) ** 2)); // lips and lids
-      const hair = THREE.MathUtils.smoothstep(r, 0.29 + 0.03 * Math.cos(a * 2), 0.335) * (1 - THREE.MathUtils.smoothstep(r, 0.43, 0.445)); // locks and beard
-      h += hair * (0.03 + 0.026 * Math.abs(Math.sin(a * 11 + (x < 0 ? -1 : 1) * 9 * (r - 0.3) * (1 + 0.5 * Math.sin(a * 5)))));
-      h += 0.02 * THREE.MathUtils.smoothstep(-y, 0.225, 0.25) * Math.abs(Math.sin(x * 34 + x * (y + 0.2) * 160)) * (1 - hair); // beard under the lip
-      if (r > 0.445) h = 0.05 + 0.02 * Math.sin((r - 0.445) / 0.055 * Math.PI); // the rim
-      h -= 0.1 * (1 - THREE.MathUtils.smoothstep(inEye(x, y), 0.75, 1.02)) + 0.13 * (1 - THREE.MathUtils.smoothstep(inGap(x, y), 0.75, 1.05));
-      return h; };
-    const g = new THREE.RingGeometry(0.0005, 0.5, 240, 130), p = g.attributes.position, c1 = new THREE.Color(0xfff2dc), c2 = new THREE.Color(0xa98a68), c3 = new THREE.Color(0x40302c), out = new THREE.Color();
-    for (let i = 0; i < p.count; i++) p.setZ(i, face(p.getX(i), p.getY(i)));
-    g.computeVertexNormals();
-    const E = 0.012, tone = (x, y) => { // darker in the creases
-      const h = face(x, y), low = (face(x + E, y) + face(x - E, y) + face(x, y + E) + face(x, y - E)) / 4 - h;
-      out.copy(c1).lerp(c2, THREE.MathUtils.clamp(low * 90, 0, 0.85)); const hole = Math.max(1 - THREE.MathUtils.smoothstep(inEye(x, y), 0.7, 1.0), 1 - THREE.MathUtils.smoothstep(inGap(x, y), 0.7, 1.02)); return out.lerp(c3, hole); };
-    const marble = K.material(`c *= 0.93 + 0.12 * wfbm(p.xy * 5.0);`, { side: THREE.DoubleSide });
-    mesh([paint(g, tone), paint(new THREE.CylinderGeometry(0.499, 0.499, 0.2, 96, 2, true).rotateX(Math.PI / 2).translate(0, 0, -0.051), 0xe9d3ae), paint(new THREE.CircleGeometry(0.499, 96).translate(0, 0, -0.15), 0x5a463c)], marble, F);
-    const eyes = [-1, 1].map((s) => { const e = group(F, s * eye.x, eye.y, 0.0); mesh([at(S(0.062, 48), 0xfffaf0, 0, 0, 0), at(S(0.0315, 32), 0x3d8f8c, 0, 0, 0.044, 1, 1, 0.62), at(S(0.0165, 24), 0x1c2224, 0, 0, 0.0585, 1, 1, 0.45), ball(0.0055, 0xffffff, 0.011, 0.012, 0.0635, 12)], lit(), e); return e; });
-    // the stand: a scrolled bracket on a step
-    mesh([box(0.86, 0.05, 0.4, 0xf6ead0, 0, 0, 0, 0.1), box(0.74, 0.05, 0.32, 0xe2c99a, 0, 0.05, 0, 0.1), box(0.4, 0.06, 0.2, 0xf6ead0, 0, 0.1, 0.02, 0.1), ...mirror((s) => [torus(0.052, 0.022, 0xfff0d6, s * 0.27, 0.165, 0.03, 40), drum(0.03, 0.05, 0xe0a850, s * 0.27, 0.165, 0.03, 28)])], mat, G);
-    const stand = [box(0.72, 0.93, 0.36, 0xe2c99a, 0, 0, 0, 0.1), box(0.94, 0.07, 0.46, 0xf6ead0, 0, 0.93, 0, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t) {
-      const k = t * 0.45, i = Math.floor(k), u = THREE.MathUtils.smoothstep(k - i, 0, 0.16), spot = (n) => [[0, 0], [0.5, 0.05], [-0.5, 0.05], [0, 0.22], [0, 0], [-0.4, -0.12], [0.45, -0.1]][((n % 7) + 7) % 7];
-      const [a, b] = spot(i - 1), [c, d] = spot(i); for (const e of eyes) { e.rotation.y = a + (c - a) * u; e.rotation.x = -(b + (d - b) * u); }
-    } };
+  // Put one somewhere, `size` m tall in every lens.
+  function park(make, { x, y, z, size, turn = 0 }) {
+    const o = make(); o.group.position.set(x, y, z); o.group.rotation.y = turn; o.group.scale.setScalar(size); scene.add(o.group);
+    return () => o.tick(performance.now() / 1000, y, size);
   }
-
   // Stand one at the far end. Lenses that zoom in on it differ by a factor of 30 in how much they see
   // there, so it takes its size from the lens: `size` m tall, or smaller where that wouldn't fit. Next
   // to it (within about 15 m) it's `size` tall in every lens.
@@ -194,8 +186,8 @@ export function things(ctx, K) {
       const y = floor + Math.max(0, eye - o.mid * s - floor) * THREE.MathUtils.smoothstep(1 - s / size, 0, 0.3);
       o.group.scale.setScalar(s); o.group.position.y = y;
       stand.visible = y > floor + 1e-4; stand.scale.set(s, y - floor, s); // something to stand on when it's small (1 m tall, stretched)
-      o.tick(performance.now() / 1000);
+      o.tick(performance.now() / 1000, y, s);
     };
   }
-  return { engine, gull, turtles, mouth, place };
+  return { engine, gull, turtles, place, park };
 }
