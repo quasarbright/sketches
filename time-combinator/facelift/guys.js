@@ -19,17 +19,17 @@ export function digits(c, str, x, y, h, on, off) {
 export const YOU = new Set((new URLSearchParams(location.search).get("you") || "beam").split(","));
 const NIGHT = new URLSearchParams(location.search).has("dark");
 // what the robot you control has on its antenna
-function antenna(c, o, behind) {
-  const t = performance.now() / 1000, y = -.035;
-  if (YOU.has("lamp") && o.noShadow) { if (behind) return; O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
+function antenna(c, o, behind, X = .5, y = -.035, z = 1) {
+  const t = performance.now() / 1000;
+  if (YOU.has("lamp") && o.noShadow && !o.big && X === .5 && y === -.035) { if (behind) return; O(c, .5, .0, .1, .1, NIGHT ? "#ffc247" : "#f59e0b"); O(c, .5, .0, .06, .06, "#fff"); return; } // the little one beside the timeline
   if (YOU.has("lamp") && behind) { // the bloom goes behind the head, so the face stays clear
     // a small warm bulb with just a breath of bloom around it
-    const k = .92 + Math.sin(t * 3) * .08, r = .27, a = NIGHT ? .42 : .5, f = NIGHT ? "255,186,84" : "255,170,30", w = c.createRadialGradient(.5, y, 0, .5, y, r);
-    w.addColorStop(0, `rgba(${f},${a})`); w.addColorStop(.45, `rgba(${f},${a * .5})`); w.addColorStop(1, `rgba(${f},0)`); c.save(); c.globalAlpha *= k; c.fillStyle = w; c.fillRect(.5 - r, y - r, r * 2, r * 2); c.restore();
+    const k = .92 + Math.sin(t * 3) * .08, r = .27 * z, a = NIGHT ? .42 : .5, f = NIGHT ? "255,186,84" : "255,170,30", w = c.createRadialGradient(X, y, 0, X, y, r);
+    w.addColorStop(0, `rgba(${f},${a})`); w.addColorStop(.45, `rgba(${f},${a * .5})`); w.addColorStop(1, `rgba(${f},0)`); c.save(); c.globalAlpha *= k; c.fillStyle = w; c.fillRect(X - r, y - r, r * 2, r * 2); c.restore();
     return;
   }
   if (YOU.has("lamp")) {
-    O(c, .5, y, .088, .088, NIGHT ? "#d99a35" : "#e08e0b"); O(c, .5, y, .064, .064, NIGHT ? "#ffd486" : "#ffd98a");
+    O(c, X, y, .088 * z, .088 * z, NIGHT ? "#d99a35" : "#e08e0b"); O(c, X, y, .064 * z, .064 * z, NIGHT ? "#ffd486" : "#ffd98a");
   }
   if (YOU.has("arrow") && !behind) {
     const b = Math.sin(t * 4.5) * .035, Y = -.17 + b; c.lineJoin = "round";
@@ -46,7 +46,7 @@ export const GUYS = {
     paint(c, D, col, o) {
       const side = D[0] !== 0, a = (o.roll || 0) * 6;
       // the wheel: side on, spokes turn; head on, the tread runs
-      if (side) {
+      if (o.noWheel); else if (side) {
         O(c, .5, .81, .145, .145, this.tire); O(c, .5, .81, .092, .092, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .028;
         for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * .088, .81 - Math.sin(q) * .088); c.lineTo(.5 + Math.cos(q) * .088, .81 + Math.sin(q) * .088); c.stroke(); } O(c, .5, .81, .03, .03, "#1c2432");
       } else {
@@ -71,6 +71,50 @@ export const GUYS = {
         c.strokeStyle = "#fff"; c.lineWidth = .026; c.lineCap = "round"; c.beginPath(); c.arc(X, .245, .055, .35, Math.PI - .35); c.stroke(); return;
       }
       const blink = performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .095 - .034, blink ? .215 : .173 + D[1] * .012, .068, blink ? .02 : .105, .03, "#eafcff");
+    },
+  },
+  // ---------- round eight: three ways not to cover what's on the tile ----------
+  // all of it inside the tile, with room around it: face and clock in one small body
+  mid: {
+    screen: true, lamp: () => [.5, .1, .8], icon: [-.2, -.13, 1.4], hold: { x: .4, bx: .345, y: .5, w: .32, hand: .24, key: .56 },
+    shape: () => rects([.255, .15, .49, .515, .14], [.42, .62, .16, .18, .06]),
+    paint(c, D, col, o) {
+      const a = (o.roll || 0) * 8, W = .705, r = .105;
+      if (D[0]) { O(c, .5, W, r, r, this.tire); O(c, .5, W, r * .62, r * .62, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .022; for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * r * .6, W - Math.sin(q) * r * .6); c.lineTo(.5 + Math.cos(q) * r * .6, W + Math.sin(q) * r * .6); c.stroke(); } }
+      else { c.save(); c.beginPath(); c.roundRect(.42, .6, .16, .21, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(.4, .58, .2, .25); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.445, .6 + (k + f) * .055, .11, .02); c.restore(); }
+      R(c, .205, .4, .07, .15, .03, col(-20)); R(c, .725, .4, .07, .15, .03, col(-20)); R(c, .48, .1, .04, .09, .015, "#3d4a5f"); if (!o.live) O(c, .5, .115, .035, .035, col(12));
+      R(c, .255, .15, .49, .515, .14, col(-14, 88)); R(c, .255, .15, .49, .475, .14, col(2, 88));
+      R(c, .335, .385, .33, .18, .04, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .475, .135, o.showColor || LIT, UNLIT);
+      if (D[1] < 0) { for (const y of [.225, .275, .325]) R(c, .39, y, .22, .024, .012, col(-18)); return; }
+      const dx = D[0] * .025; R(c, .335 + dx, .205, .33, .13, .055, FACE); const blink = o.crushed || performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .08 + D[0] * .055 - .026, blink ? .262 : .229 + D[1] * .008, .052, blink ? .018 : .078, .024, "#eafcff");
+    },
+  },
+  // seen from straight above, like the plates and sockets are: it turns to face the way it goes
+  top: {
+    screen: true, lamp: (o) => { const a = o.turn ?? Math.PI / 2; return [.5 - Math.cos(a) * .25, .5 - Math.sin(a) * .25, .72]; }, icon: [-.2, -.2, 1.4], hold: { x: .4, bx: .345, y: .5, w: .32, hand: .24, key: .56 },
+    shape: () => { const p = new Path2D(); p.ellipse(.5, .5, .29, .29, 0, 0, 7); return p; },
+    paint(c, D, col, o) {
+      const a = o.turn ?? Math.atan2(D[1], D[0]), dx = Math.cos(a), dy = Math.sin(a);
+      c.save(); c.translate(.5, .5); c.rotate(a);
+      // its one wheel, sticking out front and back under the shell
+      c.save(); c.beginPath(); c.roundRect(-.37, -.085, .74, .17, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(-.4, -.1, .8, .2); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * (dx + dy)) % 1) + 1) % 1; for (let k = -1; k < 13; k++) c.fillRect(-.38 + (k + f) * .062, -.055, .022, .11); c.restore();
+      for (const s of [-1, 1]) R(c, -.09, s * .285 - .035, .18, .07, .03, col(-20));
+      O(c, 0, 0, .295, .295, col(-16)); O(c, 0, 0, .27, .27, col(3));
+      // the visor wraps round the front
+      c.beginPath(); c.arc(0, 0, .245, -.95, .95); c.arc(0, 0, .125, .8, -.8, true); c.closePath(); c.fillStyle = FACE; c.fill();
+      const blink = o.crushed || performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .15, s * .08 - .026, blink ? .02 : .07, .052, .022, "#eafcff"); c.restore();
+      R(c, .5 - dx * .07 - .17, .5 - dy * .085 - .095, .34, .19, .045, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5 - dx * .07, .5 - dy * .085, .135, o.showColor || LIT, UNLIT);
+    },
+  },
+  // up on a pole: only a wheel and a thin pole on its own tile
+  tall: {
+    screen: true, up: [.1, -.5, .8], lamp: () => [.5, -.528, .8],
+    shape: () => new Path2D(),
+    paint(c, D, col, o) {
+      const a = (o.roll || 0) * 8, W = .52, r = .105; R(c, .468, .02, .064, .5, .02, "#3d4a5f"); R(c, .478, .02, .02, .48, .01, "#7f90ad");
+      if (D[0]) { O(c, .5, W, r, r, this.tire); O(c, .5, W, r * .62, r * .62, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .022; for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * r * .6, W - Math.sin(q) * r * .6); c.lineTo(.5 + Math.cos(q) * r * .6, W + Math.sin(q) * r * .6); c.stroke(); } }
+      else { c.save(); c.beginPath(); c.roundRect(.42, .415, .16, .21, .06); c.clip(); c.fillStyle = this.tire; c.fillRect(.4, .4, .2, .25); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.445, .415 + (k + f) * .055, .11, .02); c.restore(); }
+      c.save(); c.translate(...this.up); c.scale(this.up[2], this.up[2]); GUYS.bot.paint(c, D, col, { ...o, noWheel: true }); c.restore();
     },
   },
   // a little test robot: its face is a screen
@@ -223,22 +267,37 @@ const PEOPLE = {
   },
 };
 Object.assign(GUYS, PEOPLE);
+// ?sit= where the robot is on its tile: now (over its top half), mid, top or tall
+export const SIT = new URLSearchParams(location.search).get("sit") || "now";
 export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   const col = (d, s = 78) => `hsl(${o.hue}, ${s}%, ${65 + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
   crushed = !!o.crushed;
+  // beside the timeline there's only room for the robot itself, and up on a pole it wouldn't fit
+  if (o.icon && g === GUYS.tall) g = GUYS.bot;
+  if (o.icon && g.icon) { c.translate(g.icon[0], g.icon[1]); c.scale(g.icon[2], g.icon[2]); }
+  const lamp = g.lamp?.(o) ?? []; if (g.lamp) o = { ...o, noShadow: true, big: !o.noShadow };
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live && (YOU.has("outline") || !g.screen)) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
-  if (g.screen && o.live) antenna(c, o, true);
+  if (g.lamp && o.big) g === GUYS.top ? O(c, .5, .55, .31, .3, "rgba(0,0,0,.28)") : O(c, .5, g === GUYS.tall ? .64 : .81, .2, .045, "rgba(0,0,0,.35)");
+  if (g.screen && o.live) antenna(c, o, true, ...lamp);
   g.paint(c, D, col, o);
   if (g.screen) {
     // what it carries is in its hand, out at the side it faces: battery in the front hand, a key too, or in the
     // other hand when it has both. Facing away it's held on the right, where you can still see it
     const hand = (side, hold) => { const x = .5 + side * .33; R(c, Math.min(x, x + side * .13), .5, .13, .11, .03, col(-22)); hold(x + side * .1); };
     const grip = (x, y0, y1) => { R(c, x - .035, y0 - .035, .07, .085, .025, "#8fa0b8"); R(c, x - .035, y1 - .05, .07, .085, .025, "#8fa0b8"); };
-    const front = D[0] < 0 ? -1 : 1;
-    if (o.batts > 0) hand(front, (x) => { const X = x + front * .2; meter(c, X, .555, .46, o.batts, o.max); grip(x + front * .045, .555 - .124, .555 + .124); });
-    if (o.keys > 0) hand(o.batts > 0 ? -front : front, (x) => { const sd = o.batts > 0 ? -front : front; key(c, x + sd * .04, .52, .46, .25 * sd); R(c, x + sd * .04 - .05, .525, .1, .07, .025, "#8fa0b8"); });
-    if (o.live) antenna(c, o); return;
+    const front = D[0] < 0 ? -1 : 1, H = g.hold;
+    if (H) {
+      // the same, for the small ones
+      const at = (sd, f) => { R(c, .5 + sd * (H.hand + .035) - .055, H.y - .045, .11, .09, .03, col(-22)); f(.5 + sd * H.x, sd); };
+      if (o.batts > 0) at(front, (x, sd) => { x = .5 + sd * (H.bx - (sd > 0 ? .02 : 0)); meter(c, x, H.y, H.w, o.batts, o.max); for (const y of [H.y - .125, H.y + .07]) R(c, x - sd * H.w * .34 - .028, y, .056, .055, .02, "#8fa0b8"); });
+      if (o.keys > 0) at(o.batts > 0 ? -front : front, (x, sd) => { key(c, x - sd * .03, H.y - .02, H.key, .2 * sd); R(c, x - sd * .03 - .05, H.y, .1, .07, .025, "#8fa0b8"); });
+      if (o.live) antenna(c, o, false, ...lamp); return;
+    }
+    if (g.up) { c.save(); c.translate(...g.up); c.scale(g.up[2], g.up[2]); }
+    if (o.batts > 0) hand(front, (x) => { const X = .5 + front * .435; meter(c, X, .565, .42, o.batts, o.max); grip(X - front * .13, .565 - .113, .565 + .113); });
+    if (o.keys > 0) hand(o.batts > 0 ? -front : front, (x) => { const sd = o.batts > 0 ? -front : front; key(c, x - sd * .01, .53, .64, .2 * sd); R(c, x - sd * .02 - .06, .555, .12, .08, .025, "#8fa0b8"); });
+    if (g.up) c.restore(); if (o.live) antenna(c, o, false, ...lamp); return;
   }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
