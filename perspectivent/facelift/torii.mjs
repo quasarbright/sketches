@@ -146,7 +146,19 @@ export function build(ctx) {
       walls.push(box(w, h, w, 0xe9dcd0, x, y, z));
       for (const a of [-1, -0.34, 0.34, 1]) { walls.push(box(0.26 * k, h, w + 0.16 * k, RED, x + a * (w / 2 - 0.1 * k), y, z)); walls.push(box(w + 0.16 * k, h, 0.26 * k, RED, x, y, z + a * (w / 2 - 0.1 * k))); }
       walls.push(box(w + 0.9 * k, 0.24 * k, w + 0.9 * k, RED, x, y, z));
-      glow.push(box(w * 0.28, h * 0.5, w + 0.24 * k, 0xffffff, x, y + h * 0.25, z), box(w + 0.24 * k, h * 0.5, w * 0.28, 0xffffff, x, y + h * 0.25, z));
+      const d = w + 0.24 * k, gw = w * 0.26, gh = h * 0.42, gy = y + h * 0.26;
+      for (const turn of [0, 1]) {
+        const put = (list, bw, bh, bd, c, u, by) => list.push(turn ? box(bd, bh, bw, c, x, by, z + u) : box(bw, bh, bd, c, x + u, by, z));
+        for (const sx of i ? [-0.26, 0.26] : [-0.3, 0.3]) {
+          put(glow, gw, gh, d, 0xffffff, sx * w, gy);
+          for (const b of [-0.5, -0.25, 0, 0.25, 0.5]) put(walls, 0.07 * k, gh, d + 0.08 * k, 0x3a2024, sx * w + b * gw, gy);
+          for (const b of [0, 0.5, 1]) put(walls, gw, 0.07 * k, d + 0.08 * k, 0x3a2024, sx * w, gy + b * gh);
+        }
+        // a door in the middle downstairs, and a dark band of brackets under every roof
+        if (!i) { put(walls, 1.5 * k, h * 0.72, d + 0.06 * k, 0x3a2024, 0, y); put(walls, 0.06 * k, h * 0.72, d + 0.12 * k, GOLD, 0, y); }
+        put(walls, w + 0.3 * k, 0.3 * k, d + 0.1 * k, INK, 0, y + h * 0.8);
+        for (let b = -3; b <= 3; b++) put(walls, 0.24 * k, 0.34 * k, d + 1.1 * k, 0xb8402c, b * w / 6.4, y + h * 0.88);
+      }
       roofs.push(...roof(w + 5 * k, 1.7 * k, 0.9 * k, y + h, x, z));
       y += h + 1.1 * k; w *= 0.88;
     }
@@ -179,7 +191,7 @@ export function build(ctx) {
     tops.push(box(w, 0.3, w, 0x7f9a5c, x, top - 0.3, z)); solid(x - w / 2, x + w / 2, top - 0.5, top, z - w / 2, z + w / 2);
     solid(x - 1, x + 1, 0, top - 0.5, z - 1, z + 1);
   }
-  K.add(pil, rock); K.add(tops, K.material(`c *= 0.7 + 0.6 * wfbm(p.xz * 2.5);`));
+  K.add(pil, rock); K.add(tops, K.material(`c *= 0.62 + 0.76 * wfbm(p.xz * 2.5 + p.y); c = mix(c, vec3(0.2, 0.19, 0.25) * (0.7 + 0.6 * wfbm(p.xz * 5.0)), smoothstep(0.5, 0.62, wfbm(p.xz * 1.3 + p.y * 3.0))); if (n.y < 0.7) c *= 0.8;`));
   // the lookout: a timber bell tower
   {
     const { x, z, w, deckW, top } = TOWER, P = [];
@@ -199,8 +211,57 @@ export function build(ctx) {
     const s = rnd() < 0.5 ? -1 : 1, x = s * (8.5 + Math.pow(rnd(), 1.4) * 110), z = 40 - rnd() * 330;
     if (!clear(x, z) && !(x < -6 && x > -30 && z > -66 && z < 2) && !(Math.abs(x) < 24 && z > -12)) { const k = 0.8 + rnd() * 0.6; trees.push({ x, z, s: [k, k * (0.9 + rnd() * 0.3), k], r: rnd() * 6 }); }
   }
-  const foliage = [];
-  for (let i = 0; i < 11; i++) foliage.push(K.paint(ctx.fine(new THREE.ConeGeometry(3.3 - i * 0.27, 3.7, 13, 3, true), 1.4), (a, b) => (b < -0.6 ? 0x4d7a62 : 0x2f5147)).rotateY(i * 1.7).translate(Math.sin(i * 2) * 0.25, 8.6 + i * 1.75, Math.cos(i * 2) * 0.25));
-  K.add([lathe(Array.from({ length: 40 }, (_, i) => [0.62 * Math.pow(1 - i / 41, 0.55) + (i < 2 ? 0.25 - i * 0.12 : 0), i * 0.62]), 0x6d5560, 0, 0, 0, 10)], K.material(`c *= 0.65 + 0.7 * wfbm(vec2(atan(n.x, n.z) * 5.0, p.y * 0.4));`), trees);
-  K.add(foliage, K.material(`c *= 0.65 + 0.7 * wfbm(vec2(p.x + p.z, p.y) * 1.6);`, { side: THREE.DoubleSide }), trees);
+  // Three shapes of cedar. A tier is a cone whose rim is pulled in and out and up and down, so it
+  // ends in ragged, drooping branch tips.
+  const bark = K.material(`c *= 0.65 + 0.7 * wfbm(vec2(atan(n.x, n.z) * 5.0, p.y * 0.4));`);
+  const needles = K.material(`c *= 0.6 + 0.8 * wfbm(vec2(p.x * 1.3 + p.z, p.y * 1.6) * 1.5);`, { side: THREE.DoubleSide });
+  const trunk = () => lathe(Array.from({ length: 40 }, (_, i) => [0.52 * Math.pow(1 - i / 41, 0.55) + (i < 2 ? 0.25 - i * 0.12 : 0), i * 0.62]), 0x6d5560, 0, 0, 0, 10);
+  const tint = new THREE.Color(), dk = new THREE.Color(0x24443f), lt = new THREE.Color(0x517a60);
+  function tier(r, h, y, dx, dz, seed) {
+    const g = new THREE.ConeGeometry(1, 1, 26, 5, true), p = g.attributes.position, shade = [];
+    for (let i = 0; i < p.count; i++) {
+      const t = 0.5 - p.getY(i), a = Math.atan2(p.getX(i), p.getZ(i)); // t: 0 at the tip, 1 at the rim
+      const k = Math.round((a / (2 * Math.PI) + 0.5) * 26) % 26, odd = k % 2;
+      const j = Math.sin(k * 12.9898 + seed * 78.233) * 43758.5453, rnd1 = j - Math.floor(j);
+      const out = r * (0.12 * t + 0.88 * Math.pow(t, 1.25)) * (1 + t * t * ((odd ? 0.14 : -0.2) + (rnd1 - 0.5) * 0.36));
+      p.setXYZ(i, Math.sin(a) * out + dx, y + h * (1 - t) - t * t * t * (0.35 + 0.9 * rnd1 + (odd ? 0.45 : 0)), Math.cos(a) * out + dz);
+      shade.push(t);
+    }
+    g.computeVertexNormals();
+    const col = new Float32Array(p.count * 3);
+    for (let i = 0; i < p.count; i++) { tint.copy(dk).lerp(lt, Math.pow(shade[i], 1.6)); col.set([tint.r, tint.g, tint.b], 3 * i); }
+    const out = g.toNonIndexed(); out.deleteAttribute("uv");
+    const src = g.index.array, c2 = new Float32Array(src.length * 3);
+    for (let i = 0; i < src.length; i++) for (let q = 0; q < 3; q++) c2[3 * i + q] = col[3 * src[i] + q];
+    out.setAttribute("color", new THREE.BufferAttribute(c2, 3));
+    return out;
+  }
+  function cedar(base, R, seed) {
+    const parts = []; let y = base, i = 0;
+    while (y < 25) {
+      const u = (y - base) / (26.5 - base), r = R * Math.pow(1 - u, 0.8) * (0.86 + 0.28 * rnd()) + 0.25;
+      parts.push(tier(r, 2.6 + rnd() * 0.9, y, (rnd() - 0.5) * 0.5 * (1 - u), (rnd() - 0.5) * 0.5 * (1 - u), seed + i));
+      y += 0.95 + rnd() * 0.75; i++;
+    }
+    return parts;
+  }
+  const kinds = [cedar(9, 2.5, 1), cedar(6, 2.8, 40), cedar(12, 2.2, 80)], groups = [[], [], []], young = [];
+  trees.forEach((t, i) => {
+    groups[i % 3].push(t);
+    if (i % 4 === 0) { const x = t.x + (rnd() - 0.5) * 7, z = t.z + (rnd() - 0.5) * 7, k = 0.22 + rnd() * 0.2;
+      if (Math.abs(x) > 7 && !clear(x, z)) young.push({ x, z, s: [k * 1.5, k, k * 1.5], r: rnd() * 6 }); }
+  });
+  K.add([trunk()], bark, trees);
+  kinds.forEach((k, i) => K.add(k, needles, groups[i]));
+  K.add(cedar(0.8, 3.2, 120), needles, young);
+  // ferns at the feet of the trunks nearest the path
+  const frond = [];
+  for (let i = 0; i < 9; i++) {
+    const a = i / 9 * 2 * Math.PI, g = new THREE.PlaneGeometry(0.2, 1, 2, 5).rotateX(-Math.PI / 2), p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) { const t = p.getZ(v) + 0.5; p.setXYZ(v, p.getX(v) * (1.15 - t), 0.5 * Math.sin(t * 2.5), t * 0.85); }
+    g.computeVertexNormals(); frond.push(K.paint(g, (x, y, z) => (z > 0.5 ? 0x7fa25e : 0x4d7a4c)).rotateY(a));
+  }
+  const ferns = [];
+  for (const t of trees) if (Math.abs(t.x) < 34) for (let i = 0; i < 4; i++) { const a = rnd() * 6.3, r = 0.8 + rnd() * 0.9; ferns.push({ x: t.x + Math.sin(a) * r, z: t.z + Math.cos(a) * r, s: 0.7 + rnd() * 0.8, r: a }); }
+  K.add(frond, K.material("", { side: THREE.DoubleSide }), ferns);
 }

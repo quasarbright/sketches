@@ -106,17 +106,21 @@ export function build(ctx) {
     box(1.8, 0.2, 0.3, 0xf6ead0, 0, 8.28, 0.05), box(1.8, 0.24, 0.3, 0xf6ead0, 0, 10.95, 0.05),
   ];
   const wall = [extrude(win, 0.5, 0xffffff).translate(0, 0, -0.5),
-    box(W, H1 - 0.6, 0.3, 0xd8b48c, 0, 0, -6.1), box(W, 0.3, 5, 0xcaa888, 0, H1 - 0.75, -3.45)];
+    box(W, 0.3, 5, 0xcaa888, 0, H1 - 0.75, -3.45)];
+  const back = [box(W, H1 - 0.6, 0.3, 0xe6d2ac, 0, 0, -6.1)];
+  const trim = [ // the back doors' stone frames
+    ...[-0.95, 0.95].map((x) => box(0.34, 3.3, 0.34, 0xf6ead0, x, 0, -5.8)), box(2.5, 0.36, 0.42, 0xf6ead0, 0, 3.3, -5.8)];
   const dark = [box(1.3, 2.4, 0.06, 0x35524f, 0, 8.5, -0.35), // shutters, and a door at the back
     ...[-1.02, 1.02].map((x) => box(0.68, 2.4, 0.09, 0x3f7468, x, 8.5, 0.06)),
-    box(1.5, 3.0, 0.1, 0x4a3226, 0, 0, -5.8)];
+    box(1.6, 3.3, 0.08, 0x3f7468, 0, 0, -5.9), box(0.05, 3.3, 0.1, 0x26463f, 0, 0, -5.88),
+    ...[-0.4, 0.4].flatMap((x) => [0.3, 1.8].map((y) => box(0.52, 1.2, 0.12, 0x356459, x, y, -5.88)))];
   const roof = [new THREE.BoxGeometry(W, 0.16, 7.6, 12, 1, 14)].map((g) =>
     K.paint(g, 0xb4603c).rotateX(0.32).translate(0, H2 + 1.2, -3));
   const bays = [], PAINT = [0xe2ab5c, 0xd98f6c, 0xf0dcb0, 0xcf7d5a, 0xe8bd78, 0xd98f6c, 0xf0dcb0];
   for (let i = 0; i < 19; i++) bays.push({ x: -13, z: 28 - i * W, r: Math.PI / 2, c: PAINT[Math.floor(i / 2) % PAINT.length] });
   for (let i = 0; i < 19; i++) bays.push({ x: 48, z: 28 - i * W, r: -Math.PI / 2, c: PAINT[Math.floor(i / 2 + 4) % PAINT.length] });
   const white = bays.map(({ c, ...o }) => o);
-  K.add(stoneParts, stone, white); K.add(wall, plaster, bays); K.add(dark, plain, white); K.add(roof, tiles, white);
+  K.add(stoneParts, stone, white); K.add(wall, plaster, bays); K.add(back, plaster, white); K.add(trim, stone, white); K.add(dark, plain, white); K.add(roof, tiles, white);
   for (const { x, z } of bays) for (const dz of [-3, 3]) {
     const back = x + Math.sign(x) * 0.9;
     solid(Math.min(x, back), Math.max(x, back), 0, 3.6, z + dz - 0.85, z + dz + 0.85);
@@ -169,10 +173,15 @@ export function build(ctx) {
     const h = top - 0.5, r = 0.82;
     if (h > 0.9) colParts.push(lathe([[r + 0.32, 0], [r + 0.32, 0.18], [r + 0.12, 0.34], [r, 0.42], ...Array.from({ length: Math.ceil(h * 2) }, (_, i) => [r - 0.1 * i / Math.ceil(h * 2), 0.42 + (h - 0.75) * (i + 1) / (Math.ceil(h * 2) + 1)]), [r - 0.08, h - 0.3], [r + 0.35, h]], 0xf2e4c8, x, 0, z, 40));
     else colParts.push(box(w * 0.7, h, w * 0.7, TRAV, x, 0, z));
-    slabs.push(box(w, 0.5, w, 0xfaf0da, x, top - 0.5, z)); solid(x - w / 2, x + w / 2, top - 0.5, top, z - w / 2, z + w / 2);
+    slabs.push(box(w - 0.24, 0.16, w - 0.24, TRAV2, x, top - 0.5, z), box(w - 0.06, 0.08, w - 0.06, 0xf6ead0, x, top - 0.34, z), box(w, 0.26, w, 0xf6e8cc, x, top - 0.26, z)); solid(x - w / 2, x + w / 2, top - 0.5, top, z - w / 2, z + w / 2);
     if (h > 0.9) solid(x - 0.8, x + 0.8, 0, h, z - 0.8, z + 0.8);
   }
-  K.add(colParts, K.material(`c *= 0.93 + 0.14 * wfbm(vec2(p.x + p.z, p.y) * 0.9);`)); K.add(slabs, plain);
+  K.add(colParts, K.material(`c *= 0.93 + 0.14 * wfbm(vec2(p.x + p.z, p.y) * 0.9);`)); K.add(slabs, K.material(`
+    // slab tops: four stones, a worn border line, small chips along the joints
+    vec2 q = p.xz; float far = clamp(1.0 - length(fwidth(q)) * 3.0, 0.0, 1.0);
+    float grain = wfbm(q * 1.7 + p.y); c *= 0.86 + 0.26 * grain; c *= 1.0 + far * 0.14 * (wn(q * 14.0) - 0.5);
+    if (n.y > 0.7) { float j = max(wjoint(q.x + 0.04 * wn(q.yx * 3.0), 0.87, 0.03), wjoint(q.y + 0.04 * wn(q * 3.0), 1.3, 0.03)); c *= 1.0 - 0.32 * j; }
+    else c *= 1.0 - 0.2 * wjoint(abs(n.x) > abs(n.z) ? p.z : p.x, 0.87, 0.03);`));
   // the lookout: a brick bell tower with an open top
   {
     const { x, z, w, deckW, top } = TOWER;
