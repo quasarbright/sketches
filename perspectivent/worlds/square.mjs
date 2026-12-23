@@ -162,9 +162,11 @@ export function build(ctx) {
     K.add(cap, K.material(`float a = atan(p.x, p.z + 220.0) / 6.28318 * 24.0; c *= 1.0 - 0.28 * wline(fract(a + 0.5) - 0.5, 0.08); c *= 0.9 + 0.2 * wfbm(vec2(a, p.y) * 0.8);`));
     // the door, facing down the avenue
     const f = z + 8.62;
-    K.add([box(3.4, 6.0, 0.3, 0xf6ead0, 0, 1, f), box(4.2, 0.5, 0.7, 0xf6ead0, 0, 7, f), box(2.5, 5.2, 0.2, 0x2e5f63, 0, 1, f + 0.14),
-      ...[-0.62, 0.62].flatMap((x) => [1.35, 2.95, 4.55].map((y) => box(0.9, 1.3, 0.08, 0x3d7c7c, x, y, f + 0.27, 0.3))),
-      box(0.05, 5.2, 0.04, 0x173335, 0, 1, f + 0.25),
+    // narrow enough that orthographic on an upright phone, 2 m wide, still sees its stone frame
+    K.add([box(3.4, 6.0, 0.3, 0xe2c99a, 0, 1, f), box(4.2, 0.5, 0.7, 0xf6ead0, 0, 7, f), box(2.3, 3.9, 0.2, 0xf6ead0, 0, 1, f + 0.12), box(1.86, 3.68, 0.2, 0xcfae78, 0, 1, f + 0.15), box(2.7, 0.24, 0.5, 0xf6ead0, 0, 4.9, f + 0.2),
+      box(1.5, 3.5, 0.2, 0x2e5f63, 0, 1, f + 0.16), cyl(0.62, 0.62, 0.3, 0xf6ead0, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.1), cyl(0.46, 0.46, 0.3, 0x2e5f63, 0, -0.15, 0, 48).rotateX(Math.PI / 2).translate(0, 5.95, f + 0.13),
+      ...[-0.38, 0.38].flatMap((x) => [1.1, 1.8, 2.5, 3.2, 3.9].flatMap((y) => [box(0.58, 0.54, 0.06, 0x3d7c7c, x, y, f + 0.26, 0.3), box(0.42, 0.38, 0.04, 0x4f9390, x, y + 0.08, f + 0.29, 0.2), ball(0.035, 0xd9a54a, x, y + 0.27, f + 0.32, 20)])),
+      box(0.04, 3.5, 0.04, 0x173335, 0, 1, f + 0.25),
       // a brass ring to knock with, at eye height: reverse blows up whatever is at the far end
       ball(0.009, 0xf2cc78, 0, 1.677, f + 0.297, 24), K.paint(new THREE.TorusGeometry(0.02, 0.0036, 16, 56), 0xf2cc78).translate(0, 1.655, f + 0.302),
       cyl(0.034, 0.036, 0.02, 0xb9803a, 0, -0.01, 0, 56).rotateX(Math.PI / 2).translate(0, 1.652, f + 0.28), ...Array.from({ length: 12 }, (_, i) => ball(0.0024, 0xf2cc78, Math.sin(i * Math.PI / 6) * 0.029, 1.652 + Math.cos(i * Math.PI / 6) * 0.029, f + 0.291, 12))], plain);

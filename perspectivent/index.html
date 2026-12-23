@@ -60,16 +60,18 @@
     #hud button, #hud input, #hud label, #hud .name, #hud .side, .pv-chips, .pv-places { pointer-events: auto; }
     #hud button:focus-visible, #hud input:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
     .dock { display: contents; }
+    /* shade only behind the title and the dock, so the sky keeps its own color */
     .shade { inset: 0; transition: background .45s; background:
-      linear-gradient(to top, rgba(var(--bot),.88), rgba(var(--bot),.72) 120px, rgba(var(--bot),.46) 200px, transparent 300px),
-      linear-gradient(to bottom, rgba(var(--top),.8), rgba(var(--top),.74) 130px, rgba(var(--top),.52) 185px, rgba(var(--top),.24) 245px, rgba(var(--top),.07) 300px, transparent 345px); }
+      linear-gradient(to top, rgba(var(--bot),.86), rgba(var(--bot),.74) 110px, rgba(var(--bot),.64) 175px, transparent 250px),
+      radial-gradient(closest-side, rgba(var(--top),.62) 45%, rgba(var(--top),.4) 66%, transparent) -120px -70px / 660px 230px no-repeat; }
     .title { left: var(--in); top: 26px; margin: 0; font-size: 40px; line-height: 1; font-weight: 750; font-stretch: 118%; letter-spacing: -.02em; }
-    .pv-hint { left: var(--in); top: 134px; font-size: 15px; white-space: nowrap; }
+    .pv-hint { left: var(--in); top: 128px; padding: 7px 12px; border-radius: 6px; background: rgba(24,26,32,.8); font-size: 15px; line-height: 1.35; white-space: nowrap; }
+    .pv-hint:empty { display: none; }
     .pv-hint kbd { font: 500 13px var(--font-mono); padding: 1px 6px; border-radius: 4px; background: rgba(255,255,255,.2); border: 0; color: #fff; }
 
     /* buttons on the scene */
     #hud .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 14px; border: 0; border-radius: 6px;
-      font: 600 15px var(--font-ui); white-space: nowrap; color: #fff; background: rgba(24,26,32,.7); cursor: pointer; }
+      font: 600 15px var(--font-ui); white-space: nowrap; color: #fff; background: rgba(24,26,32,.84); cursor: pointer; }
     #hud .btn { transition: background .12s, color .12s; }
     @media (hover: hover) { #hud .btn:hover { background: #fff; color: #17181c; } }
     #hud .btn svg { width: 17px; height: 17px; flex: none; }
@@ -146,10 +148,10 @@
     /* small windows and phones: the sliders, caption and side view fold away behind a button */
     @media (max-width: 999px), (max-height: 599px) {
       #hud { --in: 16px; }
-      .shade { background: linear-gradient(to bottom, rgba(var(--top),.78), rgba(var(--top),.6) 135px, rgba(var(--top),.4) 170px, rgba(var(--top),.17) 210px, rgba(var(--top),.05) 245px, transparent 275px),
-        linear-gradient(to top, rgba(var(--bot),.88), rgba(var(--bot),.76) 110px, transparent 200px); }
+      .shade { background: linear-gradient(to top, rgba(var(--bot),.86), rgba(var(--bot),.74) 110px, transparent 180px),
+        radial-gradient(closest-side, rgba(var(--top),.66) 45%, rgba(var(--top),.42) 66%, transparent) -70px -42px / 340px 150px no-repeat; }
       .title { font-size: min(23px, 5.3vw); top: 22px; }
-      .pv-hint { top: 116px; font-size: 14px; white-space: normal; text-shadow: 0 1px 4px rgba(0,0,0,.8); transition: opacity .4s; }
+      .pv-hint { top: 110px; padding: 5px 10px; font-size: 14px; white-space: normal; transition: opacity .4s; }
       .pv-moved .pv-hint { opacity: 0; }
       .pv-bar { top: 12px; }
       .pv-bar .lbl { display: none; } #hud .pv-bar #mode, #hud .pv-bar #reset { width: 40px; padding: 0; }
@@ -179,7 +181,7 @@
       mike-footer[overlay] { font-size: 12px !important; top: calc(var(--app-h, 100dvh) - 8px) !important; }
       .pv-touch { --touch: 146px; } body:has(#hud.is-open) .pv-touch { display: none; }
     }
-    @media (max-width: 480px) { .is-open .rows, #sphereRows { flex-direction: column; align-items: stretch; gap: 6px; } }
+    @media (max-width: 480px) { .is-open .pv-hint { display: none; } .is-open .rows, #sphereRows { flex-direction: column; align-items: stretch; gap: 6px; } }
     @media (min-width: 640px) and (max-height: 599px) {
       .dock { grid-template-columns: 240px 1fr auto; grid-template-areas: "side cap cap" "side rows rows" "f f more"; }
       .is-open .side { position: static; grid-area: side; width: 100%; height: 130px; }
