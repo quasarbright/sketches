@@ -7,7 +7,40 @@ const O = (c, x, y, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x,
 const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; };
 const DARK = "#2b3444", SKIN = "#f0bf98", FACE = "#141b2c";
 
+// digits in lit bars, for the clock on the wall and the ones the robot wears. (x, y) is the middle
+const BARS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg", t: "fged", "=": "" };
+export function digits(c, str, x, y, h, on, off) {
+  const w = h * .52, gap = h * .27, tw = h * .155, W = str.length * w + (str.length - 1) * gap; c.lineCap = "round"; c.lineWidth = tw;
+  const i = tw * .55, at = { a: [i, 0, w - i, 0], b: [w, i, w, h / 2 - i], c: [w, h / 2 + i, w, h - i], d: [i, h, w - i, h], e: [0, h / 2 + i, 0, h - i], f: [0, i, 0, h / 2 - i], g: [i, h / 2, w - i, h / 2] };
+  [...str].forEach((ch, n) => { const X = x - W / 2 + n * (w + gap), Y = y - h / 2; if (ch === "=") { c.strokeStyle = on; for (const k of [.36, .68]) { c.beginPath(); c.moveTo(X + i, Y + h * k); c.lineTo(X + w - i, Y + h * k); c.stroke(); } return; } for (const pass of off && !/[t=]/.test(ch) ? [0, 1] : [1]) for (const k of "abcdefg") { const lit = BARS[ch]?.includes(k); if (!!pass !== !!lit) continue; const [p, q, u, v] = at[k]; c.strokeStyle = pass ? on : off; c.beginPath(); c.moveTo(X + p, Y + q); c.lineTo(X + u, Y + v); c.stroke(); } });
+}
+const LIT = "#8df3ff", UNLIT = "#1b2f44";
+
 export const GUYS = {
+  // round three: the robot on one wheel, wearing its own clock front and back
+  bot: {
+    screen: true, held: [.485, -.09, .56],
+    shape: () => { const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; },
+    paint(c, D, col, o) {
+      const side = D[0] !== 0, a = (o.roll || 0) * 6;
+      // the wheel: side on, spokes turn; head on, the tread runs
+      if (side) {
+        O(c, .5, .81, .145, .145, "#1c2432"); O(c, .5, .81, .092, .092, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .028;
+        for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * .088, .81 - Math.sin(q) * .088); c.lineTo(.5 + Math.cos(q) * .088, .81 + Math.sin(q) * .088); c.stroke(); } O(c, .5, .81, .03, .03, "#1c2432");
+      } else {
+        c.save(); c.beginPath(); c.roundRect(.395, .68, .21, .275, .085); c.clip(); c.fillStyle = "#1c2432"; c.fillRect(.38, .66, .24, .31); c.fillStyle = "#66758c"; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.425, .69 + (k + f) * .066, .15, .026); c.restore();
+      }
+      R(c, .105, .45, .13, .2, .055, col(-16)); R(c, .765, .45, .13, .2, .055, col(-16)); R(c, .42, .37, .16, .08, .02, "#3d4a5f");
+      R(c, .2, .4, .6, .33, .1, col(-14)); R(c, .2, .4, .6, .3, .1, col(0));
+      R(c, .24, .44, .52, .235, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show), .5, .5575, .158, o.showColor || LIT, UNLIT);
+      R(c, .475, .01, .05, .09, .02, "#3d4a5f"); O(c, .5, -.005, .045, .045, col(12));
+      R(c, .17, .07, .66, .33, .13, col(-12)); R(c, .17, .07, .66, .295, .13, col(4));
+      if (D[1] < 0) { for (const y of [.155, .215, .275]) R(c, .36, y, .28, .028, .014, col(-18)); return; }
+      const dx = D[0] * .045; R(c, .245 + dx, .125, .51, .2, .075, FACE);
+      if (o.crushed) { for (const s of [-1, 1]) for (const k of [-1, 1]) { c.strokeStyle = "#eafcff"; c.lineWidth = .03; c.beginPath(); c.moveTo(.5 + s * .11 - .035 * k, .185); c.lineTo(.5 + s * .11 + .035 * k, .265); c.stroke(); } return; }
+      const blink = performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .095 - .034, blink ? .215 : .173 + D[1] * .012, .068, blink ? .02 : .105, .03, "#eafcff");
+    },
+  },
   // a little test robot: its face is a screen
   robot: {
     age: [.5, .7, .21], charge: [.485, .7, .44],
@@ -163,7 +196,8 @@ export function drawGuy(c, g, o, { meter, key, T, ageBadge }) {
   crushed = !!o.crushed;
   if (!o.noShadow) O(c, .5, .91, .3, .055, "rgba(30,42,62,.25)");
   if (o.live) for (const [w, f] of [[.16, "#111827"], [.07, "#fff"]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(g.shape(D)); }
-  g.paint(c, D, col);
+  g.paint(c, D, col, o);
+  if (g.screen) { if (o.batts > 0) meter(c, ...g.held, o.batts, o.max); if (o.keys > 0) key(c, .84, .62, .46, .25); return; }
   if (o.batts > 0) { meter(c, ...g.charge, o.batts, o.max, "#86d95f"); ageBadge(c, o.age); }
   else if (o.age != null) T(c, String(o.age), ...g.age, "#0d1020");
   if (o.keys > 0) key(c, .84, .62, .46, .25);

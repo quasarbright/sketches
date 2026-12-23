@@ -1,4 +1,4 @@
-// Little synthesized sounds, made on the fly with WebAudio (no files). One call per thing that
+// Little synthesized sounds, made on the fly with WebAudio (only the pickup is a file). One call per thing that
 // happens in a step; main.js works out what happened from the frames before and after.
 let ac = null, master = null;
 let muted = localStorage.getItem("tc:muted") === "1";
@@ -41,6 +41,20 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", () => { if (ac) { try { ac.close(); } catch {} ac = null; } });
 // every sound below is scaled by this, to sit about as loud as Minesweeper
 const LOUD = 3.5;
+// the generated pickups in sounds/, decoded once and kept (a buffer outlives any one context)
+export const PICKUPS = { b: "Mag click", c: "Latch, two-part", a: "Metal snap", d: "Battery in a holder", e: "Carabiner" };
+const buffers = {};
+function load(id) {
+  const Off = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  return (buffers[id] ??= fetch(new URL(`../sounds/chk-${id}.wav`, import.meta.url)).then((r) => r.arrayBuffer()).then((d) => new Off(1, 1, 44100).decodeAudioData(d)).then((b) => (buffers[id].ready = b)).catch(() => { delete buffers[id]; }));
+}
+export function getPickup() { const p = new URLSearchParams(location.search).get("pickup") || localStorage.getItem("tc:pickup"); return PICKUPS[p] ? p : "b"; }
+export function setPickup(id) { localStorage.setItem("tc:pickup", id); }
+load(getPickup());
+export function sample(id, vol) {
+  const play = (b) => { const a = ctx(); if (!a || muted || !b) return; const src = a.createBufferSource(), g = a.createGain(); src.buffer = b; g.gain.value = vol; src.connect(g); g.connect(master); src.start(); };
+  const p = load(id); if (p.ready) play(p.ready); else p.then(play);
+}
 // a tone that slides from f0 to f1 over dur seconds
 function tone(f0, f1, dur, { type = "sine", vol = 0.2, at = 0, attack = 0.005 } = {}) {
   const a = ctx(); if (!a || muted) return;
@@ -198,13 +212,9 @@ Object.assign(themes.glass, {
   // echo, rising going in and falling coming back out at t=0
   portal: () => mystic([523, 659, 831, 1047], 0),
   back: () => mystic([1047, 831, 659, 523], 0, 0.97),
-  // picking something up: one short, dry "chk", like gear snapping into place (Mike). A bright grainy
-  // burst with a small latch click and a little weight, all landing together
-  key: () => {
-    noise(0.05, { freq: 3400, freq1: 1700, q: 0.8, vol: 0.32 });
-    tone(1450, 900, 0.018, { type: "square", vol: 0.03, attack: 0.0005 });
-    tone(290, 170, 0.045, { type: "triangle", vol: 0.13, attack: 0.001 });
-  },
+  // picking something up: one short, dry "chk". Two made by hand sounded wrong to Mike (the second
+  // "like a compressed airburst"), so these are generated and trimmed; the soundboard picks between them
+  key: () => sample(getPickup(), 0.8),
   bump: () => { fm(140, 197, 2.5, 0.14, { vol: 0.13 }); tone(95, 60, 0.11, { vol: 0.1, attack: 0.001 }); },
 });
 export const THEME_NAMES = { pop: "Pop", lab: "Lab", beep: "Beep", wood: "Wood", glass: "Glass", mixed: "Old mix" };

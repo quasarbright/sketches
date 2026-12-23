@@ -2,7 +2,7 @@
 # It starts from the game as it was at REV, so the live game can move on without breaking the mocks.
 import re, pathlib, subprocess
 here = pathlib.Path(__file__).resolve().parent
-REV = "9b6ec90"
+REV = "9499c98"
 live = lambda f: subprocess.check_output(["git", "show", f"{REV}:time-combinator/{f}"], cwd=here, text=True)
 m = live("main.js")
 def sub(a, b, n=1):
@@ -11,8 +11,9 @@ def sub(a, b, n=1):
     m = m.replace(a, b) if n == 0 else m.replace(a, b, n)
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
-for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(re.sub(r"\.js\?v=\d+", ".js", live(f)))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, pocketwatch, tagged } from "./skins.js";\n// ---------- look ----------')
+sounds = lambda t: t.replace("`sounds/", "`../sounds/")
+for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -20,37 +21,54 @@ sub('const x = (step * HUE_STEP) % (2 * HUE_SPAN), h = HUE0 + (x < HUE_SPAN ? x 
 sub('85%, 66%', '${K.light ? "75%, 50%" : "85%, 74%"}')
 sub('// the two colors of things that open doors', 'Object.assign(C, { ...(K.light ? { key: "#6b4300" } : {}), portal: K.cp, goal: K.goal, danger: K.danger, text: K.ink, muted: K.muted });\n// the two colors of things that open doors')
 sub('function drawTile(ctx, type, x, y, s, o = {}) {', '''function drawTile(ctx, type, x, y, s, o = {}) {
-  if (type === "floor" || type === "wall") return;
+  if (type === "floor" || type === "wall" || type === "doortop") return;
   if (type === "start" && o.icon) { drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true }); return; }
-  if (type === "portal" && o.who && through) { through(ctx, x, y, s, { hue: hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0)), face: "down" }); return; }
+  if (type === "portal" && o.who && through) { through(ctx, x, y, s, { hue: hueOf(lifeOffset(o.who.k) + (o.who.local ?? 0)), face: "down", show: chest(o.who) }); return; }
   if (type !== "gate") { tile(ctx, type, x, y, s, o); if (o.tlabel) tag(ctx, x + s * .02, y + s * .02, s, o.tlabel); return; }''')
-sub('function drawCopy(ctx, c, px, py, s, o) {', '''function drawCopy(ctx, c, px, py, s, o) {
-  self(ctx, px, py, s, { hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+sub('function drawCopy(ctx, c, px, py, s, o) {', '''// what the screens on its chest and back say: how many turns it has lived, or with ?chest=t the level's turn
+const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
+function drawCopy(ctx, c, px, py, s, o) {
+  self(ctx, px, py, s, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;''')
-sub('ctx.strokeStyle = on ? P.pale : P.main; ctx.globalAlpha = 1;', 'ctx.strokeStyle = K.light ? (on ? P.main : P.mid) : on ? P.pale : P.main; ctx.globalAlpha = 1;')
-sub('({ cell: .18, plate: .3 }','({ cell: .42, plate: .4 }')
-# where a past self is headed: faint footprints, so only wires are dotted lines
+# cables that fill with light, and stay off the clock on the wall
+a = m.index("  // wires run down the middle of a tile; a color only"); z = m.index("// one tile's art; also used for the editor's", a)
+m = m[:a] + '''  const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
+  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
+  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col]);
+}
+
+''' + m[z:]
+sub('const cost = (i) => (nodes', 'const clockAt = new Set(clockOf(L)?.tiles ?? []);\n    const cost = (i) => (clockAt.has(i) ? 9 : nodes')
+# where a past self is headed: the faint track its wheel will leave
 a = m.index("      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4;"); z = m.index("    // knocked off course")
-m = m[:a] + """      const pts = [];
+m = m[:a] + '''      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
-        if (!fc || !fc.here) break;
-        const X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .62) * s, q = pts[pts.length - 1];
+        if (!fc || !(fc.here || fc.gone || fc.done)) break;
+        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + .7) * s; const q = pts[pts.length - 1];
+        if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
+        if (!fc.here) break;
       }
-      ctx.fillStyle = colorAt(c.k, c.local); ctx.globalAlpha = .5;
-      for (let i = 1; i < pts.length; i++) {
-        const [ax, ay] = pts[i - 1], [bx, by] = pts[i], n = Math.hypot(bx - ax, by - ay) / s, ux = (bx - ax) / s / n, uy = (by - ay) / s / n;
-        for (let j = 1; j <= Math.round(n * 3); j++) {
-          const k = (j - .5) / Math.round(n * 3), side = (i * 3 + j) % 2 ? 1 : -1;
-          ctx.save(); ctx.translate(ax + (bx - ax) * k - uy * side * s * .075, ay + (by - ay) * k + ux * side * s * .075); ctx.rotate(Math.atan2(uy, ux));
-          ctx.beginPath(); ctx.ellipse(s * .025, 0, s * .055, s * .036, 0, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(-s * .06, 0, s * .026, s * .028, 0, 0, 7); ctx.fill(); ctx.restore();
-        }
+      if (pts.length > 1) {
+        ctx.beginPath(); ctx.moveTo(...pts[0]);
+        for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
+        ctx.lineTo(...pts[pts.length - 1]);
+        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .15;
+        ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.globalAlpha = 1;
     }
-""" + m[z:]
-sub('ctx.setLineDash([s * .02, s * .12]);', 'ctx.setLineDash(on ? [] : [s * .02, s * .13]);')
+''' + m[z:]
+# the clock on the wall, under the wires and everyone
+sub('  // wires go on top of the tiles', '  if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));\n  // wires go on top of the tiles')
+# doors snap open and take their time closing, so walking in as one opens and out as it closes both look right
+sub('step = (now - d.at) / 170;', 'step = (now - d.at) / (want ? 80 : 260);')
+# steps: rolling on without a stop while a key is held or in the replay, easing to a stop otherwise
+sub('const STEP_MS = 150;', 'const STEP_MS = 150; let lastAct = 0;')
+sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 180;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling };')
+sub('  const at = now + STEP_MS;', '  const at = now + dur;')
+sub('  const ease = 1 - (1 - k) * (1 - k);', '  const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);')
 # the floor and walls come from the world behind the board
 sub('''    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
     ctx.fillRect(x * s, y * s, s, s);
@@ -60,7 +78,6 @@ sub('''    ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt;
   const onTile''')
 sub('  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {\n    const i = y * L.w + x, t = L.tiles[i];\n    if (t !== "wall") { ctx.fillStyle = (x + y) % 2 ? C.floor : C.floorAlt; ctx.fillRect(x * s, y * s, s, s); }',
     '  ctx.beginPath(); ctx.roundRect(0, 0, L.w * s, L.h * s, 6); ctx.clip(); world(ctx, L, s, 0, 0, { x0: 0, y0: 0, x1: L.w, y1: L.h });\n  for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {\n    const i = y * L.w + x, t = L.tiles[i];')
-sub("rightPad = th / 2 + 2,", "rightPad = 10,")
 sub('// ---------- timeline: a row', '''// the whole window is the world: the level's walls carry on to the edges
 let worldKey = null;
 function drawWorld(L, s) {
@@ -75,12 +92,14 @@ function drawWorld(L, s) {
 }
 
 // ---------- timeline: a row''')
+sub('  let s = Math.max(12, Math.floor(Math.min(r.width / L.w', '  const E = extentOf(L);\n  let s = Math.max(12, Math.floor(Math.min(r.width / L.w')
+sub('const ox = r.left + (r.width - s * L.w) / 2, oy = r.top; // the board sits top-center in its box', 'const E = extentOf(L), ox = r.left + (r.width - s * (E.x0 + E.x1)) / 2, oy = r.top + (r.height - s * (E.y0 + E.y1)) / 2;')
 # the outer walls run on past the board, so they don't have to fit: bigger tiles
-sub('Math.min(r.width / L.w, r.height / L.h)', 'S.editing ? Math.min(r.width / L.w, r.height / L.h) : Math.min(r.width / (L.w - 1.3), r.height / (L.h - .45), Math.max(120, innerHeight * .19))')
+sub('let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h)', 'let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / L.h) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))')
 # centered; when the walls run over, they run over at the sides and the top, never onto the timeline
-sub('  geo = { s, dpr };', '  board.style.bottom = Math.max(0, (r.height - h) / 2) + "px";\n  geo = { s, dpr };')
+sub('  geo = { s, dpr };', '  board.style.bottom = (r.height - h) / 2 - (S.editing ? 0 : (L.h - E.y0 - E.y1) / 2 * s) + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + "px";\n  geo = { s, dpr };')
 # charge shown above a socket someone stands on
-m = re.sub(r'ctx\.fillStyle = "rgba\(12,13,24,\.82\)"; rr\(ctx, x \* s \+ s \* \.5 - s \* \.38.*?\n\s*battMeter\(.*?\n', 'charge(ctx, x * s + s * .5, y * s - s * .12, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));\n', m, flags=re.S)
+m = re.sub(r'ctx\.fillStyle = "rgba\(12,13,24,\.82\)"; rr\(ctx, x \* s \+ s \* \.5 - s \* \.38.*?\n\s*battMeter\(.*?\n', 'charge(ctx, x * s + s * .5, y * s - s * .27, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));\n', m, flags=re.S)
 # timeline: little heads, the look's ink
 a = m.index('    ctx.fillStyle = col; rr(ctx, 2, y - chip / 2'); b = m.index('    const stop = c.gone >= 0')
 m = m[:a] + '    self(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", age: null, keys: 0, batts: 0, noShadow: true });\n' + m[b:]
@@ -102,31 +121,12 @@ sub('  // copies still waiting inside the portal', '  if (doorTop) for (const c 
 # and nobody's hair pokes out over the top of the box
 a = "    drawCopy(ctx, c, x * s, y * s, s, { alpha, live: !m.leaving && c.k === S.game.live && S.mode !== \"paradox\" && S.mode !== \"solved\" });"
 sub(a, "    const under = doorTop && L.tiles[Math.round(y) * L.w + Math.round(x)] === \"door\" && Math.abs(y - Math.round(y)) + Math.abs(x - Math.round(x)) < .02;\n    ctx.save(); if (under) { ctx.beginPath(); ctx.rect((x - 1) * s, (y + .04) * s, 3 * s, 2 * s); ctx.clip(); }\n" + a + "\n    ctx.restore();")
-# the pocketwatch at the bottom middle: its hand follows the turn, and spins back when you go through a portal
-sub('function drawTimeline', """const watch = { at: 0, from: 0, to: 0, t0: 0, ms: 1 };
-function drawWatch(turn) {
-  const cv = $("watch"), acts = document.querySelector(".tc-acts"), host = touch() ? acts : $("bar");
-  if (cv.parentElement !== host) host.insertBefore(cv, touch() ? acts.children[1] : acts); // on a phone it sits between undo and restart
-  const w = cv.getBoundingClientRect().width; if (!w) return;
-  const t = performance.now();
-  // it always shows the turn you're on; only the trip back to t=0 is animated
-  if (turn !== watch.to) { const back = turn === 0 && watch.at > 1 && S.viewTurn == null; Object.assign(watch, { from: back ? watch.at : turn, to: turn, t0: t, ms: back ? Math.min(1100, 450 + 40 * watch.at) : 1 }); }
-  const k = Math.min(1, (t - watch.t0) / watch.ms), e = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
-  watch.at = watch.from + (watch.to - watch.from) * e;
-  const px = Math.round(w * (window.devicePixelRatio || 1)); if (cv.width !== px) { cv.width = px; cv.height = Math.round(px * 1.25); }
-  const c = cv.getContext("2d"); c.setTransform(px, 0, 0, px, 0, 0); c.clearRect(0, 0, 1, 1.25); pocketwatch(c, watch.at, `t=${Math.round(watch.at)}`);
-}
-function drawTimeline""")
-# the timeline works like a video player's: a slim track with a round handle, and no lines or ticks across the lanes
-a = m.index("  // faint turn lines every 5"); z = m.index("  const fr = sim.frames[Math.min(turn, sim.frames.length - 1)];", a); m = m[:a] + m[z:]
-a = m.index("  // the playhead, with the turn riding on top"); z = m.index("}\n\nfunction turnAt", a)
-m = m[:a] + """  // the track and its handle; the turn itself is on the pocketwatch
-  const ty = 13, tx = X(turn);
-  ctx.fillStyle = K.ink; ctx.globalAlpha = .2; rr(ctx, X(0), ty - 2, X(last) - X(0), 4, 2); ctx.fill();
-  ctx.globalAlpha = 1; rr(ctx, X(0), ty - 2, Math.max(4, tx - X(0)), 4, 2); ctx.fill();
-  ctx.beginPath(); ctx.arc(tx, ty, 8, 0, 7); ctx.fill();
-  drawWatch(turn);
-""" + m[z:]
+# the tile itself and its cable say it's on, so no ring round whoever stands on it
+sub('    if (!on) ctx.setLineDash([s * .07, s * .06]);\n', '    if (LOOK_ID === "lab") ctx.globalAlpha = 0; else if (!on) ctx.setLineDash([s * .07, s * .06]);\n')
+sub('if (rows > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, rows * rowH); }', 'if (sim.copies.length > 1) { ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }')
+# the timeline's handle in the look's ink
+sub('ctx.fillStyle = "rgba(255,255,255,.55)"; ctx.fillRect(px - .75', 'ctx.fillStyle = K.ink; ctx.fillRect(px - .75')
+sub('ctx.fillStyle = "#fff"; ctx.strokeStyle = "#0c0d18"; ctx.lineWidth = 2;\n  ctx.beginPath(); ctx.arc(px, hy', 'ctx.fillStyle = K.ink; ctx.strokeStyle = K.page; ctx.lineWidth = 2;\n  ctx.beginPath(); ctx.arc(px, hy')
 sub("px = Math.round(X(turn));", "px = X(turn);")
 # the way out here is an exit, not a flag
 sub('Get to the flag', 'Get to the exit')
@@ -141,5 +141,4 @@ h = re.sub(r'\?v=\d+', '', h)
 h = h.replace('href="favicon', 'href="../favicon').replace('../shared/', '../../shared/').replace('href="style.css"', 'href="style.css" />\n  <link rel="stylesheet" href="look.css"')
 h = h.replace('family=Space+Grotesk:wght@400;600;700&', 'family=Space+Grotesk:wght@400;600;700&family=Outfit:wght@400;600;700;800&family=Fredoka:wght@400;500;600;700&family=Bricolage+Grotesque:wght@400;600;700;800&')
 h = h.replace('<body>', '<body>\n  <canvas id="world" aria-hidden="true"></canvas>').replace('<title>Time Combinator</title>', '<title>Time Combinator facelift mock</title>\n  <meta name="robots" content="noindex" />')
-h = h.replace('      <div class="tc-acts">', '      <canvas id="watch" role="img" aria-label="Pocketwatch showing the turn"></canvas>\n      <div class="tc-acts">')
 (here / "index.html").write_text(h)
