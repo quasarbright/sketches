@@ -765,14 +765,21 @@ test("locker: walking out alone is a paradox, and in it the locker is empty", ()
   assert.equal(g.solved, null); assert.equal(last.settle.reason, "empty"); assert.equal(last.settle.owed.t, 6);
   assert.ok(last.settle.sim.frames.every((f) => f.copies[0].batts === 0 && !f.open[0]));
 });
-test("locker: the battery nobody put there is there once, and you can put it back and take it again", () => {
+test("locker: it shuts once you've taken the battery, and then nothing goes in, but you can walk over it with your hands full", () => {
   const L = parseLevel("#####\n#SJ.#\n#.sG#\n#####"); let g = newGame(L);
   const at = (a) => { g = press(L, g, a).game; return liveSim(L, g).frames.at(-1); };
   assert.equal(liveSim(L, g).frames[0].offer[7], true);
   let f = at("right"); assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.offer[7], false);
-  at("right"); f = at("left"); assert.equal(f.copies[0].batts, 0); assert.equal(f.locker[7], FOREVER);
-  at("right"); f = at("left"); assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.locker[7], 0);
+  assert.equal(f.closed[7], true); assert.equal(f.copies[0].refused, false);
+  at("right"); f = at("left"); assert.equal(f.copies[0].batts, FOREVER); assert.equal(f.locker[7], 0); assert.equal(f.copies[0].refused, true);
   at("down"); f = at("up"); assert.equal(f.copies[0].batts, 0, "left in the socket, so there's nothing to take");
+});
+test("locker: back at t=0 it's open again until your past self gets there, whether or not there's a battery in it", () => {
+  const L = parseLevel(borrow.map); for (const paid of [true, false]) {
+    let g = newGame(L); for (const a of [...borrow.solution[0], ...(paid ? borrow.solution[1] : go("wait wait wait wait wait wait wait")).slice(0, 7)]) g = press(L, g, a).game;
+    const F = liveSim(L, g).frames, i = L.tiles.indexOf("locker"); assert.deepEqual(F.slice(0, 8).map((f) => f.closed[i]), [0, 0, 0, 0, 0, 0, 1, 1].map(Boolean));
+    assert.equal(F.some((f) => f.locker[i] > 0), paid);
+  }
 });
 test("locker: a past self who gets there before anyone put one in finds nothing, and putting it in late is a paradox", () => {
   const slow = go("right right right right right right right right right down wait wait wait wait wait wait wait wait up down left left down"), L = parseLevel(borrow.map);
