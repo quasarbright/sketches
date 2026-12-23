@@ -1,12 +1,12 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798020344";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798020344";
-import { LEVELS } from "./levels.js?v=1798020344";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798020344";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798020344";
-import { cables } from "./cables.js?v=1798020344";
-import { hueOf } from "./turns.js?v=1798020344";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798020344";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798020344";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798021156";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798021156";
+import { LEVELS } from "./levels.js?v=1798021156";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798021156";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798021156";
+import { cables } from "./cables.js?v=1798021156";
+import { hueOf } from "./turns.js?v=1798021156";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798021156";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798021156";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -594,7 +594,7 @@ function enterSolved(was = null) {
   const builtin = LEVELS.some((l) => l.id === S.levelId);
   const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} under the ${S.par} to beat` : n === S.par ? ", the same as its maker" : `, ${S.par} to beat`)
     : best < n ? `, your best is ${best}` : was != null && n < was ? ", your best yet" : "";
-  S.settle.said = `<b class="tc-end tc-good">Solved</b> with ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}`;
+  S.settle.said = `<b class="tc-end tc-good">Solved</b> <span class="tc-why">with ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}</span>`;
   $("next-label").textContent = onward().label;
 }
 // where you go from a solved level: the button beside undo, and Space
@@ -631,7 +631,7 @@ function updateHint() {
   if (!S.L) return;
   const key = `${S.levelId}|${S.editing}|${h.clientWidth}`;
   if (hintRoom.key !== key) {
-    const bad = (w, y) => endWords(w, y), texts = [startHint(), BACK_HINT, SHIFT_HINT, bad("Paradox", "your past self #2 comes back with something else"), `<b class="tc-end tc-good">Solved</b> with a 99-turn loop, your best is 99`];
+    const bad = (w, y) => endWords(w, y), texts = [startHint(), BACK_HINT, SHIFT_HINT, bad("Paradox", "your past self #2 comes back with something else"), `<b class="tc-end tc-good">Solved</b> <span class="tc-why">with a 99-turn loop, your best is 99</span>`];
     hintRoom = { key, h: Math.max(...texts.map(hintHeight)) };
   }
   hintRoom.h = Math.max(hintRoom.h, hintHeight(h.innerHTML));
@@ -640,7 +640,7 @@ function updateHint() {
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
 const SHIFT_HINT = `<b>The timeline shifted</b> to one that holds together.`;
-const endWords = (word, why) => `<b class="tc-end tc-bad">${word}:</b> ${why}`;
+const endWords = (word, why) => `<b class="tc-end tc-bad">${word}:</b> <span class="tc-why">${why}</span>`;
 const touch = () => document.body.classList.contains("touch");
 // the first level says what you're trying to do; after that, the flag speaks for itself
 const startHint = () => S.levelId === LEVELS[0].id ? "<b>Get to the exit</b> before the door shuts." : "&nbsp;";
@@ -1191,8 +1191,8 @@ function deedText(d, upTo) {
 const signTip = document.body.appendChild(Object.assign(document.createElement("div"), { className: "tc-sign", hidden: true }));
 let signTimer = 0;
 function pointAtSign(ev, tap) {
-  const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width, y = (ev.clientY - r.top) * tgeo.W / r.width, pad = tap ? 5 : 1;
-  const s = ev.type === "pointerleave" ? null : signs.find((s) => x >= s.x0 - pad && x <= s.x1 + pad && y >= s.y0 && y < s.y1), wrap = $("timeline-wrap");
+  const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width, y = (ev.clientY - r.top) * tgeo.W / r.width, pad = tap ? 12 : 1, off = (s) => Math.max(s.x0 - x, x - s.x1, 0);
+  const s = ev.type === "pointerleave" ? null : signs.filter((s) => off(s) <= pad && y >= s.y0 && y < s.y1).sort((a, b) => off(a) - off(b))[0], wrap = $("timeline-wrap");
   clearTimeout(signTimer); pointed.col = s?.col ?? null;
   if (!s) { signTip.hidden = true; if (wrap.dataset.tipOff && !grip) { wrap.dataset.tooltip = wrap.dataset.tipOff; delete wrap.dataset.tipOff; } return; }
   if (wrap.dataset.tooltip) { wrap.dataset.tipOff = wrap.dataset.tooltip; delete wrap.dataset.tooltip; }

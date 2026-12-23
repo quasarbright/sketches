@@ -317,8 +317,11 @@ body.editing .tc-edbar { display: flex; }
 /* how it ended, in a word that pops in as it happens */
 .tc-hint .tc-end { display: inline-block; font-weight: 800; font-size: 1.2em; line-height: 1.1; margin-right: 2px; transform-origin: 0 70%; animation: tc-pop .28s ease-out; }
 .tc-hint .tc-good { color: var(--success); } .tc-hint .tc-bad { color: var(--danger); }
+/* the word is wider while it pops, so the rest waits for it */
+.tc-hint .tc-why { animation: tc-after .15s .24s ease-out backwards; }
 @keyframes tc-pop { from { transform: scale(1.5); } }
-@media (prefers-reduced-motion: reduce) { .tc-hint .tc-end { animation: none; } }
+@keyframes tc-after { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tc-hint :is(.tc-end, .tc-why) { animation: none; } }
 /* with the lights on, the plain red is too close to the red room */
 :root[data-look="bright"] .tc-hint :is(.tc-warn, .tc-bad) { color: #760a1e; }
 body.paradox .tc-hint { color: color-mix(in srgb, var(--muted) 45%, var(--text)); }
