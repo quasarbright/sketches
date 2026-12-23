@@ -1,6 +1,7 @@
 // The levels, in order. Map key (engine.js parseLevel has the full list):
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
 //   b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
+//   x crumbling floor (holds one self or crate, once)
 //   p/q plate  D/E door  s/t socket (teal/blue: each opens only doors of its own color)
 // Keys and locks (k, 1, 2) are out of the game (Mike, 2026-12-23: batteries that never run out do the same), but the engine
 // still plays them, for levels people saved or shared before. Those seven levels were the versions before the ones with
@@ -550,19 +551,39 @@ export const LEVELS = [
     chapter: "Cracks",
     name: "Load Limit",
     map: `
-##########
-#S..x..q.#
-#...#....#
-#p..D....#
-#...#....#
-#P..x....#
-######E###
-######G###`,
-    // your past self needs both crumbling floors, one there and one back, so you have to go through the teal door, and that
-    // means they hold the teal plate for you first
+#########
+#S......#
+#p###...#
+#####..q#
+#P..D...#
+#...x...#
+######E##
+######G##`,
+    // the crumbling floor by the portal is your past self's way back, so you can't take it. They hold the teal door for you
+    // first, then go round and hold the blue one
     solution: [
-      "up up up down down up up right right right right right right down down down down left left left left left left".split(" "),
-      "up up right right right right up down down down down right down down".split(" "),
+      "down wait wait wait wait up right right right right right right down down wait wait wait down down left left left left left left up".split(" "),
+      "right right right right right wait wait wait wait wait wait wait wait down down down down".split(" "),
+    ],
+  },
+  {
+    id: "burned-bridges",
+    chapter: "Cracks",
+    name: "Burned Bridges",
+    map: `
+#######
+###DG##
+#.b.###
+#SPxxs#
+#...#x#
+###..s#
+#######
+@ ∞`,
+    // both sockets need a battery at once. You can put yours in the lower one but not leave it there: the way out goes over
+    // the upper one, and it only holds one crossing, so your past self must stay off it
+    solution: [
+      "up up up right left down down right right down right right left right left left up left up".split(" "),
+      "down right down right right left right up up left left up up right".split(" "),
     ],
   },
   {
@@ -582,26 +603,6 @@ export const LEVELS = [
     solution: [
       "down right down right right right right up up wait wait wait left left left left left down down down".split(" "),
       "up wait wait wait wait wait wait wait wait right down down down".split(" "),
-    ],
-  },
-  {
-    id: "burned-bridges",
-    chapter: "Cracks",
-    name: "Burned Bridges",
-    map: `
-########
-####DG##
-#..b.###
-#S#Pxxs#
-#....#x#
-###...s#
-########
-@ ∞`,
-    // both sockets need a battery at once. You can put yours in the lower one but not leave it there: the way out goes over
-    // the upper one, and it only holds one crossing, so your past self must stay off it
-    solution: [
-      "up right right left left down down right right down right right right left right left left up left up".split(" "),
-      "down up down right right right left right up up left left up up right".split(" "),
     ],
   },
   {
