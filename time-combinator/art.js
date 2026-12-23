@@ -1,8 +1,8 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798013664";
-import { digitsOf } from "./turns.js?v=1798013664";
+import { K, STAND } from "./look.js?v=1798014434";
+import { digitsOf } from "./turns.js?v=1798014434";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -20,21 +20,18 @@ function key(c, x, y, u, ang = .5) {
   const go = (w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.arc(0, -.22, .15, 0, 7); c.moveTo(0, -.06); c.lineTo(0, .38); c.moveTo(0, .36); c.lineTo(.14, .36); c.moveTo(0, .2); c.lineTo(.12, .2); c.stroke(); };
   go(.2, K.key.edge); go(.11, K.key.face); c.restore();
 }
-const hole = (c, x, y, u, f) => { O(c, x, y - u * .2, u * .3, u * .3, f); P(c, [[x - u * .13, y - u * .1], [x + u * .13, y - u * .1], [x + u * .24, y + u * .5], [x - u * .24, y + u * .5]], f); };
 const infinity = (c, x, y, rx, ry, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = 1 + Math.sin(a) ** 2; c.lineTo(x + rx * Math.cos(a) / q, y + ry * Math.sin(a) * Math.cos(a) / q * 1.6); } c.closePath(); c.stroke(); };
 const bolt = (c, x, y, h, f) => P(c, [[x + h * .1, y - h / 2], [x - h * .26, y + h * .08], [x - h * .02, y + h * .08], [x - h * .1, y + h / 2], [x + h * .26, y - h * .1], [x + h * .02, y - h * .1]], f);
-// a battery: gold end with a bolt on it, a nub at the other, and the turns it has left in between
+// a battery: the charge fills the whole case, with a small bolt and the turns it has left
 function battery(c, x, y, w, n, max, level = n) {
-  const B = K.battery, h = w * .54, l = x - w / 2, t = y - h / 2, cap = w * .23, f = n >= 900 ? 1 : Math.max(0, Math.min(1, level / (max || 1)));
+  const B = K.battery, h = w * .54, l = x - w / 2, t = y - h / 2, f = n >= 900 ? 1 : Math.max(0, Math.min(1, level / (max || 1)));
   R(c, l - .035, t - .035, w + .07, h + .07, .085, B.case); R(c, l + w + .01, y - h * .24, .075, h * .48, .025, B.case);
-  R(c, l + w, y - h * .17, .055, h * .34, .015, B.tip); R(c, l, t, w, h, .06, B.body);
-  c.save(); c.beginPath(); c.roundRect(l, t, w, h, .06); c.clip(); c.fillStyle = B.gold; c.fillRect(l, t, cap, h); c.fillStyle = B.body; c.fillRect(l + cap, t, w * .03, h);
-  const wx = l + cap + w * .03, ww = w - cap - w * .03; if (f > 0) { c.fillStyle = B.charge; c.fillRect(wx, t, ww * f, h); c.fillStyle = B.shine; c.fillRect(wx, t, ww * f, h * .2); }
-  bolt(c, l + cap / 2, y, h * .72, B.body); c.restore();
-  const cx = wx + ww / 2;
+  R(c, l + w, y - h * .17, .055, h * .34, .015, B.nub); R(c, l, t, w, h, .06, B.body);
+  c.save(); c.beginPath(); c.roundRect(l, t, w, h, .06); c.clip(); c.fillStyle = B.charge; c.fillRect(l, t, w * f, h); c.fillStyle = B.shine; c.fillRect(l, t, w * f, h * .2); c.restore();
   // white with a dark edge, so it reads on green and black alike
-  if (n >= 900) { infinity(c, cx, y, ww * .36, h * .42, B.textEdge, h * .3); infinity(c, cx, y, ww * .36, h * .42, B.text, h * .13); return; }
-  c.save(); c.translate(cx, y); c.scale(.01, .01); c.font = `700 ${h * 88}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round"; c.lineWidth = h * 26; c.strokeStyle = B.textEdge; c.strokeText(n, 0, h * 5); c.fillStyle = B.text; c.fillText(n, 0, h * 5); c.restore();
+  const X = l + w * .19; c.lineJoin = "round"; c.strokeStyle = B.textEdge; c.lineWidth = h * .14; bolt(c, X, y, h * .56, B.textEdge); c.stroke(); bolt(c, X, y, h * .56, B.text);
+  if (n >= 900) { infinity(c, l + w * .655, y, w * .235, h * .42, B.textEdge, h * .3); infinity(c, l + w * .655, y, w * .235, h * .42, B.text, h * .13); return; }
+  const wide = n > 9; c.save(); c.translate(l + w * (wide ? .665 : .62), y); c.scale(.01, .01); c.font = `700 ${h * (wide ? 74 : 88)}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = h * (wide ? 22 : 26); c.strokeStyle = B.textEdge; c.strokeText(n, 0, h * 5); c.fillStyle = B.text; c.fillText(n, 0, h * 5); c.restore();
 }
 // digits in lit bars, for the clock on the wall and the ones the robot wears. (x, y) is the middle
 const BARS = { 0: "abcdef", 1: "bc", 2: "abged", 3: "abgcd", 4: "fgbc", 5: "afgcd", 6: "afgedc", 7: "abc", 8: "abcdefg", 9: "abcdfg", t: "fged", "=": "" };
@@ -121,10 +118,25 @@ const portalHole = (c) => {
   O(c, .5, .5, .5, .5, g); O(c, .5, .5, PR, PR, K.portal.hole);
 };
 const portalEdge = (c, t) => {
+  t *= .4; // a slow waver, no pulse (Mike)
   // tongues that lick around the rim, each layer going its own way
   const lick = (r, amp, w, col, k, sp) => { c.beginPath(); for (let i = 0; i <= 72; i++) { const a = i / 72 * Math.PI * 2, q = r + amp * (Math.sin(a * k + t * sp) * .6 + Math.sin(a * (k + 4) - t * sp * 1.4) * .4); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
   lick(PR + .012, .022, .085, K.portal.rim[0], 5, 2.6); lick(PR + .004, .017, .05, K.portal.rim[1], 7, -3.2); lick(PR - .004, .01, .02, K.portal.rim[2], 6, 3.8);
 };
+const soft = (k) => k * k * (3 - 2 * k);
+// ---- things that are on glow, steadily ----
+const px = (c) => Math.hypot(c.getTransform().a, c.getTransform().b); // a tile, in pixels: a shadow's blur doesn't scale with the drawing
+const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+const faded = (c, a, fn) => { if (a <= 0) return; c.save(); c.globalAlpha *= a; fn(); c.restore(); };
+// sockets and locks are frames as wide as their square, so how they're doing shows round whoever is on them
+const IN = .035, BAND = .115, CUT = .25; // how far in the frame starts, how thick it is, and how much a lock's corners are cut off
+const framePath = (c, d, cut) => { // clockwise from the middle of the top
+  const a = IN + d, b = 1 - a, q = cut ? Math.max(.02, cut - d * .59) : Math.max(.03, .2 - d); c.beginPath(); c.moveTo(.5, a);
+  const corner = (x, y, x2, y2, X, Y) => { c.lineTo(x, y); if (cut) c.lineTo(x2, y2); else c.quadraticCurveTo(X, Y, x2, y2); };
+  corner(b - q, a, b, a + q, b, a); corner(b, b - q, b - q, b, b, b); corner(a + q, b, a, b - q, a, b); corner(a, a + q, a + q, a, a, a); c.closePath();
+};
+const frame = (c, d, w, f, cut) => { framePath(c, d, cut); c.lineWidth = w; c.strokeStyle = f; c.lineJoin = "round"; c.stroke(); };
+const bloom = (c, f, k, cut) => faded(c, k * .72, () => { c.shadowColor = f; c.shadowBlur = px(c) * .24; for (let n = 0; n < 2; n++) frame(c, .06, .08, f, cut); });
 function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
@@ -135,11 +147,14 @@ function piece(c, type, o) {
     R(c, .04, .03, .92, .94, .06, K.exit.frame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], K.exit.light[0]); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], K.exit.light[1]); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], K.exit.light[2]);
     T(c, "EXIT", .5, .19, .235, K.exit.sign); return;
   }
+  if (type === "goalsign") { R(c, .04, .03, .92, .29, .06, K.exit.frame); T(c, "EXIT", .5, .19, .235, K.exit.sign); return; } // over whoever is in the doorway
   if (type === "plate") {
-    // a big floor button
+    // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
-    O(c, .5, .56, .43, .39, K.plate.side); O(c, .5, .52, .43, .39, K.plate.rim);
-    const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09; O(c, .5, .53, .34, .3, S.dark); O(c, .5, y, .34 - k * .02, .3 - k * .03, k > .5 ? S.main : S.mid); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, S.on); return;
+    const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09;
+    faded(c, k * .88, () => { c.shadowColor = S.on; c.shadowBlur = px(c) * .22; for (let n = 0; n < 2; n++) O(c, .5, .53, .43, .39, S.main); });
+    O(c, .5, .56, .43, .39, K.steel.side); O(c, .5, .52, .43, .39, K.steel.rim); faded(c, k, () => ring(c, .5, .52, .385, .345, .085, S.on));
+    O(c, .5, .53, .34, .3, mix(S.well, S.dark, k)); O(c, .5, y, .34 - k * .02, .3 - k * .03, mix(S.face, S.main, k)); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, mix(S.top, S.on, k)); return;
   }
   if (type === "door") {
     // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
@@ -156,28 +171,45 @@ function piece(c, type, o) {
     R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, S.main); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? K.door.lamp : S.mid); return;
   }
   if (type === "socket") {
-    // a plate set flat in the floor with a battery-shaped hollow; with a battery in, the plate lights up
-    const on = !!o.power;
-    if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
-    R(c, .07, .07, .86, .86, .13, on ? S.main : S.rim); R(c, .115, .115, .77, .77, .095, on ? S.on : S.bed);
-    for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
-    if (on) { battery(c, .465, .5, .56, o.power, o.max, o.level); return; }
-    const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, K.slot);
-    c.fillStyle = K.battery.tip; c.fillRect(l + .02, .5 - .08, .035, .16); c.fillRect(l + w - .055, .5 - .055, .035, .11); bolt(c, l + w / 2, .5, .24, S.mid); return;
+    // its frame is a gauge that runs down with the battery. The battery itself makes way for whoever is on it (`stood`)
+    const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1))), st = soft(o.stood || 0);
+    if (on) bloom(c, S.on, 1); framePath(c, .02); c.fillStyle = S.bed; c.fill(); frame(c, BAND / 2, BAND, S.dark); frame(c, BAND / 2, BAND - .035, on ? S.bed : S.dim);
+    if (f) { c.save(); const side = 1 - IN * 2 - BAND; c.setLineDash([(side * 4 - .1) * f, 9]); frame(c, BAND / 2, BAND - .035, S.on); c.restore(); }
+    if (on) faded(c, st, () => frame(c, BAND + .012, .03, S.on));
+    faded(c, 1 - st, () => {
+      c.translate(.485, .5); c.scale(1.35 - st * .3, 1.35 - st * .3); if (on) { battery(c, -.015, 0, .4, o.power, o.max, o.level); return; }
+      R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, K.slot); R(c, .18, -.042, .05, .084, .015, K.slot); bolt(c, -.015, 0, .17, S.mid);
+    }); return;
   }
   if (type === "lock") {
-    R(c, .07, .13, .86, .84, .1, K.lock.side); R(c, .07, .05, .86, .82, .1, K.lock.face); R(c, .14, .12, .72, .68, .07, S.mid);
-    O(c, .5, .46, .26, .25, S.dark); if (o.inside) key(c, .5, .43, .62, 0); else hole(c, .5, .44, .42, K.lock.hole); return;
+    // eight-sided and steel. The key goes straight in, so you see it end on, and turns the middle of the lock with it.
+    // `lit`: how much of the light is on, `turn`: how far the key has turned
+    const k = o.lit ?? (o.inside || o.on ? 1 : 0), turn = o.turn ?? (o.inside ? 1 : 0), M = K.steel, m = BAND / 2;
+    bloom(c, S.on, k, CUT); framePath(c, .02, CUT); c.fillStyle = S.bed; c.fill();
+    frame(c, m, BAND + .02, M.side, CUT); frame(c, m, BAND - .015, M.rim, CUT); frame(c, m + .008, .062, S.dim, CUT); faded(c, k, () => { frame(c, m + .008, .062, S.on, CUT); faded(c, o.stood || 0, () => frame(c, BAND + .012, .03, S.on, CUT)); });
+    O(c, .5, .5, .25, .25, M.side); O(c, .5, .5, .23, .23, S.dim); faded(c, k, () => O(c, .5, .5, .23, .23, S.on));
+    c.translate(.5, .5); c.rotate(soft(turn) * Math.PI / 2); if (o.inside) c.scale(1.12, 1.12); O(c, 0, 0, .178, .178, M.side); O(c, 0, 0, .162, .162, o.inside ? M.turned : M.barrel);
+    if (!o.inside) { O(c, 0, -.045, .054, .054, K.slot); P(c, [[-.025, -.03], [.025, -.03], [.046, .1], [-.046, .1]], K.slot); return; }
+    R(c, -.062, -.15, .124, .3, .055, K.key.edge); R(c, -.04, -.128, .08, .256, .036, K.key.face); R(c, -.04, -.128, .032, .256, .016, K.key.shine); O(c, 0, 0, .058, .058, K.key.edge); O(c, 0, 0, .036, .036, K.key.face); return;
   }
   if (type === "crate") {
     // a plastic storage tote
     R(c, .1, .16, .82, .8, .07, K.shadow); R(c, .08, .06, .84, .86, .08, K.crate.side); R(c, .08, .06, .84, .56, .08, K.crate.rim); R(c, .16, .13, .68, .42, .05, K.crate.top);
     R(c, .37, .7, .26, .1, .05, K.crate.grip); for (const x of [.17, .77]) R(c, x, .66, .06, .22, .02, K.crate.rib); return;
   }
+  if (type === "belt" && o.col >= 0) {
+    // a powered belt: dim and still while it's off, bright with a small bloom while it runs
+    const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : ((o.roll ?? 0) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
+    const rails = (w, f) => { c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.5, s * .405 - w / 2, 1.003, w); };
+    faded(c, .22 * k, () => rails(.2, S.on)); rails(.09, mix(S.railOff, S.main, k)); c.fillStyle = K.belt.bed; c.fillRect(-.5, -.36, 1.003, .72);
+    c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip();
+    for (let i = -2; i < 3; i++) { const x = i * .333 + at, pts = [[x - .07, -.2], [x + .07, 0], [x - .07, .2]]; for (const [w, a] of [[.24, .16], [.15, .3]]) faded(c, a * k, () => line(c, pts, w, S.on)); line(c, pts, .075, mix(S.arrow, S.on, k)); }
+    return;
+  }
   if (type === "belt") {
-    const run = !(o.col >= 0) || o.open, going = o.run ?? (run ? 1 : 0), ph = o.icon ? 0 : ((o.roll ?? t * 1.2) % 1) * .333;
-    c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = o.col >= 0 ? S.main : K.belt.edge; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = K.belt.bed; c.fillRect(-.5, -.36, 1.003, .72);
-    c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip(); for (const [ink, a] of o.col >= 0 ? [[S.mid, 1], [S.on, going]] : [[K.belt.arrow, 1]]) { if (a <= 0) continue; c.globalAlpha = a; for (let i = -2; i < 3; i++) { const x = i * .333 + ph; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, ink); } } c.globalAlpha = 1; c.restore(); return;
+    const at = o.icon ? 0 : (t * 1.2 % 1) * .333;
+    c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = K.belt.edge; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = K.belt.bed; c.fillRect(-.5, -.36, 1.003, .72);
+    c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + at; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, K.belt.arrow); } return;
   }
   if (type === "battery") { const y = .5 + Math.sin(t * 2.2) * .02; O(c, .5, .78, .32, .06, K.shadow); battery(c, .485, y, .7, o.power, o.max || o.power); return; }
   if (type === "key") { O(c, .5, .86, .2, .05, K.shadow); key(c, .5, .47, 1); return; }
@@ -205,72 +237,90 @@ const press = (ctx, x, y, on) => {
 };
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 // ---------- the robot ----------
-// one robot on one wheel; only its paint takes the color of the moment. Its chest and back are screens
-const outline = (() => { const rects = (...rs) => { const p = new Path2D(); for (const r of rs) p.roundRect(...r); return p; }; const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; })();
-// the same shape as one line, for a dashed edge
-const edge = new Path2D("M.3 .07H.7Q.83 .07 .83 .2V.27Q.83 .4 .7 .4H.72Q.8 .4 .8 .48V.45H.84Q.895 .45 .895 .5V.6Q.895 .65 .84 .65H.8Q.8 .73 .7 .73H.65V.86Q.65 .95 .56 .95H.44Q.35 .95 .35 .86V.73H.3Q.2 .73 .2 .65H.16Q.105 .65 .105 .6V.5Q.105 .45 .16 .45H.2V.48Q.2 .4 .28 .4H.3Q.17 .4 .17 .27V.2Q.17 .07 .3 .07Z");
-// o: hue, face, live (the one you're moving gets an outline), show (the number on its screens), roll (how
-// far the wheel has turned), keys, batts, max, alpha, crushed, noShadow, tiny (for a level card)
-export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, D = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 1];
-  c.globalAlpha = o.alpha ?? 1;
-  if (!o.noShadow) { const a = c.globalAlpha; c.globalAlpha = a * (o.shade ?? 1); O(c, .5, .91, .3, .055, K.shadow); c.globalAlpha = a; }
-  if (o.live) for (const [w, f] of [[.16, B.outline], [.07, B.halo]]) { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.stroke(outline); }
-  if (o.tiny) {
-    // on a level card it's a few pixels tall, so it's one solid shape with a small face
-    c.fillStyle = col(0); c.fill(outline); R(c, .35, .69, .3, .26, .1, B.tire); R(c, .28, .16, .44, .15, .06, B.face);
-    for (const s of [-1, 1]) R(c, .5 + s * .1 - .045, .185, .09, .1, .03, B.eyes); return;
-  }
-  paintRobot(c, D, col, o);
-  // a battery rides on its head, a key at its side
-  const held = (k, x, y, draw) => { if (k <= 0) return; c.save(); c.translate(x, y); c.scale(k, k); draw(); c.restore(); };
-  if (o.batts > 0) held(o.battsIn ?? 1, .485, -.055, () => battery(c, 0, 0, .56, o.batts, o.max));
-  if (o.keys > 0) held(o.keysIn ?? 1, .84, .62, () => key(c, 0, 0, .46, .25));
-});
-function paintRobot(c, D, col, o) {
-  const B = K.robot;
-  const side = D[0] !== 0, a = (o.roll || 0) * 6;
-  // the wheel: side on, spokes turn; head on, the tread runs
-  if (side) {
-    O(c, .5, .81, .145, .145, B.tire); O(c, .5, .81, .092, .092, B.hub); c.strokeStyle = B.metal; c.lineWidth = .028;
-    for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * .088, .81 - Math.sin(q) * .088); c.lineTo(.5 + Math.cos(q) * .088, .81 + Math.sin(q) * .088); c.stroke(); } O(c, .5, .81, .03, .03, B.tire);
-  } else {
-    c.save(); c.beginPath(); c.roundRect(.395, .68, .21, .275, .085); c.clip(); c.fillStyle = B.tire; c.fillRect(.38, .66, .24, .31); c.fillStyle = B.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.425, .69 + (k + f) * .066, .15, .026); c.restore();
-  }
-  R(c, .105, .45, .13, .2, .055, col(-16)); R(c, .765, .45, .13, .2, .055, col(-16)); R(c, .42, .37, .16, .08, .02, B.metal);
-  R(c, .2, .4, .6, .33, .1, col(-14)); R(c, .2, .4, .6, .3, .1, col(0));
-  R(c, .24, .44, .52, .235, .05, K.screen.glass); if (o.show != null) digits(c, digitsOf(o.show), .5, .5575, .158, K.screen.lit, K.screen.unlit);
-  R(c, .475, .01, .05, .09, .02, B.metal); O(c, .5, -.005, .045, .045, col(12));
-  R(c, .17, .07, .66, .33, .13, col(-12)); R(c, .17, .07, .66, .295, .13, col(4));
-  if (D[1] < 0) { for (const y of [.155, .215, .275]) R(c, .36, y, .28, .028, .014, col(-18)); return; }
-  const dx = D[0] * .045; R(c, .245 + dx, .125, .51, .2, .075, B.face);
-  if (o.crushed) { for (const s of [-1, 1]) for (const k of [-1, 1]) { c.strokeStyle = B.eyes; c.lineWidth = .03; c.beginPath(); c.moveTo(.5 + s * .11 - .035 * k, .185); c.lineTo(.5 + s * .11 + .035 * k, .265); c.stroke(); } return; }
-  const blink = performance.now() % 3900 < 130; for (const s of [-1, 1]) R(c, .5 + s * .105 + D[0] * .095 - .034, blink ? .215 : .173 + D[1] * .012, .068, blink ? .02 : .105, .03, B.eyes);
+// A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and
+// chest are screens. The light on the antenna is on for the one you're moving: it glows, but never changes size (Mike)
+const outline = new Path2D("M.345 .235H.655Q.785 .235 .785 .365V.46H.8Q.85 .46 .85 .51V.58Q.85 .63 .8 .63H.785V.68Q.785 .81 .655 .81H.345Q.215 .81 .215 .68V.63H.2Q.15 .63 .15 .58V.51Q.15 .46 .2 .46H.215V.365Q.215 .235 .345 .235Z");
+const SIZE = .93; // a little smaller than its drawing, so a pressed plate shows all round it
+const inner = (c) => { c.translate(.5, .5); c.scale(SIZE, SIZE); c.translate(-.5, -.5); };
+// the eyes slide to where it's going
+const eyes = new Map();
+function eyesOf(o) {
+  const [ex, ey] = { up: [0, -1], left: [-1, 0], right: [1, 0] }[o.face] || [0, 0]; if (o.who == null) return [ex, ey];
+  const now = performance.now(), q = eyes.get(o.who); if (!q || now - q.t > 400) { eyes.set(o.who, { x: ex, y: ey, t: now }); return [ex, ey]; }
+  const k = 1 - Math.exp(-(now - q.t) / 45); q.x += (ex - q.x) * k; q.y += (ey - q.y) * k; q.t = now; return [q.x, q.y];
 }
-// a portal someone went into: the same portal, with that self dimmed in it, standing where they always stand
+// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed,
+// small (no chest or hands, for the timeline and level cards)
+export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
+  const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, [ex, ey] = eyesOf(o), top = .145;
+  c.globalAlpha *= o.alpha ?? 1;
+  if (o.crushed) { c.translate(-.1, .29); c.scale(1.2, .5); }
+  if (o.small) { c.translate(-.09, -.01); c.scale(1.12, 1.12); } else inner(c);
+  if (o.live) { const r = o.small ? .2 : .25, g = c.createRadialGradient(.5, top, 0, .5, top, r); g.addColorStop(0, `rgba(${B.glow},${B.glowing})`); g.addColorStop(.45, `rgba(${B.glow},.22)`); g.addColorStop(1, `rgba(${B.glow},0)`); c.fillStyle = g; c.fillRect(.5 - r, top - r, r * 2, r * 2); }
+  R(c, .15, .46, .14, .17, .05, col(-18)); R(c, .71, .46, .14, .17, .05, col(-18)); R(c, .475, top, .05, .14, .02, B.metal);
+  O(c, .5, top, .05, .05, o.live ? B.lamp : col(10));
+  R(c, .215, .235, .57, .575, .13, col(-16)); R(c, .215, .235, .57, .54, .13, col(2)); R(c, .27, .29, .46, .185, .075, B.face);
+  for (const s of [-1, 1]) {
+    const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; if (!o.crushed) { R(c, x - .032, y - .045, .064, .09, .032, B.eyes); continue; }
+    c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
+  }
+  if (o.small) return;
+  R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
+  // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
+  const held = (n, side, k, x, y, draw) => { if (!(n > 0) || k <= 0) return; c.save(); c.translate(x, y); c.scale(k, k); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64, .08, .1, .035, col(-18)); };
+  held(o.batts, 1, o.battsIn ?? 1, .87, .69, () => battery(c, 0, 0, .4, o.batts, o.max)); held(o.keys, -1, o.keysIn ?? 1, .11, .64, () => key(c, 0, 0, .52, -.12));
+});
+const DIM = .45; // how much someone inside a portal is dimmed
+// a portal someone went into: the same portal, with that self dimmed inside it, where they always stand, behind its rim
 export const usedPortal = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  portalHole(c); portalEdge(c, performance.now() / 1000); sink(c, 0, 0, 1, o);
+  // dimmed as one picture, by laying some of the hole's color over it, so its parts don't show through each other
+  portalHole(c); c.save(); c.beginPath(); c.arc(.5, .5, PR, 0, 7); c.clip(); robot(c, 0, 0, 1, o); c.globalAlpha = DIM; O(c, .5, .5, PR, PR, K.portal.hole); c.restore(); portalEdge(c, performance.now() / 1000);
 });
 // someone going into a portal or coming out of one. `q` runs from 0, standing on the floor, to 1, inside it,
 // so going in ends exactly on the picture above. It never changes place or size (Mike), it dims, and the
-// near edge of the portal cuts off anything that reaches past it. (dx, dy) is how far they still are from its middle, in tiles
+// portal's rim closes over it. (dx, dy) is how far they still are from its middle, in tiles
 export const portalStep = (ctx, x, y, s, dx, dy, q, o) => unit(ctx, x, y, s, (c) => sink(c, dx, dy, q, o));
 function sink(c, dx, dy, q, o) {
-  const Z = STAND.size;
-  const r = PR + (1 - q) * 1.5; c.save(); c.beginPath(); c.moveTo(.5 - r, -2); c.lineTo(.5 - r, .5); c.arc(.5, .5, r, Math.PI, 0, true); c.lineTo(.5 + r, -2); c.closePath(); c.clip();
-  robot(c, dx + (1 - Z) / 2, dy + STAND.at - STAND.foot * Z, Z, { ...o, alpha: (1 - .45 * q) * (o.alpha ?? 1), shade: 1 - q }); c.restore();
+  c.save(); c.beginPath(); c.arc(.5, .5, PR + (1 - q) * 1.5, 0, 7); c.clip();
+  robot(c, dx, dy, 1, { ...o, alpha: (1 - DIM * q) * (o.alpha ?? 1) }); c.restore();
+  faded(c, q, () => portalEdge(c, performance.now() / 1000));
 }
-// on the corner of a socket or lock someone stands on: the charge left in it, or its key
-export const badge = (ctx, x, y, s, S, n) => unit(ctx, x, y, s, (c) => {
-  R(c, -.02, .74, .46, .29, .08, K.badge.rim); R(c, .005, .765, .41, .24, .06, S.dark);
-  if (n == null) { key(c, .21, .885, .42, 1.57); return; }
-  bolt(c, .1, .885, .17, K.badge.bolt); if (n >= 900) infinity(c, .265, .885, .13, .1, K.badge.text, .03); else T(c, String(n), .265, .885, .21, K.badge.text);
-});
 // where someone had to go, when they went another way: a see-through robot with a dashed edge
-export const ghost = (ctx, x, y, s, o) => unit(ctx, x + s * (1 - STAND.size) / 2, y + s * (STAND.at - STAND.foot * STAND.size), s * STAND.size, (c) => {
-  robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha, noShadow: true });
-  c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.stroke(edge); c.setLineDash([]);
+export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
+  robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha });
+  inner(c); c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.stroke(outline); c.setLineDash([]);
 });
+// Where a past self is going. It hasn't happened yet, so it's no mark on the floor: a thin line that wavers like a
+// portal's rim, in the colors its robot will have on the way (Mike: "general principle of rainbow"). It starts under its
+// robot and fades toward its far end. `pts`: [x, y, turns lived], in tiles. `over`: squares with something set in the
+// floor, which it runs under. `others`: where the other robots are; it breaks off round them, so it's never taken for theirs
+export function future(ctx, s, pts, over, colorOf, others) {
+  const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), path = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) { // round the corners
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1; return lerp(b, q, Math.min(.3, d / 2) / d); }, u = to(a), v = to(c);
+    for (let k = 0; k <= 6; k++) path.push(lerp(lerp(u, b, k / 6), lerp(b, v, k / 6), k / 6));
+  }
+  path.push(pts.at(-1)); const Q = []; let far = 0; // every .06 of a tile: where, which way is sideways, how far along
+  for (let i = 1; i < path.length; i++) {
+    const [a, b] = [path[i - 1], path[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 1e-6) continue; const n = Math.max(1, Math.round(d / .06));
+    for (let k = 0; k < n; k++) Q.push({ p: lerp(a, b, k / n), n: [-(b[1] - a[1]) / d, (b[0] - a[0]) / d], d: far + d * k / n }); far += d;
+  }
+  if (Q.length < 2) return;
+  // where it goes back over its own way only the first pass shows
+  const seen = new Map(); let run = -1, was = false, stop = far;
+  for (const q of Q) { const id = Math.round(q.p[0] * 5) + "," + Math.round(q.p[1] * 5), n = seen.get(id); q.off = n != null && q.d - n > .6; if (n == null) seen.set(id, q.d); if (!q.off && (was || run < 0)) run = q.d; was = q.off; q.along = q.d - run; q.show = others.reduce((k, [x, y]) => k * Math.min(1, Math.max(0, (Math.hypot(q.p[0] - x, q.p[1] - y) - .56) / .22)), 1) * (1 - .72 * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); }
+  for (let i = Q.length - 1; i >= 0; i--) { if (Q[i].off) stop = Q[i].d; Q[i].left = stop - Q[i].d; }
+  const t = performance.now() / 1000, F = K.future;
+  unit(ctx, 0, 0, s, (c) => {
+    c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) if (type === "plate") { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, .41, 0, 0, 7); } else c.rect(x + .05, y + .05, .9, .9); c.clip("evenodd");
+    c.lineCap = "butt"; c.lineJoin = "round";
+    for (const [amp, k, sp, w, a, white] of [[.045, 6, 2.6, .12, F.soft], [.05, 6, 2.6, .042, F.line], [.055, 8, 3.4, .013, F.core, true]]) {
+      const at = (q) => { const o = amp * Math.min(1, q.along / .5, q.left / .3 + .1) * (Math.sin(q.d * k - t * sp) * .6 + Math.sin(q.d * (k + 3) - t * sp * 1.4) * .4); return [q.p[0] + q.n[0] * o, q.p[1] + q.n[1] * o]; };
+      c.lineWidth = w;
+      for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.show) continue; c.strokeStyle = white ? "#fff" : colorOf(q.p[2]); c.globalAlpha = a * q.show; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); }
+    }
+  });
+}
 // A small sign for something that happened, on a row of the timeline, `h` high and markWidth times as wide. They're
 // drawn here on their own, so they stay simple and readable at 12 pixels. A plain battery or key was picked up; with
 // an arrow down into a slot of its color it was put in, and with one up out of it, taken out
