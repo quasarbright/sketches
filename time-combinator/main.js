@@ -1,12 +1,12 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019848";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798019848";
-import { LEVELS } from "./levels.js?v=1798019848";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798019848";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019848";
-import { cables } from "./cables.js?v=1798019848";
-import { hueOf } from "./turns.js?v=1798019848";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798019848";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019848";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798019952";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798019952";
+import { LEVELS } from "./levels.js?v=1798019952";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798019952";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798019952";
+import { cables } from "./cables.js?v=1798019952";
+import { hueOf } from "./turns.js?v=1798019952";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798019952";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798019952";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1056,6 +1056,9 @@ function render() {
   // someone else comes; then whoever was in there has already gone up
   const intoExit = (m) => m.leaving && m.c.done && m.from !== m.to, coming = !!S.anim?.moves.some(intoExit);
   const shut = exitDoors(L, !coming && f.copies.some((c) => c.done)), lastOut = f.copies.filter((c) => c.done).reduce((a, c) => (a && sim.copies[a.k].goal > sim.copies[c.k].goal ? a : c), null)?.k;
+  // over whoever is in there, but behind someone rolling in while they open
+  const exitDoorsOver = () => L.tiles.forEach((t, i) => { if (t === "goal") exitFront(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, shut); });
+  if (coming) exitDoorsOver();
   const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
     if (m.leaving && m.c.done && m.from === m.to && (shut >= 1 || coming || m.c.k !== lastOut)) continue; // gone, behind the doors
@@ -1083,7 +1086,7 @@ function render() {
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9 * (S.anim ? ease : 1); rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   upTo(Infinity);
-  if (shut > 0) L.tiles.forEach((t, i) => { if (t === "goal") exitFront(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, shut); });
+  if (!coming) exitDoorsOver();
   // whoever a door crushed stays there, flattened, so you can see what happened
   for (const c of f.copies) if (c.dead && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
     robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
