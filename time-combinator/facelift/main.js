@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";
+import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";
 import { cables } from "./wires.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -355,6 +355,7 @@ function shownFrame() {
 // to. When `after` is an earlier turn (a jump back to t=0), whoever stepped into a portal on that
 // last step slides onto it as the copy that comes back out of it, and everyone else cuts.
 const STEP_MS = 150; let lastAct = 0;
+S.beat = { on: 0, fill: 60, open: 80 };
 // how far a blocked move nudges in: two selves (or a self and a crate) heading for the same empty
 // square go until they touch, about .62 of a tile from opposite sides and .3 from the side
 // (bodies are .72 wide); against a wall or a door it's a small .18 knock
@@ -404,10 +405,13 @@ function showStep(before, after, sim) {
     }
   });
   // crates slide too; a jump back puts them straight back where they start
+  const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
+  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
   const crates = (after.crates || []).map((to, i) => ({ from: wrap ? to : before.crates?.[i] ?? to, to }));
-  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 180;
+  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;
   if (!S.replay) lastAct = now;
-  S.anim = { moves, crates, t0: now, dur, rolling };
+  S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };
+  const c0 = wrap ? 0 : rolling ? .4 : .28; S.beat = { on: now + dur * c0, fill: dur * .2, open: dur * .3 };
   if (sim) stepSounds(before, after, wrap);
   // effects land when the slide does: the pulse as you come out, not while you're still stepping in
   const at = now + dur;
@@ -703,7 +707,7 @@ function drawWires(ctx, L, s, f) {
   if (!segs.length) return;
   const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
   const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
-  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col]);
+  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
 // one tile's art; also used for the editor's tool icons
@@ -1111,7 +1115,7 @@ function showClock(turn) {
   const now = performance.now(), el = $("clock");
   if (turn !== watch.to) {
     const back = turn < watch.to, far = watch.to - turn;
-    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? Math.min(900, 350 + far * 30) : 130 });
+    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? S.replay ? 240 : Math.min(900, 350 + far * 30) : 130 });
     el.classList.toggle("back", back && far > 1);
   }
   const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
@@ -1124,9 +1128,9 @@ function showClock(turn) {
 // how far up each door is, sliding toward open or shut (the same in play and in the replay)
 let lifts = { L: null, v: [] };
 function doorLift(i, open) {
-  const now = performance.now(), want = open ? 1 : 0;
+  const now = performance.now(), b = S.beat, want = open ? 1 : 0;
   if (lifts.L !== S.L) lifts = { L: S.L, v: [] };
-  const d = lifts.v[i] ??= { k: want, at: now }, step = (now - d.at) / (want ? 80 : 260);
+  const d = lifts.v[i] ??= { k: want, at: now }, from = b.on + (want ? b.fill : 0), step = Math.max(0, now - Math.max(d.at, from)) / (want ? b.open : 260);
   d.at = now; d.k = d.k < want ? Math.min(want, d.k + step) : Math.max(want, d.k - step);
   return d.k;
 }
@@ -1167,17 +1171,19 @@ function render() {
     if (L.tiles[i] === "wall") continue;
   }
   drawWorld(L, s);
-  const onTile = new Set(f ? f.copies.filter((c) => c.here).map((c) => c.pos) : []);
-  const crateOn = new Set(f ? f.crates : L.crates || []);
+  // until the step lands, plates, sockets and hands are as they were
+  const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;
+  const onTile = new Set(g ? g.copies.filter((c) => c.here).map((c) => c.pos) : []);
+  const crateOn = new Set(g ? g.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    drawTile(ctx, t, x * s, y * s, s, { lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? f?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
+    drawTile(ctx, t, x * s, y * s, s, { lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i],
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: f?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0), inside: t === "lock" ? (f ? f.keys[i] : L.keys[i]) : 0 });
+      tlabel: t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : t === "gate" ? `t=${L.gateT[i]}` : t === "portal" ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", sealed: t === "portal" && f?.sealed?.[L.pairOf[i]], who: t === "portal" ? inPortal(f, L.pairOf[i]) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0 });
     if (i === L.start && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
-    const bt = f ? f.batts?.[i] : L.batts?.[i];
+    const bt = g ? g.batts?.[i] : L.batts?.[i];
     if (bt > 0) drawTile(ctx, "battery", x * s, y * s, s, { power: bt });
-    const k = t === "lock" ? 0 : f ? f.keys[i] : L.keys[i];
+    const k = t === "lock" ? 0 : g ? g.keys[i] : L.keys[i];
     if (k > 0) {
       drawTile(ctx, "key", x * s, y * s, s);
       if (k > 1) { ctx.fillStyle = C.key; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "right"; ctx.fillText(k, x * s + s * .92, y * s + s * .3); }
@@ -1230,15 +1236,6 @@ function render() {
     ctx.strokeStyle = PAL[Math.max(0, L.color?.[c.pos] ?? 0)].main; ctx.lineWidth = Math.max(2, s * .06); ctx.globalAlpha = on ? .95 : .5;
     if (LOOK_ID === "lab") ctx.globalAlpha = 0; else if (!on) ctx.setLineDash([s * .07, s * .06]);
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (t === "socket" && f.power[c.pos] > 0) {
-      // the charge left, above the tile while someone stands on it
-      charge(ctx, x * s + s * .5, y * s - s * .27, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));
-    }
-    if (t === "lock") {
-      const n = L.lockN[c.pos] ?? 2;
-      ctx.fillStyle = "rgba(12,13,24,.82)"; rr(ctx, x * s + s * .5 - s * .36, y * s - s * .3, s * .72, s * .36, s * .1); ctx.fill();
-      lockSlots(ctx, x * s + s * .5, y * s - s * .14, s * 1.15, n, Math.min(f.keys[c.pos], n));
-    }
   }
   // the first level points at its flag until you move
   if (S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && turn === 0 && L.goal >= 0) {
@@ -1252,7 +1249,7 @@ function render() {
   }
   if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
-  drawWires(ctx, L, s, f);
+  drawWires(ctx, L, s, g);
   // copies, tweened from the last frame shown
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
@@ -1268,8 +1265,10 @@ function render() {
   // mid-step, draw the step's moves; at rest, draw the frame. The same for live play and the replay
   const shown = S.anim ? S.anim.moves : f.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
   for (const m of shown) {
-    const c = m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
-    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;
+    const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
+    // stepping through a door that is opening right now: wait a beat, then roll in under it
+    const e = m.late ? Math.pow(k, 2.2) : ease;
+    let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;
     const alpha = m.fadeIn ? ease : 1;
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
@@ -1281,6 +1280,7 @@ function render() {
     if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9; rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
+  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);

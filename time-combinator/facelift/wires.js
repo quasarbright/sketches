@@ -1,7 +1,7 @@
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
-const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FILL_MS = 150, FADE_MS = 170;
+const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FADE_MS = 170;
 const REACH = { cell: .43, plate: .43, socket: .44, lock: .44, door: .47, belt: .47, portal: .47, goal: .47 };
 
 const plans = new WeakMap(), live = new WeakMap();
@@ -76,7 +76,7 @@ function trace(c, r, a, b) {
   c.moveTo(...at(a)); for (let i = 0; i < r.at.length; i++) if (r.at[i] > a && r.at[i] < b) c.lineTo(...r.pts[i]); c.lineTo(...at(b)); return on;
 }
 // isOn(i): is this plate, lock, socket or wall battery on; open(col): are that color's doors open
-export function cables(ctx, L, s, segs, sets, isOn, open) {
+export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
   const runs = plan(L, segs); if (!runs.length) return;
   const now = performance.now(); let st = live.get(L);
   const want = runs.map((r) => (r.whole ? open(r.col) : r.waits.length > 0 && r.waits.every(isOn)));
@@ -84,7 +84,7 @@ export function cables(ctx, L, s, segs, sets, isOn, open) {
   const dt = now - st.at; st.at = now;
   for (const col of [0, 1, 2]) {
     const total = runs.reduce((n, r) => n + (r.col === col ? r.long : 0), 0); if (!total) continue;
-    const speed = total / FILL_MS, left = new Map(); // light still to spend at each joint this frame
+    const speed = total / fillMs, left = new Map(); // light still to spend at each joint this frame
     runs.forEach((r, i) => {
       if (r.col !== col) return;
       if (!want[i]) { st.a[i] = Math.max(0, st.a[i] - dt / FADE_MS); if (!st.a[i]) st.v[i] = 0; return; }

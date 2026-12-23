@@ -13,7 +13,7 @@ for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'".
 # its own copies, so a change to the live game can't break the mocks
 sounds = lambda t: t.replace("`sounds/", "`../sounds/")
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, charge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -34,7 +34,7 @@ function drawCopy(ctx, c, px, py, s, o) {
 a = m.index("  // wires run down the middle of a tile; a color only"); z = m.index("// one tile's art; also used for the editor's", a)
 m = m[:a] + '''  const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
   const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
-  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col]);
+  cables(ctx, L, s, segs, PAL, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
 ''' + m[z:]
@@ -63,10 +63,23 @@ m = m[:a] + '''      const pts = [];
 # the clock on the wall, under the wires and everyone
 sub('  // wires go on top of the tiles', '  if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));\n  // wires go on top of the tiles')
 # doors snap open and take their time closing, so walking in as one opens and out as it closes both look right
-sub('step = (now - d.at) / 170;', 'step = (now - d.at) / (want ? 80 : 260);')
+# cause before effect, inside one step: whoever moves reaches the plate or socket, the light runs down the cable, the door opens
+sub('want = open ? 1 : 0;', 'b = S.beat, want = open ? 1 : 0;')
+sub('step = (now - d.at) / 170;', 'from = b.on + (want ? b.fill : 0), step = Math.max(0, now - Math.max(d.at, from)) / (want ? b.open : 260);')
+sub('const crateOn = new Set(f ? f.crates', 'const crateOn = new Set(g ? g.crates')
+sub('t === "lock" ? f?.latched[i] : false', 't === "lock" ? g?.latched[i] : false')
+sub('power: f?.power?.[i] ?? (t === "cell"', 'power: g?.power?.[i] ?? (t === "cell"')
+sub('max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), f?.power?.[i] ?? 0)', 'max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0)')
+sub('(f ? f.keys[i] : L.keys[i]) : 0 });', '(g ? g.keys[i] : L.keys[i]) : 0 });')
+sub('const bt = f ? f.batts?.[i]', 'const bt = g ? g.batts?.[i]')
+sub('const k = t === "lock" ? 0 : f ? f.keys[i]', 'const k = t === "lock" ? 0 : g ? g.keys[i]')
+sub('  drawWires(ctx, L, s, f);\n  // copies', '  drawWires(ctx, L, s, g);\n  // copies')
+sub('    const c = m.c, fx = m.from', '    const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from')
+sub('    let x = fx + (tx - fx) * ease, y = fy + (ty - fy) * ease;', '    // stepping through a door that is opening right now: wait a beat, then roll in under it\n    const e = m.late ? Math.pow(k, 2.2) : ease;\n    let x = fx + (tx - fx) * e, y = fy + (ty - fy) * e;')
+sub('  const crates = (after.crates || []).map(', '  const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);\n  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;\n  const crates = (after.crates || []).map(')
 # steps: rolling on without a stop while a key is held or in the replay, easing to a stop otherwise
-sub('const STEP_MS = 150;', 'const STEP_MS = 150; let lastAct = 0;')
-sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 180;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling };')
+sub('const STEP_MS = 150;', 'const STEP_MS = 150; let lastAct = 0;\nS.beat = { on: 0, fill: 60, open: 80 };')
+sub('  S.anim = { moves, crates, t0: now, dur: STEP_MS };', '  const rolling = !!S.replay || now - lastAct < HOLD_MS * 1.3, dur = S.replay ? REPLAY_TURN : rolling ? HOLD_MS : 210;\n  if (!S.replay) lastAct = now;\n  S.anim = { moves, crates, t0: now, dur, rolling, before: wrap ? null : before };\n  const c0 = wrap ? 0 : rolling ? .4 : .28; S.beat = { on: now + dur * c0, fill: dur * .2, open: dur * .3 };')
 sub('  const at = now + STEP_MS;', '  const at = now + dur;')
 sub('  const ease = 1 - (1 - k) * (1 - k);', '  const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);')
 # the floor and walls come from the world behind the board
@@ -98,8 +111,10 @@ sub('const ox = r.left + (r.width - s * L.w) / 2, oy = r.top; // the board sits 
 sub('let s = Math.max(12, Math.floor(Math.min(r.width / L.w, r.height / L.h)', 'let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / L.h) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))')
 # centered; when the walls run over, they run over at the sides and the top, never onto the timeline
 sub('  geo = { s, dpr };', '  board.style.bottom = (r.height - h) / 2 - (S.editing ? 0 : (L.h - E.y0 - E.y1) / 2 * s) + "px"; board.style.marginLeft = (S.editing ? 0 : (L.w - E.x0 - E.x1) / 2 * s) + "px";\n  geo = { s, dpr };')
-# charge shown above a socket someone stands on
-m = re.sub(r'ctx\.fillStyle = "rgba\(12,13,24,\.82\)"; rr\(ctx, x \* s \+ s \* \.5 - s \* \.38.*?\n\s*battMeter\(.*?\n', 'charge(ctx, x * s + s * .5, y * s - s * .27, s * .9, f.power[c.pos], Math.max(battCap(L), f.power[c.pos]));\n', m, flags=re.S)
+# what's in the socket or lock under someone shows on its corner, not over their head like something they carry
+a = m.index("    if (t === \"socket\" && f.power[c.pos] > 0) {\n"); z = m.index("  // the first level points at its flag", a)
+m = m[:a] + "  }\n" + m[z:]
+sub('  // whoever a door crushed stays there', '  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);\n  // whoever a door crushed stays there')
 # timeline: little heads, the look's ink
 a = m.index('    ctx.fillStyle = col; rr(ctx, 2, y - chip / 2'); b = m.index('    const stop = c.gone >= 0')
 m = m[:a] + '    self(ctx, 0, y - rowH * .54, rowH * 1.02, { hue: hueOf(lifeOffset(c.k) + (here?.local ?? 0)), face: "down", live: isLive && S.mode !== "solved", age: null, keys: 0, batts: 0, noShadow: true });\n' + m[b:]
@@ -135,6 +150,9 @@ a = m.index("    const x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s, w
 m = m[:a] + """    ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
     self(ctx, 0, 0, s, { hue: hueOf(lifeOffset(c.k) + c.local), face: "down", age: null, keys: 0, batts: 0, crushed: true }); ctx.restore();
 """ + m[z:]
+sub('  const onTile = new Set(f ? f.copies', '  // until the step lands, plates, sockets and hands are as they were\n  const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;\n  const onTile = new Set(g ? g.copies')
+# in the replay, the clock has to be back at 0 before the next turn
+sub('back && far > 1 ? Math.min(900', 'back && far > 1 ? S.replay ? 240 : Math.min(900')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)
