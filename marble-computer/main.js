@@ -130,18 +130,20 @@ function reveal(ids, also) {
 }
 // Looking around, panning and zooming all work on the spot under the pointer: it's what you turn
 // around, what stays in your fingers, and what you get closer to. It's picked when a gesture starts.
-let grabbed = null;   // { at, x, y, time }
-function grab(e, now, keep = 200) {
+let grabbed = null;   // { at, does, x, y, time }
+function grab(e, now, does, keep = 200) {
   // the same gesture still going, or the slide at the end of one
-  if (grabbed && now - grabbed.time < keep && Math.hypot(e.x - grabbed.x, e.y - grabbed.y) < 24) { grabbed.time = now; return; }
+  if (grabbed?.does === does && now - grabbed.time < keep && Math.hypot(e.x - grabbed.x, e.y - grabbed.y) < 24) { grabbed.time = now; return; }
   glide = null;
-  const { o, v } = ray(e), h = see(e), on = h?.part ? h : E.onLevel(o, v, 0, 0), b = selected.size && E.boundsOf(design, selected);
-  let at = null;
-  if (on && on.t < Math.max(3 * rig.dist, 60)) at = new THREE.Vector3(...v).multiplyScalar(on.t).add(rig.camera.position);
-  else if (b) at = new THREE.Vector3(...b.min.map((n, i) => (n + b.max[i] + 1) / 2));   // nothing there: around the selection
+  const { o, v } = ray(e), h = see(e), b = design.bounds(), g = E.onLevel(o, v, 0, 0);
+  const mid = (q) => new THREE.Vector3(...q.min.map((n, i) => (n + q.max[i] + 1) / 2));
+  // bare ground is fine to turn around next to the machine. Farther off, that would swing the machine out of view.
+  const near = g && (b ? [g.x, 0, g.z].every((n, i) => i === 1 || (n > b.min[i] - 3 && n < b.max[i] + 4)) : g.t < 60);
+  const on = h?.part ? h : g && (near || (does !== "orbit" && g.t < Math.max(3 * rig.dist, 60))) ? g : null;
+  let at = on ? new THREE.Vector3(...v).multiplyScalar(on.t).add(rig.camera.position) : selected.size ? mid(E.boundsOf(design, selected)) : b && does === "orbit" ? mid(b) : null;
   if (at && !rig.focus(at)) at = null;
   // or the middle of the view
-  grabbed = { at: at ?? rig.target.clone(), x: e.x, y: e.y, time: now };
+  grabbed = { at: at ?? rig.target.clone(), does, x: e.x, y: e.y, time: now };
 }
 function orbit(dx, dy) { rig.orbit(grabbed.at, -dx * 0.006, dy * 0.006); dirty = true; }
 function pan(dx, dy) {
@@ -471,12 +473,14 @@ function gizmo() {
   out.push({
     type: "spin", pts, at: pts[6],
     start(e) {
-      // 90 pixels along the arrow is a quarter turn
-      const p = pts[0], q = pts.at(-1), n = Math.hypot(q.x - p.x, q.y - p.y) || 1, far = (ev) => ((ev.x - e.x) * (q.x - p.x) + (ev.y - e.y) * (q.y - p.y)) / n;
-      let moved = false;
+      // it follows the pointer around the middle of the selection: a quarter of the way around is a quarter turn
+      const p = pts[0], q = pts.at(-1), angle = (ev) => { const r = ray(ev), g = E.onLevel(r.o, r.v, 0, lo[1]); return g && Math.atan2(g.z - mid[2], g.x - mid[0]); };
+      let moved = false, last = angle(e), sum = 0;
       shifting(e, (ev) => {
         if (Math.hypot(ev.x - e.x, ev.y - e.y) > 5) moved = true;
-        return { turns: moved ? Math.round(far(ev) / 90) : 0 };
+        const a = angle(ev);
+        if (a !== null) { const by = a - (last ?? a); sum += by - 2 * Math.PI * Math.round(by / (2 * Math.PI)); last = a; }
+        return { turns: moved ? Math.round(sum / (Math.PI / 2)) : 0 };
       });
       drag.grip = "spin";
       const up = drag.up;
@@ -869,7 +873,7 @@ canvas.addEventListener("pointerdown", (e) => {
   document.activeElement?.blur?.();
   track(e); mouse.over = true;
   canvas.setPointerCapture(e.pointerId);
-  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; grabbed = null; grab(point(e), e.timeStamp); canvas.style.cursor = "grabbing"; return; }
+  if (e.button === 2 || e.button === 1 || space || (mac && e.ctrlKey)) { look = { pan: e.button === 1 || e.shiftKey }; grabbed = null; grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); canvas.style.cursor = "grabbing"; return; }
   if (e.button || drag) return;
   if (pasting) {
     const h = hit(e = point(e));
@@ -884,7 +888,7 @@ const shownNow = () => { dirty = true; };
 canvas.addEventListener("pointermove", (e) => {
   const dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
   track(e); mouse.over = true; dirty = true;
-  if (look) { if (!grabbed) grab(point(e), e.timeStamp); return look.pan ? pan(dx, dy) : orbit(dx, dy); }
+  if (look) { if (!grabbed) grab(point(e), e.timeStamp, look.pan ? "pan" : "orbit"); return look.pan ? pan(dx, dy) : orbit(dx, dy); }
   if (drag) drag.move(point(e)); else hoverSoon = true;
 });
 let hoverSoon = false;
@@ -911,7 +915,7 @@ canvas.addEventListener("wheel", (e) => {
   track(e);
   const r = wheel.read(e, e.timeStamp);
   if (!r) return;
-  grab(point(e), e.timeStamp);
+  grab(point(e), e.timeStamp, r.does);
   if (r.does === "zoom") zoom(r.by);
   else if (r.does === "pan") pan(r.x, r.y);
   else orbit(r.x * 0.5, r.y * 0.4);   // a swipe glides on after the fingers lift, so it needs less than a drag
@@ -922,7 +926,7 @@ canvas.addEventListener("wheel", (e) => {
 // Safari sends a pinch as its own kind of event
 let pinch = 1;
 canvas.addEventListener("gesturestart", (e) => { e.preventDefault(); pinch = 1; grabbed = null; });
-canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); grab(mouse, e.timeStamp, 1e9); zoom(pinch / e.scale); pinch = e.scale; });
+canvas.addEventListener("gesturechange", (e) => { e.preventDefault(); grab(mouse, e.timeStamp, "zoom", 1e9); zoom(pinch / e.scale); pinch = e.scale; });
 
 document.addEventListener("click", (e) => {
   const b = e.target.closest("button");

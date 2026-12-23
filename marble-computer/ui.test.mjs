@@ -420,3 +420,23 @@ test("WASD fly the way the camera faces, and Q and E go down and up", async () =
   const w = await go("w"), s = await go("s"), d = await go("d"), e = await go("e");
   assert.ok(w[2] < -1 && Math.abs(w[1]) < 1e-6); assert.ok(s[2] > 1); assert.ok(d[0] > 1); assert.ok(e[1] > 1);
 });
+
+test("a swipe with the pointer on far-off ground keeps the machine in view", async () => {
+  await tab("adder"); await page.waitForTimeout(600);
+  await pause(); await swipe({ x: 640, y: 400 }, 14, { deltaX: 0.5, deltaY: -9 });   // down to a low angle
+  const seen = () => page.evaluate(() => { const p = [...window.marble.design.parts.values()]; return p.filter((q) => { const s = window.marble.screen(q.x + 0.5, q.y + 0.5, q.z + 0.5); return !s.behind && s.x > 0 && s.x < innerWidth && s.y > 0 && s.y < innerHeight; }).length / p.length; });
+  for (const [x, y, dx, dy] of [[640, 130, 0.5, 9], [260, 130, -9, 0.5], [1200, 200, 9, 0.5]]) {
+    await pause(); await swipe({ x, y }, 34, { deltaX: dx, deltaY: dy });
+    assert.ok((await seen()) > 0.7, `${x},${y}: ${await seen()}`);
+  }
+});
+
+test("a quarter circle with the turn arrow is a quarter turn, however big the selection", async () => {
+  await tab("counter"); await press("Control+a"); await page.waitForTimeout(600);
+  const before = await parts(), [from, mids] = await page.evaluate(() => { const g = window.marble.gizmo().find((h) => h.type === "spin"), p = [...window.marble.design.parts.values()], c = ["x", "z"].map((k) => (Math.min(...p.map((q) => q[k])) + Math.max(...p.map((q) => q[k])) + 1) / 2); return [g.at, c]; });
+  const spot = await page.evaluate(([f, m]) => { const M = window.marble, c = M.rig.camera, v = M.rig.target.clone().set((f.x / innerWidth) * 2 - 1, 1 - (f.y / innerHeight) * 2, 0.5).unproject(c).sub(c.position); const t = -c.position.y / v.y; return [c.position.x + v.x * t - m[0], c.position.z + v.z * t - m[1]]; }, [from, mids]);
+  await page.mouse.move(from.x, from.y); await page.mouse.down();
+  for (let i = 1; i <= 9; i++) { const a = (i * Math.PI) / 18, p = await at(mids[0] + (spot[0] * Math.cos(a) - spot[1] * Math.sin(a)) * 0.6, 0, mids[1] + (spot[0] * Math.sin(a) + spot[1] * Math.cos(a)) * 0.6); await page.mouse.move(p.x, p.y); }
+  await page.mouse.up(); await settle();
+  assert.deepEqual((await parts()).filter((p) => p.kind === "ramp").map((p) => p.dir), before.filter((p) => p.kind === "ramp").map((p) => (p.dir + 1) % 4));
+});

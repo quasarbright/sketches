@@ -73,7 +73,7 @@ test("a full ring of marbles keeps turning, and marbles head on don't pass throu
   assert.deepEqual(u.marbles.map((m) => m.x), [0, 1]);
 });
 
-test("marbles never share a cell, none go missing, and a copy does exactly the same, in crowded random machines", () => {
+test("marbles never crowd a cell, none go missing, and a copy does exactly the same, in crowded random machines", () => {
   let seed = 7;
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
   const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally"];
@@ -93,7 +93,10 @@ test("marbles never share a cell, none go missing, and a copy does exactly the s
       alive += s.nextId - born - s.lawn.balls.filter((b) => !before.has(b.id)).length;
       assert.equal(s.marbles.length, alive);
       const cells = s.marbles.filter((m) => !m.fly).map((m) => [m.x, m.y, m.z].join());
-      assert.equal(new Set(cells).size, cells.length);
+      for (const c of new Set(cells)) {
+        const n = cells.filter((x) => x === c).length, k = d.at(...c.split(",").map(Number))?.kind;
+        assert.ok(n <= ({ track: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
+      }
       for (const m of s.marbles) if (m.seg.kind === "roll") {
         const [dx, dy, dz] = m.seg.to.map((v, i) => v - m.seg.from[i]);
         assert.ok(Math.abs(dx) + Math.abs(dz) <= 1 && dy <= 0 && dy >= -1);

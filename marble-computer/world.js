@@ -486,7 +486,7 @@ export class World {
     for (const c of this.cords.values()) c.mesh.material.color.set(c.color).lerp(WHITE, sim.pulled.has(c.a) || sim.pulled.has(c.b) ? 0.75 * Math.sin(Math.PI * t) : 0);
 
     const live = new Set();
-    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0, 0.6, t) : 1, live);
+    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0.6, 1, t) : 1, live);
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
 
