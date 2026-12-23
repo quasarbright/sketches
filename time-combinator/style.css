@@ -136,6 +136,9 @@ body:not(.touch) .tc-acts { grid-column: 2; justify-self: end; }
 .tc-pad {
   display: grid; grid-template-columns: repeat(3, var(--padk)); grid-template-rows: repeat(3, var(--padk)); gap: 6px;
 }
+/* quick taps on these must never select their text, or the phone holds on to the touch */
+#bar, #bar * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+#bar .btn { touch-action: manipulation; } .tc-pad, .tc-pad .btn { touch-action: none; }
 .tc-pad .btn { padding: 0; width: 100%; height: 100%; font-size: calc(var(--padk) * .32); border-radius: 14px; }
 .tc-pad .tc-wait { font-size: calc(var(--padk) * .24); }
 .tc-pad [data-act="up"] { grid-column: 2; grid-row: 1; }

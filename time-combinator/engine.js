@@ -150,6 +150,8 @@ function infoOf(L) {
 export class World {
   constructor(L, arrivals, n, credit = true, lent = {}) {
     this.L = L; this.last = n - 1; this.credit = credit; this.lent = lent;
+    // with a portal still to go, a later you can still pay a locker back, so until then a past self keeps what it took
+    this.onLoan = !!L && credit && n - 1 < L.pins.length;
     if (!L) return; // clone() fills the rest in
     arrivals = arrivals.map(arrival);
     // who exists: copy k exists if every earlier copy went in (according to the arrivals guess)
@@ -180,7 +182,7 @@ export class World {
   }
   clone() {
     const w = new World(null);
-    w.L = this.L; w.last = this.last; w.credit = this.credit; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
+    w.L = this.L; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
     w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
@@ -199,7 +201,7 @@ export class World {
     if (c.batts > 0) { if (!this.locker[i]) { this.locker[i] = c.batts; this.stocked[i] = c.k; c.batts = 0; } return; }
     if (this.locker[i]) { this.opens.push({ i, k: c.k, t, owed: false, by: this.stocked[i] }); c.batts = this.locker[i]; this.locker[i] = 0; return; }
     if (this.opens.some((o) => o.i === i && (o.owed || o.k === c.k)) || c.k !== (this.lent[i] ?? this.last)) return;
-    if (this.offers(i)) c.batts = FOREVER;
+    if (this.offers(i) || (this.onLoan && this.lent[i] === c.k)) c.batts = FOREVER;
     this.opens.push({ i, k: c.k, t, owed: true });
   }
   pickUp(c, t = 0) {

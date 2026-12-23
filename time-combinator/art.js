@@ -1,10 +1,10 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798041466";
-import { K, STAND } from "./look.js?v=1798041466";
-import { digitsOf } from "./turns.js?v=1798041466";
-import { exitBack } from "./exit.js?v=1798041466";
+import { lockerArt } from "./locker.js?v=1798041943";
+import { K, STAND } from "./look.js?v=1798041943";
+import { digitsOf } from "./turns.js?v=1798041943";
+import { exitBack } from "./exit.js?v=1798041943";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -57,7 +57,9 @@ function paintRoom(c, L, b) {
   const open = [], isOpen = (x, y) => !wallAt(L, x, y); eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (isOpen(x, y)) open.push([x, y]); });
   // solid wherever a wall sits between two rooms, or has rooms all round it, so no gaps show
   const ray = (x, y, dx, dy) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < L.w && y < L.h; x += dx, y += dy) if (isOpen(x, y)) return true; return false; };
-  const fill = []; eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (!isOpen(x, y) && ((isOpen(x - 1, y) && isOpen(x + 1, y)) || (isOpen(x, y - 1) && isOpen(x, y + 1)) || (ray(x, y, 1, 0) && ray(x, y, -1, 0) && ray(x, y, 0, 1) && ray(x, y, 0, -1)))) fill.push([x, y]); });
+  // the same for a bite two tiles deep out of the room's edge: rooms above and below, and one right beside it
+  const near = (x, y, dx, dy) => isOpen(x + dx, y + dy) || isOpen(x + 2 * dx, y + 2 * dy), side = (x, y, dx, dy) => near(x, y, dx, dy) && near(x, y, -dx, -dy) && (isOpen(x + dy, y + dx) || isOpen(x - dy, y - dx));
+  const fill = []; eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (!isOpen(x, y) && ((isOpen(x - 1, y) && isOpen(x + 1, y)) || (isOpen(x, y - 1) && isOpen(x, y + 1)) || (ray(x, y, 1, 0) && ray(x, y, -1, 0) && ray(x, y, 0, 1) && ray(x, y, 0, -1)) || side(x, y, 0, 1) || side(x, y, 1, 0))) fill.push([x, y]); });
   const around = (l, t, r, bot, f) => { c.fillStyle = f; for (const [x, y] of [...open, ...fill]) c.fillRect(x - l, y - t, 1 + l + r, 1 + t + bot); };
   const top = BRICK + CAP;
   around(CAP + .02, top, CAP + .14, CAP + .34, M.drop); around(CAP + .03, top + .03, CAP + .03, CAP + .25, M.capEdge); around(CAP, top, CAP, CAP + .22, M.capSide); around(CAP + .03, top + .03, CAP + .03, CAP + .03, M.capEdge); around(CAP, top, CAP, CAP, M.cap);
@@ -247,6 +249,8 @@ function eyesOf(o) {
   const now = performance.now(), q = eyes.get(o.who); if (!q || now - q.t > 400) { eyes.set(o.who, { x: ex, y: ey, t: now }); return [ex, ey]; }
   const k = 1 - Math.exp(-(now - q.t) / 45); q.x += (ex - q.x) * k; q.y += (ey - q.y) * k; q.t = now; return [q.x, q.y];
 }
+// a Z, for waiting: on a robot's face and on the timeline
+const zed = (c, x, y, w, h, lw, col) => { c.lineCap = c.lineJoin = "round"; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - w / 2, y - h / 2); c.lineTo(x + w / 2, y - h / 2); c.lineTo(x - w / 2, y + h / 2); c.lineTo(x + w / 2, y + h / 2); c.stroke(); };
 // o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed,
 // small (no chest or hands, for the timeline and level cards)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
@@ -259,7 +263,9 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   O(c, .5, top, .05, .05, o.live ? B.lamp : col(10));
   R(c, .215, .235, .57, .575, .13, col(-16)); R(c, .215, .235, .57, .54, .13, col(2)); R(c, .27, .29, .46, .185, .075, B.face);
   for (const s of [-1, 1]) {
-    const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; if (!o.crushed) { R(c, x - .032, y - .045, .064, .09, .032, B.eyes); continue; }
+    const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; const z = o.doze ?? 0;
+    // waiting: the eyes shut and turn into Zs, which nod once for every turn waited
+    if (!o.crushed) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
     c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
   }
   if (o.small) return;
@@ -288,7 +294,8 @@ export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
 // portal's rim, in the colors its robot will have on the way (Mike: "general principle of rainbow"). It starts under its
 // robot and fades toward its far end. `pts`: [x, y, turns lived], in tiles. `over`: squares with something set in the
 // floor, which it runs under. `others`: where the other robots are; it breaks off round them, so it's never taken for theirs
-export function future(ctx, s, pts, over, colorOf, others) {
+// From where you've knocked it off course on (a fourth number in `pts`, 1 from there), it goes back and forth between red and its own colors (Mike)
+export function future(ctx, s, pts, over, colorOf, others, red) {
   const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), path = [pts[0]];
   for (let i = 1; i < pts.length - 1; i++) { // round the corners
     const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1; return lerp(b, q, Math.min(.3, d / 2) / d); }, u = to(a), v = to(c);
@@ -302,16 +309,16 @@ export function future(ctx, s, pts, over, colorOf, others) {
   if (Q.length < 2) return;
   // where it goes back over its own way only the first pass shows
   const seen = new Map(); let run = -1, was = false, stop = far;
-  for (const q of Q) { const id = Math.round(q.p[0] * 5) + "," + Math.round(q.p[1] * 5), n = seen.get(id); q.off = n != null && q.d - n > .6; if (n == null) seen.set(id, q.d); if (!q.off && (was || run < 0)) run = q.d; was = q.off; q.along = q.d - run; q.show = others.reduce((k, [x, y]) => k * Math.min(1, Math.max(0, (Math.hypot(q.p[0] - x, q.p[1] - y) - .56) / .22)), 1) * (1 - .72 * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); }
+  for (const q of Q) { q.red = q.p[3] > .3; const id = Math.round(q.p[0] * 5) + "," + Math.round(q.p[1] * 5) + q.red, n = seen.get(id); q.off = n != null && q.d - n > .6; if (n == null) seen.set(id, q.d); if (!q.off && (was || run < 0)) run = q.d; was = q.off; q.along = q.d - run; q.show = others.reduce((k, [x, y]) => k * Math.min(1, Math.max(0, (Math.hypot(q.p[0] - x, q.p[1] - y) - .56) / .22)), 1) * (1 - (q.red ? .1 : .72) * Math.min(1, q.d / Math.max(3, far))) * Math.min(1, (far - q.d) / .5 + .05); }
   for (let i = Q.length - 1; i >= 0; i--) { if (Q[i].off) stop = Q[i].d; Q[i].left = stop - Q[i].d; }
-  const t = performance.now() / 1000, F = K.future;
+  const t = performance.now() / 1000, F = K.future, beat = matchMedia("(prefers-reduced-motion: reduce)").matches ? 1 : .5 - .5 * Math.cos(t * 5);
   unit(ctx, 0, 0, s, (c) => {
     c.beginPath(); c.rect(-9, -9, 99, 99); for (const [x, y, type] of over) if (type === "plate") { c.moveTo(x + .93, y + .53); c.ellipse(x + .5, y + .53, .43, .41, 0, 0, 7); } else c.rect(x + .05, y + .05, .9, .9); c.clip("evenodd");
     c.lineCap = "butt"; c.lineJoin = "round";
     for (const [amp, k, sp, w, a, white] of [[.045, 6, 2.6, .12, F.soft], [.05, 6, 2.6, .042, F.line], [.055, 8, 3.4, .013, F.core, true]]) {
       const at = (q) => { const o = amp * Math.min(1, q.along / .5, q.left / .3 + .1) * (Math.sin(q.d * k - t * sp) * .6 + Math.sin(q.d * (k + 3) - t * sp * 1.4) * .4); return [q.p[0] + q.n[0] * o, q.p[1] + q.n[1] * o]; };
       c.lineWidth = w;
-      for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.show) continue; c.strokeStyle = white ? "#fff" : colorOf(q.p[2]); c.globalAlpha = a * q.show; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); }
+      for (let i = 0; i < Q.length - 1; i += 3) { const q = Q[i]; if (q.off || !q.show) continue; c.strokeStyle = white ? "#fff" : colorOf(q.p[2]); c.globalAlpha = a * q.show; c.beginPath(); c.moveTo(...at(q)); for (let j = i + 1; j <= Math.min(i + 3, Q.length - 1) && !Q[j].off; j++) c.lineTo(...at(Q[j])); c.stroke(); if (q.red) { c.strokeStyle = red; c.globalAlpha = Math.min(1, a * 1.8) * q.show * beat; if (!white) { c.lineWidth = w * 1.5; c.stroke(); c.lineWidth = w; } } }
     }
   });
 }
@@ -331,7 +338,8 @@ export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
     }
     c.restore();
   };
-  if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
+  if (kind === "wait") zed(c, .5, .5, .76, .76, .2, K.sign.wait);
+  else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
   else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
   else if (kind === what) thing(.5, .5, .95);
   else {
