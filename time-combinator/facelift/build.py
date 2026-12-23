@@ -13,7 +13,7 @@ for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'".
 # its own copies, so a change to the live game can't break the mocks
 sounds = lambda t: t.replace("`sounds/", "`../sounds/")
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -40,7 +40,7 @@ m = m[:a] + '''  const held = new Set(f ? [...f.copies.filter((c) => c.here).map
 
 ''' + m[z:]
 sub('const cost = (i) => (nodes', 'const clockAt = new Set(clockOf(L)?.tiles ?? []);\n    const cost = (i) => (clockAt.has(i) ? 9 : nodes')
-# where a past self is headed: the faint track its wheel will leave
+# where a past self is headed: a thin wavering line of time, running on ahead of it
 a = m.index("      ctx.strokeStyle = colorAt(c.k, c.local); ctx.globalAlpha = .4;"); z = m.index("    // knocked off course")
 m = m[:a] + '''      const pts = [];
       for (let t = turn; t < d.forecast.frames.length; t++) {
@@ -51,13 +51,7 @@ m = m[:a] + '''      const pts = [];
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) {
-        ctx.beginPath(); ctx.moveTo(...pts[0]);
-        for (let i = 1; i < pts.length - 1; i++) ctx.arcTo(...pts[i], ...pts[i + 1], s * .28);
-        ctx.lineTo(...pts[pts.length - 1]);
-        ctx.strokeStyle = colorAt(c.k, c.local); ctx.lineCap = "butt"; ctx.lineJoin = "round"; ctx.lineWidth = s * .27;
-        ctx.globalAlpha = .22; ctx.stroke(); ctx.globalAlpha = .5; ctx.setLineDash([s * .035, s * .06]); ctx.stroke(); ctx.setLineDash([]);
-      }
+      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), colorAt(c.k, c.local));
       ctx.globalAlpha = 1;
     }
 ''' + m[z:]
