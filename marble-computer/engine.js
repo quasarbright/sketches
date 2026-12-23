@@ -17,13 +17,14 @@
 //   source      falls (and the source drops marbles of its own)
 //   lift        up a cell a beat with the lift cells above it, then out the way the top one points. It
 //               gets on at the bottom. When the way out is full the whole lift stops.
+//   note        rings, and rolls off the way it points
 //   drain       gone: it drops down the hole
 //   pad         thrown to the pad's landing cell
 // Walls, pushers (called "bumper" in saved machines), lamps and switches are solid. A marble stops against them, except that a pusher
 // sends it back along the track it came on.
 // Parts joined by cords act together. A cord is pulled by a marble passing a plate or a lever or
 // tipping a gate, or by someone clicking a switch. The part that pulled it reacts right away. The rest
-// react a beat later, however long the cord is: levers, gates and lamps flip, sources drop a marble,
+// react a beat later, however long the cord is: levers, gates and lamps flip, notes ring, sources drop a marble,
 // and stoppers that are holding a marble let it go. Nothing else happens in a cord: marbles do the
 // computing.
 // Marbles that meet just stop. One waits behind another until there's room, so they line up (two to a
@@ -32,7 +33,7 @@
 // before it throws, and a thrown marble that hits something drops straight down.
 
 import { Lawn } from "./lawn.js";
-import { throwPath, marbleAt, along, restY } from "./motion.js";
+import { throwPath, marbleAt, along, restY, struck } from "./motion.js";
 import { R } from "./lawn.js";
 
 // the four ways a part can point: +x, +z, -x, -z
@@ -44,17 +45,18 @@ export const KINDS = {
   source: { cord: true }, track: { turns: true }, ramp: { turns: true }, lever: { turns: true, cord: true },
   gate: { turns: true, cord: true }, trigger: { cord: true }, pad: {}, tally: { cord: true }, label: {},
   plate: { turns: true, cord: true }, stopper: { turns: true, cord: true }, switch: { cord: true }, lamp: { cord: true }, wall: {}, bumper: {},
-  lift: { turns: true }, drain: {},
+  lift: { turns: true }, drain: {}, note: { turns: true, cord: true },
 };
+export const PITCHES = 25;   // a note can be any key in two octaves, from the C in the middle of a piano
 // what a marble can stand on; it falls through everything else
-export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift", "drain"]);
+export const SOLID = new Set(["track", "plate", "stopper", "ramp", "lever", "gate", "pad", "lift", "drain", "note"]);
 // what a marble can't get into at all
 export const BLOCK = new Set(["wall", "bumper", "lamp", "switch"]);
 // parts that roll marbles the one way they point
-export const ONE_WAY = new Set(["track", "plate", "stopper", "ramp", "lift"]);
+export const ONE_WAY = new Set(["track", "plate", "stopper", "ramp", "lift", "note"]);
 // how many can wait in one
-const ROOM = { track: 2, plate: 2, stopper: 2, ramp: 3, wall: 0, bumper: 0, lamp: 0, switch: 0 };
-const CODE = { source: "s", track: "k", ramp: "r", lever: "l", gate: "g", trigger: "t", pad: "p", tally: "n", label: "a", plate: "q", stopper: "h", switch: "i", lamp: "o", wall: "w", bumper: "b", lift: "u", drain: "d" };
+const ROOM = { track: 2, plate: 2, stopper: 2, note: 2, ramp: 3, wall: 0, bumper: 0, lamp: 0, switch: 0 };
+const CODE = { source: "s", track: "k", ramp: "r", lever: "l", gate: "g", trigger: "t", pad: "p", tally: "n", label: "a", plate: "q", stopper: "h", switch: "i", lamp: "o", wall: "w", bumper: "b", lift: "u", drain: "d", note: "m" };
 const KIND = Object.fromEntries(Object.entries(CODE).map(([k, c]) => [c, k]));
 const key = (x, y, z) => x + "," + y + "," + z;
 
@@ -72,6 +74,7 @@ export class Design {
     if (kind === "source") p.every = 8;                       // beats between marbles; "once" and "cord" are the other modes
     if (kind === "pad") { p.tx = 0; p.ty = 4; p.tz = 0; }     // the landing cell, relative to the pad
     if (kind === "label") p.text = "";
+    if (kind === "note") p.pitch = 0;
     Object.assign(p, props);
     this.parts.set(p.id, p);
     this.cells.set(key(x, y, z), p.id);
@@ -162,6 +165,7 @@ export class Design {
       if (p.kind === "source") r.push(p.every);
       if (p.kind === "pad") r.push(p.tx, p.ty, p.tz);
       if (p.kind === "label") r.push(p.text);
+      if (p.kind === "note") r.push(p.pitch);
       if ((p.kind === "lamp" || p.kind === "switch") && p.on) r.push(1);
       return r;
     });
@@ -181,6 +185,7 @@ export class Design {
         Object.assign(props, { tx: a, ty: b, tz: c });
       }
       if ((kind === "lamp" || kind === "switch") && a === 1) props.on = true;
+      if (kind === "note") props.pitch = int(b) && b >= 0 && b < PITCHES ? b : 0;
       if (kind === "label") props.text = String(a ?? "").slice(0, 60);
       d.nextId = id;
       d.add(kind, x, y, z, props);
@@ -212,6 +217,7 @@ export class Sim {
     this.blocked = new Set();   // sources with a marble to drop and no room for it
     this.tried = new Set();     // the ones that tried this beat
     this.sunk = [];             // marbles going down a drain
+    this.rings = [];            // notes ringing: when in its beat it was struck, and how many beats ago
     this.shoves = [];           // pusher panels that are out: which side, when in its beat it was touched, and how many beats ago
     this.stuck = new Set();
     this.open = new Set();      // stoppers letting a marble go
@@ -260,7 +266,7 @@ export class Sim {
 
   // nothing is moving and nothing will
   get done() {
-    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length || this.shoves.length) return false;
+    if (this.beat === 0 || this.lawn.moving || this.pressed.length || this.pulls.length || this.acted.size || this.sunk.length || this.shoves.length || this.rings.length) return false;
     if (this.marbles.some((m) => m.wait < 15)) return false;   // (a pad holds a marble for 12 at most)
     for (const p of this.design.parts.values()) {
       if (p.kind === "source" && (typeof p.every === "number" || this.owed.get(p.id))) return false;
@@ -276,6 +282,7 @@ export class Sim {
     this.passed = [];
     this.hits = 0;
     this.shoves = this.shoves.filter((s) => ++s.age < 3);
+    this.rings = this.rings.filter((r) => ++r.age < 3);
     // down the drains
     const drained = (m) => !m.fly && d.at(m.x, m.y, m.z)?.kind === "drain";
     this.sunk = this.marbles.filter(drained);
@@ -433,6 +440,10 @@ export class Sim {
       this.lawn.add(d, m.id, m.x, m.z, m.way ?? null, m.seg.from[1] + 0.18 - m.seg.low, m.seg.speed);
       return false;
     });
+    for (const m of this.marbles) {
+      const s = m.seg, on = !m.fly && s.kind !== "rest" && d.at(...s.to);
+      if (on && on.kind === "note" && s.to.some((v, i) => v !== s.from[i])) this.rings.push({ id: on.id, at: struck(this, m), age: 0 });
+    }
     this.lawn.step(d);
     for (const s of this.lawn.shoves) { this.shoves.push(s); this.passed.push(d.parts.get(s.id)); }
     for (const m of this.marbles) { delete m.claim; if (!m.fly) taken.add(key(m.x, m.y, m.z)); }
@@ -444,6 +455,7 @@ export class Sim {
       this.acted.add(q.id);
       if (q.kind === "lever" || q.kind === "gate" || q.kind === "lamp") flip(q.id);
       else if (q.kind === "source") this.owed.set(q.id, (this.owed.get(q.id) ?? 0) + 1);
+      else if (q.kind === "note") this.rings.push({ id: q.id, at: 0, age: 0 });
       else if (q.kind === "tally") this.counts.set(q.id, 0);
       else if (q.kind === "stopper" && this.marbles.some((m) => !m.fly && m.x === q.x && m.y === q.y && m.z === q.z)) this.open.add(q.id);
     }

@@ -6,13 +6,14 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS, ONE_WAY } from "./engine.js";
 import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
+import { NAMES } from "./sound.js";
 import { bloom } from "./bloom.js";
 import { ROOMS } from "./rooms.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
-  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", drain: "#4a5468",
+  plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", note: "#6b4630", drain: "#4a5468",
 };
 // mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
 // marbles and dark grid lines all show up on it
@@ -36,6 +37,8 @@ function groundMap() {
   ground = new THREE.CanvasTexture(c); ground.colorSpace = THREE.SRGBColorSpace; ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 8;
   return ground;
 }
+// a color for every key, the same in both octaves, like the bars of a toy xylophone
+export const barColor = (pitch) => "#" + new THREE.Color().setHSL(((pitch % 12) / 12 + 0.985) % 1, 0.8, 0.42).getHexString();
 export const CORD = { rest: "#a01228", lit: "#ff5cb0" };
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
@@ -90,6 +93,8 @@ const SHAPES = {
   stopper: (open) => [...tray(open, COLORS.stopper, true), box(0.34, 0.18, -0.12, 0.47, 0.19, 0.12, "#2c2150")],
   switch: () => { const c = COLORS.switch; return [box(-0.42, 0, -0.32, 0.42, 0.2, 0.32, c), box(-0.34, 0.2, -0.24, 0.34, 0.27, 0.24, dark(c, 0.75)), box(-0.27, 0.27, -0.055, 0.27, 0.275, 0.055, "#10141d")]; },
   lamp: () => { const c = COLORS.lamp; return [box(-0.36, 0, -0.36, 0.36, 0.12, 0.36, c), can(0.24, 0.24, 0.12, 0.2, "#c9a24a"), can(0.2, 0.2, 0.2, 0.3, dark("#c9a24a", 0.8))]; },
+  // a hollow wooden box for a bar to lie across
+  note: () => { const c = COLORS.note; return [box(-0.45, 0, -0.36, 0.45, 0.03, 0.36, c), box(-0.45, 0.03, -0.36, -0.36, 0.11, 0.36, c), box(0.36, 0.03, -0.36, 0.45, 0.11, 0.36, c), box(-0.36, 0.03, -0.36, 0.36, 0.1, -0.31, dark(c, 0.8)), box(-0.36, 0.03, 0.31, 0.36, 0.1, 0.36, dark(c, 0.8)), box(-0.36, 0.03, -0.31, 0.36, 0.035, 0.31, "#1c120c")]; },
   drain: () => { const c = COLORS.drain; return [box(-G, 0, -G, G, 0.17, G, c), can(0.33, 0.33, 0.1, 0.186, "#c9a24a"), can(0.28, 0.28, 0.1, 0.19, "#07090d")]; },
   // four posts, with a floor at the bottom and a lid at the top
   lift(ends) {
@@ -403,7 +408,7 @@ export class World {
         open = [0, 1, 2, 3].map((d) => w[(d + p.dir) % 4]);
       }
       const look = level !== null && p.y > level && !ghost.has(p.id) && !selected.has(p.id) ? "faint" : bad.has(p.id) ? "bad" : ghost.has(p.id) ? "ghost" : selected.has(p.id) ? "sel" : "";
-      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, p.on, look, p.kind === "pad" && [throwPath(design, p).g, throwPath(design, p).mouth]]);
+      const sig = JSON.stringify([p.kind, p.x, p.y, p.z, p.dir, open, p.text, p.every, p.tx, p.ty, p.tz, p.on, p.pitch, look, p.kind === "pad" && [throwPath(design, p).g, throwPath(design, p).mouth]]);
       const old = this.parts.get(p.id);
       if (old?.sig === sig) { old.part = p; continue; }
       if (old) this.root.remove(old.group);
@@ -534,6 +539,20 @@ export class World {
       o.glow(p.on ? 1 : 0);
     }
     if (p.kind === "trigger") o.flap = add(shape("flap", () => [box(-0.31, 0, -0.31, 0.31, 0.05, 0.31, "#fff0b8")]));
+    if (p.kind === "note") {
+      // higher notes have shorter bars, as they do on a real one
+      const c = barColor(p.pitch), half = 0.46 - p.pitch * 0.005, bar = new THREE.Group(); turned.add(bar);
+      const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, envMapIntensity: 0.7, emissive: look === "sel" ? "#ffb347" : look === "bad" ? "#ff2c3c" : c, emissiveIntensity: look === "sel" ? 0.22 : look === "bad" ? 0.5 : 0, transparent: see < 1, opacity: see, depthWrite: look !== "faint" });
+      const wood = add(shape("bar" + p.pitch, () => [round(0.5, 0.06, 0.115, 0.18, "#fff").scale(half / 0.5, 1, 0.6)]), bar); wood.material = m;
+      for (const s of [-1, 1]) add(shape("bar-pin", () => [can(0.04, 0.04, 0.18, 0.2, "#dfe4ec")]), bar).position.set(s * (half - 0.08), 0, s * 0.21);
+      const t = words(NAMES[p.pitch % 12], { color: "#1b1a18", size: 128 }), name = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * t.userData.ratio, 0.3), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
+      // the name reads from the front whichever way the bar points
+      name.rotation.set(-Math.PI / 2, 0, 0); name.position.set(0, 0.184, 0); group.add(name);
+      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.45, 1, 0.45).translate(0.23, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.45 })));
+      const own = m.emissiveIntensity;
+      // `k` is how hard it's still ringing
+      o.ring = (k, t) => { bar.position.y = -0.03 * k * Math.abs(Math.cos(t * 26)); m.emissiveIntensity = own + 0.9 * k; name.position.y = 0.184 + bar.position.y; };
+    }
     if (p.kind === "tally") {
       o.faces = [];
       for (let i = 0; i < 4; i++) {
@@ -660,6 +679,10 @@ export class World {
         const k = (now !== was ? smooth(0, 0.3, t) : 1), to = sim.lit(p) ? 1 : 0, lit = now !== was ? (to ? k : 1 - k) : to;
         o.glow(lit); if (lit > 0.02 && !this.faded(p)) bright.push([p, lit]);
       }
+      if (o.ring) {
+        const since = sim.rings.filter((r) => r.id === id).map((r) => r.age + t - r.at).filter((s) => s >= 0), s = Math.min(...since);
+        o.ring(since.length ? Math.max(0, 1 - s / 1.9) ** 2 : 0, since.length ? s : 0);
+      }
       if (o.push && (o.out || sim.shoves.some((s) => s.id === id))) {
         o.out = false;
         for (let d = 0; d < 4; d++) {
@@ -712,7 +735,7 @@ function room(p, d, half, sim, t) {
 }
 
 // cords tie on at the top back corner of a part, and hang a little
-export const anchor = (p) => new THREE.Vector3(p.x + 0.88, p.y + ({ track: 0.5, lever: 0.5, gate: 0.5, plate: 0.5, stopper: 0.5, switch: 0.2, lamp: 0.12, trigger: 0.62 }[p.kind] ?? 0.98), p.z + 0.12);
+export const anchor = (p) => new THREE.Vector3(p.x + 0.88, p.y + ({ track: 0.5, lever: 0.5, gate: 0.5, plate: 0.5, stopper: 0.5, switch: 0.2, lamp: 0.12, trigger: 0.62, note: 0.11 }[p.kind] ?? 0.98), p.z + 0.12);
 export function cordCurve(a, b) {
   const mid = a.clone().lerp(b, 0.5), len = a.distanceTo(b);
   mid.y -= Math.min(1.6, 0.12 + len * 0.1);

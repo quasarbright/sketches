@@ -35,7 +35,7 @@ const center = ([x, y, z], kind, low = 0) => [x + 0.5, y + restY(kind) - (SOLID.
 // it's aimed at the top of the opening, and the marble drops straight in from there. It's thrown as
 // high as it takes to clear those walls and whatever is in between.
 const MOUTH = { source: 1.04, tally: 1.04, trigger: 0.86, track: 0.72, plate: 0.72, stopper: 0.72, lever: 0.72, gate: 0.72 };
-const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, drain: 0.18, pad: 0.32 };
+const TOP = { source: 0.985, tally: 0.985, trigger: 0.62, track: 0.5, plate: 0.5, stopper: 0.5, wall: 1, bumper: 1, lamp: 0.95, switch: 0.4, lever: 0.62, gate: 0.62, ramp: 1, lift: 1, drain: 0.18, note: 0.18, pad: 0.32 };
 const INNER = { source: 0.36, tally: 0.33, trigger: 0.3, track: 0.33, plate: 0.33, stopper: 0.33, lever: 0.33, gate: 0.33 };
 function path(from, to, kind, beats) {
   const a = center(from, "pad"), b = center(to, kind, to[1] ? 0 : 0.18), v = (b[1] - a[1]) / beats + beats;
@@ -198,6 +198,13 @@ export function marbleAt(sim, m, t) {
   if (s.tip) p[1] += rock(over(m, p));
   if (from.hit && kindAt(s.from) !== "gate" && t < 0.4) p[1] += t * (0.4 - t);   // a little bounce
   return p;
+}
+// when in the beat a marble hits the bar of the note it's getting to
+export function struck(sim, m) {
+  const s = m.seg, floor = s.to[1] + restY("note") + 0.01;
+  if (s.kind === "roll" && s.from[1] === s.to[1] && SOLID.has(sim.design.at(...s.from)?.kind)) return 0.6;   // rolling onto it
+  for (let t = 0; t < 1; t += 1 / 24) if (marbleAt(sim, m, t)[1] <= floor) return t;
+  return 1;
 }
 // how far past the middle of the part it's leaving a marble is, along the way it's going
 export const over = (m, at) => (at[0] - m.seg.from[0] - 0.5) * (m.seg.to[0] - m.seg.from[0]) + (at[2] - m.seg.from[2] - 0.5) * (m.seg.to[2] - m.seg.from[2]);

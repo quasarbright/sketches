@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { Design, Sim, KINDS, EAST, opposite } from "./engine.js";
+import { Design, Sim, KINDS, PITCHES, EAST, opposite } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
-import { beatSounds, sound, isMuted, setMuted } from "./sound.js";
+import { beatSounds, sound, ring, NAMES, isMuted, setMuted } from "./sound.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
 const $ = (s) => document.querySelector(s);
@@ -223,8 +223,8 @@ const topLevel = () => Math.max(0, ...[...design.parts.values()].map((p) => p.y)
 
 function placeDir(cell) { return (E.autoDir(design, kind, ...cell, EAST) + turnBy) % 4; }
 function placeAt(h, replace) { return replace && h.part ? h.cell : h.next; }
-let lastEvery = 8;
-const newProps = () => (kind === "source" ? { every: lastEvery } : kind === "pad" ? { tx: 0, ty: 4, tz: 0 } : {});
+let lastEvery = 8, lastPitch = 0;
+const newProps = () => (kind === "source" ? { every: lastEvery } : kind === "pad" ? { tx: 0, ty: 4, tz: 0 } : kind === "note" ? { pitch: lastPitch } : {});
 
 function paint(cells, replace) {
   const c = cells[0], dir = KINDS[kind].turns ? placeDir(c) : 0;
@@ -261,7 +261,7 @@ function startPlace(e) {
   if (!h) return;
   if (e.altKey) {   // pick up the kind you clicked on
     h = see(e);
-    if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; setTool("place", h.part.kind); }
+    if (h.part) { if (h.part.kind === "source") lastEvery = h.part.every; if (h.part.kind === "note") lastPitch = h.part.pitch; setTool("place", h.part.kind); }
     return;
   }
   const replace = e.metaKey || e.ctrlKey, first = placeAt(h, replace), over = slider(e, h, first);
@@ -828,6 +828,11 @@ function inspect() {
     if (mode === "cord") s += `<p>Only when its cord is pulled, by a marble or a switch.</p>`;
   }
   if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
+  if (p?.kind === "note") {
+    let white = 0;
+    const keys = Array.from({ length: PITCHES }, (_, i) => { const black = NAMES[i % 12].length > 1, at = black ? white - 0.32 : white++; return `<button data-pitch="${i}" class="${black ? "black" : "white"} ${p.pitch === i ? "is-active" : ""}" style="--at:${at}" aria-label="${NAMES[i % 12]}${4 + Math.floor(i / 12)}"></button>`; });
+    s += `<div class="mc-field"><span>Pitch</span><div class="mc-keys" style="--n:${white}">${keys.join("")}</div></div>`;
+  }
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
   el.innerHTML = s; el.hidden = false; el.dataset.for = p?.id ?? "many";
@@ -975,6 +980,7 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
   else if (b.dataset.lit !== undefined) setProps([...selected][0], { on: !!b.dataset.lit });
+  else if (b.dataset.pitch) { lastPitch = +b.dataset.pitch; setProps([...selected][0], { pitch: lastPitch }); ring(lastPitch); }
   else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
   if (!b.closest(".cohesion-modal")) b.blur();
 });
@@ -1040,7 +1046,7 @@ function pictures() {
   renderer.setPixelRatio(1); renderer.setSize(120, 120, false); renderer.setClearColor(0, 0);
   for (const { kind } of ALL_PARTS) {
     const d = new Design();
-    d.add(kind, 0, 0, 0, kind === "label" ? { text: "A" } : kind === "pad" ? { tx: 0, ty: 1, tz: 0 } : {});
+    d.add(kind, 0, 0, 0, kind === "label" ? { text: "A" } : kind === "pad" ? { tx: 0, ty: 1, tz: 0 } : kind === "note" ? { pitch: 7 } : {});
     w.setDesign(d);
     if (kind === "pad") w.parts.get(1).group.children.find((c) => c.isLine).visible = false;
     r.camera.aspect = 1;

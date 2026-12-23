@@ -76,7 +76,7 @@ test("a full ring of marbles keeps turning, and marbles head on don't pass throu
 test("marbles never crowd a cell, none go missing, and a copy does exactly the same, in crowded random machines", () => {
   let seed = 7;
   const rnd = (n) => (seed = (seed * 48271) % 2147483647) % n;
-  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch", "lift", "lift", "lift"];
+  const kinds = ["track", "track", "ramp", "lever", "gate", "trigger", "pad", "source", "tally", "plate", "stopper", "wall", "bumper", "lamp", "switch", "lift", "lift", "lift", "note", "note"];
   for (let round = 0; round < 80; round++) {
     const d = new Design();
     for (let i = 0; i < 125; i++) {
@@ -96,7 +96,7 @@ test("marbles never crowd a cell, none go missing, and a copy does exactly the s
       const cells = s.marbles.filter((m) => !m.fly).map((m) => [m.x, m.y, m.z].join());
       for (const c of new Set(cells)) {
         const n = cells.filter((x) => x === c).length, k = d.at(...c.split(",").map(Number))?.kind;
-        assert.ok(n <= ({ track: 2, plate: 2, stopper: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
+        assert.ok(n <= ({ track: 2, plate: 2, stopper: 2, note: 2, ramp: 3 }[k] ?? 1), `${n} in a ${k}`);
         assert.ok(!BLOCK.has(k), `inside a ${k}`);
       }
       for (const m of s.marbles) if (m.seg.kind === "roll") {
@@ -155,6 +155,15 @@ test("the adder is right even when go is pressed the moment its marble is back, 
     }
     assert.ok(runs > 2);
   }
+});
+
+test("a note rings when a marble lands on it, rolls over it, or its cord is pulled, and notes on one cord ring together", () => {
+  const d = new Design(), n = d.add("note", 0, 0, 0, { dir: EAST, pitch: 4 }), m = d.add("note", 1, 0, 0, { dir: EAST, pitch: 7 }), far = [0, 4, 7].map((pitch, i) => d.add("note", i, 0, 5, { pitch })), p = d.add("plate", 2, 0, 0, { dir: EAST });
+  d.add("source", 0, 3, 0, once); d.toggleCord(p.id, far[0].id); d.toggleCord(far[0].id, far[1].id); d.toggleCord(far[1].id, far[2].id);
+  const s = new Sim(Design.from(JSON.parse(JSON.stringify(d)))), beats = [];
+  assert.equal(s.design.parts.get(m.id).pitch, 7);
+  for (let i = 0; i < 25; i++) { s.step(); const now = s.rings.filter((r) => !r.age); if (now.length) beats.push(now.map((r) => r.id)); assert.ok(now.every((r) => r.at >= 0 && r.at <= 1)); }
+  assert.deepEqual(beats, [[n.id], [m.id], far.map((f) => f.id)]);
 });
 
 test("a drain takes marbles that roll in and marbles that fall in", () => {
