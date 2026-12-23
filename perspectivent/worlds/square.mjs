@@ -219,7 +219,7 @@ export function build(ctx) {
     lathe([[0.42, 0], [0.3, 0.08], [0.26, 0.2], [0.34, 0.3]], 0xf6ead0, 0, 2.14, 0, 24), ball(0.72, 0xfff0d6, 0, 3.08, 0, 36), ...[0, 1].flatMap((t) => [box(t ? 1.05 : 0.7, 1.1, t ? 0.7 : 1.05, 0x6fa394, 0, 0.58, 0), box(t ? 1.08 : 0.56, 0.96, t ? 0.56 : 1.08, 0xfff0d6, 0, 0.65, 0), box(t ? 1.1 : 0.3, 0.3, t ? 0.3 : 1.1, 0xd98468, 0, 0, 0).translate(0, -0.15, 0).rotateX(t ? Math.PI / 4 : 0).rotateZ(t ? 0 : Math.PI / 4).translate(0, 1.13, 0)])];
   const posts = [], bigs = [];
   for (let z = 11; z > -196; z -= 5) for (const x of [-1.9, 1.9]) { posts.push({ x, z }); rounds.push({ x, z, r: 0.33, h: 1.4 }); }
-  for (let z = -1.5; z > -200; z -= 10) for (const x of [-5.4, 5.4]) { bigs.push({ x, z }); solid(x - 0.7, x + 0.7, 0, 3.8, z - 0.7, z + 0.7); }
+  for (let z = -1.5; z > -200; z -= 10) for (const x of [-5.4, 5.4]) { if (x > 0 && z === -11.5) continue; /* the turtle fountain's spot */ bigs.push({ x, z }); solid(x - 0.7, x + 0.7, 0, 3.8, z - 0.7, z + 0.7); }
   K.add(post, plain, posts); K.add(big, plain, bigs);
 
   // the round temple at the end
@@ -350,8 +350,10 @@ export function build(ctx) {
   const aq = []; for (let i = -34; i <= 34; i++) aq.push({ x: i * 15.4, z: -444, s: [2.6, 3.4, 5] });
   K.add([extrude(arch, 0.9, 0xd8b888, 0.9)], stone, aq);
 
-  // the thing to look at, at the end of the avenue
-  const T = things(ctx, K), tz = -201.4, o = { z: tz, from: start[2], floor: 0, eye: 1.65 };
-  solid(-2.6, 2.6, 0, 3, tz - 2.6, tz + 2.6);
-  return (new URLSearchParams(location.search).get("thing") ?? "a") === "a" ? T.place(T.turtles, { ...o, size: 5, near: 1.3 }) : T.place(T.mouth, { ...o, size: 4.6, near: 1.05 });
+  // the turtle fountain: one near where you start, one at the end of the avenue
+  const T = things(ctx, K), tz = -201.4, fx = 6.5, fz = -12.6;
+  const nearby = T.park(T.turtles, { x: fx, y: 0, z: fz, size: 5.2, turn: -0.3 });
+  const show = T.place(T.turtles, { z: tz, from: start[2], floor: 0, eye: 1.65, size: 5, near: 1.3 });
+  for (const [x, z, q] of [[fx, fz, 2.7], [0, tz, 2.6]]) solid(x - q, x + q, 0, 3, z - q, z + q);
+  return (pos, width) => { nearby(); show(pos, width); };
 }

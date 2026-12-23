@@ -1,5 +1,5 @@
 // A railway across a shallow, still sea on a summer morning: two tracks on a low stone causeway, an
-// island platform, a railcar waiting, houses on stilts, a lighthouse, and the terminus far ahead.
+// island platform, a steam train waiting, houses on stilts, a lighthouse, and the terminus far ahead.
 // The water is a mirror: below the horizon the sky is itself upside down, everything standing in the
 // water is drawn a second time upside down, and the see-through water lies on top (wClear).
 import { NOISE, kit } from "./kit.mjs";
@@ -223,7 +223,7 @@ export function build(ctx) {
     add(P, "");
     add([box(3.3, 0.08, 14, COL.coral).rotateZ(0.09).translate(-4.05, top + 2.86, -3)], TILES);
     add([box(3.36, 0.16, 0.06, COL.white).rotateZ(0.09).translate(-4.05, top + 2.8, 4.02), box(3.36, 0.16, 0.06, COL.white).rotateZ(0.09).translate(-4.05, top + 2.8, -10.02), box(0.06, 0.16, 14.1, COL.white, -2.4, top + 2.94, -3)], "");
-    const B = []; // benches, planters and a clock
+    const B = []; // benches and planters
     for (const z of [1, -3, -7]) {
       for (let i = 0; i < 3; i++) B.push(box(0.13, 0.05, 1.9, COL.wood, -5.05 + i * 0.16, top + 0.44, z, 0.25));
       for (let i = 0; i < 2; i++) B.push(box(0.05, 0.13, 1.9, COL.wood, -5.16, top + 0.62 + i * 0.18, z, 0.25));
@@ -245,13 +245,13 @@ export function build(ctx) {
     for (const [i, h] of [[0, 0.74], [1, 0.37]]) { add([box(2.0, h, 0.5, COL.white, cx, 0, z0 + 0.25 + i * 0.5)], STONE); solid(cx - 1, cx + 1, 0, h, z0 + i * 0.5, z0 + 0.5 + i * 0.5); }
   }
 
-  /* a two-car railcar waiting on the other track */
+  /* two coaches on the other track, behind the engine */
   {
     const y = 0.41 + RAIL_H, half = 1.34, prof = (x0, y0, x1, y1, r) => {
       const s = new THREE.Shape(); s.moveTo(-x0, y0); s.lineTo(x0, y0); s.lineTo(x1, y1 - r); s.quadraticCurveTo(x1, y1, x1 - r * 1.3, y1);
       s.lineTo(-x1 + r * 1.3, y1); s.quadraticCurveTo(-x1, y1, -x1, y1 - r); s.closePath(); return s;
     };
-    const cars = [{ x: SIDE, z: -33 }, { x: SIDE, z: -50.2 }], L = 16.4;
+    const cars = [{ x: SIDE, z: -20.6 }, { x: SIDE, z: -37.8 }], L = 16.4;
     const at0 = (g) => g.translate(0, y, -L / 2), body = [], trim = [], glass = [], under = [];
     body.push(at0(extrude(prof(half, 0.62, half, 1.62, 0.01), L, COL.coral, 0.5)), at0(extrude(prof(half, 1.62, half, 3.1, 0.34), L, COL.white, 0.5)));
     trim.push(at0(extrude(prof(half + 0.012, 1.58, half + 0.012, 1.68, 0.01), L + 0.02, 0xf2c14e, 0.5)), at0(extrude(prof(half * 0.9, 3.08, half * 0.8, 3.24, 0.1), L - 0.4, 0xa9b6ba, 0.5)).translate(0, 0, 0.2),
@@ -283,7 +283,7 @@ export function build(ctx) {
     scene.add(new THREE.LineSegments(g, line())); upside.add(new THREE.LineSegments(g, line()));
   }
 
-  /* the terminus: a white hall with a barrel roof over both tracks and a clock over the way in */
+  /* the terminus: a white hall with a barrel roof over both tracks */
   {
     const cx = SIDE / 2, R = 8, D = 34, zf = HALL, zb = HALL - D, S = 4.6; // half the way in, its depth, where the arch springs from
     const front = new THREE.Shape(); front.moveTo(-R - 3, 0); front.lineTo(-R, 0); front.lineTo(-R, S); front.absarc(0, S, R, Math.PI, 0, true); front.lineTo(R, 0); front.lineTo(R + 3, 0);
@@ -315,11 +315,10 @@ export function build(ctx) {
       F.push(box(2.6, 3.7, 0.12, COL.white, x, 0.41, zb + 0.3), box(2.2, 3.4, 0.12, COL.teal, x, 0.41, zb + 0.34), box(0.05, 3.4, 0.04, 0x1d565c, x, 0.41, zb + 0.41));
       for (const s of [-0.54, 0.54]) { P.push(box(0.74, 1.35, 0.04, 0xffe9b8, x + s, 2.2, zb + 0.4, 0.3)); F.push(box(0.05, 1.35, 0.05, 0x1d565c, x + s, 2.2, zb + 0.42), box(0.74, 0.05, 0.05, 0x1d565c, x + s, 2.85, zb + 0.42), box(0.74, 1.1, 0.06, 0x3a949b, x + s, 0.75, zb + 0.39, 0.3)); }
     }
-    // a clock on the front
+    // a round window on the front
     const big = (r, d, c, z) => cyl(r, r, d, c, 0, 0, 0, 56, 0.4).rotateX(Math.PI / 2).translate(cx, 14.9, z);
-    T.push(big(1.75, 0.3, 0xf2c14e, zf), big(1.5, 0.1, 0xfffaf0, zf + 0.26), big(0.12, 0.08, 0x23262c, zf + 0.4));
-    for (let i = 0; i < 12; i++) T.push(box(0.1, i % 3 ? 0.2 : 0.36, 0.05, 0x23262c, 0, i % 3 ? 1.14 : 0.98, 0).rotateZ(-i * Math.PI / 6).translate(cx, 14.9, zf + 0.37));
-    for (const [a, l, w] of [[-5.1, 0.8, 0.14], [-0.9, 1.15, 0.1]]) T.push(box(w, l, 0.05, 0x23262c).rotateZ(a).translate(cx, 14.9, zf + 0.42));
+    T.push(big(1.75, 0.3, 0xf2c14e, zf), big(1.5, 0.1, 0x9fdcec, zf + 0.26), big(0.34, 0.12, COL.teal, zf + 0.36));
+    for (let i = 0; i < 8; i++) T.push(box(0.12, 1.5, 0.08, COL.teal, 0, 0, 0).rotateZ(i * Math.PI / 4).translate(cx, 14.9, zf + 0.36));
     T.push(box(7.6, 0.35, 1.5, COL.coral, cx, 17.4, zf - 0.5));
     add(W, STONE); add(T, ""); add(B, "", undefined, { mirror: false }); add(F, "", undefined, { mirror: false });
     // these are lit from outside, so they glow in their own colors
@@ -430,15 +429,16 @@ export function build(ctx) {
     solid(x - w / 2, x + w / 2, 0, top - 0.5, z - w / 2, z + w / 2); solid(x - deckW / 2, x + deckW / 2, top - 0.5, top, z - deckW / 2, z + deckW / 2);
   }
 
-  // the thing to look at, on the rails in front of the terminus
-  const T = things(ctx, K), pick = new URLSearchParams(location.search).get("thing") ?? "a", tz = HALL + 8;
-  const show = pick === "a" ? T.place(T.engine, { z: tz, from: start[2], size: 3, floor: 0.41 + RAIL_H, eye: 2.06, near: 1.15 })
-    : T.place(T.gull, { z: tz, from: start[2], size: 2.1, floor: 0.41 + RAIL_H, eye: 2.06, near: 1.15 });
-  solid(-1.1, 1.1, 0.4, pick === "a" ? 3.2 : 2.4, tz - (pick === "a" ? 3.2 : 0.6), tz + (pick === "a" ? 1.2 : 0.6));
+  // a steam engine up close on the other track, and on this one, at the far end, the stationmaster
+  const T = things(ctx, K), tz = HALL + 8, ez = -7.6, pick = new URLSearchParams(location.search).get("thing") ?? "a", railTop = 0.41 + RAIL_H;
+  const engine = T.park(T.engine, { x: SIDE, y: railTop, z: ez, size: 3.6 });
+  solid(SIDE - 1.35, SIDE + 1.35, 0, 3.4, ez - 4, ez + 1.4);
+  const show = T.place(pick === "a" ? T.gull : T.engine, { z: tz, from: start[2], size: pick === "a" ? 2.1 : 3, floor: railTop, eye: 2.06, near: 1.15 });
+  solid(-1.1, 1.1, 0.4, 2.4, tz - 0.6, tz + 0.6);
 
   // called every frame: the fine piece of track comes along with you, centered on a tie
   return (p, width) => {
-    show(p, width);
+    engine(); show(p, width);
     const i = Math.min(TIES - 31, Math.max(30, Math.round((TIE0 - p.z) / TIE_GAP)));
     nearZ.value = nearTrack.position.z = TIE0 - i * TIE_GAP;
   };
