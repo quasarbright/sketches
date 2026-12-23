@@ -1252,7 +1252,7 @@ function drawTimeline(sim, turn, nowT) {
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
-  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, 0, X(end) - nx + rightPad, laneTop + rows * rowH); }
+  if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
   drawAhead(ctx, sim, nowT, turn, { X, laneTop, rowH, th, last, px, W, tight });
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, rowH, th, lab, W, rightPad, end, tight });
   signs.push(...lineSigns);

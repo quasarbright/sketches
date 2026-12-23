@@ -14,7 +14,7 @@ def sub(a, b):
     t = t.replace(a, b)
 t = clean(live("art.js"))
 sub('import { digitsOf } from "./turns.js";', 'import { digitsOf } from "./turns.js";\nimport { EXIT, exitBack } from "./exit.js";')
-sub('  if (type === "goal") {\n', '  if (type === "goal" && EXIT !== "now") return exitBack(c, { R, P, T });\n  if (type === "goal") {\n')
+sub('  if (type === "goal") {\n', '  if (type === "goal" && EXIT !== "now") return exitBack(c, { R, P });\n  if (type === "goal") {\n')
 # what it holds is pulled in close as it stops in the exit, so the doors can shut on all of it
 sub("o.battsIn ?? 1, .87,", "o.battsIn ?? 1, .87 - .21 * (o.tuck ?? 0),")
 sub("o.keysIn ?? 1, .11,", "o.keysIn ?? 1, .11 + .21 * (o.tuck ?? 0),")
@@ -22,7 +22,9 @@ sub("c.save(); c.translate(x, y); c.scale(k, k); draw(); c.restore(); R(c, .5 + 
 (here / "art.js").write_text(t)
 t = clean(live("main.js")).replace('"tc:', '"tcx:')
 sub('import { hueOf } from "./turns.js";', 'import { hueOf } from "./turns.js";\nimport { EXIT, exitFront, exitDoors } from "./exit.js";')
-sub("m.vanish || (m.leaving && !m.into && m.c.done) ?", 'm.vanish || (EXIT === "now" && m.leaving && !m.into && m.c.done) ?')
+# robots never fade: when the replay goes back to t=0 the world may, but they're swapped in solid
+i = t.index("    const alpha = (m.fadeIn || m.appear) && !cuts ? ease"); j = t.index(", live = !m.leaving", i)
+t = t[:i] + "    if (m.vanish) continue;\n    const alpha = 1" + t[j:]
 sub("    else drawCopy(ctx, c, x * s, y * s, s, { alpha, live, age });", "    else drawCopy(ctx, c, x * s, y * s, s, { alpha, live, age, tuck: m.leaving && m.c.done ? Math.max(0, e * 2 - 1) : 0 });")
 sub('  L.tiles.forEach((t, i) => { if (t === "goal") drawTile(ctx, "goalsign", (i % L.w) * s, Math.floor(i / L.w) * s, s); });', '''  if (EXIT === "now") L.tiles.forEach((t, i) => { if (t === "goal") drawTile(ctx, "goalsign", (i % L.w) * s, Math.floor(i / L.w) * s, s); });
   else L.tiles.forEach((t, i) => {

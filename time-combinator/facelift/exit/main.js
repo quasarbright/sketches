@@ -1019,7 +1019,8 @@ function render() {
     const e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : ease;
     let [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], e);
     const cuts = L.tiles[m.to] === "portal"; if (m.vanish && cuts) continue;
-    const alpha = (m.fadeIn || m.appear) && !cuts ? ease : m.fadeIn || m.appear ? 1 : m.vanish || (EXIT === "now" && m.leaving && !m.into && m.c.done) ? 1 - Math.max(0, m.vanish ? ease : (e - .55) / .45) : 1, live = !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved";
+    if (m.vanish) continue;
+    const alpha = 1, live = !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved";
     // through a portal and back: the first half is who went in, the second who came out, standing on it
     if (m.trip) {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
