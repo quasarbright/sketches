@@ -128,7 +128,7 @@ body.editing #board { cursor: crosshair; }
 .tc-card.paradox { --frame: #e0566c; --frame-side: #8f1f34; }
 .tc-card.paradox h2 { font-size: 1.6rem; letter-spacing: .05em; text-transform: uppercase; }
 
-#timeline-wrap { min-height: 0; cursor: ew-resize; }
+#timeline-wrap { min-height: 0; } body:is(.ended, .halted) #timeline-wrap { cursor: ew-resize; }
 #timeline { display: block; width: 100%; touch-action: none; }
 
 /* touch screens: movement is pressed every turn, so the d-pad is the biggest thing after the board;

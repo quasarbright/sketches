@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1798017323" />
+  <link rel="stylesheet" href="style.css?v=1798017548" />
 </head>
 <body>
   <!-- the icons for undo, redo and restart, the same everywhere: undo is a circle arrow, redo its mirror image, restart the bar and two
@@ -44,15 +44,15 @@
       <canvas id="board"></canvas>
     </div>
 
-    <div id="timeline-wrap" data-tooltip="Timeline: a row for you and one for each past self. Drag ahead to wait, or back to look at any turn. Move from there and you undo back to it first.">
+    <div id="timeline-wrap" data-tooltip="Timeline: a row for you and one for each past self. In a replay, drag it to look at any turn">
       <canvas id="timeline"></canvas>
     </div>
 
     <div class="tc-bar" id="bar">
       <!-- on a computer: the keys, always on show -->
-      <div class="tc-keys"><span><kbd data-k="ArrowLeft">&larr;</kbd><kbd data-k="ArrowUp">&uarr;</kbd><kbd data-k="ArrowDown">&darr;</kbd><kbd data-k="ArrowRight">&rarr;</kbd> move</span><span><kbd data-k=" ">Space</kbd> or <svg class="tc-draglabel" viewBox="0 0 40 20" width="40" height="20" role="img" aria-label="drag the timeline"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10h4" stroke-width="5" opacity=".6"/><path d="M21 10h14M30.5 5.5L35 10l-4.5 4.5" stroke-width="2.2"/></g><circle cx="11" cy="10" r="6.5" fill="currentColor"/></svg> wait</span></div>
+      <div class="tc-keys"><span><kbd data-k="ArrowLeft">&larr;</kbd><kbd data-k="ArrowUp">&uarr;</kbd><kbd data-k="ArrowDown">&darr;</kbd><kbd data-k="ArrowRight">&rarr;</kbd> move</span><span><kbd data-k=" ">Space</kbd> wait</span></div>
       <div class="tc-acts">
-        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z): take back one press, or a whole drag of the timeline"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg><span>undo</span><kbd data-k="z">Z</kbd></button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z): take back one press"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg><span>undo</span><kbd data-k="z">Z</kbd></button>
         <button class="btn" data-act="redo" data-tooltip="Redo (Shift Z, or Ctrl or Cmd Shift Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg><span>redo</span><kbd data-k="shift+z"><svg class="tc-shift" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Shift"><path d="M8 2.2L2.6 8h2.9v5h5V8h2.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Z</kbd></button>
         <button class="btn" data-act="restart" data-tooltip="Restart (R): back to the start"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-restart"/></svg><span>restart</span><kbd data-k="r">R</kbd></button>
         <button class="btn btn-primary tc-next" data-act="next" data-tooltip="Next level (Enter)">next level <kbd data-k="Enter">Enter</kbd></button>
@@ -131,6 +131,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1798017323"></script>
+  <script type="module" src="main.js?v=1798017548"></script>
 </body>
 </html>

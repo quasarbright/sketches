@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798017323";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798017323";
-import { LEVELS } from "./levels.js?v=1798017323";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798017323";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798017323";
-import { cables } from "./cables.js?v=1798017323";
-import { hueOf } from "./turns.js?v=1798017323";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798017548";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798017548";
+import { LEVELS } from "./levels.js?v=1798017548";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798017548";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798017548";
+import { cables } from "./cables.js?v=1798017548";
+import { hueOf } from "./turns.js?v=1798017548";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -249,7 +249,7 @@ const PLAY_KEYS = {
 };
 
 function act(a) {
-  if (!dragging) grip = null; // a press takes over from the timeline
+  grip = null; // a press takes over from the timeline
   if (a === "undo") return undo();
   if (a === "redo") return redo();
   if (!redoing) S.redo = [];
@@ -312,15 +312,11 @@ function rewindTo(t) {
 let redoing = false;
 function redo() {
   if (!S.redo.length) return;
-  const a = S.redo.pop(), before = shownFrame();
+  const a = S.redo.pop();
   redoing = true;
   try {
     S.viewTurn = null;
-    if (typeof a === "string") return act(a);
-    // a drag's waits come back together, as they went
-    const id = {};
-    for (let i = 0; i < a.waits; i++) { S.hist.push(S.game); S.game = press(S.L, S.game, "wait").game; waitedBy.set(S.game, id); }
-    cutTo(before); hideCard(); updateHint();
+    act(a);
   } finally { redoing = false; }
 }
 function undo() {
@@ -329,13 +325,7 @@ function undo() {
     S.redo.push(S.tried); S.mode = "play"; S.settle = null; hideCard(); updateHint(); return; }
   if (!S.hist.length) return;
   if (S.mode === "solved") { S.mode = "play"; S.settle = null; hideCard(); }
-  const before = shownFrame(), id = waitedBy.get(S.game);
-  // the waits of one drag of the timeline are one undo
-  if (id && !dragging) {
-    let waits = 0;
-    while (waitedBy.get(S.game) === id && S.hist.length) { S.game = S.hist.pop(); waits++; }
-    S.redo.push({ waits }); cutTo(before); hideCard(); updateHint(); return;
-  }
+  const before = shownFrame();
   const prev = S.hist.pop(), now = S.game;
   // the press that got from there to here: an earlier restart, or the last one on that stretch's tape
   S.redo.push(now.live === 0 && !now.tapes[0].length ? "restart" : now.tapes[prev.live].at(-1));
@@ -876,7 +866,6 @@ function doorLift(i, open) {
 }
 function render() {
   requestAnimationFrame(render);
-  stepDrag();
   if (!S.L) return;
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
@@ -1125,23 +1114,6 @@ function rainbow(ctx, sim, k, from, to, X) {
   stop(to);
   return g;
 }
-// the empty lane ahead of now, for waiting into: dots, and what to do with it until you've done it once. While you
-// drag, how many turns you've waited
-function drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight }) {
-  if (nowT == null || !S.playable) return;
-  const y = barAt(S.game.live) - (tight ? 0 : 1), x0 = X(nowT), x1 = X(last), n = grip && !grip.look ? liveTurn() - grip.now0 : 0;
-  ctx.save(); ctx.lineCap = "round"; ctx.strokeStyle = C.text;
-  ctx.font = `600 ${tight ? 11 : 13}px Outfit, Inter, system-ui, sans-serif`; ctx.textBaseline = "middle"; ctx.textAlign = "left";
-  // the words stand at the end of the row and never move. When the handle gets to them they're just gone (Mike)
-  const say = n > 0 ? `waited ${n}` : !waited && turn === nowT ? "drag to wait" : "", wide = say ? ctx.measureText(say).width : 0, left = W - 4 - wide, fits = say && Math.max(x0, px) + 24 < left;
-  ctx.globalAlpha = .45; ctx.lineWidth = tight ? 2 : 2.5; ctx.setLineDash([.1, tight ? 6 : 7]); ctx.lineDashOffset = 0;
-  // dots from the end back to the handle, so they stay put too
-  const to = fits ? left - 9 : x1, from = x0 + (tight ? 9 : 12); if (from < to) { ctx.beginPath(); ctx.moveTo(to, y); ctx.lineTo(from, y); ctx.stroke(); } ctx.setLineDash([]);
-  if (fits) { ctx.globalAlpha = .85; ctx.fillStyle = C.text; ctx.fillText(say, left, y + .5); }
-  // arrows by the handle, where it can go
-  if (!fits && turn === nowT && !n) { ctx.globalAlpha = .8; ctx.lineWidth = 2; ctx.lineJoin = "round"; const a = px + (tight ? 10 : 13), h = tight ? 2.5 : 3.5; ctx.beginPath(); ctx.moveTo(a, y - h); ctx.lineTo(a + h, y); ctx.lineTo(a, y + h); ctx.stroke(); }
-  ctx.restore();
-}
 // the signs for what each of you did, bright once it has happened. They sit above the bar, which stays whole, since
 // its colors say who it is and when: a held plate is a strip along the bar's top edge for as long as it's held. When there isn't room for them all,
 // pushed crates go first, then things picked up
@@ -1210,10 +1182,8 @@ function drawTimeline(sim, turn, nowT) {
   // How many turns fit across. It starts with room to spare, so moves don't shift anything, and once now gets close to
   // the end it grows by half, in one glide (Mike). It never shrinks in a level, so undo and restart don't shift it either
   const scale = (S.tl ??= {}), clock = performance.now(); if (scale.L !== S.L) { const n = roomFor(S.levelId, S.L); Object.assign(scale, { L: S.L, last: n, want: n, at: clock, head: turn, from: turn }); }
-  const near = Math.max(4, scale.want * (waited ? 0 : 118 / (W - lab - rightPad))); // "drag to wait" stays clear of the played part
-  // while you drag it doesn't change under your finger, only when you hold it at the far end
-  if (nowT != null && (grip?.held ? nowT >= scale.want : nowT > scale.want - near)) scale.want = Math.ceil(Math.max(scale.want, nowT) * 1.5);
-  if (!grip?.held) scale.want = Math.max(scale.want, end);
+  if (nowT != null && nowT > scale.want - 4) scale.want = Math.ceil(Math.max(scale.want, nowT) * 1.5);
+  scale.want = Math.max(scale.want, end);
   scale.last += (scale.want - scale.last) * (1 - Math.exp(-(clock - scale.at) / 90)); scale.at = clock; if (Math.abs(scale.want - scale.last) < .02) scale.last = scale.want;
   const last = scale.last;
   if (S.anim && S.anim !== scale.anim) { scale.anim = S.anim; scale.from = scale.head; }
@@ -1238,7 +1208,7 @@ function drawTimeline(sim, turn, nowT) {
     if (c.emerged >= 0 && to > from) {
       // full color up to now, dim after it: the playhead is the boundary
       const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
-      ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
+      ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + (mine ? th / 2 : th), th, mine ? [th / 2, 0, 0, th / 2] : th / 2); ctx.clip(); // your own ends square, at now
       ctx.fillStyle = rainbow(ctx, sim, c.k, from, to, X); ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
       ctx.globalAlpha = K.later; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
@@ -1248,12 +1218,12 @@ function drawTimeline(sim, turn, nowT) {
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
   if (nowT != null && end > nowT) { ctx.fillStyle = C.bg + K.forecast; const nx = turn === nowT ? px : X(nowT); ctx.fillRect(nx + 1, laneTop, X(end) - nx + rightPad, rows * rowH); }
-  drawAhead(ctx, sim, nowT, turn, { X, barAt, rowH, th, last, px, W, tight });
-  if (sim.copies.length > 1) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
+  if (sim.copies.length > 1 || nowT != null) { ctx.fillStyle = C.text; ctx.fillRect(px - .75, laneTop, 1.5, sim.copies.length * rowH); }
   drawDeeds(ctx, sim, nowT, scale.head, { X, laneTop, barAt, rowH, th, lab, W, rightPad, end, tight });
   if (S.mode === "paradox") { const x = Math.round(X(theBreak().turn)); ctx.fillStyle = "rgba(224,60,85,.25)"; ctx.fillRect(x, laneTop, X(end) - x, rows * rowH); ctx.fillStyle = C.danger; ctx.fillRect(x - 1, laneTop, 3, rows * rowH); }
-  // the playhead: a round handle on your lane, like a video player's, with a thin line through the
-  // rest of the lanes. The screen on the wall says which turn it is
+  // where you are is the thin line through the lanes. When it can be dragged it has a round handle, like a video
+  // player's. The screen on the wall says which turn it is
+  if (nowT != null) return;
   const hy = barAt(Math.min(S.game.live, sim.copies.length - 1)), hr = tight ? 5.5 : 7;
   ctx.fillStyle = C.text; ctx.strokeStyle = C.bg; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.arc(px, hy, hr, 0, 7); ctx.fill(); ctx.stroke();
@@ -1302,61 +1272,33 @@ function spread(xs, widths, lo, hi) {
 }
 
 // ---------- dragging the timeline ----------
-// Back over the turns you've played, it looks at them. Past now, you wait: the room plays on a turn at a time
-// after the handle, and dragging back takes those waits back (Mike). The whole drag is one undo.
-// grip: { id, live, now0 (the turn it started from), want, edge (held at the far end: keeps waiting), held }
-let grip = null, dragging = false;
-const waitedBy = new WeakMap(); // a game reached by a drag's wait → that drag's id
-const DRAG_MS = 80, EDGE_MS = 170;
+// Only in a replay, or once a run has ended: it looks at any turn. While you play it's just a picture, and undo and
+// redo are how you go back and forth (Mike: scrubbing as well was confusing)
+let grip = null; // { off } while it's dragged
 function dragTo(ev) {
   const r = tl.getBoundingClientRect(), x = (ev.clientX - r.left) * tgeo.W / r.width + grip.off;
-  const t = Math.max(0, Math.round((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad) * tgeo.last));
-  if (S.mode !== "play") { const v = Math.min(tgeo.end, t); if (v !== S.viewTurn) { S.viewTurn = v; updateHint(); } return; }
-  // coming back from an earlier turn, the handle stops at now, and waits only if you pull well past it (Pam)
-  if (t < grip.now0) grip.stop = true;
-  if (grip.stop && x < tgeo.lab + grip.now0 / tgeo.last * (tgeo.W - tgeo.lab - tgeo.rightPad) + 30) { grip.want = Math.min(t, grip.now0); grip.edge = false; return; }
-  grip.stop = false; grip.want = t; grip.edge = t >= tgeo.last;
+  const v = Math.min(tgeo.end, Math.max(0, Math.round((x - tgeo.lab) / (tgeo.W - tgeo.lab - tgeo.rightPad) * tgeo.last)));
+  if (v !== S.viewTurn) { S.viewTurn = v; updateHint(); }
 }
-function stepDrag() {
-  if (!grip || S.mode !== "play" || S.game.live !== grip.live) { if (grip && !grip.look) grip = null; return; }
-  const now = liveTurn(), want = grip.edge && grip.held ? now + 1 : grip.want;
-  if (want <= grip.now0 && now === grip.now0) {
-    const v = want < now ? want : null;
-    if (v !== S.viewTurn) { S.viewTurn = v; S.anim = null; updateHint(); }
-    if (!grip.held) grip = null;
-    return;
-  }
-  if (now === want) { if (!grip.held) grip = null; return; }
-  if (performance.now() - grip.at < (grip.edge ? EDGE_MS : DRAG_MS)) return;
-  grip.at = performance.now(); dragging = true;
-  try {
-    if (now < want) {
-      S.viewTurn = null; act("wait");
-      if (S.mode === "play" && S.game.live === grip.live) waitedBy.set(S.game, grip.id);
-      if (!waited) { waited = true; localStorage.setItem("tc:waited", "1"); }
-    } else { undo(); S.redo = []; }
-  } finally { dragging = false; }
-}
-let waited = !!localStorage.getItem("tc:waited"); // you know you can drag to wait, so the timeline stops saying it
 tl.addEventListener("pointerdown", (e) => {
   if (S.editing || !tgeo) return;
+  if (S.mode === "play") return pointAtSign(e, true);
   tl.setPointerCapture(e.pointerId);
   // the tooltip would cover the board you're dragging to see: put it away until you let go
   const w = $("timeline-wrap"), tip = w.dataset.tooltip;
   if (tip) { delete w.dataset.tooltip; tl.addEventListener("lostpointercapture", () => { w.dataset.tooltip = tip; }, { once: true }); }
   const r = tl.getBoundingClientRect(), off = tgeo.px - (e.clientX - r.left) * tgeo.W / r.width;
   if (S.replay) { S.replay = null; S.anim = null; }
-  // picked up by the handle, it doesn't jump to the pointer
-  grip = { id: {}, live: S.game.live, now0: S.mode === "play" ? liveTurn() : 0, off: Math.abs(off) < 14 ? off : 0, held: true, at: 0, look: S.mode !== "play", stop: S.mode === "play" && S.viewTurn != null && S.viewTurn < liveTurn() };
+  grip = { off: Math.abs(off) < 14 ? off : 0 }; // picked up by the handle, it doesn't jump to the pointer
   pointAtSign(e, true);
   dragTo(e);
 });
 tl.addEventListener("pointermove", (e) => {
-  if (grip?.held && tl.hasPointerCapture(e.pointerId)) { const x = e.clientX; if (Math.abs(x - (grip.x0 ??= x)) > 4) signTip.hidden = true; dragTo(e); }
+  if (grip && tl.hasPointerCapture(e.pointerId)) { const x = e.clientX; if (Math.abs(x - (grip.x0 ??= x)) > 4) signTip.hidden = true; if (S.mode !== "play") dragTo(e); }
   else if (!S.editing && tgeo && e.pointerType === "mouse") pointAtSign(e);
 });
 tl.addEventListener("pointerleave", (e) => { if (!grip && e.pointerType === "mouse") pointAtSign(e); });
-tl.addEventListener("lostpointercapture", () => { if (!grip) return; if (grip.look) grip = null; else { grip.held = false; if (grip.edge) grip.want = liveTurn(); } });
+tl.addEventListener("lostpointercapture", () => { grip = null; });
 
 // ---------- editor ----------
 const TOOLS = [
@@ -1767,7 +1709,7 @@ for (const id of ["editor-panel", "edbar"]) $(id).addEventListener("click", (e) 
 // ---------- wiring ----------
 const HOLD_MS = 240; let lastKeyAct = 0;
 document.addEventListener("keydown", (e) => {
-  if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
+  if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); const now = performance.now(); if (e.repeat && now - lastKeyAct < HOLD_MS) return; lastKeyAct = now; if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
   if (e.target.closest("input, textarea, select")) return;
   const a = e.shiftKey && e.key.toLowerCase() === "z" ? "redo" : PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   if (!a && e.key === "Enter" && !S.screen && S.mode === "solved" && nextLevel() && !e.target.closest("button")) { e.preventDefault(); return act("next"); }
