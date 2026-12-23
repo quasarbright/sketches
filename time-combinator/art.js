@@ -1,10 +1,10 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798041466";
-import { K, STAND } from "./look.js?v=1798041466";
-import { digitsOf } from "./turns.js?v=1798041466";
-import { exitBack } from "./exit.js?v=1798041466";
+import { lockerArt } from "./locker.js?v=1798041825";
+import { K, STAND } from "./look.js?v=1798041825";
+import { digitsOf } from "./turns.js?v=1798041825";
+import { exitBack } from "./exit.js?v=1798041825";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -57,7 +57,9 @@ function paintRoom(c, L, b) {
   const open = [], isOpen = (x, y) => !wallAt(L, x, y); eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (isOpen(x, y)) open.push([x, y]); });
   // solid wherever a wall sits between two rooms, or has rooms all round it, so no gaps show
   const ray = (x, y, dx, dy) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < L.w && y < L.h; x += dx, y += dy) if (isOpen(x, y)) return true; return false; };
-  const fill = []; eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (!isOpen(x, y) && ((isOpen(x - 1, y) && isOpen(x + 1, y)) || (isOpen(x, y - 1) && isOpen(x, y + 1)) || (ray(x, y, 1, 0) && ray(x, y, -1, 0) && ray(x, y, 0, 1) && ray(x, y, 0, -1)))) fill.push([x, y]); });
+  // the same for a bite two tiles deep out of the room's edge: rooms above and below, and one right beside it
+  const near = (x, y, dx, dy) => isOpen(x + dx, y + dy) || isOpen(x + 2 * dx, y + 2 * dy), side = (x, y, dx, dy) => near(x, y, dx, dy) && near(x, y, -dx, -dy) && (isOpen(x + dy, y + dx) || isOpen(x - dy, y - dx));
+  const fill = []; eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (!isOpen(x, y) && ((isOpen(x - 1, y) && isOpen(x + 1, y)) || (isOpen(x, y - 1) && isOpen(x, y + 1)) || (ray(x, y, 1, 0) && ray(x, y, -1, 0) && ray(x, y, 0, 1) && ray(x, y, 0, -1)) || side(x, y, 0, 1) || side(x, y, 1, 0))) fill.push([x, y]); });
   const around = (l, t, r, bot, f) => { c.fillStyle = f; for (const [x, y] of [...open, ...fill]) c.fillRect(x - l, y - t, 1 + l + r, 1 + t + bot); };
   const top = BRICK + CAP;
   around(CAP + .02, top, CAP + .14, CAP + .34, M.drop); around(CAP + .03, top + .03, CAP + .03, CAP + .25, M.capEdge); around(CAP, top, CAP, CAP + .22, M.capSide); around(CAP + .03, top + .03, CAP + .03, CAP + .03, M.capEdge); around(CAP, top, CAP, CAP, M.cap);
