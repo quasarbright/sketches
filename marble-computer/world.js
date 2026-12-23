@@ -548,7 +548,7 @@ export class World {
       const t = words(NAMES[p.pitch % 12], { color: "#1b1a18", size: 128 }), name = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * t.userData.ratio, 0.3), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
       // the name reads from the front whichever way the bar points
       name.rotation.set(-Math.PI / 2, 0, 0); name.position.set(0, 0.184, 0); group.add(name);
-      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.45, 1, 0.45).translate(0.23, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.45 })));
+      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.45, 1, 0.45).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.45 })));
       const own = m.emissiveIntensity;
       // `k` is how hard it's still ringing
       o.ring = (k, t) => { bar.position.y = -0.03 * k * Math.abs(Math.cos(t * 26)); m.emissiveIntensity = own + 0.9 * k; name.position.y = 0.184 + bar.position.y; };

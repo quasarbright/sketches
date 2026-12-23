@@ -37,6 +37,8 @@ const plain = (color, a = 0.05) => (g, w, h, r) => { g.fillStyle = color; g.fill
 class Room {
   constructor(look) { Object.assign(this, { look, group: new THREE.Group(), sides: [], solids: new Map() }); }
   mat(color, more = {}) { return new THREE.MeshStandardMaterial({ color, roughness: 0.85, envMapIntensity: 0.35, ...more }); }
+  // a wall gets light from the whole room, also on the sides the sun never reaches
+  lit(color, k = 0.45) { return this.mat(color, { emissive: color, emissiveIntensity: k }); }
   // the shapes added while `fn` runs are left out when the camera is past the line `n · p = at`
   side(n, at, fn) { const was = this.into; this.into = new THREE.Group(); this.group.add(this.into); this.sides.push({ g: this.into, n, at }); fn(); this.into = was; }
   add(geo, mat, x = 0, y = 0, z = 0, ry = 0) {
@@ -54,7 +56,7 @@ class Room {
     m.renderOrder = -1.5; return m;
   }
   // a wall that can only be seen from inside: `ry` turns it, and it faces +z before that
-  wall(w, h, mat, x, y, z, ry = 0) { return this.add(new THREE.PlaneGeometry(w, h), mat, x, y + h / 2, z, ry); }
+  wall(w, h, color, x, y, z, ry = 0) { return this.add(new THREE.PlaneGeometry(w, h), this.lit(color), x, y + h / 2, z, ry); }
   // light coming in: a bright picture that nothing shades
   bright(w, h, map, x, y, z, ry = 0, k = 1) { return this.add(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(k, k, k) }), x, y + h / 2, z, ry); }
   look_(camera) { for (const s of this.sides) s.g.visible = s.n[0] * (camera.position.x - this.group.position.x) + s.n[1] * (camera.position.z - this.group.position.z) > s.at; }
@@ -80,9 +82,9 @@ function mug(R, x, y, z, color) {
 
 // A workbench against the back wall, in the late afternoon. The machine stands on a cutting mat.
 function workshop() {
-  const R = new Room({ outside: "#1a1613", line: "#d8e6ee", strength: 0.4, hemi: ["#ffe9cf", "#3a2e28", 0.5], sun: "#ffdcae" });
+  const R = new Room({ outside: "#1a1613", line: "#d8e6ee", strength: 0.4, hemi: ["#fff0dc", "#6a5648", 0.8], sun: "#ffe2bc" });
   const W = 62, D = 38, MW = 38, MD = 26, low = -25, back = -22, side = 78;
-  R.wood = paint(1024, 1024, boards("#5b3b27", 10, 0.3));
+  R.wood = paint(1024, 1024, boards("#7a5236", 10, 0.3));
   R.flat(W, D, R.mat("#ffffff", { map: R.wood, roughness: 0.6 }), 0, -0.09, 0);
   for (const [w, d, x, z] of [[W + 2.4, 1.2, 0, D / 2 + 0.6], [W + 2.4, 1.2, 0, -D / 2 - 0.6], [1.2, D, W / 2 + 0.6, 0], [1.2, D, -W / 2 - 0.6, 0]]) R.box(w, 3.2, d, "#442a1b", x, -2.5, z);
   for (const x of [-1, 1]) for (const z of [-1, 1]) R.box(3, 23, 3, "#39241a", x * (W / 2 - 3), low, z * (D / 2 - 3));
@@ -100,7 +102,7 @@ function workshop() {
   const y = -0.08;
   R.under(5.8, 0.9, 21.8, y + 0.01, 4.12, 0.6, 1.25);
   R.add(pencil(), R.mat("#ffffff", { vertexColors: true, roughness: 0.5 }), 21.8, y + 0.1, 4, 1.25);
-  mug(R, 13.5, y, -15.8, "#b5482f");
+  mug(R, -24.5, y, -9, "#e4dccb");
   // a jar of marbles
   const jar = [22.6, -9]; R.under(6.4, 6.4, jar[0], y + 0.01, jar[1], 0.55);
   const r = random(5), tints = ["#1450c8", "#d3152f", "#f59a14", "#8fe31a", "#6a24d8", "#e8f4f1", "#0b0d14"].map((c) => R.mat(c, { roughness: 0.15, envMapIntensity: 0.9 })), ball = new THREE.SphereGeometry(0.22, 14, 10);
@@ -113,7 +115,7 @@ function workshop() {
   R.flat(2 * side, 150, R.mat("#ffffff", { map: floor }), 0, low, back + 75);
   R.under(W + 26, D + 26, 0, low + 0.05, 0, 0.75);
   R.side([0, 1], back + 4, () => {
-    R.wall(2 * side, 90, "#5e5145", 0, low, back);
+    R.wall(2 * side, 90, "#7a6b5a", 0, low, back);
     // pegboard, with the shapes of a few tools on it
     const peg = paint(1024, 512, (g, w, h) => { g.fillStyle = "#48534f"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,.2)"; for (let x = 8; x < w; x += 16) for (let q = 8; q < h; q += 16) { g.beginPath(); g.arc(x, q, 1.7, 0, 7); g.fill(); } });
     R.box(62, 31, 0.5, R.mat("#ffffff", { map: peg }), 12, 3, back + 0.4);
@@ -131,8 +133,8 @@ function workshop() {
     R.box(29, 37, 0.7, "#4a3424", wx, 8, back + 0.1); R.bright(26, 34, out, wx, 9.5, back + 0.6, 0, 0.92);
     R.box(0.8, 34, 0.5, "#4a3424", wx, 9.5, back + 0.7); for (const q of [20, 31.5]) R.box(26, 0.8, 0.5, "#4a3424", wx, q, back + 0.7);
   });
-  for (const s of [-1, 1]) R.side([-s, 0], -side + 6, () => { R.wall(150, 90, "#5d4e41", s * side, low, back + 75, (-s * Math.PI) / 2); R.box(12, 44, 40, "#4a3a2e", s * (side - 7), low, 0); });
-  R.side([0, -1], -110, () => { R.wall(2 * side, 90, "#54473b", 0, low, back + 150, Math.PI); });
+  for (const s of [-1, 1]) R.side([-s, 0], -side + 6, () => { R.wall(150, 90, "#786857", s * side, low, back + 75, (-s * Math.PI) / 2); R.box(12, 44, 40, R.lit("#6b5442", 0.3), s * (side - 7), low, 0); });
+  R.side([0, -1], -110, () => { R.wall(2 * side, 90, "#75665a", 0, low, back + 150, Math.PI); R.box(34, 66, 1, R.lit("#a08a6c", 0.4), 24, low, back + 149.4); R.box(28, 62, 1.2, R.lit("#57707a", 0.4), 24, low, back + 149); R.add(new THREE.SphereGeometry(1.3, 20, 14), "#c9a45a", 35, low + 30, back + 147.4); R.box(46, 26, 1, R.lit("#a07c4e", 0.4), -34, low + 28, back + 149.4); for (const [x, q, c] of [[-50, 34, "#e8e2d2"], [-38, 40, "#d9c98f"], [-26, 33, "#a9c3cc"], [-18, 42, "#e8e2d2"]]) R.box(7, 9, 0.3, R.lit(c, 0.5), x, low + q - 3, back + 148.7); });
   return R;
 }
 
@@ -145,7 +147,7 @@ function playroom() {
   // a flat woven rug: a quiet field for the machine, with a striped border
   const rug = paint(1472, 1024, (g, w, h, r) => {
     const u = w / W, ring = (i, c) => { g.fillStyle = c; g.fillRect(i * u, i * u, w - 2 * i * u, h - 2 * i * u); };
-    ring(0, "#e9dfca"); ring(1, "#c8553d"); ring(2.5, "#e9dfca"); ring(3, "#2d5872"); ring(4.5, "#e9dfca"); ring(5, "#6b93a8");
+    ring(0, "#e9dfca"); ring(1, "#d3a290"); ring(2.5, "#e9dfca"); ring(3, "#86a3af"); ring(4.5, "#e9dfca"); ring(5, "#6b93a8");
     for (let q = 0; q < h; q += 3) { g.fillStyle = `rgba(0,0,0,${q % 6 ? 0.05 : 0})`; g.fillRect(0, q, w, 1.5); }
     speck(g, w, h, r, 40000, 0.07);
   });
@@ -181,10 +183,10 @@ function playroom() {
 
 // A science museum after hours: the machine is the exhibit, on a wide low stand.
 function museum() {
-  const R = new Room({ outside: "#0d1218", line: "#dfe7ee", strength: 0.36, hemi: ["#dbe6f5", "#2c3038", 0.5], sun: "#fff3e2" });
+  const R = new Room({ outside: "#0d1218", line: "#2b3340", strength: 0.42, hemi: ["#e6edf7", "#4a5058", 0.7], sun: "#fff3e2" });
   const W = 48, D = 32, low = -16, back = -88, side = 150;
   const slate = paint(1536, 1024, (g, w, h, r) => {
-    plain("#596470", 0.045)(g, w, h, r);
+    plain("#b3aa9b", 0.045)(g, w, h, r);
     for (let i = 0; i < 60; i++) { g.strokeStyle = `rgba(255,255,255,${0.015 + r() * 0.03})`; g.lineWidth = 1 + r() * 3; const x = r() * w, q = r() * h; g.beginPath(); g.moveTo(x, q); g.bezierCurveTo(x + 120 * r(), q + 60 * (r() - 0.5), x + 240 * r(), q + 90 * (r() - 0.5), x + 380 * r(), q + 120 * (r() - 0.5)); g.stroke(); }
   });
   R.top = R.flat(W, D, R.mat("#ffffff", { map: slate, roughness: 0.75 }), 0, -0.014, 0);
@@ -196,7 +198,7 @@ function museum() {
   R.flat(2 * side, 240, R.mat("#ffffff", { map: tiles, roughness: 0.35, envMapIntensity: 0.35 }), 0, low, back + 120);
   R.under(W + 24, D + 24, 0, low + 0.05, 0, 0.75);
   R.side([0, 1], back + 26, () => {
-    R.wall(2 * side, 150, "#39424d", 0, low, back); R.box(2 * side, 6, 1.2, "#2b323b", 0, low, back + 0.6);
+    R.wall(2 * side, 150, "#4d5967", 0, low, back); R.box(2 * side, 6, 1.2, "#2b323b", 0, low, back + 0.6);
     const night = sky("#1d3350", "#4d7391");
     for (const x of [-108, -36, 36, 108]) {
       const s = new THREE.Shape(); s.moveTo(-17, 0); s.lineTo(17, 0); s.lineTo(17, 60); s.absarc(0, 60, 17, 0, Math.PI); s.lineTo(-17, 0);
@@ -216,8 +218,8 @@ function museum() {
       R.box(28.4, 0.9, 14.4, R.mat("#2b323b", { emissive: "#ffe2b0", emissiveIntensity: 0.12 }), x, low + 34.5, z);
     }
   });
-  for (const s of [-1, 1]) R.side([-s, 0], -side + 20, () => { R.wall(240, 150, "#323a44", s * side, low, back + 120, (-s * Math.PI) / 2); for (const z of [-40, 20, 80]) { R.box(17, 5, 17, "#434c57", s * (side - 10), low, z); R.can(6.5, 5.8, 120, "#4d5765", s * (side - 10), low + 5, z); } });
-  R.side([0, -1], -140, () => { R.wall(2 * side, 150, "#2f3740", 0, low, back + 240, Math.PI); });
+  for (const s of [-1, 1]) R.side([-s, 0], -side + 20, () => { R.wall(240, 150, "#495562", s * side, low, back + 120, (-s * Math.PI) / 2); for (const z of [-40, 20, 80]) { R.box(17, 5, 17, "#434c57", s * (side - 10), low, z); R.can(6.5, 5.8, 120, "#4d5765", s * (side - 10), low + 5, z); } });
+  R.side([0, -1], -140, () => { R.wall(2 * side, 150, "#465260", 0, low, back + 240, Math.PI); for (const x of [-72, 0, 72]) { R.box(17, 5, 17, R.lit("#56616d", 0.3), x, low, back + 230); R.can(6.5, 5.8, 120, R.lit("#64707d", 0.3), x, low + 5, back + 230); } for (const x of [-36, 36]) { R.box(40, 54, 0.8, R.lit("#a98445", 0.35), x, low + 24, back + 239.5); R.box(37, 51, 1, R.lit("#6d8794", 0.4), x, low + 25.5, back + 239.3); } });
   return R;
 }
 
