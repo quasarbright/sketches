@@ -41,7 +41,7 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798013664";
+    import { sfx, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798015209";
     setMuted(false);
     const ABOUT = {
       pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
@@ -52,7 +52,7 @@
       mixed: "What the game had before the themes, for comparison.",
     };
     // a plain name for each sound and when it plays in the game (gate is left out: no level has one)
-    const NAME = { step: "step", bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate pressed", plateUp: "plate released", open: "door opens", close: "door closes", portal: "into the portal", back: "back to t=0", goal: "goal", solved: "solved", crush: "crushed", paradox: "paradox" };
+    const NAME = { bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate pressed", plateUp: "plate released", open: "door opens", close: "door closes", portal: "into the portal", back: "back to t=0", goal: "goal", solved: "solved", crush: "crushed", paradox: "paradox" };
     const WHEN = {
       step: "anyone moves a tile",
       bump: "a move is blocked, or two things hit",
@@ -95,7 +95,7 @@
       grid.append(cards[n] = b);
     }
     // a short made-up run at the game's step pace (150ms a move)
-    const RUN = ["step", "step", "plateDown", "open", "step", "step", "key", "step", "lock", "step", "portal", "back", "step", "bump", "step", "push", "close", "step", "goal", "solved"];
+    const RUN = ["plateDown", "open", "key", "lock", "portal", "back", "bump", "push", "close", "goal", "solved"];
     let busy = 0;
     document.getElementById("run").onclick = () => {
       clearTimeout(busy); let i = 0;
