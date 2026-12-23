@@ -9,6 +9,7 @@ import { ballAt, FADE } from "./lawn.js";
 import { noteName } from "./sound.js";
 import { bloom } from "./bloom.js";
 import { ROOMS } from "./rooms.js";
+import { addJar, INSIDE, UP } from "./jar.js";
 
 export const COLORS = {
   track: "#d9a566", ramp: "#d9a566", lever: "#ef6a4c", gate: "#4d8df0", trigger: "#f4c63d", pad: "#46b97b",
@@ -512,13 +513,11 @@ export class World {
       o.plate = add(shape("plate", () => [box(-0.25, 0, -0.25, 0.25, 0.05, 0.25, "#ffd36b"), ch()]));
     }
     if (p.kind === "source") {
-      const jar = new THREE.Mesh(shape("jar" + (legs ? "-legs" : ""), () => { const y = legs ? 0.62 : 0.46; return [paintGeo(new THREE.CylinderGeometry(0.37, 0.37, 0.83 - y, 32, 1, true).translate(0, (0.83 + y) / 2, 0), "#fff")]; }), glassMat);
-      if (look !== "faint") { jar.layers.enable(1); turned.add(jar); o.jar = jar; }
+      body.visible = false;
+      const turn = new THREE.Group(); turned.add(turn);
+      const red = addJar(turn, { style: globalThis.JAR ?? "bell", legs, glassOf: glass, swap: look ? mat : null });
+      o.full = (on, shake) => { red(on && look !== "faint" && look !== "ghost"); turn.position.x = shake; };   // red while its way out is blocked, with a shudder each time it tries
     }
-    if (p.kind === "source") o.full = (on, shake) => {   // red while its way out is blocked, with a shudder each time it tries
-      if (look !== "faint" && look !== "ghost") body.material = on ? this.matFull : mat;
-      body.position.x = shake; if (o.jar) o.jar.position.x = shake;
-    };
     if (p.kind === "lift") {
       const cup = () => add(shape("cup", () => [can(0.24, 0.28, -0.055, -0.005, "#efe9da"), can(0.2, 0.2, -0.006, 0, dark("#efe9da", 0.78)), box(-0.03, -0.045, -0.37, 0.03, -0.015, 0.37, "#8c93a3")]));
       o.cup = cup();
@@ -742,7 +741,10 @@ export class World {
     this.pull(sim, t);
 
     const live = new Set();
-    for (const m of sim.marbles) this.marble(m.id, marbleAt(sim, m, t), m.seg.kind === "new" ? smooth(0.6, 1, t) : 1, live);
+    for (const m of sim.marbles) {
+      const at = marbleAt(sim, m, t), k = m.seg.kind === "new" ? smooth(0.45, 1, t) : 1;
+      at[1] += UP * (1 - k); this.marble(m.id, at, k ? INSIDE + (1 - INSIDE) * k : 0, live);
+    }
     for (const m of sim.sunk) this.marble(m.id, marbleAt(sim, m, t), 1 - smooth(0.25, 0.6, t), live);
     for (const b of sim.lawn.balls) this.marble(b.id, ballAt(b, t), b.fade ? 1 - (b.fade - 1 + t) / FADE : 1, live);
     for (const [id, mesh] of this.marbles) if (!live.has(id)) { this.scene.remove(mesh); this.marbles.delete(id); }
