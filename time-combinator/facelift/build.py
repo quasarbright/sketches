@@ -11,7 +11,9 @@ def sub(a, b, n=1):
     m = m.replace(a, b) if n == 0 else m.replace(a, b, n)
 for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'"./{f}.js"', m)
 # its own copies, so a change to the live game can't break the mocks
-sounds = lambda t: t.replace("`sounds/", "`../sounds/")
+sounds = lambda t: t
+(here / "sounds").mkdir(exist_ok=True)
+for f in subprocess.check_output(["git", "ls-tree", "-r", "--name-only", f"{REV}:time-combinator/sounds"], cwd=here, text=True).split(): (here / "sounds" / f).write_bytes(subprocess.check_output(["git", "show", f"{REV}:time-combinator/sounds/{f}"], cwd=here))
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
 sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
