@@ -325,3 +325,14 @@ test("a source with no room is blocked, and says so each time it tries", () => {
   for (let i = 0; i < 60; i++) { s.step(); if (s.tried.size) { if (last >= 0) gaps.add(i - last); last = i; tries++; } }
   assert.ok(tries > 8); assert.deepEqual([...gaps], [4]); assert.ok(s.blocked.size);
 });
+
+test("going back a beat and on again gives exactly the same machine", () => {
+  for (const x of EXAMPLES) {
+    const d = x.make(), s = new Sim(d), sw = [...d.parts.values()].filter((p) => p.kind === "switch"), kept = [], look = () => JSON.stringify(s.save(), (k, v) => (v instanceof Set || v instanceof Map ? [...v] : v));
+    for (let i = 0; i < 120; i++) { if (i % 30 === 8) for (const p of sw) s.press(p.id); kept.push([s.save(), look()]); s.step(); }
+    for (const back of [119, 60, 1]) {
+      s.load(structuredClone(kept[back][0])); assert.equal(look(), kept[back][1], x.id);
+      s.step(); if (back < 119 && (back + 1) % 30 !== 8) assert.equal(look(), kept[back + 1][1], x.id);
+    }
+  }
+});

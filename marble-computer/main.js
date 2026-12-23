@@ -1,11 +1,12 @@
 import * as THREE from "three";
-import { Design, Sim, KINDS, PITCHES, EAST, opposite } from "./engine.js";
+import { Design, Sim, KINDS, LOW, HIGH, EAST, opposite } from "./engine.js";
 import { EXAMPLES } from "./examples.js";
 import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
-import { beatSounds, sound, ring, NAMES, isMuted, setMuted } from "./sound.js";
+import { beatSounds, sound, ring, rolling, rollers, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
+import { ROOMS } from "./rooms.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
 const $ = (s) => document.querySelector(s);
@@ -21,11 +22,11 @@ const ICON = {
   cord: svg('<circle cx="5" cy="6" r="2.2"/><circle cx="19" cy="6" r="2.2"/><path d="M6 8c2 9 10 9 12 0"/>'),
   erase: svg('<path d="M7 21l-4.3-4.3a1.5 1.5 0 0 1 0-2.1L13 4.3a1.5 1.5 0 0 1 2.1 0l5 5a1.5 1.5 0 0 1 0 2.1L10.5 21H21"/><path d="M8 9.5l7 7"/>'),
   undo: svg('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'), redo: svg('<path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/>'),
-  fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
+  fit: svg('<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>'), room: svg('<path d="M4 21V9l8-6 8 6v12z"/><path d="M10 21v-6h4v6"/>'), top: svg('<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/>'),
   share: svg('<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>'),
   sound: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>'), mute: svg('<path d="M11 5L6 9H2v6h4l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/>'),
   up: svg('<path d="M6 15l6-6 6 6"/>'), down: svg('<path d="M6 9l6 6 6-6"/>'),
-  play: svg('<path d="M7 4l13 8-13 8z"/>', "solid"), pause: svg('<path d="M8 4v16M16 4v16" stroke-width="4"/>'), step: svg('<path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/>'),
+  play: svg('<path d="M7 4l13 8-13 8z"/>', "solid"), pause: svg('<path d="M8 4v16M16 4v16" stroke-width="4"/>'), back: svg('<path d="M18 5l-9 7 9 7z"/><path d="M5 5v14"/>'), step: svg('<path d="M6 5l9 7-9 7z"/><path d="M19 5v14"/>'),
   slower: svg('<path d="M11 19l-9-7 9-7zM22 19l-9-7 9-7z"/>'), faster: svg('<path d="M13 19l9-7-9-7zM2 19l9-7-9-7z"/>'), restart: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>'),
   about: svg('<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>'),
   turn: svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>'), mirror: svg('<path d="M12 3v18" stroke-dasharray="3 3"/><path d="M8 7l-5 10h5zM16 7l5 10h-5z"/>'),
@@ -57,7 +58,7 @@ let playing = true, speed = 8, t = 0, stepping = false, dirty = true;
 
 const viewDesign = () => shown?.design ?? design;
 function refresh() {
-  const look = { selected, level };
+  const look = { stands: design, selected, level };
   if (shown) {
     if (shown.look === "ghost") look.ghost = new Set(shown.ids); else look.selected = new Set(shown.ids);
   } else if (tool === "erase" && hoverId) look.bad = new Set([hoverId]);
@@ -72,7 +73,7 @@ function use(d) {
 // make a change for good: it's saved, and undo goes back to before it
 function commit(d, sel) {
   shown = null;
-  if (sim.nextId === 1) sim.reset();   // no marble has dropped yet, so this is still the start
+  if (sim.nextId === 1) rewind();   // no marble has dropped yet, so this is still the start
   if (sel) selected = new Set(sel);
   use(d);
   history.push(JSON.stringify(d));
@@ -121,10 +122,15 @@ function glideTo(set) {
 }
 // Where the camera starts. The adder and the multiplier are built in columns, which line up from the front.
 const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? { yaw: 0, pitch: 0.5 } : { yaw: -0.42, pitch: 0.72 });
-// In a room it starts lower and farther back, so the first look shows where the machine is.
-const inRoom = new URLSearchParams(location.search).get("room");
-document.body.classList.toggle("mc-room", !!inRoom);
-const start = () => { home(); fit(); if (inRoom) Object.assign(rig, { pitch: design.bounds() ? 0.42 : 0.34, dist: rig.dist * 1.3 }); };
+// It starts low enough and far enough back that the first look shows where the machine is.
+const start = () => { home(); fit(); Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
+let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
+function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); glideTo(start); dirty = true; showRooms(); }
+function showRooms(open = !$("#rooms").hidden) {
+  $("#rooms").hidden = !open; $('[data-act="rooms"]').classList.toggle("is-active", open); $('[data-act="rooms"]').setAttribute("aria-expanded", open);
+  for (const b of document.querySelectorAll("[data-room]")) { b.classList.toggle("is-active", b.dataset.room === place); b.setAttribute("aria-checked", b.dataset.room === place); }
+}
+addEventListener("pointerdown", (e) => { if (!$("#rooms").hidden && !e.target.closest("#rooms, [data-act=rooms]")) showRooms(false); }, true);
 // at its closest there are still a few cells around the part
 const fit = (ids) => rig.fit((ids?.size ? E.boundsOf(design, ids) : design.bounds()) ?? EMPTY, view(), 18);
 // if any of the parts are off screen or behind the panels, back up until they, and `also`, are in view
@@ -630,7 +636,7 @@ function dropLine(b, { design: d, ids }) {
   const c = [[b.min[0], b.min[2]], [b.max[0] + 1, b.min[2]], [b.max[0] + 1, b.max[2] + 1], [b.min[0], b.max[2] + 1]];
   const low = c.map(([x, z]) => screen(x, y, z)), top = c.map(([x, z]) => screen(x, b.min[1], z));
   if ([...low, ...top].some((p) => p.behind)) return "";
-  const at = top.reduce((a, p) => (p.x > a.x ? p : a)), text = `level ${b.min[1]}`;
+  const at = top.reduce((a, p) => (p.x > a.x ? p : a)), text = `y-level ${b.min[1]}`;
   return `<path class="drop" d="M${low.map(pt).join("L")}Z${low.map((p, i) => `M${pt(p)}L${pt(top[i])}`).join("")}"/>`
     + `<g class="tag" transform="translate(${at.x + 10},${at.y - 10})"><rect width="${text.length * 6.6 + 14}" height="21" rx="6"/><text x="7" y="15">${text}</text></g>`;
 }
@@ -715,6 +721,7 @@ function erase() { if (selected.size) { const d = E.remove(design, selected); se
 function selectAll() { setTool("select"); selected = new Set(design.parts.keys()); region = null; refresh(); inspect(); }
 function escape() {
   if (drag) return cancelDrag();
+  if (!$("#rooms").hidden) return showRooms(false);
   if (pasting) { if (pasting.last) selected = new Set(pasting.last); pasting = null; shown = null; refresh(); inspect(); return hover(); }
   if (tool !== "select") return setTool("select");
   selected = new Set(); region = null; refresh(); inspect();
@@ -731,7 +738,7 @@ function flip(id) {
   const d = E.clone(design), p = d.parts.get(id);
   p.dir = opposite(p.dir);
   // a finished machine still shows its answer; changing the start takes it back to the start
-  if (ended()) { sim.reset(); t = 1; playing = false; toast("Back at the start"); }
+  if (ended()) { rewind(); t = 1; playing = false; toast("Back at the start"); }
   commit(d);
 }
 function setProps(id, props) { const d = E.clone(design); Object.assign(d.parts.get(id), props); commit(d); }
@@ -749,10 +756,11 @@ function build() {
   $("#rail").innerHTML = `<div class="mc-group">${TOOLS.map((x) => `<button class="mc-tool" data-tool="${x.id}" data-tooltip="${tip(x.name, x.key, x.tip)}">${ICON[x.id]}<span>${x.name}</span><span class="k">${x.key}</span></button>`).join("")}</div>`
     + `<div class="mc-group">${PARTS.map((p) => `<button class="mc-tool" data-kind="${p.kind}" data-tooltip="${tip(p.name, p.key, p.does)}"><img src="${thumbs[p.kind]}" alt=""><span>${p.name}</span><span class="k">${p.key}</span></button>`).join("")}</div>`;
   $("#top").innerHTML = `<div class="mc-group">${ico("undo", "undo", "Undo", CMD + "Z")}${ico("redo", "redo", "Redo", shiftZ)}</div>`
-    + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}</div>`
+    + `<div class="mc-group">${ico("fit", "fit", "Fit", "F", "bring the selection, or the whole machine, into view")}${ico("top", "top", "Top View", "T", "look straight down, and back")}${ico("rooms", "room", "Room", "", "where the machine stands")}</div>`
     + `<div class="mc-group">${ico("share", "share", "Copy Link", "", "a link that opens this machine")}${ico("mute", "sound", "Sound", "")}</div>`;
-  $("#level").innerHTML = `<span class="name">Level</span>${ico("levelup", "up", "Level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every level (\\)">Show all</button>`;
-  $("#bar").innerHTML = `<div class="mc-group">${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
+  $("#rooms").innerHTML = Object.entries(ROOMS).map(([id, r]) => `<button role="menuitemradio" data-room="${id}">${r.name}</button>`).join("");
+  $("#level").innerHTML = `<span class="name">Y-level</span>${ico("levelup", "up", "Y-level Up", "]", "raise the grid you build on")}<span class="num">All</span>${ico("leveldown", "down", "Y-level Down", "[", "lower the grid and fade what's above it")}<button class="mc-ico all" data-act="levelall" data-tooltip="Show every y-level (\\)">Show all</button>`;
+  $("#bar").innerHTML = `<div class="mc-group">${ico("back", "back", "Back One Beat", ",", "put every marble back where it was")}${ico("play", "pause", "Pause", "Space")}${ico("step", "step", "Step", ".", "move every marble one cell")}</div>`
     + `<div class="mc-group">${ico("slower", "slower", "Slower", "-")}<span class="speed" data-tooltip="How many cells a marble moves in a second"></span>${ico("faster", "faster", "Faster", "=")}</div>`
     + `<div class="mc-group">${ico("restart", "restart", "Restart", "Backspace", "clear the marbles and put every lever back")}${ico("about", "about", "About", "?")}</div>`;
   $('#bar [data-act="restart"]').dataset.tooltip = "Restart (N): clear the marbles and put every lever back";
@@ -785,6 +793,7 @@ function showButtons() {
   hint();
 }
 function showPlay() {
+  $('[data-act="back"]').disabled = !past.length && t <= 0;
   const b = $('[data-act="play"]'), over = ended(), on = playing && !over;
   if (b.dataset.on === String(on)) return;
   b.dataset.on = on; b.innerHTML = ICON[on ? "pause" : "play"]; b.setAttribute("aria-label", on ? "Pause" : "Play");
@@ -805,17 +814,16 @@ function hint() {
   else if (selected.size) s = `Drag it, or pull an arrow. Arrow keys nudge it too, and ${K("Shift")} ${K("↑")} ${K("↓")} raise and lower it.${region ? " The white dots resize the box." : ""}<br>${K("R")} turns, ${K("M")} mirrors, ${K(CMD + "D")} duplicates, ${K(CMD + "C")} ${K(CMD + "X")} ${K(CMD + "V")} copy, cut and paste, ${K("Delete")} removes.`;
   else {
     const x = EXAMPLES.find((q) => q.id === about);
-    s = !design?.parts.size ? `Pick Source and click to place one a few levels up (${K("]")} raises the grid), then drag track under it.<br>`
+    s = !design?.parts.size ? `Pick Source and click to place one a few y-levels up (${K("]")} raises the grid), then drag track under it.<br>`
       : `${x?.hint ? x.hint + "<br>" : ""}${sim?.done && sim.nextId > 1 && ended() ? `Finished. ${K("Space")} runs it again. ` : "Drag to select. "}`;
     s += looking();
   }
   const el = $("#hint");
   if (el.innerHTML !== s) el.innerHTML = s;
 }
-const pitchName = (i) => NAMES[i % 12];
 for (const on of ["pointerover", "pointerleave"]) $("#inspect").addEventListener(on, (e) => {
   const k = on === "pointerover" && e.target.closest("[data-pitch]"), p = design.parts.get([...selected][0]), out = $("#pitch-name");
-  if (out && p) out.textContent = pitchName(k ? +k.dataset.pitch : p.pitch);
+  if (out && p) out.textContent = noteName(k ? +k.dataset.pitch : p.pitch);
 });
 function inspect() {
   const el = $("#inspect");
@@ -840,8 +848,15 @@ function inspect() {
   if (p?.kind === "pad") s += `<div class="mc-field"><span>Landing height</span><div class="mc-step">${ico("less", "minus", "Lower", "")}<b>${p.y + p.ty}</b>${ico("more", "plus", "Higher", "")} ${p.ty ? `${Math.abs(p.ty)} ${p.ty > 0 ? "up" : "down"}` : "level"}</div></div>`;
   if (p?.kind === "note") {
     let white = 0;
-    const keys = Array.from({ length: PITCHES }, (_, i) => { const black = NAMES[i % 12].length > 1, at = black ? white - 0.32 : white++; return `<button data-pitch="${i}" class="${black ? "black" : "white"} ${p.pitch === i ? "is-active" : ""}" style="--at:${at}" aria-label="${NAMES[i % 12]}${4 + Math.floor(i / 12)}"></button>`; });
-    s += `<div class="mc-field"><span>Pitch <em id="pitch-name">${pitchName(p.pitch)}</em></span><div class="mc-keys" style="--n:${white}">${keys.join("")}</div></div>`;
+    const from = 12 * Math.floor(p.pitch / 12);
+    const keys = Array.from({ length: 12 }, (_, i) => { const black = NAMES[i].length > 1, at = black ? white - 0.31 : white++; return `<button data-pitch="${from + i}" class="${black ? "black" : "white"} ${p.pitch === from + i ? "is-active" : ""}" style="--at:${at}" aria-label="${noteName(from + i)}">${black ? "" : NAMES[i]}</button>`; });
+    s += `<div class="mc-field"><span>Pitch <em id="pitch-name">${noteName(p.pitch)}</em></span><div class="mc-piano" style="--n:${white}">${keys.join("")}</div></div>`;
+  }
+  // one note, or several that keep their tune
+  const notes = [...selected].map((id) => design.parts.get(id)).filter((q) => q?.kind === "note");
+  if (notes.length) {
+    const lo = Math.min(...notes.map((q) => q.pitch)), hi = Math.max(...notes.map((q) => q.pitch)), o = (q) => 4 + Math.floor(q / 12);
+    s += `<div class="mc-field"><div class="mc-step">Octave ${ico("octdown", "minus", "An Octave Lower", "")}<b>${o(lo)}${o(hi) > o(lo) ? "–" + o(hi) : ""}</b>${ico("octup", "plus", "An Octave Higher", "")}</div></div>`;
   }
   if (p?.kind === "label") s += `<div class="mc-field"><span>Text</span><input type="text" maxlength="60" placeholder="Label"></div>`;
   s += `<div class="mc-acts">${ico("turn", "turn", "Turn", "R")}${ico("mirror", "mirror", "Mirror", "M")}${ico("copy", "copy", "Copy", CMD + "C")}${ico("dupe", "dupe", "Duplicate", CMD + "D")}${ico("delete", "trash", "Delete", "Delete", "", "danger")}</div>`;
@@ -865,6 +880,7 @@ const ACT = {
     if (rig.pitch > 1.5) { if (wasTop.on) Object.assign(rig, { yaw: wasTop.yaw, pitch: wasTop.pitch }); else home(); }
     else { Object.assign(wasTop, { on: true, yaw: rig.yaw, pitch: rig.pitch }); rig.yaw = Math.round(rig.yaw / (Math.PI / 2)) * (Math.PI / 2); rig.pitch = 1.5707; }
   }),
+  rooms: () => showRooms($("#rooms").hidden),
   share: async () => {
     const link = location.href.split("#")[0] + "#m=" + pack(JSON.stringify(design));
     try { await navigator.clipboard.writeText(link); toast("Link copied"); } catch { history2(link); toast("The link is in the address bar"); }
@@ -874,14 +890,22 @@ const ACT = {
   leveldown: () => setLevel(level === null ? lastLevel ?? topLevel() : level - 1),
   flip: () => flip([...selected][0]),
   levelall: () => setLevel(null),
-  play: () => { if (ended()) { restart(); playing = true; } else playing = !playing; dirty = true; },
+  play: () => { backing = false; if (ended()) { restart(); playing = true; } else playing = !playing; dirty = true; },
   slower: () => setSpeed(speed / 2), faster: () => setSpeed(speed * 2),
   restart: () => restart(),
   reset: () => { selected = new Set(); region = null; pasting = null; commit(Design.from(JSON.parse(original(doc)))); restart(); glideTo(() => fit()); },
   about: () => window.cohesion.openModal(ABOUT(thumbs), { className: "cohesion-about" }),
   turn: () => turn(1), mirror, copy, dupe: duplicate, delete: erase,
+  octdown: () => octave(-12), octup: () => octave(12),
   less: () => bump(-1), more: () => bump(1),
 };
+function octave(n) {
+  const d = E.clone(design), notes = [...selected].map((id) => d.parts.get(id)).filter((p) => p?.kind === "note");
+  if (notes.some((p) => p.pitch + n < LOW || p.pitch + n > HIGH)) return toast(n > 0 ? "That's the highest octave" : "That's the lowest octave");
+  for (const p of notes) p.pitch += n;
+  if (notes.length === 1) lastPitch = notes[0].pitch;
+  commit(d); for (const q of new Set(notes.slice(0, 8).map((p) => p.pitch))) ring(q, 0, 1 / Math.sqrt(Math.min(8, notes.length)));
+}
 const history2 = (link) => window.history.replaceState(null, "", link);
 function bump(n) {
   const p = design.parts.get([...selected][0]);
@@ -890,7 +914,12 @@ function bump(n) {
 }
 function showMute() { const b = $('[data-act="mute"]'); b.innerHTML = ICON[isMuted() ? "mute" : "sound"]; b.dataset.tooltip = isMuted() ? "Sound is off" : "Sound is on"; }
 function setSpeed(s) { speed = Math.min(256, Math.max(1, s)); $("#bar .speed").textContent = speed + "/s"; $('[data-act="slower"]').disabled = speed === 1; $('[data-act="faster"]').disabled = speed === 256; }
-function restart() { if (ended()) playing = true; sim.reset(); sim.step(); t = 0; dirty = true; }
+function restart() { if (ended()) playing = true; rewind(); sim.step(); t = 0; dirty = true; }
+// Every beat is kept, so you can go back through them one at a time.
+let past = [], backing = false;
+function rewind() { sim.reset(); past = []; backing = false; }
+function advance() { past.push(sim.save()); if (past.length > 1500) past.shift(); sim.step(); }
+function wentBack() { if (past.length) { sim.load(past.pop()); t = 1; } else t = 0; backing = false; dirty = true; }
 
 const pack = (s) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = (s) => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)));
@@ -990,6 +1019,7 @@ document.addEventListener("click", (e) => {
   else if (b.dataset.tool) setTool(b.dataset.tool);
   else if (b.dataset.kind) setTool("place", b.dataset.kind);
   else if (b.dataset.example) open(b.dataset.example);
+  else if (b.dataset.room) { setRoom(b.dataset.room); showRooms(false); }
   else if (b.dataset.lit !== undefined) setProps([...selected][0], { on: !!b.dataset.lit });
   else if (b.dataset.pitch) { lastPitch = +b.dataset.pitch; setProps([...selected][0], { pitch: lastPitch }); ring(lastPitch); }
   else if (b.dataset.mode) { lastEvery = b.dataset.mode === "every" ? 8 : b.dataset.mode; setProps([...selected][0], { every: lastEvery }); }
@@ -1033,7 +1063,7 @@ addEventListener("keydown", (e) => {
   });
   const f = {
     r: () => turn(e.shiftKey ? -1 : 1), m: mirror, f: ACT.fit, t: ACT.top, "[": ACT.leveldown, "]": ACT.levelup, "\\": ACT.levelall, n: ACT.restart,
-    Delete: erase, Backspace: erase, ".": ACT.step, "-": ACT.slower, "=": ACT.faster, "+": ACT.faster, "?": ACT.about,
+    Delete: erase, Backspace: erase, ".": ACT.step, ",": ACT.back, "-": ACT.slower, "=": ACT.faster, "+": ACT.faster, "?": ACT.about,
   }[k];
   if (f) run(f);
 });
@@ -1070,7 +1100,7 @@ function pictures() {
   renderer.setClearColor(FLOOR.far, 1);
 }
 
-let last = 0, hz = 60;
+let last = 0, hz = 60, rolled = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
@@ -1078,7 +1108,7 @@ function frame(now) {
   // raw frame times wobble, so a frame near the usual length counts as exactly the usual length
   if (dt > 0) hz += (1 / dt - hz) * 0.03;
   const step = Math.abs(dt * hz - 1) < 0.35 ? 1 / hz : dt;
-  if (modal()) return;
+  if (modal()) { if (rolled) rolling(rolled = 0); return; }
   fly(Math.min(0.05, step));
   if (glide) {
     const u = Math.min(1, (now - glide.start) / 380), k = 1 - (1 - u) ** 3, { from, to } = glide;
@@ -1092,12 +1122,15 @@ function frame(now) {
       t += step * (stepping ? Math.min(speed, 8) : speed);
       while (t >= 1) {
         if (stepping) { t = 1; stepping = false; break; }
-        t -= 1; sim.step();
+        t -= 1; advance();
         if (speed <= 32) beatSounds(sim, 1 / speed);
       }
       dirty = true;
     } else stepping = false;
   }
+  if (backing) { t -= step * Math.min(speed, 8); if (t <= 0) wentBack(); dirty = true; }
+  const rolls = (playing || stepping) && !sim.done ? rollers(sim) * Math.min(1, 26 / rig.dist) : 0;
+  if (rolls || rolled) { rolling(rolls, speed / 8); rolled = rolls; }
   if (hoverSoon) { hoverSoon = false; hover(); }
   if (!dirty) return;
   dirty = false;
@@ -1108,13 +1141,16 @@ function frame(now) {
   if (world.easing) dirty = true;   // a switch is still moving
 }
 // stepping by hand: finish this beat, or start the next one if it's finished
-ACT.step = () => { if (ended()) restart(); else if (sim.done) return; else if (!playing && t >= 1) { sim.step(); beatSounds(sim, 1 / speed); t = 0; } playing = false; stepping = true; dirty = true; };
+ACT.step = () => { if (ended()) restart(); else if (sim.done) return; else if (!playing && t >= 1) { advance(); beatSounds(sim, 1 / Math.min(speed, 8)); t = 0; } playing = backing = false; stepping = true; dirty = true; };
+
+// and the other way: back to where the marbles were at the start of this beat
+ACT.back = () => { if (backing) wentBack(); if (!past.length && t <= 0) return; playing = stepping = false; backing = true; dirty = true; };
 
 await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer, { room: inRoom });   // the rooms are only being tried out
+world = new World(renderer, { room: place }); showRooms(false);
 let first = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);
@@ -1142,7 +1178,8 @@ window.marble = {
   get camera() { return rig.camera.position; },
   get design() { return design; }, get sim() { return sim; }, get selected() { return [...selected]; }, get region() { return region; }, get tool() { return tool; }, get level() { return level; }, get t() { return t; },
   rig, renderer, world, screen, gizmo, EXAMPLES,
+  record, rolling, rollers, beatSounds, ring,
   freeze(on) { playing = !on; },
   // for making clips: move on by `beats` and draw it right away
-  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; sim.step(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); show(); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
+  film(beats) { playing = false; t += beats; while (t >= 1) { t -= 1; advance(); } rig.place(); world.update(sim, t, rig.camera, rig.dist); show(); return canvas.toDataURL("image/jpeg", 0.92); }, showing: () => shown,
 };

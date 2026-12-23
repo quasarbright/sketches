@@ -19,7 +19,7 @@ const LIT = "#8df3ff", UNLIT = "#1b2f44";
 export const GUYS = {
   // round three: the robot on one wheel, wearing its own clock front and back
   bot: {
-    screen: true, held: [.485, -.09, .56],
+    screen: true, held: [.485, -.055, .56],
     shape: () => { const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; },
     paint(c, D, col, o) {
       const side = D[0] !== 0, a = (o.roll || 0) * 6;

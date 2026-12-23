@@ -125,9 +125,11 @@ function labBattery(c, x, y, w, n, max) {
   const wx = l + cap + w * .03, ww = w - cap - w * .03; if (f > 0) { c.fillStyle = "#6fdc4b"; c.fillRect(wx, t, ww * f, h); c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(wx, t, ww * f, h * .2); }
   bolt(c, l + cap / 2, y, h * .72, "#121a26"); c.restore();
   const cx = wx + ww / 2;
-  if (n >= 900) { c.strokeStyle = "#0b1a08"; c.lineWidth = h * .15; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = 1 + Math.sin(a) ** 2; c.lineTo(cx + ww * .36 * Math.cos(a) / q, y + ww * .42 * Math.sin(a) * Math.cos(a) / q); } c.closePath(); c.stroke(); return; }
-  T(c, String(n), cx, y, h * .84, "#fff"); if (f > 0) { c.save(); c.beginPath(); c.rect(wx, t, ww * f, h); c.clip(); c.fillStyle = "#6fdc4b"; c.fillRect(wx, t + h * .2, ww * f, h * .8); T(c, String(n), cx, y, h * .84, "#0b1a08"); c.restore(); }
+  // white with a dark edge, so it reads on green and black alike
+  if (n >= 900) { infinity(c, cx, y, ww * .36, h * .42, "#0b1a08", h * .3); infinity(c, cx, y, ww * .36, h * .42, "#fff", h * .13); return; }
+  c.save(); c.translate(cx, y); c.scale(.01, .01); c.font = `700 ${h * 88}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineJoin = "round"; c.lineWidth = h * 26; c.strokeStyle = "#0b1a08"; c.strokeText(n, 0, h * 5); c.fillStyle = "#fff"; c.fillText(n, 0, h * 5); c.restore();
 }
+const infinity = (c, x, y, rx, ry, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = 1 + Math.sin(a) ** 2; c.lineTo(x + rx * Math.cos(a) / q, y + ry * Math.sin(a) * Math.cos(a) / q * 1.6); } c.closePath(); c.stroke(); };
 const bolt = (c, x, y, h, f) => P(c, [[x + h * .1, y - h / 2], [x - h * .26, y + h * .08], [x - h * .02, y + h * .08], [x - h * .1, y + h / 2], [x + h * .26, y - h * .1], [x + h * .02, y - h * .1]], f);
 // The clock every lab level has on a wall: over the longest stretch of the highest wall you can see
 const clocks = new WeakMap();
@@ -142,7 +144,7 @@ export function clockOf(L) {
   if (best) {
     const w = Math.min(1.7, best.n - .1), n = Math.ceil(w), mid = best.x + (best.n - n) / 2, busy = (i) => ({ socket: 3, lock: 2, floor: 0 })[L.tiles[(best.y + 1) * L.w + i]] ?? .5;
     let at = null; for (let x = best.x; x <= best.x + best.n - n; x++) { let cost = Math.abs(x - mid) * .4; for (let i = x; i < x + n; i++) cost += busy(i); if (!at || cost < at.cost) at = { x, cost }; }
-    best = { x: at.x + n / 2, y: best.y + .5, w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
+    best = { x: at.x + n / 2, y: best.y + .43, w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
   }
   clocks.set(L, best); return best;
 }
@@ -151,7 +153,9 @@ export function wallClock(ctx, L, s, t, back) {
   unit(ctx, 0, 0, s, (c) => {
     const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, "rgba(20,30,46,.35)"); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, "#e6ecf3"); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, "#0e1624");
     if (back) { c.fillStyle = "rgba(160,110,255,.35)"; c.beginPath(); c.roundRect(q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055); c.fill(); }
-    digits(c, (small ? "" : "t=") + t, q.x, q.y, small ? .27 : .31, back ? "#e2ccff" : "#8df3ff", "#1b2f44");
+    const lit = back ? "#e2ccff" : "#8df3ff", str = String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, "#1b2f44"); return; }
+    // the "t=" in plain type, the number in lit bars
+    const h2 = .3, wide = str.length * h2 * .52 + (str.length - 1) * h2 * .27, all = .47 + wide; T(c, "t=", q.x - all / 2, q.y - .005, .4, lit, "left"); digits(c, str, q.x + all / 2 - wide / 2 + .02, q.y, h2, lit, "#1b2f44");
   });
 }
 // a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
@@ -491,7 +495,12 @@ export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => K.
 
 export const doorTop = LOOK_ID === "lab" ? (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => K.tile(c, "doortop", o)) : null;
 export const self = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => { c.globalAlpha = o.alpha ?? 1; GUY ? drawGuy(c, GUY, o, { meter: K.meter || meter, key, T, ageBadge }) : person(c, o, K.dress); });
-export const charge = (ctx, x, y, s, n, max) => unit(ctx, x, y, s, (c) => (K.meter ? K.meter(c, 0, 0, .54, n, max) : meter(c, 0, 0, .54, n, max, K.green)));
+// on the corner of a socket or lock someone stands on: the charge left in it, or its key
+export const badge = (ctx, x, y, s, S, n) => unit(ctx, x, y, s, (c) => {
+  R(c, -.02, .74, .46, .29, .08, "#fff"); R(c, .005, .765, .41, .24, .06, S.dark);
+  if (n == null) { key(c, .21, .885, .42, 1.57); return; }
+  bolt(c, .1, .885, .17, "#ffd23f"); if (n >= 900) infinity(c, .265, .885, .13, .1, "#fff", .03); else T(c, String(n), .265, .885, .21, "#fff");
+});
 export const tag = (ctx, x, y, s, str) => unit(ctx, x, y, s, (c) => { R(c, .25, .79, .5, .25, .06, K.light ? "#fff" : "rgba(20,14,34,.9)"); T(c, str, .5, .915, .22, K.cp); });
 // the world: the level's floor and walls, carried on past the board to the edges of `b` (in tiles)
 export function world(ctx, L, s, ox, oy, b) { unit(ctx, ox, oy, s, (c) => (K.world.room ? K.world.room(c, L, b) : build(c, L, b, K.world))); }

@@ -6,7 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { DIRS, ONE_WAY } from "./engine.js";
 import { RADIUS, FLAT, STAND, PIVOT, THICK, arc, throwPath, marbleAt, flapWith, gone, over, tipped, cordTip, panelOut } from "./motion.js";
 import { ballAt, FADE } from "./lawn.js";
-import { NAMES } from "./sound.js";
+import { noteName } from "./sound.js";
 import { bloom } from "./bloom.js";
 import { ROOMS } from "./rooms.js";
 
@@ -15,11 +15,11 @@ export const COLORS = {
   source: "#efe6d6", tally: "#9a79e0", label: "#aab3c5",
   plate: "#d9a566", stopper: "#a284e6", switch: "#4a5468", lamp: "#4a5468", wall: "#a86a3c", bumper: "#12a596", lift: "#3f9e63", note: "#6b4630", drain: "#4a5468",
 };
-// mossy grass: it's green because nearly every part is wood, and mid-toned so that shadows, white
-// marbles and dark grid lines all show up on it
-export const FLOOR = { color: "#66784f", far: "#c3d2cf", sky: "#6fa3c7", line: "#1d2614", strength: 0.85 };
+// The plain ground in the About box, the color of the mat in the workshop: nearly every part is wood, and
+// shadows, white marbles and grid lines all show up on it.
+export const FLOOR = { color: "#4f6b7b", far: "#8fa3ad", sky: "#6d8794", line: "#dbe8ee", strength: 0.5 };
 let ground = null;
-// speckled grass, drawn once and repeated every 8 cells
+// speckled, drawn once and repeated every 8 cells
 function groundMap() {
   if (ground) return ground;
   const n = 512, c = document.createElement("canvas"); c.width = c.height = n;
@@ -37,11 +37,8 @@ function groundMap() {
   ground = new THREE.CanvasTexture(c); ground.colorSpace = THREE.SRGBColorSpace; ground.wrapS = ground.wrapT = THREE.RepeatWrapping; ground.anisotropy = 8;
   return ground;
 }
-// a color for every key, the same in both octaves, like the bars of a toy xylophone
-// one color for each letter, and paler an octave up
-export const barColor = (pitch) => "#" + new THREE.Color().setHSL(((pitch % 12) / 12 + 0.985) % 1, 0.8, [0.42, 0.7, 0.8][Math.floor(pitch / 12)]).getHexString();
-const RINGING = new THREE.Color("#fffdf4");
-let ringMap = null;   // a soft ring of light on the floor
+// one color for each letter, darker in the low octaves and paler in the high ones
+export const barColor = (pitch) => "#" + new THREE.Color().setHSL((((pitch % 12) + 12) % 12 / 12 + 0.985) % 1, 0.78, [0.27, 0.32, 0.37, 0.43, 0.58, 0.7, 0.8][Math.floor(pitch / 12) + 3] ?? 0.43).getHexString();
 export const CORD = { rest: "#a01228", lit: "#ff5cb0" };
 const dark = (c, k = 0.7) => "#" + new THREE.Color(c).multiplyScalar(k).getHexString();
 
@@ -97,7 +94,7 @@ const SHAPES = {
   switch: () => { const c = COLORS.switch; return [box(-0.42, 0, -0.32, 0.42, 0.2, 0.32, c), box(-0.34, 0.2, -0.24, 0.34, 0.27, 0.24, dark(c, 0.75)), box(-0.27, 0.27, -0.055, 0.27, 0.275, 0.055, "#10141d")]; },
   lamp: () => { const c = COLORS.lamp; return [box(-0.36, 0, -0.36, 0.36, 0.12, 0.36, c), can(0.24, 0.24, 0.12, 0.2, "#c9a24a"), can(0.2, 0.2, 0.2, 0.3, dark("#c9a24a", 0.8))]; },
   // a hollow wooden box for a bar to lie across
-  note: () => { const c = COLORS.note; return [box(-0.45, 0, -0.36, 0.45, 0.03, 0.36, c), box(-0.45, 0.03, -0.36, -0.36, 0.11, 0.36, c), box(0.36, 0.03, -0.36, 0.45, 0.11, 0.36, c), box(-0.36, 0.03, -0.36, 0.36, 0.1, -0.31, dark(c, 0.8)), box(-0.36, 0.03, 0.31, 0.36, 0.1, 0.36, dark(c, 0.8)), box(-0.36, 0.03, -0.31, 0.36, 0.035, 0.31, "#1c120c")]; },
+  note: () => { const c = COLORS.note; return [box(-G, 0, -G, G, 0.1, G, c)]; },
   drain: () => { const c = COLORS.drain; return [box(-G, 0, -G, G, 0.17, G, c), can(0.33, 0.33, 0.1, 0.186, "#c9a24a"), can(0.28, 0.28, 0.1, 0.19, "#07090d")]; },
   // four posts, with a floor at the bottom and a lid at the top
   lift(ends) {
@@ -324,7 +321,7 @@ export class World {
     // the nearest few lit lamps really shine on what's around them
     this.shine = floor ? Array.from({ length: 4 }, () => { const l = new THREE.PointLight("#ffb14a", 0, 5, 1.6); this.scene.add(l); return l; }) : [];
     if (floor) this.addFloor();
-    if (floor && Object.hasOwn(ROOMS, room)) this.addRoom(ROOMS[room]());
+    if (floor && Object.hasOwn(ROOMS, room)) this.setRoom(room);
   }
 
   addFloor() {
@@ -350,7 +347,7 @@ export class World {
     };
     this.ground = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), g);
     this.ground.receiveShadow = true; this.ground.renderOrder = -2; this.grid.renderOrder = -1;
-    // hazy at the horizon, where the grass fades out, and bluer higher up
+    // hazy at the horizon, where the ground fades out, and darker higher up
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 48), new THREE.ShaderMaterial({
       side: THREE.BackSide, depthWrite: false, depthTest: false,
       uniforms: { low: { value: new THREE.Color(FLOOR.far) }, high: { value: new THREE.Color(FLOOR.sky) } },
@@ -364,30 +361,37 @@ export class World {
     this.scene.add(this.grid, this.ground, this.sky);
   }
 
-  // a room in place of the grass
-  addRoom(room) {
+  // a room in place of the plain ground
+  setRoom(name) {
+    const was = this.room, room = ROOMS[name].make();
+    if (was) { this.scene.remove(was.group); was.dispose(); }
     this.room = room; this.scene.add(room.group);
     this.scene.remove(this.ground, this.sky);
     this.scene.background = new THREE.Color(room.look.outside);
     const [sky, ground, k] = room.look.hemi;
     this.hemi.color.set(sky); this.hemi.groundColor.set(ground); this.hemi.intensity = k; this.sun.color.set(room.look.sun);
-    // the grid lies right on the top, so the top leaves no depth of its own
-    Object.assign(room.top.material, { transparent: true, depthWrite: false }); room.top.renderOrder = -2;
+    this.centered = false;
+    if (this.design) this.stretch(this.design);
   }
-  // the machine goes in the middle of it
-  center() {
-    const b = this.design.bounds();
-    this.room.group.position.set(...(b ? [Math.round((b.min[0] + b.max[0] + 1) / 2), 0, Math.round((b.min[2] + b.max[2] + 1) / 2)] : [0, 0, 0]));
-    const { width: w, height: d } = this.room.top.geometry.parameters, { x, z } = this.room.group.position;
-    this.grid.material.uniforms.edge.value.set(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
-    this.centered = true;
+  // Another machine goes in the middle of the room. After that the room only grows to stay under what's
+  // built, a few cells past it, and comes back in when that's gone.
+  stretch(design) {
+    const b = design.bounds(), room = this.room, [w, d] = room.size, k = room.margin;
+    if (!this.centered) {
+      const x = b ? Math.round((b.min[0] + b.max[0] + 1) / 2) : 0, z = b ? Math.round((b.min[2] + b.max[2] + 1) / 2) : 0;
+      this.home = [x - w / 2, z - d / 2, x + w / 2, z + d / 2];
+    }
+    const h = this.home, to = b ? [Math.min(h[0], b.min[0] - k), Math.min(h[1], b.min[2] - k), Math.max(h[2], b.max[0] + 1 + k), Math.max(h[3], b.max[2] + 1 + k)] : h;
+    if (!this.centered) { this.centered = true; this.edges = this.goal = to; this.settle(to); }
+    else if (to.some((v, i) => v !== this.goal[i])) { this.goal = to; this.from = { at: performance.now(), edges: this.edges }; }
   }
+  settle(to) { this.edges = to; this.room.place(...to); this.grid.material.uniforms.edge.value.set(...to); }
 
   // show a design. `selected` ids are lit up, `ghost` ids are see-through, `bad` ids are red, and
   // parts above `level` are faint.
-  setDesign(design, { selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
+  setDesign(design, { stands = design, selected = new Set(), ghost = new Set(), bad = new Set(), level = null } = {}) {
     this.design = design; this.level = level;
-    if (this.room && !this.centered) this.center();
+    if (this.room) this.stretch(stands);
     const groups = design.groups(), seen = new Set();
     const feeds = (p, d) => {  // does the neighbor on side d of p send marbles into it?
       const n = design.at(p.x + DIRS[d][0], p.y, p.z + DIRS[d][1]);
@@ -543,21 +547,24 @@ export class World {
     }
     if (p.kind === "trigger") o.flap = add(shape("flap", () => [box(-0.31, 0, -0.31, 0.31, 0.05, 0.31, "#fff0b8")]));
     if (p.kind === "note") {
-      // higher notes have shorter bars, as they do on a real one
-      const c = barColor(p.pitch), half = 0.46 - p.pitch * 0.0055, bar = new THREE.Group(); turned.add(bar);
+      const c = barColor(p.pitch), bar = new THREE.Group(); turned.add(bar);
       const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.35, envMapIntensity: 0.7, emissive: look === "sel" ? "#ffb347" : look === "bad" ? "#ff2c3c" : c, emissiveIntensity: look === "sel" ? 0.22 : look === "bad" ? 0.5 : 0, transparent: see < 1, opacity: see, depthWrite: look !== "faint" });
-      const wood = add(shape("bar" + p.pitch, () => [round(0.5, 0.06, 0.115, 0.18, "#fff").scale(half / 0.5, 1, 0.6)]), bar); wood.material = m;
-      for (const s of [-1, 1]) add(shape("bar-pin", () => [can(0.04, 0.04, 0.18, 0.2, "#dfe4ec")]), bar).position.set(s * (half - 0.08), 0, s * 0.21);
-      const t = words(NAMES[p.pitch % 12], { color: "#1b1a18", size: 128 }), name = new THREE.Mesh(new THREE.PlaneGeometry(0.3 * t.userData.ratio, 0.3), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
-      // the name reads from the front whichever way the bar points
+      const tile = () => [round(0.45, 0.07, 0.1, 0.18, "#fff")];
+      add(shape("tile", tile), bar).material = m;
+      // the same tile again, only in the picture the glow is made from
+      const aura = new THREE.Mesh(shape("tile", tile), new THREE.MeshBasicMaterial({ polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+      aura.layers.set(3); aura.visible = false; bar.add(aura);
+      // the name reads from the front whichever way the tile points
+      const ink = "#1b1a18", t = words(noteName(p.pitch), { color: ink, size: 128 }), tall = Math.min(0.4, 0.62 / t.userData.ratio), name = new THREE.Mesh(new THREE.PlaneGeometry(tall * t.userData.ratio, tall), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: see, depthWrite: false }));
       name.rotation.set(-Math.PI / 2, 0, 0); name.position.set(0, 0.184, 0); group.add(name);
-      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.5, 1, 0.62).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: "#1b1a18", transparent: true, opacity: 0.8 }))).children.at(-1).position.x = half - 0.44;
-      const own = m.emissiveIntensity, rest = m.color.clone(), glow = m.emissive.clone();
-      ringMap ??= (() => { const v = document.createElement("canvas"); v.width = v.height = 128; const g = v.getContext("2d"), f = g.createRadialGradient(64, 64, 20, 64, 64, 64); f.addColorStop(0, "rgba(255,250,225,0)"); f.addColorStop(0.55, "rgba(255,250,225,.35)"); f.addColorStop(0.8, "rgba(255,250,225,1)"); f.addColorStop(1, "rgba(255,250,225,0)"); g.fillStyle = f; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(v); })();
-      const wave = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ringMap, transparent: true, depthWrite: false })); wave.position.y = 0.2; wave.visible = false; group.add(wave);
-      // `k` is how hard it's still ringing
-      o.ring = (k, t) => { bar.position.y = -0.055 * k * Math.abs(Math.cos(t * 13)); m.color.copy(rest).lerp(RINGING, 0.85 * k); m.emissive.copy(glow).lerp(RINGING, k); m.emissiveIntensity = own + 0.55 * k;
-        const w = Math.min(1, t / 1.5); wave.visible = k > 0 && w < 1; wave.scale.setScalar(1 + 1.3 * w); wave.material.opacity = 0.95 * (1 - w) * see; name.position.y = 0.184 + bar.position.y; };
+      if (!look || look === "sel") bar.add(new THREE.Mesh(shape("bar-way", () => [chevron("#fff").scale(0.5, 1, 0.62).translate(0.27, 0.102, 0)]), new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.7 }))).children.at(-1).position.x = 0.07;
+      const own = m.emissiveIntensity, rest = m.color.clone(), glow = m.emissive.clone(), hot = rest.clone().lerp(new THREE.Color("#fff"), 0.45);
+      // `k` is how hard it's still ringing, `t` how many beats ago it was struck
+      o.ring = (k, t) => {
+        bar.position.y = -0.012 * k * Math.cos(t * 11); bar.rotation.z = 0.012 * k * Math.sin(t * 9); name.position.y = 0.184 + bar.position.y;
+        m.color.copy(rest).lerp(hot, k); m.emissive.copy(glow).lerp(hot, k); m.emissiveIntensity = own + 0.75 * k;
+        aura.visible = k > 0.01 && look !== "faint"; aura.material.color.copy(hot).multiplyScalar(0.85 * k);
+      };
     }
     if (p.kind === "tally") {
       o.faces = [];
@@ -615,26 +622,28 @@ export class World {
 
   faded(p) { return this.level !== null && p.y > this.level; }
 
+  // the cords these pulls run along: when each starts and is full, in parts of a beat
+  runs(pulls) {
+    const runs = new Map();
+    for (const [from] of pulls) {
+      const far = new Map([[from, 0]]), ways = [];
+      for (let more = true; more;) {
+        more = false;
+        for (const c of this.cords.values()) for (const [a, b] of [[c.a, c.b], [c.b, c.a]]) if (far.has(a) && !far.has(b)) { far.set(b, far.get(a) + c.long); ways.push([c, far.get(a), a === c.b]); more = true; }
+      }
+      const all = Math.max(...far.values()) || 1;
+      for (const [c, at, back] of ways) runs.set(c, { start: at / all, end: (at + c.long) / all, back });
+    }
+    return runs;
+  }
+
   // A pull runs along the cords from the part that did it, and gets to the farthest one as the beat
   // ends. Whatever is on the cord moves in the next beat.
   pull(sim, t) {
-    if (this.pulse?.sim !== sim || this.pulse.beat !== sim.beat || this.pulse.of !== this.design) {
-      const runs = new Map();
-      for (const [from] of sim.pulls) {
-        const far = new Map([[from, 0]]), ways = [];
-        for (let more = true; more;) {
-          more = false;
-          for (const c of this.cords.values()) for (const [a, b] of [[c.a, c.b], [c.b, c.a]]) if (far.has(a) && !far.has(b)) { far.set(b, far.get(a) + c.long); ways.push([c, far.get(a), a === c.b]); more = true; }
-        }
-        const all = Math.max(...far.values()) || 1;
-        for (const [c, at, back] of ways) runs.set(c, { start: at / all, end: (at + c.long) / all, back });
-      }
-      const last = this.pulse?.sim === sim && this.pulse.beat === sim.beat - 1 ? this.pulse.runs : null;
-      this.pulse = { sim, beat: sim.beat, of: this.design, runs, last };
-    }
-    this.lit = false;
+    if (this.pulse?.sim !== sim || this.pulse.beat !== sim.beat || this.pulse.of !== this.design) this.pulse = { sim, beat: sim.beat, of: this.design, runs: this.runs(sim.pulls), last: this.runs(sim.wasPulls) };
+    this.lit = this.ringing;
     for (const c of this.cords.values()) {
-      const r = this.pulse.runs.get(c), was = this.pulse.last?.has(c), u = r ? Math.min(1, Math.max(0, (t - r.start) / (r.end - r.start))) : 0, { fill, back, heat } = c.mesh.material.userData;
+      const r = this.pulse.runs.get(c), was = this.pulse.last.has(c), u = r ? Math.min(1, Math.max(0, (t - r.start) / (r.end - r.start))) : 0, { fill, back, heat } = c.mesh.material.userData;
       // full when the other end acts, and then it goes dark again
       if (r) { fill.value = u; back.value = r.back ? 1 : 0; heat.value = 1; } else { fill.value = was ? 1 : 0; heat.value = was ? 1 - smooth(0.05, 0.6, t) : 0; }
       this.lit ||= heat.value > 0 && fill.value > 0;
@@ -644,7 +653,7 @@ export class World {
   // `span` is about how far away the camera is, for how much floor to draw
   update(sim, t, camera, span = 30) {
     const bright = [];
-    this.easing = false;
+    this.easing = this.ringing = false;
     const beat = Math.sin(Math.PI * Math.min(1, t / 0.55));
     const passed = new Set(sim.passed.map((p) => p.id));
     // the marble leaving each part, and the parts one is getting to or waiting in
@@ -687,7 +696,8 @@ export class World {
       }
       if (o.ring) {
         const since = sim.rings.filter((r) => r.id === id).map((r) => r.age + t - r.at).filter((s) => s >= 0), s = Math.min(...since);
-        o.ring(since.length ? Math.max(0, 1 - s / 1.9) ** 2 : 0, since.length ? s : 0);
+        const k = since.length ? Math.max(0, 1 - s / 2.6) ** 2 : 0;
+        o.ring(k, since.length ? s : 0); this.ringing ||= k > 0.01;
       }
       if (o.push && (o.out || sim.shoves.some((s) => s.id === id))) {
         o.out = false;
@@ -722,6 +732,11 @@ export class World {
       this.grid.material.uniforms.reach.value = size * 0.32;
       // a raised grid is a different color, so it can't be taken for the floor
       this.grid.material.uniforms.strength.value = y ? 0.95 : (this.room?.look ?? FLOOR).strength;
+      if (this.from) {
+        const u = Math.min(1, (performance.now() - this.from.at) / 320), k = 1 - (1 - u) ** 3;
+        this.settle(this.goal.map((v, i) => this.from.edges[i] + (v - this.from.edges[i]) * k));
+        if (u === 1) this.from = null; else this.easing = true;
+      }
       this.room?.look_(camera);
       this.grid.material.uniforms.line.value.set(y ? "#ffb347" : (this.room?.look ?? FLOOR).line);
     }

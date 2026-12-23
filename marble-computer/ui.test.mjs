@@ -36,6 +36,9 @@ beforeEach(async () => {
   if ((await parts()).length) { await press("Control+a"); await press("Delete"); await page.click('[data-example="yours"]'); }
   await page.evaluate(() => { window.marble.freeze(true); });
   await page.waitForTimeout(700);
+  // from higher up than it starts, so the cells these tests click on are clear of the panels
+  await page.evaluate(() => { window.marble.rig.pitch = 0.72; });
+  await press("f"); await page.waitForTimeout(450);
 });
 
 test("dragging with track lays a joined path, in one undo step", async () => {
@@ -406,7 +409,7 @@ test("one double-click or one pinch gets from one end of a big machine to a part
   const far = async () => { const e = await eye(); return Math.hypot(...goal.map((v, i) => v - e[i])); };
   const p = await at(...goal);
   await pause(); await swipe(p, 24, { deltaY: -9.5, ctrlKey: true });
-  assert.ok((await far()) < 8, "pinched in: " + (await far()));
+  assert.ok((await far()) < 9, "pinched in: " + (await far()));
   await press("f"); await page.waitForTimeout(600);
   const q = await at(...goal);
   await page.mouse.dblclick(q.x, q.y); await page.waitForTimeout(700); await settle();
@@ -493,8 +496,48 @@ test("depth is precise enough at every zoom to tell the grid and the arrows from
 test("picking a key on a note's little piano sets its pitch, and the next note placed has the same one", async () => {
   await tab("yours"); await press("Control+a"); await press("Delete");
   await page.locator('[data-kind="note"]').click(); await click(await mid(0, 0, 0)); await press("v"); await click(await mid(0, 0.1, 0));
-  assert.equal(await page.locator(".mc-keys button").count(), 25);
-  await page.locator('.mc-keys [data-pitch="6"]').click(); await settle();
+  assert.equal(await page.locator(".mc-piano button").count(), 12);
+  await page.locator('.mc-piano [data-pitch="6"]').click(); await settle();
   await page.locator('[data-kind="note"]').click(); await click(await mid(2, 0, 0));
   assert.deepEqual(await page.evaluate(() => [...window.marble.design.parts.values()].map((p) => p.pitch)), [6, 6]);
+});
+
+test("the button left of play goes back a beat at a time, to the very start", async () => {
+  await tab("counter"); await page.evaluate(() => window.marble.freeze(true));
+  const at = () => page.evaluate(() => [window.marble.sim.beat, window.marble.t]), rest = () => page.waitForFunction(() => window.marble.t === 1 || window.marble.t === 0);
+  await press("n"); await page.evaluate(() => window.marble.freeze(true));
+  for (let i = 0; i < 4; i++) { await press("."); await rest(); }
+  const [beat] = await at();
+  await page.locator('[data-act="back"]').click(); await page.waitForFunction((b) => window.marble.sim.beat === b - 1, beat);
+  assert.deepEqual(await at(), [beat - 1, 1]);
+  await press("."); await page.waitForFunction((b) => window.marble.sim.beat === b && window.marble.t === 1, beat);
+  for (let i = 0; i < 9; i++) await press(",");
+  await page.waitForFunction(() => window.marble.t === 0);
+  assert.equal(await page.locator('[data-act="back"]').isDisabled(), true);
+});
+test("shifting the octave moves every selected note, and stops at the lowest and highest", async () => {
+  await tab("yours"); await press("Control+a"); await press("Delete");
+  await page.locator('[data-kind="note"]').click(); await click(await mid(0, 0, 0)); await click(await mid(2, 0, 0)); await press("v"); await click(await mid(2, 0.1, 0));
+  await page.locator('.mc-piano button').nth(4).click(); await settle(); await press("Control+a");
+  const has = () => page.evaluate(() => [...window.marble.design.parts.values()].map((p) => p.pitch)), was = await has();
+  await page.locator('[data-act="octup"]').click(); assert.deepEqual(await has(), was.map((p) => p + 12));
+  for (let i = 0; i < 9; i++) await page.locator('[data-act="octdown"]').click();
+  assert.ok(Math.min(...await has()) >= -36 && Math.max(...await has()) - Math.min(...await has()) === Math.max(...was) - Math.min(...was));
+});
+
+test("what the machine stands on grows to stay under it and shrinks back, in every room", async () => {
+  await tab("yours"); await press("Control+a"); await press("Delete");
+  const edges = async () => { await page.waitForFunction(() => !window.marble.world.from); return page.evaluate(() => window.marble.world.edges); };
+  for (const room of ["playroom", "museum", "workshop"]) {
+    await page.locator('[data-act="rooms"]').click(); await page.locator(`[data-room="${room}"]`).click();
+    assert.equal(await page.locator("#rooms").isHidden(), true); await page.waitForTimeout(500); await settle();
+    const was = await edges();
+    await page.locator('[data-kind="wall"]').click();
+    await page.evaluate(() => { window.marble.rig.dist *= 1.8; }); await settle();
+    const out = Math.round(was[2]) + 1; await click(await mid(out, 0, 0)); await press("v");
+    const now = await edges();
+    assert.ok(now[2] > out + 1 && now[0] === was[0], `${room}: ${was} to ${now}`);
+    await press("Control+z"); assert.deepEqual(await edges(), was);
+  }
+  assert.equal(await page.evaluate(() => localStorage.getItem("marble-computer:room")), "workshop");
 });

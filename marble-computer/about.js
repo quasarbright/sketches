@@ -97,9 +97,9 @@ ${dia("wait", "Each marble over the plate at the back lets one marble past the s
 <tr><td>Select</td><td>Click a part or drag a box. <kbd>Shift</kbd> adds, <kbd>Shift</kbd> <kbd>Alt</kbd> takes away, <kbd>${mac ? "⌘" : "Ctrl"}</kbd> <kbd>A</kbd> selects everything, <kbd>Esc</kbd> lets go.</td></tr>
 <tr><td>Move</td><td>Drag, or nudge with the arrow keys. <kbd>Shift</kbd> <kbd>↑</kbd> and <kbd>Shift</kbd> <kbd>↓</kbd> raise and lower. Hold <kbd>${mac ? "⌥" : "Alt"}</kbd> while dragging to leave a copy.</td></tr>
 <tr><td>Turn and mirror</td><td><kbd>R</kbd> turns, <kbd>Shift</kbd> <kbd>R</kbd> turns back, <kbd>M</kbd> mirrors.</td></tr>
-<tr><td>Levels</td><td><kbd>]</kbd> and <kbd>[</kbd> raise and lower the grid you build on. <kbd>\\</kbd> goes back to showing every level.</td></tr>
+<tr><td>Y-levels</td><td><kbd>]</kbd> and <kbd>[</kbd> raise and lower the grid you build on. <kbd>\\</kbd> goes back to showing every y-level.</td></tr>
 <tr><td>Flip</td><td>Double-click a lever or gate to change how it starts. Click a switch to throw it, or <kbd>Shift</kbd>-click to select it.</td></tr>
-<tr><td>Run</td><td><kbd>Space</kbd> plays and pauses, <kbd>.</kbd> steps, <kbd>-</kbd> and <kbd>=</kbd> change the speed, <kbd>N</kbd> starts over.</td></tr>
+<tr><td>Run</td><td><kbd>Space</kbd> plays and pauses, <kbd>.</kbd> goes forward one beat and <kbd>,</kbd> goes back one, <kbd>-</kbd> and <kbd>=</kbd> change the speed, <kbd>N</kbd> starts over.</td></tr>
 </table>
 
 <div class="section-label">The parts</div>
