@@ -1,12 +1,12 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798067333";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798067333";
-import { LEVELS } from "./levels.js?v=1798067333";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798067333";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798067333";
-import { cables } from "./cables.js?v=1798067333";
-import { hueOf } from "./turns.js?v=1798067333";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798067333";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798067333";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798067488";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798067488";
+import { LEVELS } from "./levels.js?v=1798067488";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798067488";
+import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798067488";
+import { cables } from "./cables.js?v=1798067488";
+import { hueOf } from "./turns.js?v=1798067488";
+import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798067488";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798067488";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -805,7 +805,10 @@ function drawWires(ctx, L, s, f) {
 function lockerLook(i, f, sim) {
   const plain = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
-  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when: took && took.t - 1, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
+  // the deadline is only there while it means something: not on a lid that shut because the battery was put back in time
+  // (Pam), nor on a locker that's still open after it, because your past self was held up on the way
+  const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t - 1 : null;
+  return { offer: glide("offer" + i, !f || f.offer[i] ? 1 : 0, 200), full: glide("inlocker" + i, f?.locker[i] ? 1 : 0, 140), when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
 }
 const soften = (k) => k * k * (3 - 2 * k);
 // a shut locker rattles when someone comes with a battery it won't take
