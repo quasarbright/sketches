@@ -19,16 +19,16 @@ const LIT = "#8df3ff", UNLIT = "#1b2f44";
 export const GUYS = {
   // round three: the robot on one wheel, wearing its own clock front and back
   bot: {
-    screen: true, held: [.485, -.09, .56],
+    screen: true, held: [.485, -.055, .56],
     shape: () => { const p = rects([.17, .07, .66, .33, .13], [.2, .4, .6, .33, .1], [.105, .45, .13, .2, .055], [.765, .45, .13, .2, .055], [.35, .69, .3, .26, .1], [.42, .37, .16, .08, .02], [.475, -.01, .05, .1, .02]); p.moveTo(.545, -.005); p.ellipse(.5, -.005, .045, .045, 0, 0, 7); return p; },
     paint(c, D, col, o) {
       const side = D[0] !== 0, a = (o.roll || 0) * 6;
       // the wheel: side on, spokes turn; head on, the tread runs
       if (side) {
-        O(c, .5, .81, .145, .145, "#1c2432"); O(c, .5, .81, .092, .092, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .028;
+        O(c, .5, .81, .145, .145, this.tire); O(c, .5, .81, .092, .092, "#c5cfdb"); c.strokeStyle = "#3d4a5f"; c.lineWidth = .028;
         for (const k of [0, 1, 2]) { const q = a + k * 1.047; c.beginPath(); c.moveTo(.5 - Math.cos(q) * .088, .81 - Math.sin(q) * .088); c.lineTo(.5 + Math.cos(q) * .088, .81 + Math.sin(q) * .088); c.stroke(); } O(c, .5, .81, .03, .03, "#1c2432");
       } else {
-        c.save(); c.beginPath(); c.roundRect(.395, .68, .21, .275, .085); c.clip(); c.fillStyle = "#1c2432"; c.fillRect(.38, .66, .24, .31); c.fillStyle = "#66758c"; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.425, .69 + (k + f) * .066, .15, .026); c.restore();
+        c.save(); c.beginPath(); c.roundRect(.395, .68, .21, .275, .085); c.clip(); c.fillStyle = this.tire; c.fillRect(.38, .66, .24, .31); c.fillStyle = this.tread; const f = ((((o.roll || 0) * 12 * D[1]) % 1) + 1) % 1; for (let k = -1; k < 5; k++) c.fillRect(.425, .69 + (k + f) * .066, .15, .026); c.restore();
       }
       R(c, .105, .45, .13, .2, .055, col(-16)); R(c, .765, .45, .13, .2, .055, col(-16)); R(c, .42, .37, .16, .08, .02, "#3d4a5f");
       R(c, .2, .4, .6, .33, .1, col(-14)); R(c, .2, .4, .6, .3, .1, col(0));
