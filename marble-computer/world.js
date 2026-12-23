@@ -478,8 +478,14 @@ export class World {
       add(shape("lever-flap", () => [box(0.13, -0.02, -0.3, 0.475, 0.02, 0.3, pale), ...[-1, 1].map((k) => box(-0.03, -0.022, Math.min(k * 0.25, k * 0.3), 0.14, 0.022, Math.max(k * 0.25, k * 0.3), "#4a4038")), ...[-1, 1].map((k) => box(-0.05, -0.05, Math.min(k * 0.29, k * 0.49), 0.05, 0.05, Math.max(k * 0.29, k * 0.49), "#4a4038"))]), r);
       // the plate in the middle that a marble presses
       const plate = add(shape("lever-plate", () => [box(-0.2, 0, -0.24, 0.2, 0.05, 0.24, "#ffd36b")]));
+      // A flag on the wall that the flap stands up when the lever leans back or left, painted on the side you
+      // see from the front. Down, it lies along the wall with its plain side up.
+      const back = p.dir >= 2, front = back ? -1 : 1, flag = new THREE.Group(); flag.position.set(front * -0.16, 0.53, front * -0.44); turned.add(flag);
+      add(shape("lever-flag" + front, () => [box(front > 0 ? 0 : -0.03, 0, -0.2, front > 0 ? 0.03 : 0, 0.5, 0.2, "#a83f28"), box(front > 0 ? 0.03 : -0.045, 0.035, -0.17, front > 0 ? 0.045 : -0.03, 0.465, 0.17, "#43f08c")]), flag);
       // `angle` is measured from the side it was lying on when it leaned `side`
       o.pose = (side, angle, press) => {
+        const gone = angle / Math.PI, up = (side > 0) === back ? 1 - gone : gone;
+        flag.rotation.z = -front * (1 - up) * (Math.PI / 2);
         r.rotation.z = side > 0 ? Math.PI - angle : angle;
         plate.position.y = 0.175 - 0.035 * press;
       };
