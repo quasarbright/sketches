@@ -86,7 +86,10 @@ function play(kind, at = 0, vol = 1) {
   g.gain.value = 10 ** ((LOUD[kind] + 20) / 20) * vol * (0.88 + Math.random() * 0.24);
   s.connect(g); g.connect(out); s.start(ac.currentTime + at);
 }
-export function sound(kind) { if (ready()) play(kind); }
+export function sound(kind, vol) { if (ready()) play(kind, 0, vol); }
+// for the soundboard: sound on, whatever the machine is set to, as soon as the browser lets it start
+export async function wake() { muted = false; if (!ac) plug(new AudioContext()); if (ac.state !== "running") await ac.resume(); }
+export const KINDS = Object.keys(LOUD);
 
 // ---------- rolling ----------
 // Glass on wood: a low rumble with a lot of tiny bumps in it. It plays all the time, and `rolling` sets

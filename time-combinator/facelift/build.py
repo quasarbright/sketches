@@ -13,7 +13,7 @@ for f in ("engine", "sound", "levels"): m = re.sub(rf'"\./{f}\.js\?v=\d+"', f'".
 # its own copies, so a change to the live game can't break the mocks
 sounds = lambda t: t.replace("`sounds/", "`../sounds/")
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -29,7 +29,7 @@ sub('function drawCopy(ctx, c, px, py, s, o) {', '''// what the screens on its c
 const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size; // the wheel touches the ground at STAND.at, and the rest of it rises from there
-  self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+  self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, rec: o.rec, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;''')
 # cables that fill with light, and stay off the clock on the wall
 a = m.index("  // wires run down the middle of a tile; a color only"); z = m.index("// one tile's art; also used for the editor's", a)
@@ -164,6 +164,29 @@ sub('t === "portal" ? `t=', 't === "portal" ? onTile.has(i) ? "" : `t=')
 # the part still to come in each row, easier to see on a dark page
 sub('ctx.globalAlpha = .28; ctx.fillRect(xm', 'ctx.globalAlpha = K.light ? .28 : .6; ctx.fillRect(xm')
 sub('K.page + "8c"', 'K.page + (K.light ? "8c" : "4d")')
+# which robot is yours: its headlight on the floor, and past selves' faces as recordings
+sub('live: !m.leaving && c.k === S.game.live && S.mode !== "paradox" && S.mode !== "solved" });', 'live: !m.leaving && c.k === S.game.live && playing, rec: c.k !== S.game.live && playing });')
+sub('face: "down", live: isLive && S.mode !== "solved", age', 'face: "down", live: isLive && S.mode !== "solved", rec: !isLive && S.mode !== "solved", age')
+sub('  for (const m of [...shown].sort(', '  const playing = S.mode !== "paradox" && S.mode !== "solved";\n  for (const m of [...shown].sort(')
+# the headlight lies on the bare floor, under plates, cables and tracks, so it never changes their colors.
+# belts, doorways and portals cover the floor, so there it's drawn again on top of them
+sub('  drawWorld(L, s);\n', """  drawWorld(L, s);
+  const light = (types) => {
+    const moves = S.anim ? S.anim.moves : f?.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
+    const m = S.mode !== "paradox" && S.mode !== "solved" && !S.editing && moves?.find((m) => m.c.k === S.game.live && !m.leaving);
+    if (!m) return;
+    const at = (i, j) => (i < 0 || j < 0 || i >= L.w || j >= L.h ? "wall" : L.tiles[j * L.w + i]), solid = (i, j) => ["wall", "cell"].includes(at(i, j));
+    const shut = (i, j) => solid(i, j) || (at(i, j) === "door" && !f.open?.[Math.max(0, L.color[j * L.w + i] ?? 0)]);
+    const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
+    const tx = m.to % L.w, ty = Math.floor(m.to / L.w), x = m.from % L.w + (tx - m.from % L.w) * e, y = Math.floor(m.from / L.w) + (ty - Math.floor(m.from / L.w)) * e;
+    const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1] }[m.c.face] ?? [0, 1], open = [];
+    let n = 0; while (n < 3 && !shut(tx + dx * (n + 1), ty + dy * (n + 1)) && !f.crates?.includes((ty + dy * (n + 1)) * L.w + tx + dx * (n + 1))) n++;
+    for (let j = ty - 3; j <= ty + 3; j++) for (let i = tx - 3; i <= tx + 3; i++) if (!shut(i, j) && (!types || types.includes(at(i, j)))) open.push([i, j]);
+    if (open.length) headlight(ctx, s, x + .5, y + STAND.at, m.c.face, Math.min(2.1, n + (dy < 0 ? 1.1 : .75)), open, types ? null : solid);
+  };
+  light();
+""")
+sub('  if (LOOK_ID === "lab") wallClock(', '  light(["belt", "door", "portal"]);\n  if (LOOK_ID === "lab") wallClock(')
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)
 h = live("index.html")
 h = re.sub(r'\?v=\d+', '', h)

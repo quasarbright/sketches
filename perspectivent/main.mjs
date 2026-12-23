@@ -7,7 +7,7 @@ import { LineMaterial } from "three/addons/lines/LineMaterial.js";
 import {
   parseExpr, backPlaneF, backPlaneText, convergenceDepth, normalizedLens, compileLens, planeRatio, fitScreenH,
   sensorSpreadToLens, lensToSensorSpread,
-  LUT, sampleLens, PRESETS, linearS, NEAR,
+  LUT, lutDepth, sampleLens, PRESETS, linearS, NEAR,
 } from "./lens.mjs";
 import { drawDiagram, lutFn } from "./diagram.mjs";
 import { drawRenderDemo, EYE_LENS, SENSOR_LENS, RENDER_PIXELS } from "./render-demo.mjs";
@@ -272,15 +272,22 @@ function lensify(mat, extra, uniforms = lensUniforms, glsl = NO_HAZE, id = "") {
   // three.js caches compiled programs by onBeforeCompile's source text, which is the same for
   // every material here, so materials with extra shader code need their own key
   mat.customProgramCacheKey = () => `lens:${id}:` + (extra ? extra.toString() : "");
-  mat.onBeforeCompile = (sh) => {
+  mat.onBeforeCompile = function (sh) { // (this: the material, or its plain twin)
     Object.assign(sh.uniforms, uniforms);
-    if (mat.defines?.PV_LINE) { lensifyLine(sh, glsl); if (extra) extra(sh); return; }
+    if (this.defines?.PV_LINE) { lensifyLine(sh, glsl); if (extra) extra(sh); return; }
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", "#include <common>\n" + LENS_PARS + "varying vec3 vHazeW;")
       .replace("#include <project_vertex>",
         "vec4 pvHw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\npvHw = instanceMatrix * pvHw;\n#endif\nvHazeW = (modelMatrix * pvHw).xyz;\n" +
         THREE.ShaderChunk.project_vertex.replace(
           "gl_Position = projectionMatrix * mvPosition;", "gl_Position = lensProject(mvPosition);"));
+    if (this.defines?.PV_PLAIN) {
+      sh.fragmentShader = sh.fragmentShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 vHazeW;\n" + glsl)
+        .replace("#include <dithering_fragment>", "#include <dithering_fragment>\n" + FAR_HAZE);
+      if (extra) extra(sh);
+      return;
+    }
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying float vLensDepth;\nvarying vec2 vLensSign;\nvarying vec4 vLensDir;\nvarying vec2 vLensP;\nuniform vec3 lensW;\nvarying vec3 vHazeW;\n" + glsl)
       .replace("void main() {", "void main() {\nif (min(abs(vLensSign.x), abs(vLensSign.y)) < 0.999) discard;\n"
@@ -437,11 +444,8 @@ const groundGeo = (() => {
 const skyGeo = new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
 function makeWorld(id, look) {
   const group = new THREE.Group(), colliders = []; // { min: Vector3, max: Vector3 }
-  const w = { id, look, group, mats: new Set(), line: false };
-  const lens = (mat, extra) => { // (some arrive later, like the train tracks' signs)
-    w.mats.add(mat); if (w.line) mat.defines = { ...mat.defines, PV_LINE: 1 };
-    return lensify(mat, extra, lensUniforms, look.glsl, id);
-  };
+  const w = { id, look, group, mats: new Set(), seen: 0, meshes: [] };
+  const lens = (mat, extra) => { w.mats.add(mat); return lensify(mat, extra, lensUniforms, look.glsl, id); };
   const groundMat = lens(new THREE.MeshLambertMaterial({ color: 0xffffff }), (sh) => {
     sh.fragmentShader = sh.fragmentShader
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal *= faceDirection;")
@@ -453,6 +457,7 @@ function makeWorld(id, look) {
   groundMat.side = THREE.DoubleSide;
   // a place with water: its ground is see-through by wClear, over reflections built below it
   groundMat.transparent = !!look.water;
+  groundMat.forceSinglePass = true; // (three.js would draw a see-through, two-sided surface twice)
   const ground = new THREE.Mesh(groundGeo, groundMat), sky = makeSky(look.glsl), earth = makeEarth(look.glsl);
   ground.receiveShadow = true;
   group.add(ground, sky, earth);
@@ -493,6 +498,40 @@ vec3 spherePix(vec2 ndc, vec3 sph, mat3 rot) {
   float lon = ndc.x * sph.y, lat = ndc.y * sph.z;
   return rot * vec3(cos(lat) * sin(lon), sin(lat), -cos(lat) * cos(lon));
 }`;
+// The sky's clouds take a lot of noise, far too much to work out again for every pixel of every frame.
+// They never move, so on the way into a place its sky is painted once onto the inside of a cube.
+// A lens that blows the sky up past what the cube holds still works it out pixel by pixel.
+const SKY_PX = matchMedia("(pointer: coarse)").matches || devicePixelRatio < 1.5 ? 1024 : 2048;
+const skyCube = new THREE.WebGLCubeRenderTarget(SKY_PX, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+skyUniforms.skyCube = { value: skyCube.texture };
+const makeSkyPainter = (glsl) => new THREE.ShaderMaterial({
+  uniforms: { face: { value: 0 } }, depthTest: false, depthWrite: false,
+  vertexShader: `varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */`
+    #define SKY_ONCE
+    uniform int face;
+    varying vec2 vNdc;
+    ${glsl}
+    void main() {
+      vec2 q = vNdc;
+      vec3 d = face == 0 ? vec3(1.0, -q.y, -q.x) : face == 1 ? vec3(-1.0, -q.y, q.x) : face == 2 ? vec3(q.x, 1.0, q.y)
+        : face == 3 ? vec3(q.x, -1.0, -q.y) : face == 4 ? vec3(q.x, -q.y, 1.0) : vec3(-q.x, -q.y, -1.0);
+      gl_FragColor = sRGBTransferOETF(vec4(wSky(normalize(d)), 1.0));
+    }`,
+});
+const painter = new THREE.Mesh(skyGeo), painterScene = new THREE.Scene().add(painter);
+painter.frustumCulled = false;
+function bakeSky(w) {
+  w.painter ??= makeSkyPainter(w.look.glsl);
+  painter.material = w.painter;
+  skyCube.texture.generateMipmaps = false;
+  for (let i = 0; i < 6; i++) {
+    if (i === 5) skyCube.texture.generateMipmaps = true; // once, after the last face
+    w.painter.uniforms.face.value = i; w.painter.uniformsNeedUpdate = true;
+    renderer.setRenderTarget(skyCube, i); renderer.render(painterScene, camera);
+  }
+  renderer.setRenderTarget(null);
+}
 const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
   uniforms: skyUniforms, depthTest: true, depthWrite: false,
   vertexShader: /* glsl */`
@@ -504,15 +543,26 @@ const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
     ${LENS_UNMIX}
     ${SPHERE_PIX}
     ${glsl}
+    uniform samplerCube skyCube;
     varying vec2 vNdc;
+    vec3 sky(vec3 d) {
+      float px = length(fwidth(d)); // how much sky a pixel covers
+      vec3 c = texture(skyCube, d, -0.5).rgb;
+      if (px < 0.55 / ${SKY_PX.toFixed(1)}) return wSky(d);
+      c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+      #ifdef SKY_STARS
+      c += wStars(d) * (1.0 - smoothstep(0.08, 0.2, c.r)); // too fine for the cube, and not in front of the moon or clouds
+      #endif
+      return c;
+    }
     void main() {
       vec3 c = wHaze(vec3(0.0, 0.0, -1.0));
       if (lensW.x >= 1.0) {
         if (abs(skyG.x) > 1e-6 && abs(skyG.y) > 1e-6) // (crossed rays come in with g < 0: flipped)
-          c = wSky(normalize(skyRot * vec3(vNdc * lensHalf * skyG, -${SKY_R.toFixed(1)})));
+          c = sky(normalize(skyRot * vec3(vNdc * lensHalf * skyG, -${SKY_R.toFixed(1)})));
       } else {
         // an angle lens, or partway to or from one: the sky bends along with everything else
-        c = wSky(normalize(lensW.y >= 1.0 ? spherePix(vNdc, vec3(1.0, lensLL), skyRot)
+        c = sky(normalize(lensW.y >= 1.0 ? spherePix(vNdc, vec3(1.0, lensLL), skyRot)
           : lensW.z >= 1.0 ? spherePix(vNdc, vec3(2.0, lensFE), skyRot) : skyRot * unmix(vNdc)));
         // a fisheye pixel more than 180° from straight ahead has no direction of its own (it would
         // show the world a second time), so it's the page's dark instead
@@ -1597,20 +1647,80 @@ function lineLens() {
   }
   return [a, b];
 }
-function useLine(w, on) {
-  if (w.line === on) return;
-  w.line = on;
-  for (const m of w.mats) { m.defines = { ...m.defines }; if (on) m.defines.PV_LINE = 1; else delete m.defines.PV_LINE; m.needsUpdate = true; }
+// Each surface can be drawn three ways: "full" works for every lens, "line" is the quick way for
+// straight ones (lensifyLine), and "plain" is the full one without what only matters near a seam
+// (see pickKinds). They're separate materials, so a lens change only swaps them and nothing is
+// compiled again.
+const twins = new Map();
+function twin(mat, kind) {
+  let t = twins.get(mat);
+  if (!t) twins.set(mat, t = {});
+  if (!t[kind]) {
+    const m = t[kind] = mat.clone();
+    m.onBeforeCompile = mat.onBeforeCompile; m.customProgramCacheKey = mat.customProgramCacheKey;
+    m.defines = { ...mat.defines, [kind]: 1 };
+  }
+  return t[kind];
 }
+function meshesOf(w) {
+  if (w.seen !== w.mats.size) { // (some arrive late, like the train tracks' signs)
+    w.seen = w.mats.size; w.meshes = [];
+    w.group.traverse((o) => {
+      const full = o.userData.full ?? o.material;
+      if (w.mats.has(full)) { o.userData.full = full; w.meshes.push(o); }
+    });
+  }
+  return w.meshes;
+}
+const useKind = (m, kind) => { m.material = kind ? twin(m.userData.full, kind) : m.userData.full; };
 let line = null, lineKey = "";
 const LINE_NEAR = 0.1;
 function pickLine() {
   const key = morph || lensUniforms.lensW.value.x < 1 ? "" : `${lutVersion}`;
   if (!key || key !== lineKey) { line = lineLens(); lineKey = key; }
-  useLine(world, !!line);
   if (!line) return;
   const [a, b] = line, n = LINE_NEAR, F = LUT.zMax, wn = a + b * n, wF = a + b * F, k = (wF + wn) / (F - n);
   lensUniforms.lensLine.value.set(a, b, k, -wn - k * n);
+}
+// Every other lens gets the same help one block at a time. The full shader throws away triangles that
+// straddle a seam (straight behind you, right above or below you, where rays cross) and works out
+// each pixel's depth. A block well clear of all that has nothing to throw away, and its small
+// triangles get the right depth from their corners, so it's drawn without those steps, and the card
+// can skip what it hides.
+// The lens on screen: 1 lat-long, 2 fisheye, 3 partway to or from one, 0 an f(z), or -1 if its rays cross
+let kindNow = -1, kindKey = "";
+function lensKind() {
+  const W = lensUniforms.lensW.value, key = `${lutVersion},${W.x >= 1},${W.y >= 1},${W.z >= 1}`;
+  if (key === kindKey) return;
+  kindKey = key;
+  kindNow = W.y >= 1 ? 1 : W.z >= 1 ? 2 : W.x >= 1 ? 0 : 3;
+  if (kindNow === 0 || kindNow === 3) for (let i = 0; i < LUT.N; i++) if (lutDepth(i) > 1 && !(shown[2 * i] > 0.005 && shown[2 * i + 1] > 0.005)) { kindNow = -1; break; }
+}
+function pickKinds() {
+  pickLine(); lensKind();
+  for (const m of meshesOf(world)) {
+    const ball = m.userData.ball;
+    let plain = !line && kindNow >= 0 && ball && !m.userData.full.transparent;
+    if (plain) {
+      const { center, radius: r } = ball;
+      _c.copy(center).applyMatrix4(camera.matrixWorldInverse);
+      const z = -_c.z, side = Math.hypot(_c.x, _c.y), flat = Math.hypot(_c.x, _c.z), far = _c.length() - r;
+      plain = kindNow === 0 || kindNow === 3 ? z - r > 12
+        : far > 6 && (kindNow === 2 ? z > r || side > r + 2 : (z > r || Math.abs(_c.x) > r + 1) && flat > r + 2);
+    }
+    useKind(m, line ? "PV_LINE" : plain ? "PV_PLAIN" : "");
+  }
+}
+// is a block outside a lat-long or fisheye picture?
+function outOfAngle(ball) {
+  _c.copy(ball.center).applyMatrix4(camera.matrixWorldInverse);
+  const r = ball.radius + 0.5;
+  if (kindNow === 2) {
+    const d = _c.length(), { x, y } = lensUniforms.lensFE.value;
+    return d > r && Math.atan2(Math.hypot(_c.x, _c.y), -_c.z) - Math.asin(r / d) > Math.hypot(x, y);
+  }
+  const d = Math.hypot(_c.x, _c.z);
+  return d > r && Math.abs(Math.atan2(_c.x, -_c.z)) - Math.asin(r / d) > lensUniforms.lensLL.value.x;
 }
 // is a block outside the picture? (straight lenses: the picture's edges are flat planes)
 const _c = new THREE.Vector3();
@@ -1686,13 +1796,13 @@ function frame(now) {
   stepKindMorph(now);
   camera.updateMatrixWorld();
   updateSky();
-  pickLine(); nearFirst();
+  warmUp(); pickKinds(); nearFirst();
   renderInset(now);
   const newShadows = placeSun();
   renderer.shadowMap.needsUpdate = newShadows; // for the main view; the side view reuses it
   // the f(z) lenses only see what's in front of you
   const flatOnly = lensUniforms.lensW.value.x >= 1, fwd = _w.set(0, 0, -1).applyQuaternion(camera.quaternion);
-  skipBlocks((b) => !newShadows && (line ? outOfView(b) : flatOnly && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius));
+  skipBlocks((b) => !newShadows && (line ? outOfView(b) : kindNow === 1 || kindNow === 2 ? outOfAngle(b) : flatOnly && _v.copy(b.center).sub(camera.position).dot(fwd) < -b.radius));
   renderer.render(scene, camera);
   if (meter) meter.end();
   if (swap) swapNow();
@@ -1736,8 +1846,36 @@ async function ready(id) {
   }
   const w = built.get(id);
   // compile its shaders before it's shown, so the picture never stalls on it
-  if (!w.compiled) { for (const on of [true, false]) { useLine(w, on); await renderer.compileAsync(w.group, camera, scene); } w.compiled = true; }
+  if (!w.compiled) { w.compiled = true; await prepare(w, !world || line ? ["PV_LINE"] : ["PV_PLAIN", ""]); }
   return w;
+}
+// Compile a place's shaders for some of the ways its surfaces are drawn (see twin). The way the lens
+// on screen needs is done before the place is shown, the rest while you're already looking around.
+async function prepare(w, kinds) {
+  for (const kind of kinds) {
+    for (const m of meshesOf(w)) useKind(m, kind);
+    await renderer.compileAsync(w.group, camera, scene);
+    (w.done ??= []).push(kind);
+  }
+}
+// Some cards only finish preparing a shader the first time it draws, which showed as a hitch at the
+// first change of lens. So each way is drawn once into a single pixel, ahead of the real frame.
+function warmUp() {
+  if (world.baked !== true) { for (const w of built.values()) w.baked = false; world.baked = true; bakeSky(world); }
+  if (!world.shownOnce) {
+    world.shownOnce = true;
+    const w = world, rest = ["PV_LINE", "PV_PLAIN", ""].filter((k) => !w.done.includes(k));
+    w.warm = [];
+    setTimeout(() => prepare(w, rest), 300);
+    return;
+  }
+  const kind = world.done.length === 3 && ["PV_PLAIN", "", "PV_LINE"].find((k) => !world.warm.includes(k));
+  if (typeof kind !== "string") return;
+  world.warm.push(kind);
+  for (const m of meshesOf(world)) useKind(m, kind);
+  renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
+  renderer.render(scene, camera);
+  renderer.setScissorTest(false);
 }
 function enter(w) {
   if (world) scene.remove(world.group);
