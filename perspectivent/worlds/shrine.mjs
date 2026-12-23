@@ -290,7 +290,7 @@ export function build(ctx) {
   pagoda(-21, -73, 1.2);
 
   // ---- the lucky cat, 1 m tall and facing +z. Its raised arm is separate, so it can wave.
-  const catM = K.material("c *= vec3(1.75, 1.5, 1.3);");
+  const catM = K.material("c *= vec3(2.6, 2.05, 1.42);");
   const at = (g, c, x, y, z, sx = 1, sy = 1, sz = 1) => paint(g.scale(sx, sy, sz), c).translate(x, y, z);
   const S = (r, n = 64) => new THREE.SphereGeometry(r, n, Math.ceil(n * 0.7));
   const arc = (r, t, len, turn) => new THREE.TorusGeometry(r, t, 16, 64, len).rotateZ(turn);
@@ -309,7 +309,12 @@ export function build(ctx) {
     paint(new THREE.TorusGeometry(0.215, 0.032, 20, 96).rotateX(Math.PI / 2), 0xd8281e).translate(0, 0.52, 0.01), ball(0.055, GOLD, 0, 0.485, 0.235, 20), box(0.07, 0.01, 0.02, 0x7a4a1c, 0, 0.462, 0.28, 0.1),
     // the gold coin it holds, with its lines of writing, and the paw that holds it
     at(S(0.13, 32), GOLD, 0.02, 0.32, 0.27, 0.78, 1.15, 0.28), paint(new THREE.TorusGeometry(0.118, 0.009, 8, 40).scale(0.78, 1.15, 1), 0xb9741e).translate(0.02, 0.32, 0.292),
-    ...[[0, 0.055, 0.07, 0.014], [0, 0.02, 0.09, 0.014], [0, -0.02, 0.07, 0.014], [0, -0.06, 0.09, 0.014], [0, 0, 0.014, 0.15]].map(([x, y, w, h]) => box(w, h, 0.012, 0x8a4f16, 0.02 + x, 0.32 + y - h / 2, 0.302, 0.1)),
+    // 千万両, "ten million gold coins", what these coins say: brush strokes as [x0, y0, x1, y1] in a square per character
+    ...[[[0.72, 0.92, 0.3, 0.8], [0.08, 0.56, 0.92, 0.56], [0.5, 0.86, 0.5, 0.04]],
+      [[0.06, 0.86, 0.94, 0.86], [0.38, 0.86, 0.34, 0.45], [0.34, 0.45, 0.1, 0.06], [0.37, 0.58, 0.82, 0.58], [0.82, 0.58, 0.74, 0.1], [0.74, 0.1, 0.56, 0.16]],
+      [[0.06, 0.9, 0.94, 0.9], [0.14, 0.66, 0.86, 0.66], [0.14, 0.66, 0.14, 0.04], [0.86, 0.66, 0.86, 0.04], [0.5, 0.9, 0.5, 0.26], [0.32, 0.48, 0.32, 0.26], [0.68, 0.48, 0.68, 0.26], [0.32, 0.26, 0.68, 0.26]]]
+      .flatMap((g, i) => g.map(([a, b, c, d]) => { const w = 0.078, h = 0.066, X = (a + c) / 2 - 0.5, Y = (b + d) / 2 - 0.5, dx = (c - a) * w, dy = (d - b) * h;
+        return box(Math.hypot(dx, dy) + 0.007, 0.0085, 0.012, 0x7a3f10, 0, -0.00425, 0, 0.1).rotateZ(Math.atan2(dy, dx)).translate(0.02 + X * w, 0.32 + (1 - i) * 0.073 + Y * h, 0.304); })),
     paint(new THREE.CapsuleGeometry(0.062, 0.16, 6, 16), CAT).rotateZ(-0.9).translate(0.19, 0.4, 0.17), ball(0.07, CAT, 0.115, 0.34, 0.26, 20),
   ];
   const catArm = [paint(new THREE.CapsuleGeometry(0.068, 0.3, 8, 18), CAT).translate(0, 0.18, 0), at(S(0.092, 22), CAT, 0, 0.4, 0.025, 1, 1, 1), at(S(0.045, 40), PINK, 0, 0.385, 0.106, 1.1, 0.85, 0.5),
@@ -353,8 +358,9 @@ export function build(ctx) {
     lucky.add(new THREE.Mesh(ctx.mergeGeometries([[0.52, 0.56, GOLD], [0.44, 0.52, 0xc8281e], [0, 0.44, 0xffd98a]].map(([a, b, c]) => paint(new THREE.RingGeometry(a, b, 128, 2), c).translate(0, 0.56, -0.41))), catM));
     const stand = new THREE.Mesh(ctx.mergeGeometries([box(1.1, 0.4, 0.9, INK, 0, 0, 0, 0.2), box(1.0, 0.6, 0.84, 0xc8281e, 0, 0.4, 0, 0.2)]), catM);
     scene.add(stand);
-    fitCat = (width) => {
-      const s = 0.9 * Math.min(1, Math.max(0.003, width(far))), y = 1.655 - 0.6 * s;
+    // Within about 20 m of it, it's 90 cm in every lens: next to you, only the rays change.
+    fitCat = (width, d) => {
+      const near = THREE.MathUtils.smoothstep(d, 15, 45), s = 0.9 * Math.pow(Math.min(1, Math.max(0.003, width(far))), near), y = 1.655 - 0.6 * s;
       lucky.scale.setScalar(s); lucky.position.y = y; stand.position.set(0, 1, cz); stand.scale.set(s, y - 1, s);
     };
     solid(-0.45, 0.45, 1, 2.1, cz - 0.4, cz + 0.4);
@@ -450,7 +456,7 @@ export function build(ctx) {
   scene.add(fall);
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), one3 = V(1, 1, 1), at3 = V(0, 0, 0), wrap = (v, c, w) => c + ((v - c) % w + 1.5 * w) % w - w / 2;
   return (pos, width) => {
-    fitCat(width);
+    fitCat(width, Math.hypot(pos.x, pos.z - (END + 4.1)));
     const t = performance.now() / 1000;
     for (const { a, off } of arms) a.rotation.x = 0.28 + 0.42 * Math.sin(t * 3.4 + off);
     seeds.forEach(([x, y, z, r, v], i) => {
