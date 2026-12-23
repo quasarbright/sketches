@@ -749,7 +749,15 @@ test("turns are always shown two digits wide and roll over at 100, and so do the
 const go = (s) => s.split(" "), lockers = LEVELS.filter((l) => l.map.includes("J")), borrow = LEVELS.find((l) => l.id === "borrow");
 const ends = (map, tapes) => { const L = parseLevel(map), { g, events } = play(L, tapes); return { L, g, last: events.at(-1) }; };
 test("locker: in its level the past self takes what the older one put there", () => {
-  for (const lv of lockers) { const { g } = ends(lv.map, lv.solution); assert.ok(g.solved, lv.name); assert.deepEqual(g.solved.sim.opens.map((o) => [o.k, o.by, o.owed]), [[0, 1, false]], lv.name); }
+  for (const lv of lockers) { const { g } = ends(lv.map, lv.solution); assert.ok(g.solved, lv.name); assert.deepEqual(g.solved.sim.opens.map((o) => [o.k, o.by, o.owed]), [[0, lv.solution.length - 1, false]], lv.name); }
+});
+test("locker: with a portal still to go, your past self keeps what it took; on your last life, an unpaid locker is empty", () => {
+  const lv = LEVELS.find((l) => l.id === "all-hands-locker"), L = parseLevel(lv.map), [first, second] = lv.solution;
+  let g = newGame(L); const go = (as) => { for (const a of as) g = press(L, g, a).game; return liveSim(L, g).frames.at(-1); }, at = first.indexOf("right") + 1;
+  go(first); assert.equal(g.live, 1); assert.equal(g.arrivals[0].batts, FOREVER);
+  assert.equal(go(second.slice(0, at)).copies[0].batts, FOREVER);
+  go(second.slice(at)); assert.equal(g.live, 2); assert.equal(g.arrivals[1].batts, FOREVER);
+  assert.equal(go(Array(at).fill("wait")).copies[0].batts, 0);
 });
 test("locker: walking out alone is a paradox, and in it the locker is empty", () => {
   const { g, last } = ends(borrow.map, [go("right right right right right right right right right down left down down")]);

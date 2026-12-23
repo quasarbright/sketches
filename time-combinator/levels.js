@@ -773,25 +773,26 @@ export const LEVELS = [
     ],
   },
   {
-    id: "all-hands-3",
+    id: "all-hands-locker",
     chapter: "Paradoxes",
     name: "All Hands",
     map: `
 ###########
-#P.S....sP#
-##.####t#.#
-#<<DEFG##.#
-#.#######.#
-#b>>.r....#
-###########
-@ ∞`,
-    // Most Hands with a third door. The first of you still jams the belt, but the new belt along the bottom is one way,
-    // so the battery can't go in the green socket until after that: the last of you waits between the doors for it.
-    // A complete search found no way with two selves, and none with green powered before you're in the first door
+#P......tP#
+##v####s#.#
+##v######.#
+#<<DFEG##.#
+#..######.#
+#SJ>r.....#
+###########`,
+    // The Most Hands plan leaves the green door shut: the battery down here comes from a locker, and only the last of
+    // you can put it back. So you drop in, pay the locker, and climb back up past the first of you, who is the brake
+    // before ever opening it. That leaves two batteries for three doors: the middle one moves teal's to blue while you
+    // stand in the green door. A complete search (tools/search.cpp) found no way with two selves, or with anyone else paying
     solution: [
-      ["left", "down", "down", ...rep("wait", 15), "down", "down", ...rep("right", 3), "wait", "wait", "wait", "left", ...rep("right", 5), ...rep("up", 4)],
-      ["left", ...rep("wait", 16), "left", "right", ...rep("left", 7)],
-      ["wait", "wait", ...rep("right", 6), "down", "up", ...rep("left", 5), "down", "down", "right", "right", ...rep("wait", 5), "right", "right"],
+      [...rep("up", 2), ...rep("wait", 7), ...rep("down", 2), "right", "right", ...rep("wait", 8), "right", "left", ...rep("right", 5), ...rep("up", 5)],
+      ["left", "left", "right", "left", "down", ...rep("wait", 11), "up", "down", "up", "right", "wait", "left", "right", ...rep("left", 7)],
+      ["right", ...rep("down", 4), "up", "up", "right", ...rep("wait", 5), "right", ...rep("wait", 5), "right", "right"],
     ],
   },
 ];
