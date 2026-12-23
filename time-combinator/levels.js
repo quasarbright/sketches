@@ -60,37 +60,21 @@ export const LEVELS = [
     ],
   },
   {
-    id: "first",
+    id: "one-plate",
     chapter: "Echoes",
-    name: "Threshold",
+    name: "One Plate",
+    // the room of Stand-in and Two Plates, with one plate and one portal (Mike): your past self holds
+    // the plate long enough for you to walk out, then goes back into the portal
     map: `
-########
-#S...DG#
-#P#p####
-########`,
-    // before the portal: hold the plate, then walk back into the portal. After: you're back at t=0
-    // on the portal; walk through the door while your past self holds the plate
-    solution: [
-      ["right", "right", "down", "wait", "wait", "up", "left", "left", "down"],
-      ["up", "right", "right", "right", "right", "right"],
-    ],
-  },
-  {
-    id: "last-call",
-    chapter: "Echoes",
-    name: "Last Call",
-    map: `
-#######u##
-#S.p...F.#
-########.#
-#G..D...P#
 ##########
-@ 10`,
-    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
-    // you go for the door straight away, and your past self leaves the plate the moment you're through
+#S.p.....#
+#........#
+#P.......#
+####D#####
+####G#####`,
     solution: [
-      ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
-      [...rep("left", 7)],
+      ["right", "right", ...rep("wait", 4), "down", "down", "left", "left"],
+      [...rep("right", 3), "down", "down"],
     ],
   },
   {
@@ -130,20 +114,20 @@ export const LEVELS = [
     ],
   },
   {
-    id: "point-of-no-return",
-    chapter: "Helpers",
-    name: "Point of No Return",
+    id: "threshold",
+    chapter: "Echoes",
+    name: "Threshold",
     map: `
-##############
-#S..c....p.DG#
-####uF########
-#####P########
-@ 13`,
-    // the crate only goes right, and whoever pushes it is stuck behind it for good. Your past self
-    // shoves it onto the plate; you come out of the portal before it arrives and wait ahead of it
+############
+#.....S..DG#
+#P#####p####
+############`,
+    // the plate is by the door and the portal is down a long hallway, one tile wide. Your past self has
+    // to hold the plate until you've walked the whole hallway: leave any sooner and the two of you
+    // meet in the middle, and neither can get by
     solution: [
-      ["wait", ...rep("right", 7), "left", "left", "left", "down", "down"],
-      ["up", "up", ...rep("right", 5), "wait", "wait", "wait", "wait", "right", "right"],
+      ["right", "down", ...rep("wait", 7), "up", ...rep("left", 6), "down"],
+      ["up", ...rep("right", 9)],
     ],
   },
   {
@@ -162,6 +146,24 @@ export const LEVELS = [
     solution: [
       ["right", "right", ...rep("wait", 3), "right", "right", "right", "right", ...rep("wait", 3), "down", ...rep("left", 6), "down"],
       ["down", "wait", "right", "right", ...rep("wait", 3), "right", "right", "right", "right"],
+    ],
+  },
+  {
+    id: "last-call",
+    chapter: "Helpers",
+    name: "Last Call",
+    map: `
+#######u##
+#S.p...F.#
+########.#
+#G..D...P#
+##########
+@ 10`,
+    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
+    // you go for the door straight away, and your past self leaves the plate the moment you're through
+    solution: [
+      ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
+      [...rep("left", 7)],
     ],
   },
   {

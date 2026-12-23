@@ -1,6 +1,6 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991228";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1797991228";
-import { LEVELS } from "./levels.js?v=1797991228";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, DIRS } from "./engine.js?v=1797991479";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1797991479";
+import { LEVELS } from "./levels.js?v=1797991479";
 
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -518,8 +518,9 @@ function updateHint() {
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
 const SOLVED_HINT = `<b>Solved.</b>`;
-const startHint = () => "&nbsp;";
 const touch = () => document.body.classList.contains("touch");
+// a computer has no move buttons on screen, so the keys are named until your first move
+const startHint = () => touch() ? "&nbsp;" : "<kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd> to move, <kbd>Space</kbd> to wait a turn";
 const watchHint = () => `<b>Watching the loop.</b> ${touch() ? "Tap the board to stop." : "Press any key to stop."}`;
 function setHintText() {
   const h = $("hint");
