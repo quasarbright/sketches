@@ -1,9 +1,9 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798006143";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798006143";
-import { LEVELS } from "./levels.js?v=1798006143";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798006143";
-import { room, tile, robot, usedPortal, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798006143";
-import { cables } from "./cables.js?v=1798006143";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798006615";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798006615";
+import { LEVELS } from "./levels.js?v=1798006615";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798006615";
+import { room, tile, robot, usedPortal, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798006615";
+import { cables } from "./cables.js?v=1798006615";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -181,7 +181,7 @@ function drawThumb(cv, L) {
     if (t !== "wall") drawTile(ctx, t, x * s, y * s, s, { col: L.color?.[i], n: 1, tlabel: "", left: 99, dir: L.belt?.[i], icon: true, power: Math.max(0, L.gateT?.[i] ?? 0), max: L.gateT?.[i] });
     if (L.keys[i]) drawTile(ctx, "key", x * s, y * s, s);
     if (L.batts[i]) drawTile(ctx, "battery", x * s, y * s, s, { power: L.batts[i] });
-    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true });
+    if (i === L.start) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x * s, y * s, s, { alpha: 1, fresh: true, tiny: true });
   }
   for (const i of L.crates || []) drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s);
 }
@@ -707,7 +707,7 @@ const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b 
 const chest = (c) => (CHEST === "turn" ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size;
-  robot(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.fresh ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
+  robot(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.fresh ? 0 : chest(c), roll: (px + py) / s, hue: hueOf(lifeOffset(c.k) + (c.local ?? 0)), face: c.face, live: o.live, tiny: o.tiny, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
 }
 
 // where the paradox on screen breaks
@@ -1111,7 +1111,9 @@ function buildTools() {
       // four arrows out from the middle
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
-    } else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    } else if (id === "start") robot(c, 3, 3.5, 42, { hue: hueOf(0), face: "down", keys: 0, batts: 0, noShadow: true });
+    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: false, icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);
     const pick = () => pickTool(id);
     // a click picks it as the brush; dragging it onto the board places one and keeps the brush you had
