@@ -38,7 +38,7 @@ export function through(cells) {
 // ---------- the machine ----------
 // Marbles: { path, s, v, drive (the speed boosted track keeps it at), hole (where on its path it sits still, or null) }
 // Wheels: { x, z, arms (4 or 2), a (angle), w (how fast it turns) }
-const INERTIA = 0.3, NOTCH = 0.14, HOLD = 5, GRIP = 11, DRAG = 0.4, CARRY = 1.6, PUSH = 9, H = 1 / 1200;
+const INERTIA = 0.3, NOTCH = 0.14, HOLD = 5, GRIP = 11, DRAG = 0.4, CARRY = 2.5, PUSH = 9, H = 1 / 1200;
 export class Machine {
   constructor({ wheels = [], marbles = [], holes = [] }) {
     this.wheels = wheels.map((w) => ({ arms: 4, a: REST, w: 0, ...w }));

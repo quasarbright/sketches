@@ -13,14 +13,17 @@ const kit = () => {
 };
 // the wheel in the middle, the lane that turns it on the right, and a marble waiting back left
 function release(arms) {
-  const { d, boost, at, plus } = kit();
+  const { d, boost, at, plus } = kit(), up = down(1, 4, -4);
   for (let z = 4; z > -4; z--) boost(1, z, N, S);
   at("drain", 1, -4, { ways: [S] });
   plus(0, 0, arms);
+  if (arms === 2) {   // two arms only reach the corners they're about to sweep: front left, for this lane
+    at("hole", -1, 1, { ways: [W, S] }); boost(-2, 1, E, W); boost(-3, 1, E); boost(-1, 2, S, N); boost(-1, 3, S, N); at("drain", -1, 4, { ways: [N] });
+    return { d, up, out: down(-1, 1, 4), wait: cells([-3, 1], [-2, 1], [-1, 1]) };
+  }
   at("hole", -1, -1, { ways: [N, W] }); boost(-1, -2, S, N); boost(-1, -3, S);
   boost(-2, -1, W, E); boost(-3, -1, S, E); for (const z of [0, 1, 2]) boost(-3, z, S, N); at("drain", -3, 3, { ways: [N] });
-  const up = down(1, 4, -4), out = [[-1, -1], [-2, -1], [-3, -1], ...down(-3, 0, 3)];
-  return { d, up, out, wait: cells([-1, -3], [-1, -2], [-1, -1]) };
+  return { d, up, out: [[-1, -1], [-2, -1], [-3, -1], ...down(-3, 0, 3)], wait: cells([-1, -3], [-1, -2], [-1, -1]) };
 }
 export const SCENES = {
   parts: { name: "Parts", title: "Track is a block with a groove", says: "Plain wood is track: a marble keeps its own direction. Green is boosted track: it drives marbles along the arrows.", yaw: -0.5, pitch: 0.82, make() {
@@ -49,7 +52,7 @@ export const SCENES = {
     const { d, up, out, wait } = release(4);
     return { d, machine: { wheels: [{ x: 0, z: 0 }], holes: [[-1, -1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }] } };
   } },
-  minus: { name: "Minus turnstile", title: "Two arms: every second marble gets a turn", says: "The first marble finds an arm in its way and turns the wheel. Now the lane is open, so the second rolls past.", yaw: -0.35, pitch: 0.95, long: 15, make() {
+  minus: { name: "Minus turnstile", title: "Two arms: one turn, then the way is open", says: "The first marble turns it and lets the waiting one go. That leaves no arm in the way, so the second marble rolls past.", yaw: -0.35, pitch: 0.95, long: 15, make() {
     const { d, up, out, wait } = release(2);
     return { d, machine: { wheels: [{ x: 0, z: 0, arms: 2 }], holes: [[-1, -1]], marbles: [{ path: wait, drive: 1, then: [cells(...out)] }, { path: cells(...up), drive: 1, start: 2.6 }, { path: cells(...up), drive: 1, start: 7.5 }] } };
   } },
