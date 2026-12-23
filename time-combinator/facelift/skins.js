@@ -91,7 +91,7 @@ const trim = (col, w = .06) => (c, x, y, o) => {
 // ================= 1. the test lab =================
 // the lab's colors, by day and (?dark) with the lights down
 export const DARK = new URLSearchParams(location.search).has("dark");
-const LAB = DARK ? {
+export const LAB = DARK ? {
   page: "#0f141d", ink: "#e8edf5", muted: "#a3b3c9", accent: "#a78bfa", scrim: "#0b0f17", cp: "#b794ff", goal: "#4ade80", danger: "#ff7a8c",
   floor: "#232c3b", floorAlt: "#1f2734", grid: "#2e394b", under: "#090c12", line: "#05080d", outer: "#2d384b", cap: "#4d5b74", edge: "#7f90ad",
   mortar: "#1b2331", bricks: ["#36435b", "#3f4d68", "#3a4862"], skirt: "#111824", shade: "rgba(0,0,0,.3)", bezel: "#a9b7cc",
@@ -305,8 +305,8 @@ const lab = {
       c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = o.col >= 0 ? S.main : LAB.beltSide; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = LAB.beltBed; c.fillRect(-.5, -.36, 1.003, .72);
       c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + ph; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, o.col >= 0 ? (run ? S.on : S.mid) : "#c5cfdb"); } c.restore(); return;
     }
-    if (type === "battery") { const y = .5 + Math.sin(t * 2.2) * .02; O(c, .5, .78, .32, .06, LAB.shadow); labBattery(c, .485, y, .7, o.power, o.max || o.power); return; }
-    if (type === "key") { O(c, .5, .86, .2, .05, LAB.shadow); key(c, .5, .47, 1); return; }
+    if (type === "battery") { const y = .5 + (o.bare ? 0 : Math.sin(t * 2.2) * .02); if (!o.bare) O(c, .5, .78, .32, .06, LAB.shadow); labBattery(c, .485, y, .7, o.power, o.max || o.power); return; }
+    if (type === "key") { if (!o.bare) O(c, .5, .86, .2, .05, LAB.shadow); key(c, .5, o.bare ? .5 : .47, 1); return; }
     if (type === "cell") { R(c, .08, .24, .84, .58, .1, "#1d2736"); R(c, .11, .27, .78, .52, .08, o.power ? S.main : "#46566c"); labBattery(c, .485, .53, .6, o.power, o.max, o.level); return; }
     if (type === "start") { c.setLineDash([.07, .06]); ring(c, .5, .5, .34, .32, .03, LAB.start); c.setLineDash([]); }
   },

@@ -48,6 +48,8 @@ const PAL = K ? K.sets : [
 // ---------- state ----------
 const $ = (id) => document.getElementById(id);
 const board = $("board"), bctx = board.getContext("2d");
+let view3 = null, up3 = null; // up3: what stands up this frame, while the 3D view is on
+if (["tilt", "iso"].includes(new URLSearchParams(location.search).get("view"))) import("./view3d.js").then((m) => { view3 = m.make(board); window.__view3 = view3; });
 const tl = $("timeline"), tctx = tl.getContext("2d");
 const S = {
   levelId: null, name: "", hintText: "", L: null, playable: false,
@@ -719,6 +721,11 @@ function drawWires(ctx, L, s, f) {
 
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
+  if (up3 && ctx === bctx) {
+    if (["door", "doortop", "crate", "goal", "plate"].includes(type)) return;
+    if (type === "battery" || type === "key") { up3.loose.push({ x: x / s, y: y / s, type, n: o.power, max: battCap(S.L) }); return; }
+    if (type === "portal" && o.who) { up3.robots.push({ k: "in" + o.who.k, x: x / s, y: y / s, face: "down", show: chest(o.who), hue: hueOf(aged(o.who)), dim: true }); o = { ...o, who: null }; }
+  }
   if (type === "floor" || type === "wall" || type === "doortop") return;
   if (type === "start" && o.icon) { drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, noAge: true }); return; }
   if (type === "portal" && o.who && through) { through(ctx, x, y, s, { hue: hueOf(aged(o.who)), face: "down", show: chest(o.who) }); return; }
@@ -1022,6 +1029,7 @@ function keyGlyph(ctx, cx, cy, u, angle = 0) {
 // what the screens on its chest and back say: how many turns it has lived, or with ?chest=t the level's turn
 const chest = (c) => (CHEST_T ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
 function drawCopy(ctx, c, px, py, s, o) {
+  if (up3 && ctx === bctx) { up3.robots.push({ k: c.k + (o.leaving ? "out" : ""), x: px / s, y: py / s, face: c.face, show: chest(c), hue: hueOf(aged(c)), live: o.live, alpha: o.alpha, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) }); return; }
   const Z = STAND.size; // the wheel touches the ground at STAND.at, and the rest of it rises from there
   self(ctx, px + s * (1 - Z) / 2, py + s * (STAND.at - STAND.foot * Z), s * Z, { show: o.noAge ? 0 : chest(c), roll: (px + py) / s, who: o.leaving ? undefined : c.k, hue: hueOf(aged(c)), face: c.face, live: o.live, rec: o.rec, alpha: o.alpha, age: o.noAge ? null : lifeOffset(c.k) + c.local, keys: c.keys, batts: c.batts, max: Math.max(battCap(S.L), c.batts || 0) });
   return;
@@ -1178,7 +1186,8 @@ function render() {
     const i = y * L.w + x;
     if (L.tiles[i] === "wall") continue;
   }
-  drawWorld(L, s);
+  up3 = view3 && !S.editing ? { loose: [], robots: [], tags: [], crates: [] } : null; view3?.show(!!up3);
+  if (up3) { if (worldKey !== "3d") { worldKey = "3d"; const w = $("world"); w.width = w.height = 1; document.body.style.background = K.page; } } else drawWorld(L, s);
   const light = (types) => {
     const moves = S.anim ? S.anim.moves : f?.copies.filter((c) => c.here).map((c) => ({ c, from: c.pos, to: c.pos }));
     const m = S.mode !== "paradox" && S.mode !== "solved" && !S.editing && moves?.find((m) => m.c.k === S.game.live && !m.leaving);
@@ -1192,7 +1201,7 @@ function render() {
     for (let j = ty - 3; j <= ty + 3; j++) for (let i = tx - 3; i <= tx + 3; i++) if (!shut(i, j) && (!types || types.includes(at(i, j)))) open.push([i, j]);
     if (open.length) headlight(ctx, s, x + .5, y + STAND.at, m.c.face, Math.min(2.1, n + (dy < 0 ? 1.1 : .75)), open, types ? null : solid);
   };
-  light();
+  if (!up3) light();
   // until the step lands, plates, sockets and hands are as they were
   const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;
   const onTile = new Set(g ? g.copies.filter((c) => c.here).map((c) => c.pos) : []);
@@ -1263,8 +1272,8 @@ function render() {
     }
     ctx.globalAlpha = 1;
   }
-  light(["belt", "door", "portal"]);
-  if (LOOK_ID === "lab") wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
+  if (!up3) light(["belt", "door", "portal"]);
+  if (LOOK_ID === "lab" && !up3) wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
   if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {
@@ -1283,9 +1292,9 @@ function render() {
   (f.crates || []).forEach((pos, ci) => {
     const from = S.anim?.crates?.[ci]?.from ?? pos, to = S.anim?.crates?.[ci]?.to ?? pos;
     const x = from % L.w + (to % L.w - from % L.w) * crateK, y = Math.floor(from / L.w) + (Math.floor(to / L.w) - Math.floor(from / L.w)) * crateK;
-    stands.push([y + .95, () => drawTile(ctx, "crate", x * s, y * s, s)]);
+    if (up3) up3.crates.push([x, y]); else stands.push([y + .95, () => drawTile(ctx, "crate", x * s, y * s, s)]);
   });
-  if (doorTop) L.tiles.forEach((t, i) => { if (t === "door" && f.open?.[Math.max(0, L.color?.[i] ?? 0)]) { const x = i % L.w, y = Math.floor(i / L.w); stands.push([y + .15, () => doorTop(ctx, x * s, y * s, s, { col: L.color?.[i], open: true })]); } });
+  if (doorTop && !up3) L.tiles.forEach((t, i) => { if (t === "door" && f.open?.[Math.max(0, L.color?.[i] ?? 0)]) { const x = i % L.w, y = Math.floor(i / L.w); stands.push([y + .15, () => doorTop(ctx, x * s, y * s, s, { col: L.color?.[i], open: true })]); } });
   stands.sort((a, b) => a[0] - b[0]);
   const upTo = (y) => { while (stands.length && stands[0][0] <= y) stands.shift()[1](); };
   S.drawn = []; // what was drawn this frame (where each copy is), so a test can compare live play and replay
@@ -1308,7 +1317,7 @@ function render() {
   }
   upTo(Infinity);
   for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
-  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
+  for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
@@ -1342,6 +1351,7 @@ function render() {
     }
   }
   if (S.mode === "paradox") drawBreak(ctx, L, s, f, turn);
+  if (up3) view3.draw({ L, wires: wiresOf(L), ...up3, pressed: (i) => onTile.has(i) || crateOn.has(i), lift: (i) => lifts.v[i]?.k ?? 0, clock: Math.round(watch.shown), back: $("clock").classList.contains("back") });
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
     const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool), idle = !id && (S.sel || S.marq);
@@ -1954,3 +1964,5 @@ else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
 window.__tc = { levelForChat, S, act, LEVELS, loadLevel, playLevel, showScreen };
+
+{ const lv = LEVELS.find((l) => l.id === new URLSearchParams(location.search).get("level")); if (lv) playLevel(lv); }
