@@ -1032,16 +1032,6 @@ function render() {
       // it runs under what's set in the floor, except where its own robot is standing
       if (pts.length > 1) lines.push(() => future(ctx, s, pts, set.filter((q) => q[1] * L.w + q[0] !== c.pos), (age) => colorAt(0, age), f.copies.filter((q) => q !== c && q.here).map(whereNow), K.future.off));
     }
-    // knocked off course: a dashed outline where it was last time
-    if (d.expected) for (const c of f.copies) {
-      if (c.k >= S.game.live) continue;
-      const ef = d.expected.frames[Math.min(turn, d.expected.frames.length - 1)]?.copies[c.k];
-      if (!ef || !ef.here || (c.here && ef.pos === c.pos)) continue;
-      const x = ef.pos % L.w, y = Math.floor(ef.pos / L.w);
-      ctx.strokeStyle = C.danger; ctx.globalAlpha = .8; ctx.lineWidth = Math.max(1, s * .04);
-      ctx.setLineDash([s * .08, s * .06]); rr(ctx, x * s + s * .14, y * s + s * .14, s * .72, s * .72, s * .2); ctx.stroke();
-      ctx.setLineDash([]); ctx.globalAlpha = 1;
-    }
   }
   wallClock(ctx, L, s, turn); // it cuts straight to the turn, back to t=0 too (Mike)
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
@@ -1118,7 +1108,6 @@ function render() {
     else if (m.out) intoPortal(ctx, fx * s, fy * s, s, x - fx, y - fy, { ...looks(c, x * s, y * s, s, age), live });
     else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;
-    if (c.nudged) { ctx.strokeStyle = C.nudge; ctx.lineWidth = Math.max(1.5, s * .05); ctx.globalAlpha = .9 * (S.anim ? ease : 1); rr(ctx, x * s + s * .06, y * s + s * .06, s * .88, s * .88, s * .24); ctx.stroke(); ctx.globalAlpha = 1; }
   }
   upTo(Infinity);
   if (!coming) exitDoorsOver();
@@ -1218,7 +1207,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
     for (const d of all[c.k].waits) {
       const to = Math.min(d.to, upTo); if (d.t > to) continue;
       for (let t = d.t; t <= to; t += every) {
-        const x = X(t - .5); if (list.some((q, i) => Math.abs(xs[i] - x) < (z * markWidth(q.kind) + zw) / 2)) continue;
+        const x = Math.min(X(t - .5), X(t) - zw / 2 - 1.5); if (list.some((q, i) => Math.abs(xs[i] - x) < (z * markWidth(q.kind) + zw) / 2)) continue;
         ctx.globalAlpha = lit({ t }); mark(ctx, x - zw / 2, up - zw / 2, zw, "wait");
       }
       signs.push({ x0: X(d.t - 1), x1: X(to), y0: laneTop + c.k * rowH, y1: laneTop + (c.k + 1) * rowH, text: deedText(d, upTo) });
@@ -1847,6 +1836,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
   b.addEventListener("pointerdown", (e) => {
     if (e.button !== 0) return;
     e.preventDefault(); letUp(); finger = e.pointerId; act(a);
+    if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); // a touch holds on to its button; let it slide off
     const again = () => { if (!S.anim?.trip) act(a); held = setTimeout(again, HOLD_MS); };
     held = setTimeout(again, HOLD_DELAY);
   });

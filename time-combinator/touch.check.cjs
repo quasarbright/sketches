@@ -16,6 +16,7 @@ const { chromium } = require("playwright");
   say("eight quick taps wait eight turns", await waits() === 8, await waits()); await p.waitForTimeout(700); say("and it isn't stuck down", await waits() === 8);
   say("no text selected, and it can't be", await p.evaluate(() => getSelection().toString() === "" && [...document.querySelectorAll("#bar .btn, #bar .btn *")].every((e) => getComputedStyle(e).userSelect === "none")));
   await touch("touchStart", [W]); await p.waitForTimeout(900); const held = await waits(); say("holding keeps waiting", held > 9, held);
+  await touch("touchMove", [{ ...W, x: W.x - 160, y: W.y - 260 }]); await p.waitForTimeout(60); const slid = await waits(); await p.waitForTimeout(700); say("sliding off the button lets go", await waits() === slid, slid);
   for (const how of ["contextmenu", "blur", "touchcancel"]) {
     // the finger's end never arrives as a pointerup, only this does
     await fresh(); await p.evaluate(() => { const w = document.querySelector("[data-act=wait]"); w.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 77, button: 0, bubbles: true, cancelable: true })); });
