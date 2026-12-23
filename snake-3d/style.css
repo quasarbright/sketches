@@ -27,8 +27,7 @@ body { font-family: var(--font-ui); color: var(--text); touch-action: none; over
 .k-btn.is-green { background: var(--accent); color: var(--on-accent); --lip: #23864f; }
 .k-btn.is-green:hover { background: #78eaab; }
 .k-btn.is-big { font-size: 1.35rem; padding: 14px 54px; border-radius: 20px; }
-a.k-btn { text-decoration: none; }
-#menu.is-paused .k-watch { display: none; }  /* it would end your game */
+#menu.is-paused #watchBtn { display: none; }  /* it would end your game */
 .k-btn.is-round { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
 
 /* ---------- while you play ---------- */
@@ -65,6 +64,7 @@ body:not(.is-playing) :is(.k-cross, .k-pause) { display: none; }
 @media (max-aspect-ratio: 5/4) {
   #menu:not(.is-paused) { place-items: stretch center; padding: max(22px, env(safe-area-inset-top)) 16px 44px; }
   #menu:not(.is-paused) .k-menu { justify-content: space-between; }
+  #menu:not(.is-paused) .k-buttons { flex-direction: row; align-items: stretch; gap: 12px; }
 }
 .k-title { margin: 0; font: 400 clamp(2.4rem, 9vw, 4.4rem)/1 var(--font-display); color: var(--accent); transform: rotate(-3deg); text-shadow: 0 4px 0 #23864f, 0 10px 26px rgba(0,0,0,.6); }
 .k-hint { margin: 0; text-wrap: balance; font: 600 1rem/1.5 var(--font-ui); background: var(--panel); padding: 8px 18px; border-radius: 20px; }
