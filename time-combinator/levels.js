@@ -546,6 +546,65 @@ export const LEVELS = [
     ],
   },
   {
+    id: "load-limit",
+    chapter: "Cracks",
+    name: "Load Limit",
+    map: `
+##########
+#S..x..q.#
+#...#....#
+#p..D....#
+#...#....#
+#P..x....#
+######E###
+######G###`,
+    // your past self needs both crumbling floors, one there and one back, so you have to go through the teal door, and that
+    // means they hold the teal plate for you first
+    solution: [
+      "up up up down down up up right right right right right right down down down down left left left left left left".split(" "),
+      "up up right right right right up down down down down right down down".split(" "),
+    ],
+  },
+  {
+    id: "leap-of-faith",
+    chapter: "Cracks",
+    name: "Leap of Faith",
+    map: `
+########
+#S..x.q#
+#...#..#
+#p..D..#
+#P..#..#
+##E#####
+##G#####`,
+    // there's one crumbling floor, and your past self has to come back over it, so they can't go in that way: they walk into
+    // the shut door, which you hold open for them later
+    solution: [
+      "down right down right right right right up up wait wait wait left left left left left down down down".split(" "),
+      "up wait wait wait wait wait wait wait wait right down down down".split(" "),
+    ],
+  },
+  {
+    id: "burned-bridges",
+    chapter: "Cracks",
+    name: "Burned Bridges",
+    map: `
+########
+####DG##
+#..b.###
+#S#Pxxs#
+#....#x#
+###...s#
+########
+@ ∞`,
+    // both sockets need a battery at once. You can put yours in the lower one but not leave it there: the way out goes over
+    // the upper one, and it only holds one crossing, so your past self must stay off it
+    solution: [
+      "up right right left left down down right right down right right right left right left left up left up".split(" "),
+      "down up down right right right left right up up left left up up right".split(" "),
+    ],
+  },
+  {
     id: "twin-locks-battery",
     chapter: "Paradoxes",
     name: "Twin Locks",
