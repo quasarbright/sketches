@@ -1,6 +1,6 @@
 // Every sound is a small model of the thing that makes it: a knock is a click of contact, and then the
 // object ringing at its own few pitches, each dying away at its own rate. Wood dies away in a few
-// hundredths of a second, glass is high and thin, and a spring wobbles. They're worked out once each,
+// hundredths of a second, and a spring wobbles. They're worked out once each,
 // in a few versions, and every knock is played a little differently.
 // The page only makes sound after a click or key press, which browsers require anyway.
 import { marbleAt, struck } from "./motion.js";
@@ -8,35 +8,39 @@ import { SOLID } from "./engine.js";
 
 let ac = null, out = null, muted = localStorage.getItem("marble-computer:muted") === "1";
 export const isMuted = () => muted;
-export function setMuted(m) { muted = m; localStorage.setItem("marble-computer:muted", m ? "1" : "0"); if (m) rolling(0); }
+export function setMuted(m) { muted = m; localStorage.setItem("marble-computer:muted", m ? "1" : "0"); if (m) rolling({}); }
 function plug(ctx) {
   ac = ctx; out = ac.createGain(); out.gain.value = 0.9;
   // anything too loud is rounded off instead of cracking
   const top = ac.createWaveShaper(), n = 2049;
   top.curve = Float32Array.from({ length: n }, (_, i) => { const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x) * 3; return Math.sign(x) * (a < 0.5 ? a : 0.5 + 0.45 * Math.tanh((a - 0.5) / 0.45)); });
   const g = ac.createGain(); g.gain.value = 1 / 3; out.connect(g); g.connect(top); top.connect(ac.destination);
-  loop = null;
+  loops = {}; fetchLatches();
 }
 for (const ev of ["pointerdown", "keydown"]) window.addEventListener(ev, () => {
   if (!ac) plug(new AudioContext());
   if (ac.state === "suspended") ac.resume().catch(() => {});
 }, { capture: true, passive: true });
-document.addEventListener("visibilitychange", () => { if (document.hidden) rolling(0); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) rolling({}); });
 const ready = () => !muted && ac && (ac.state === "running" || ac instanceof OfflineAudioContext);
 
 // ---------- making them ----------
 const RATE = 44100;
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, about = (v, k) => v * (1 + (rnd() - 0.5) * 2 * k);
+// all of them equally loud, in their loudest twentieth of a second, so that LOUD below says how loud each is
+function level(b) {
+  const d = b.getChannelData(0), n = d.length, w = RATE / 20;
+  let most = 0;
+  for (let i = 0; i < n; i += w / 2) { let q = 0; for (let j = Math.floor(i); j < Math.min(n, i + w); j++) q += d[j] * d[j]; most = Math.max(most, q / w); }
+  const k = 0.1 / Math.sqrt(most); for (let i = 0; i < n; i++) d[i] *= k;
+  return b;
+}
 function buffer(sec, at) {
   const n = Math.ceil(sec * RATE), b = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = b.getChannelData(0);
   at(d, n);
   for (let i = 0, f = Math.min(n, 400); i < f; i++) d[n - 1 - i] *= i / f;
-  // all of them equally loud, in their loudest twentieth of a second, so that LOUD below says how loud each is
-  let most = 0; const w = RATE / 20;
-  for (let i = 0; i < n; i += w / 2) { let q = 0; for (let j = Math.floor(i); j < Math.min(n, i + w); j++) q += d[j] * d[j]; most = Math.max(most, q / w); }
-  const k = 0.1 / Math.sqrt(most); for (let i = 0; i < n; i++) d[i] *= k;
-  return b;
+  return level(b);
 }
 // add a knock at `t` seconds: `modes` are [pitch, how loud, seconds to die away], `click` is how loud the
 // contact is, and `soft` how many seconds it lasts, which takes the top off
@@ -49,24 +53,27 @@ function strike(d, t, modes, click = 0.3, soft = 0.0006, bend = 0) {
   let low = 0; const k = 1 - Math.exp(-1 / (soft * RATE));
   for (let i = 0, n = Math.min(d.length - s, soft * 12 * RATE); i < n; i++) { low += (rnd() * 2 - 1 - low) * k; d[s + i] += click * low * Math.exp(-i / RATE / (soft * 2.5)) * 2; }
 }
-const WOOD = [[410, 0.5, 0.022], [930, 0.42, 0.016], [1720, 0.24, 0.01], [2900, 0.1, 0.006]], GLASS = [[4350, 0.4, 0.016], [6900, 0.25, 0.01], [9800, 0.12, 0.006]];
 const pitch = (modes, k, vol = 1, die = 1) => modes.map(([f, a, t]) => [f * k, a * vol, t * die]);
 const MAKE = {
-  knock: [0.2, (d) => strike(d, 0, [...WOOD, ...pitch(GLASS, 1, 0.3)], 0.4, 0.0005)],                   // a marble dropping onto wood
-  joint: [0.07, (d) => strike(d, 0, [...pitch(WOOD, 1.7, 0.6, 0.6), ...pitch(GLASS, 0.9, 0.12)], 0.2, 0.0004)],   // rolling over the gap between two pieces
-  floor: [0.25, (d) => strike(d, 0, [[150, 0.7, 0.035], [310, 0.35, 0.022], [720, 0.12, 0.01]], 0.5, 0.0014)],    // dropping onto the mat
-  clack: [0.12, (d) => strike(d, 0, GLASS, 0.18, 0.0002)],                                              // glass on glass
-  lever: [0.25, (d) => strike(d, 0, [[270, 0.6, 0.03], [640, 0.5, 0.022], [1180, 0.25, 0.013]], 0.6, 0.0009)],    // a wooden flap slapping over
-  gate: [0.2, (d) => strike(d, 0, [[560, 0.55, 0.04], [1390, 0.3, 0.02]], 0.25, 0.0008)],               // the V rocking onto its other arm
-  plate: [0.25, (d) => strike(d, 0, [[1850, 0.3, 0.04], [3120, 0.22, 0.03], [4700, 0.12, 0.018]], 0.25, 0.0004)], // a small metal plate
-  stopper: [0.15, (d) => strike(d, 0, [[1050, 0.4, 0.012], [2350, 0.3, 0.009]], 0.35, 0.0005)],         // a peg dropping
+  knock: [0.2, (d) => strike(d, 0, [[290, 0.6, 0.02], [520, 0.5, 0.015], [910, 0.3, 0.01], [1480, 0.12, 0.006]], 0.5, 0.001)],   // a marble dropping onto wood
+joint: [0.12, (d) => strike(d, 0, [[340, 0.6, 0.017], [610, 0.5, 0.013], [1080, 0.26, 0.008], [1750, 0.08, 0.005]], 0.16, 0.0013)],   // rolling over the gap between two pieces of wood
+  // dropping onto the floor: a rubber mat, a woven rug, or stone
+  mat: [0.25, (d) => strike(d, 0, [[130, 0.7, 0.03], [270, 0.35, 0.018], [560, 0.1, 0.008]], 0.55, 0.0019)],
+  rug: [0.25, (d) => strike(d, 0, [[95, 0.7, 0.032], [190, 0.3, 0.018], [350, 0.06, 0.008]], 0.6, 0.0042)],
+  stone: [0.2, (d) => strike(d, 0, [[420, 0.3, 0.008], [1150, 0.42, 0.009], [1980, 0.3, 0.006], [2900, 0.1, 0.004]], 0.55, 0.0005)],
+  clack: [0.1, (d) => strike(d, 0, [[980, 0.35, 0.006], [1720, 0.4, 0.007], [2650, 0.16, 0.004]], 0.45, 0.0005)],   // two marbles, heard through the wood they sit on
+  // the lever and the gate are made like the switch: a small click as the catch lets go, then a clunk as it hits its stop
+  lever: [0.2, (d) => { strike(d, 0, [[1350, 0.22, 0.005], [2900, 0.14, 0.003]], 0.4, 0.0003); strike(d, 0.034, [[240, 0.36, 0.014], [610, 0.45, 0.011], [1500, 0.34, 0.007], [2500, 0.12, 0.004]], 0.75, 0.0006); strike(d, 0.056, [[540, 0.14, 0.008], [1250, 0.1, 0.005]], 0.2, 0.0005); }],
+  gate: [0.18, (d) => { strike(d, 0, [[1050, 0.26, 0.006], [2300, 0.16, 0.004]], 0.4, 0.0004); strike(d, 0.026, [[390, 0.32, 0.012], [860, 0.44, 0.01], [2050, 0.3, 0.006]], 0.6, 0.0005); }],
+  plate: [0.14, (d) => { strike(d, 0, [[620, 0.35, 0.01], [1180, 0.3, 0.008], [2100, 0.12, 0.005]], 0.5, 0.0007); strike(d, 0.03, [[760, 0.16, 0.008], [1500, 0.12, 0.005]], 0.22, 0.0006); }], // a sprung metal plate going down and back
+  stopper: [0.12, (d) => { strike(d, 0, [[720, 0.4, 0.009], [1650, 0.26, 0.006]], 0.55, 0.0005); strike(d, 0.02, [[420, 0.25, 0.01], [980, 0.16, 0.007]], 0.3, 0.0008); }],         // a peg pulled back
   bumper: [0.4, (d) => { strike(d, 0, [[118, 0.95, 0.045], [265, 0.5, 0.03], [610, 0.18, 0.014]], 0.55, 0.001, 0.35); spring(d, 0.012, 330, 0.07, 0.07); }],
   pad: [0.6, (d) => { strike(d, 0, [[210, 0.3, 0.03]], 0.3, 0.001); spring(d, 0, 176, 0.4, 0.13); }],
   switch: [0.12, (d) => { strike(d, 0, [[1500, 0.25, 0.006], [3300, 0.2, 0.004]], 0.35, 0.0003); strike(d, 0.016, [[950, 0.4, 0.01], [2600, 0.22, 0.006]], 0.5, 0.0004); }],
-  lamp: [0.25, (d) => strike(d, 0, [[3350, 0.2, 0.05], [5480, 0.1, 0.03]], 0.06, 0.0002)],               // a tink on the bulb
-  lift: [0.12, (d) => strike(d, 0, [[1240, 0.25, 0.012], [2170, 0.2, 0.01], [3900, 0.1, 0.006]], 0.3, 0.0005)],   // a tooth of the chain
+  lamp: [0.1, (d) => strike(d, 0, [[880, 0.3, 0.007], [1900, 0.22, 0.005], [3000, 0.08, 0.003]], 0.5, 0.0004)],               // the relay that turns it on
+  lift: [0.12, (d) => strike(d, 0, [[560, 0.35, 0.01], [1240, 0.28, 0.007], [2300, 0.1, 0.004]], 0.5, 0.0006)],   // a tooth of the chain
   drain: [0.6, (d) => { for (let i = 0, t = 0; i < 5; i++, t += 0.075 * 0.78 ** i) strike(d, t, pitch([[340, 0.6, 0.03], [720, 0.35, 0.02], [1500, 0.12, 0.01]], 1 - i * 0.05, 0.75 ** i), 0.2 * 0.7 ** i, 0.0008); }],   // rattling down a pipe
-  blocked: [0.3, (d) => { strike(d, 0, [[185, 0.6, 0.03], [420, 0.3, 0.018]], 0.4, 0.0018); strike(d, 0.09, [[175, 0.4, 0.03], [400, 0.2, 0.018]], 0.3, 0.0018); }],
+  blocked: [0.3, (d) => { strike(d, 0, [[185, 0.6, 0.024], [420, 0.3, 0.014]], 0.55, 0.0018); strike(d, 0.09, [[175, 0.4, 0.024], [400, 0.2, 0.014]], 0.4, 0.0018); }],
 };
 // a coil: overtones that aren't quite in line, all wobbling as it settles
 function spring(d, at, f, vol, die) {
@@ -74,12 +81,22 @@ function spring(d, at, f, vol, die) {
   for (let i = 0; i < d.length - s; i++) { const u = i / RATE, w = 1 + 0.09 * Math.sin(2 * Math.PI * 23 * u) * Math.exp(-u / die) + 0.25 * Math.exp(-u / 0.03); let v = 0; ph.forEach((_, k) => { ph[k] += (2 * Math.PI * f * (k + 1) * (1 + 0.013 * k * k) * w) / RATE; v += Math.sin(ph[k]) / (k + 1.4); }); d[s + i] += vol * v * 0.45 * Math.exp(-u / die) * Math.min(1, u / 0.002); }
 }
 const made = new Map();
+// The lever, gate and stopper can each be one of three recorded latches, or the one made here.
+export const LATCHES = { "latch-1": "Mag Click", "latch-2": "Two-Part Latch", "latch-3": "Metal Snap", made: "Click and Clunk" };
+const picks = { lever: "latch-3", gate: "latch-2", stopper: "latch-1" }, latches = {};
+for (const k in picks) { const v = localStorage.getItem("marble-computer:latch-" + k); if (Object.hasOwn(LATCHES, v)) picks[k] = v; }
+export const latchOf = (kind) => picks[kind];
+export function setLatch(kind, v) { picks[kind] = v; localStorage.setItem("marble-computer:latch-" + kind, v); }
+const load = (file) => fetch(new URL("./sounds/" + file, import.meta.url)).then((r) => r.arrayBuffer()).then((a) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(a));
+let asked = null;
+const fetchLatches = () => (asked ??= Promise.all(["latch-1", "latch-2", "latch-3"].map((k) => load(k + ".wav").then((b) => { latches[k] = level(b); }, () => {}))));
 function sample(kind) {
+  if (latches[picks[kind]]) return latches[picks[kind]];
   if (!made.has(kind)) made.set(kind, Array.from({ length: 5 }, () => buffer(...MAKE[kind])));
   const all = made.get(kind); return all[Math.floor(Math.random() * all.length)];
 }
 // in decibels
-const LOUD = { knock: -20, joint: -31, floor: -21, clack: -29, lever: -22, gate: -24, plate: -30, stopper: -27, bumper: -18, pad: -21, switch: -23, lamp: -33, lift: -32, drain: -23, blocked: -26 };
+const LOUD = { knock: -20, joint: -31, mat: -21, rug: -23, stone: -24, clack: -29, lever: -22, gate: -24, plate: -30, stopper: -27, bumper: -18, pad: -21, switch: -23, lamp: -33, lift: -32, drain: -23, blocked: -26 };
 function play(kind, at = 0, vol = 1) {
   const s = ac.createBufferSource(), g = ac.createGain();
   s.buffer = sample(kind); s.playbackRate.value = 0.94 + Math.random() * 0.12;
@@ -88,65 +105,63 @@ function play(kind, at = 0, vol = 1) {
 }
 export function sound(kind, vol) { if (ready()) play(kind, 0, vol); }
 // for the soundboard: sound on, whatever the machine is set to, as soon as the browser lets it start
-export async function wake() { muted = false; if (!ac) plug(new AudioContext()); if (ac.state !== "running") await ac.resume(); }
+export async function wake() { muted = false; if (!ac) plug(new AudioContext()); if (ac.state !== "running") await ac.resume(); await fetchLatches(); }
 export const KINDS = Object.keys(LOUD);
 
 // ---------- rolling ----------
-// A rolling marble is a stream of tiny, uneven knocks. Each one rings what it rolls on, always at the
-// same few pitches, so going faster packs the knocks closer together and hits harder, and the wood
-// doesn't change its note. It plays all the time, and `rolling` sets how much of it there is.
-// Three to pick from until Mike has chosen: 1 is made here, 2 and 3 came from a sound model.
-export const ROLLS = 3;
-let loop = null, roll = Math.min(ROLLS, +localStorage.getItem("marble-computer:roll") || 1);
-export const rollNow = () => roll;
-export function setRoll(n) { roll = n; localStorage.setItem("marble-computer:roll", n); if (loop) { const l = loop; loop = null; l.g.gain.setTargetAtTime(0, ac.currentTime, 0.02); l.s.stop(ac.currentTime + 0.15); } }
-const RINGS = [[430, 6, 0.8], [790, 8, 0.8], [1240, 9, 0.72], [1880, 9, 0.6], [2680, 9, 0.62], [3550, 8, 0.6], [4700, 6, 0.3]];   // what a strip of hard wood rings at: pitch, how long, how loud
-// the end runs into the start
-const seam = (d, n, w) => { for (let i = 0; i < w; i++) { const u = i / w; d[i] = d[i] * Math.sqrt(u) + d[n - w + i] * Math.sqrt(1 - u); } };
-const even = (b) => { const d = b.getChannelData(0); let q = 0; for (const v of d) q += v * v; const k = 0.05 / Math.sqrt(q / d.length); for (let i = 0; i < d.length; i++) d[i] *= k; return b; };
-function knocks() {
-  const n = 7 * RATE, b = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = b.getChannelData(0);
-  let sway = 1, aim = 1;
-  for (let t = 0; t < n - 40;) {
-    if (rnd() < 0.02) aim = 0.55 + 0.9 * rnd();   // smoother and rougher bits of the wood
-    sway += (aim - sway) * 0.03;
-    const v = sway * (0.12 + 0.3 * rnd() + (rnd() < 0.09 ? 0.9 * rnd() : 0)) * (rnd() < 0.5 ? -1 : 1), w = 5 + Math.floor(rnd() * 6);
-    for (let i = 0; i < w; i++) d[t + i] += v * Math.sin((Math.PI * (i + 0.5)) / w) ** 2;
-    t += Math.ceil(-Math.log(1 - rnd() * 0.999) * (RATE / 210));
-  }
-  return even(b);
-}
-const rolls = {};
+// A steady bed of a marble rolling, with no bumps in it, that loops without a seam: made with a sound
+// model, then cut into short pieces and laid over each other in a random order. There's one for each
+// thing marbles roll on. Every marble has a copy of its own, started at a different place and a touch
+// faster or slower, so several sound like several.
+export const ROLLS = { wood: 0.36, metal: 0.2, mat: 0.34, rug: 0.4, stone: 0.26 };   // and how loud
+const COPIES = 6, SPARE = 0.1, OWN = [1, 1.05, 0.95, 1.09, 0.92, 1.025], rolls = {};
+let loops = {}, floor = "mat";
+export const setFloor = (f) => { floor = f; };
 function rollSound(k) {
   if (rolls[k]) return rolls[k] === "coming" ? null : rolls[k];
-  if (k === 1) return (rolls[1] = knocks());
   rolls[k] = "coming";
-  fetch(new URL(`./sounds/roll-${k}.mp3`, import.meta.url)).then((r) => r.arrayBuffer()).then((a) => new OfflineAudioContext(1, 1, RATE).decodeAudioData(a)).then((b) => {
-    const n = Math.floor(3.3 * RATE), c = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = c.getChannelData(0);
-    d.set(b.getChannelData(0).subarray(4000, 4000 + n)); seam(d, n, 9000); rolls[k] = even(c);
+  load(k + ".mp3").then((b) => {
+    const x = b.getChannelData(0), from = Math.floor(SPARE * 0.8 * RATE), over = Math.floor(0.05 * RATE), n = b.length - 2 * from - over;
+    const c = new AudioBuffer({ length: n, sampleRate: RATE, numberOfChannels: 1 }), d = c.getChannelData(0);
+    // the end runs into the start, and it's always equally loud
+    for (let i = 0; i < n; i++) { const u = i / over; d[i] = u < 1 ? x[from + i] * Math.sqrt(u) + x[from + n + i] * Math.sqrt(1 - u) : x[from + i]; }
+    let q = 0; for (const v of d) q += v * v; const lift = 0.05 / Math.sqrt(q / n); for (let i = 0; i < n; i++) d[i] *= lift;
+    rolls[k] = c;
   }).catch(() => { delete rolls[k]; });
   return null;
 }
-export function rolling(amount, pace = 1, at = 0) {
-  if (!ac || (!loop && (!amount || !ready()))) return;
-  if (!loop) {
-    const b = rollSound(roll); if (!b) return;
-    const s = ac.createBufferSource(), g = ac.createGain(), soft = ac.createBiquadFilter();
-    s.buffer = b; s.loop = true; if (roll > 1) s.loopEnd = b.duration - 9000 / RATE;
-    soft.type = "lowpass"; soft.Q.value = 0.3; g.gain.value = 0;
-    if (roll === 1) for (const [f, q, vol] of RINGS) { const r = ac.createBiquadFilter(), v = ac.createGain(); r.type = "bandpass"; r.frequency.value = f; r.Q.value = q; v.gain.value = vol * 3; s.connect(r); r.connect(v); v.connect(soft); }
-    else s.connect(soft);
-    soft.connect(g); g.connect(out); s.start();
-    loop = { s, soft, g };
-  }
-  const t = ac.currentTime + at, v = Math.min(3, pace);
-  loop.g.gain.setTargetAtTime(muted ? 0 : LEVEL[roll] * Math.min(1.6, amount) * (0.55 + 0.45 * Math.min(2, v)), t, 0.035);
-  loop.s.playbackRate.setTargetAtTime(roll === 1 ? 0.3 + 0.7 * v : 0.8 + 0.2 * v, t, 0.06);
-  loop.soft.frequency.setTargetAtTime(2200 + 3300 * v, t, 0.06);
+function start(k) {
+  const b = rollSound(k); if (!b) return null;
+  const first = Math.random();
+  return (loops[k] = OWN.map((own, i) => {
+    const s = ac.createBufferSource(), g = ac.createGain();
+    s.buffer = b; s.loop = true; g.gain.value = 0; s.connect(g); g.connect(out);
+    s.start(0, ((first + i / COPIES + Math.random() * 0.1) % 1) * b.duration);
+    return { s, g, own };
+  }));
 }
-const LEVEL = [0, 0.5, 0.5, 0.5];
-// how much is rolling in this beat
-export const rollers = (sim) => Math.sqrt(sim.marbles.filter((m) => m.seg.kind === "roll" && m.seg.to[1] <= m.seg.from[1]).length * 0.32 + sim.lawn.balls.reduce((n, b) => n + (b.y || b.fade ? 0 : 0.25 * Math.min(1, Math.hypot(b.vx, b.vz))), 0));
+// `many` is how many marbles are rolling on each thing, like { wood: 3, floor: 1 }, `pace` how fast (1 is
+// the usual speed), and `near` how close they are, up to 1
+export function rolling(many, pace = 1, near = 1, at = 0) {
+  if (!ac) return;
+  const n = { ...many }, v = Math.min(3, pace), t = ac.currentTime + at;
+  if (n.floor) n[floor] = (n[floor] ?? 0) + n.floor;
+  for (const k in ROLLS) {
+    const on = n[k] && !muted ? n[k] : 0, copies = loops[k] ?? (on && ready() ? start(k) : null); if (!copies) continue;
+    const loud = ROLLS[k] * near * (0.6 + 0.4 * Math.min(2, v));
+    copies.forEach(({ s, g, own }, i) => {
+      g.gain.setTargetAtTime(loud * Math.max(0, Math.min(1, on - i)), t, 0.05);
+      s.playbackRate.setTargetAtTime(own * (0.86 + 0.14 * v), t, 0.08);
+    });
+  }
+}
+// how many are rolling in this beat, and on what. The slow ones on the floor count for less than one.
+export function rollers(sim) {
+  const n = { wood: 0, metal: 0, floor: 0 };
+  for (const m of sim.marbles) if (m.seg.kind === "roll" && m.seg.to[1] <= m.seg.from[1]) n[sim.design.at(...m.seg.to)?.kind === "plate" ? "metal" : "wood"]++;
+  for (const b of sim.lawn.balls) if (!b.y && !b.fade) n.floor += 0.8 * Math.min(1, Math.hypot(b.vx, b.vz));
+  return n;
+}
 
 // ---------- notes ----------
 // A note is a wooden bar with a soft mallet: the bar's own tone, and the two above it that a real bar is
@@ -191,7 +206,7 @@ export function beatSounds(sim, seconds, from = 0) {
   // coming down onto the mat
   for (const b of sim.lawn.balls) for (let i = 1; i * 3 + 1 < b.path.length; i++) if (b.path[i * 3 + 1] <= 0 && b.path[i * 3 - 2] > 0) {
     const n = b.path.length / 3 - 1, v = (i > 1 ? b.path[i * 3 - 5] - b.path[i * 3 - 2] : b.path[i * 3 - 2]) * n;
-    if (v > 0.3) hit("floor", i / n, Math.min(1, 0.2 + v / 7));
+    if (v > 0.3) hit(floor, i / n, Math.min(1, 0.2 + v / 7));
   }
   if (sim.lawn.clacks || sim.hits) hit("clack", 0.4);
   for (const p of sim.passed) if (p && p.kind in MAKE && p.kind !== "lift") hit(p.kind, p.kind === "bumper" ? Math.max(0, sim.shoves.find((s) => !s.age)?.at ?? 0) : p.kind === "lever" ? 0.25 : 0);
@@ -202,9 +217,9 @@ export function beatSounds(sim, seconds, from = 0) {
 }
 // for clips: whatever `fn` plays, as samples
 export async function record(sec, fn) {
-  const was = [ac, out, loop], ctx = new OfflineAudioContext(1, sec * RATE, RATE);
+  const was = [ac, out, loops], ctx = new OfflineAudioContext(1, sec * RATE, RATE);
   plug(ctx); fn();
   const b = await ctx.startRendering();
-  [ac, out, loop] = was;
+  [ac, out, loops] = was;
   return b.getChannelData(0);
 }

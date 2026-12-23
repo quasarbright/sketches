@@ -501,9 +501,10 @@ vec3 spherePix(vec2 ndc, vec3 sph, mat3 rot) {
 // The sky's clouds take a lot of noise, far too much to work out again for every pixel of every frame.
 // They never move, so on the way into a place its sky is painted once onto the inside of a cube.
 // A lens that blows the sky up past what the cube holds still works it out pixel by pixel.
+const earthSky = {}; // (handed to earthUniforms below)
 const SKY_PX = matchMedia("(pointer: coarse)").matches || devicePixelRatio < 1.5 ? 1024 : 2048;
 const skyCube = new THREE.WebGLCubeRenderTarget(SKY_PX, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
-skyUniforms.skyCube = { value: skyCube.texture };
+skyUniforms.skyCube = earthSky.skyCube = { value: skyCube.texture };
 const makeSkyPainter = (glsl) => new THREE.ShaderMaterial({
   uniforms: { face: { value: 0 } }, depthTest: false, depthWrite: false,
   vertexShader: `varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
@@ -532,7 +533,12 @@ function bakeSky(w) {
   }
   renderer.setRenderTarget(null);
 }
-const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
+// the painted sky, for a place's own code to use too (the sea mirrors it)
+const PAINTED = /* glsl */`
+#define SKY_PAINTED
+uniform samplerCube skyCube;
+vec3 wPainted(vec3 d) { vec3 c = texture(skyCube, d, -0.5).rgb; return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }`;
+const skyMaterial = (glsl, live) => new THREE.ShaderMaterial({
   uniforms: skyUniforms, depthTest: true, depthWrite: false,
   vertexShader: /* glsl */`
     varying vec2 vNdc;
@@ -542,19 +548,18 @@ const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
     uniform mat3 skyRot;
     ${LENS_UNMIX}
     ${SPHERE_PIX}
+    ${live ? "" : PAINTED}
     ${glsl}
-    uniform samplerCube skyCube;
     varying vec2 vNdc;
-    vec3 sky(vec3 d) {
-      float px = length(fwidth(d)); // how much sky a pixel covers
-      vec3 c = texture(skyCube, d, -0.5).rgb;
-      if (px < 0.55 / ${SKY_PX.toFixed(1)}) return wSky(d);
-      c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+    // Two shaders, not an if: a graphics card may work out both sides of one, and the live sky costs
+    // more than everything else on screen together (40 ms a frame on an M3 Pro).
+    ${live ? "vec3 sky(vec3 d) { return wSky(d); }" : `vec3 sky(vec3 d) {
+      vec3 c = wPainted(d);
       #ifdef SKY_STARS
       c += wStars(d) * (1.0 - smoothstep(0.08, 0.2, c.r)); // too fine for the cube, and not in front of the moon or clouds
       #endif
       return c;
-    }
+    }`}
     void main() {
       vec3 c = wHaze(vec3(0.0, 0.0, -1.0));
       if (lensW.x >= 1.0) {
@@ -571,7 +576,8 @@ const makeSky = (glsl) => behind(new THREE.ShaderMaterial({
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
-}), 9);
+});
+const makeSky = (glsl) => { const m = behind(skyMaterial(glsl, false), 9); m.userData = { painted: m.material, live: skyMaterial(glsl, true) }; return m; };
 // drawn after everything solid, so only the pixels nothing else covers are painted
 const behind = (mat, order) => { const m = new THREE.Mesh(skyGeo, mat); m.renderOrder = order; return m; };
 // The earth is solid. Every lens sends its rays out from your eye (a point for a normal camera,
@@ -581,13 +587,14 @@ const behind = (mat, order) => { const m = new THREE.Mesh(skyGeo, mat); m.render
 // crosses the surface, the same rule as for every ray that starts above it, so the ground (paving,
 // track bed and all) runs on unbroken. A ray running level never crosses it: the ground's own cut.
 const earthUniforms = {
+  skyCube: earthSky.skyCube,
   earthG: { value: new THREE.Vector2(0, 0) },   // the lens at the eye plane, x and y
   earthDG: { value: new THREE.Vector2(0, 0) },  // and how fast it changes with depth there
   earthWorld: { value: new THREE.Matrix4() },
   lensW: lensUniforms.lensW, lensLL: lensUniforms.lensLL, lensFE: lensUniforms.lensFE,
   lensFar: lensUniforms.lensFar, lensHalf: lensUniforms.lensHalf,
 };
-const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
+const earthMaterial = (glsl) => new THREE.ShaderMaterial({
   uniforms: earthUniforms, depthTest: true, depthWrite: true,
   vertexShader: /* glsl */`
     varying vec2 vNdc;
@@ -597,6 +604,7 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
     uniform mat4 earthWorld;
     ${LENS_UNMIX}
     ${SPHERE_PIX}
+    ${PAINTED}
     ${glsl}
     varying vec2 vNdc;
     void main() {
@@ -631,7 +639,48 @@ const makeEarth = (glsl) => behind(new THREE.ShaderMaterial({
       #include <colorspace_fragment>
       gl_FragDepth = 0.0;
     }`,
-}), 10);
+});
+// When every ray starts above the ground it's only ever a backdrop, so it can leave depth alone, and
+// then the card paints it only where nothing stands in front. `part`: partway between kinds of lens.
+const backdropMaterial = (glsl, part) => new THREE.ShaderMaterial({
+  uniforms: earthUniforms, depthTest: true, depthWrite: false,
+  vertexShader: `varying vec2 vNdc; void main() { vNdc = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform mat4 earthWorld;
+    ${part ? LENS_UNMIX : "uniform vec3 lensW; uniform vec2 lensLL, lensFE;"}
+    ${SPHERE_PIX}
+    ${PAINTED}
+    ${glsl}
+    varying vec2 vNdc;
+    void main() {
+      ${part ? "vec3 sd = mat3(earthWorld) * unmix(vNdc);" : `vec3 sph = lensW.y >= 1.0 ? vec3(1.0, lensLL) : vec3(2.0, lensFE), sd = spherePix(vNdc, sph, mat3(earthWorld));
+      if (fishOut(vNdc, sph)) discard;`}
+      if (sd.y > -1e-4) discard;
+      vec3 eye = earthWorld[3].xyz;
+      vec2 q;
+      vec3 k = wBackdrop(eye, sd, q);
+      k = mix(k, wHaze(normalize(sd)), wHazeAmt(vec3(q.x, 0.0, q.y), eye));
+      gl_FragColor = vec4(k, 1.0);
+      #include <colorspace_fragment>
+    }`,
+});
+const makeEarth = (glsl) => { const m = behind(earthMaterial(glsl), 10); m.userData = { full: m.material, backdrop: backdropMaterial(glsl, false), part: backdropMaterial(glsl, true) }; return m; };
+// Which of these the lens on screen needs.
+function pickBackground() {
+  const { sky, earth } = world, half = lensUniforms.lensHalf.value, g = earthUniforms.earthG.value;
+  // The live sky is for zooming in by hand: when the picture is a good few of the cube's pixels tall,
+  // but blown up. Lenses like log look at a speck of sky, which the painted one covers.
+  const tall = 2 * Math.atan(Math.abs(half.y * skyUniforms.skyG.value.y)) * SKY_PX / (Math.PI / 2);
+  const blown = tall > 40 && tall < 0.5 * renderer.domElement.height;
+  sky.material = kindNow === 0 && !morph && blown ? sky.userData.live : sky.userData.painted;
+  // A lens whose rays all start above the ground never sees the inside of the earth.
+  const W = lensUniforms.lensW.value;
+  const m = camera.matrixWorld.elements, x = W.x * half.x * Math.abs(g.x), y = W.x * half.y * Math.abs(g.y);
+  const lowest = m[13] - Math.abs(m[1]) * x - Math.abs(m[5]) * y - Math.abs(m[9]) * NEAR;
+  const above = lowest > (world.look.water ? 0.45 : 0.03); // (the causeway stands 41 cm above the sea)
+  earth.visible = !(W.x >= 1 && above);
+  earth.material = !above ? earth.userData.full : W.y >= 1 || W.z >= 1 ? earth.userData.backdrop : earth.userData.part;
+}
 
 function updateSky() {
   skyUniforms.skyG.value.set(...farShown.map((f) => THREE.MathUtils.clamp(f * SKY_R / shownH, -1e7, 1e7)));
@@ -1798,6 +1847,7 @@ function frame(now) {
   updateSky();
   warmUp(); pickKinds(); nearFirst();
   renderInset(now);
+  pickBackground();
   const newShadows = placeSun();
   renderer.shadowMap.needsUpdate = newShadows; // for the main view; the side view reuses it
   // the f(z) lenses only see what's in front of you
@@ -1856,6 +1906,9 @@ async function prepare(w, kinds) {
     for (const m of meshesOf(w)) useKind(m, kind);
     await renderer.compileAsync(w.group, camera, scene);
     (w.done ??= []).push(kind);
+    if (kind !== kinds.at(-1)) continue;
+    // the sky's and the earth's other shaders
+    for (const o of [w.sky, w.earth]) for (const m of Object.values(o.userData)) if (kinds.length > 1) { o.material = m; await renderer.compileAsync(o, camera, scene); }
   }
 }
 // Some cards only finish preparing a shader the first time it draws, which showed as a hitch at the
@@ -1865,18 +1918,28 @@ function warmUp() {
   if (!world.shownOnce) {
     world.shownOnce = true;
     const w = world, rest = ["PV_LINE", "PV_PLAIN", ""].filter((k) => !w.done.includes(k));
-    w.warm = [];
+    w.warm = 0;
     setTimeout(() => prepare(w, rest), 300);
     return;
   }
-  const kind = world.done.length === 3 && ["PV_PLAIN", "", "PV_LINE"].find((k) => !world.warm.includes(k));
-  if (typeof kind !== "string") return;
-  world.warm.push(kind);
-  for (const m of meshesOf(world)) useKind(m, kind);
+  // a few blocks a frame, so the drawing ahead doesn't cause a hitch of its own
+  const kinds = ["PV_PLAIN", "", "PV_LINE"], step = world.warm, turn = step % WARM_FRAMES, n = Math.floor(step / WARM_FRAMES);
+  if (world.done.length < 3 || n >= kinds.length) return;
+  world.warm++;
+  const all = meshesOf(world), was = all.map((m) => m.visible), { sky, earth } = world;
+  all.forEach((m, i) => { m.visible = i % WARM_FRAMES === turn; if (m.visible) useKind(m, kinds[n]); });
+  // the sky's and the earth's shaders, each on a frame of its own
+  for (const [o, at] of [[sky, 0], [earth, 1]]) {
+    const each = Object.values(o.userData);
+    o.visible = turn === at; o.material = each[n % each.length];
+  }
   renderer.setScissorTest(true); renderer.setScissor(0, 0, 1, 1);
   renderer.render(scene, camera);
   renderer.setScissorTest(false);
+  all.forEach((m, i) => { m.visible = was[i]; });
+  sky.visible = earth.visible = true;
 }
+const WARM_FRAMES = 12;
 function enter(w) {
   if (world) scene.remove(world.group);
   world = w;

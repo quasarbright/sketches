@@ -67,6 +67,9 @@ vec3 wHaze(vec3 d) {
   return ${hex(0xe9efe4)};
 #endif
   if (d.y > 0.0) return ${hex(0xe9efe4)};
+#ifdef SKY_PAINTED
+  return wPainted(d);
+#endif
   return wUp(vec3(d.x, -d.y, d.z)) * mix(vec3(1.0), vec3(0.72, 0.9, 0.94), smoothstep(0.0, 0.25, -d.y));
 }
 float wHazeAmt(vec3 p, vec3 eye) { float r = length(p.xz - eye.xz); return max(0.9 * (1.0 - exp(-r / 1500.0)), smoothstep(1800.0, 3600.0, r)); }

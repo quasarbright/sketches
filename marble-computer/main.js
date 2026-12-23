@@ -5,7 +5,7 @@ import * as E from "./edit.js";
 import { World, Rig, FLOOR, anchor } from "./world.js";
 import { PARTS, ALL_PARTS, PART } from "./parts.js";
 import { Wheel } from "./wheel.js";
-import { beatSounds, sound, ring, rolling, rollers, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
+import { beatSounds, sound, ring, rolling, rollers, setFloor, record, NAMES, noteName, isMuted, setMuted } from "./sound.js";
 import { ROOMS } from "./rooms.js";
 import { ABOUT, startDiagrams, stopDiagrams } from "./about.js";
 
@@ -125,7 +125,7 @@ const home = () => Object.assign(rig, doc === "adder" || doc === "multiplier" ? 
 // It starts low enough and far enough back that the first look shows where the machine is.
 const start = () => { home(); fit(); if (doc === "gym") return; Object.assign(rig, { pitch: Math.min(world.room.look.pitch ?? 1, design.bounds() ? 0.42 : 0.34), dist: rig.dist * (world.room.look.back ?? 1.3) }); };
 let place = [new URLSearchParams(location.search).get("room"), store.get("room")].find((r) => r && Object.hasOwn(ROOMS, r)) ?? "workshop";
-function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); glideTo(start); dirty = true; showRooms(); }
+function setRoom(r) { if (r === place) return; place = r; store.set("room", r); world.setRoom(r); setFloor(ROOMS[r].floor); glideTo(start); dirty = true; showRooms(); }
 function showRooms(open = !$("#rooms").hidden) {
   $("#rooms").hidden = !open; $('[data-act="rooms"]').classList.toggle("is-active", open); $('[data-act="rooms"]').setAttribute("aria-expanded", open);
   for (const b of document.querySelectorAll("[data-room]")) { b.classList.toggle("is-active", b.dataset.room === place); b.setAttribute("aria-checked", b.dataset.room === place); }
@@ -1109,7 +1109,7 @@ function pictures() {
   renderer.setClearColor(FLOOR.far, 1);
 }
 
-let last = 0, hz = 60, rolled = 0;
+let last = 0, hz = 60, rolled = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000 || 0);
@@ -1117,7 +1117,7 @@ function frame(now) {
   // raw frame times wobble, so a frame near the usual length counts as exactly the usual length
   if (dt > 0) hz += (1 / dt - hz) * 0.03;
   const step = Math.abs(dt * hz - 1) < 0.35 ? 1 / hz : dt;
-  if (modal()) { if (rolled) rolling(rolled = 0); return; }
+  if (modal()) { if (rolled) { rolling({}); rolled = false; } return; }
   fly(Math.min(0.05, step));
   if (glide) {
     const u = Math.min(1, (now - glide.start) / 380), k = 1 - (1 - u) ** 3, { from, to } = glide;
@@ -1138,8 +1138,8 @@ function frame(now) {
     } else stepping = false;
   }
   if (backing) { t -= step * Math.min(speed, 8); if (t <= 0) wentBack(); dirty = true; }
-  const rolls = (playing || stepping) && !sim.done ? rollers(sim) * Math.min(1, 26 / rig.dist) : 0;
-  if (rolls || rolled) { rolling(rolls, speed / 8); rolled = rolls; }
+  const rolls = (playing || stepping) && !sim.done;
+  if (rolls || rolled) { rolling(rolls ? rollers(sim) : {}, speed / 8, Math.min(1, 26 / rig.dist)); rolled = rolls; }
   if (hoverSoon) { hoverSoon = false; hover(); }
   if (!dirty) return;
   dirty = false;
@@ -1159,7 +1159,7 @@ await Promise.race([document.fonts.load("700 90px Rubik").catch(() => {}), new P
 for (const x of EXAMPLES) x.json = JSON.stringify(x.make());
 pictures();
 build();
-world = new World(renderer, { room: place }); showRooms(false);
+world = new World(renderer, { room: place }); setFloor(ROOMS[place].floor); showRooms(false);
 let first = null;
 try { const m = location.hash.match(/^#m=([\w-]+)/); if (m) first = read(unpack(m[1])); } catch {}
 if (location.hash) window.history.replaceState(null, "", location.pathname + location.search);

@@ -268,7 +268,7 @@ test("the sphere lens maps longitude across and latitude up, everywhere it draws
   assert.match(MAIN, /float lon = atan\(d\.x, -d\.z\), lat = asin\(clamp\(d\.y \/ r, -1\.0, 1\.0\)\);/);
   assert.match(MAIN, /return vec4\(lon \/ sph\.y, lat \/ sph\.z,/);
   // the sky and the ground behind use one function for a pixel's direction
-  assert.equal((MAIN.match(/spherePix\(vNdc, /g) || []).length, 4);
+  assert.equal((MAIN.match(/spherePix\(vNdc, /g) || []).length, 5, "sky, earth (three) and the lat-long and fisheye backdrop");
   const html = readFileSync(new URL("./index.html", import.meta.url), "utf8");
   assert.match(html, /id="aw" min="10" max="360"/, "all the way around");
   assert.match(html, /id="ah" min="10" max="180"/, "straight down to straight up");

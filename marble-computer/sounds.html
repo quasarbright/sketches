@@ -19,7 +19,8 @@
     .sb-card, .sb-row button, .sb-tone { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; transition: background .12s, border-color .12s; }
     .sb-card { display: grid; grid-template-columns: auto 1fr; gap: 3px 9px; align-content: start; min-height: 78px; padding: 12px; text-align: left; }
     .sb-card i { font: 600 .85rem/1.5 "JetBrains Mono", monospace; color: var(--accent); }
-    .sb-card b { font-weight: 500; } .sb-card span { grid-column: 2; color: var(--muted); font-size: .85rem; line-height: 1.35; }
+    .sb-card b { font-weight: 500; } .sb-card em { grid-column: 2; justify-self: start; margin-top: 5px; padding: 1px 8px; border: 1px solid var(--border); border-radius: 99px; color: var(--muted); font: 500 .75rem/1.5 var(--font-ui); } .sb-card em.new { border-color: var(--accent); color: var(--accent); }
+    .sb-card span { grid-column: 2; color: var(--muted); font-size: .85rem; line-height: 1.35; }
     :is(.sb-card, .sb-row button, .sb-tone):hover { background: var(--panel-2); } .sb-card.lit { border-color: var(--accent); background: #3a3020; }
     .sb-row { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; min-height: 44px; margin-bottom: 12px; }
     .sb-row button { height: 44px; padding: 0 18px; font-weight: 500; } .sb-row button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #1b1a18; }
@@ -37,7 +38,7 @@
 <body>
   <main>
     <h1>Marble Computer sounds</h1>
-    <p>Every sound the machine makes, at the loudness it plays them. Each time is a little different, the same as in the machine. <a href="./">Back to the machine</a></p>
+    <p>Every sound the machine makes, at the loudness it plays them. Each time is a little different, the same as in the machine. The ones marked New are the only ones left to judge. <a href="./">Back to the machine</a></p>
     <div class="sb-row">
       <button id="again" aria-pressed="false">Repeat</button>
       <label>Speed <input id="speed" type="range" min="1" max="30" value="8" /> <output id="speedOut"></output></label>
@@ -46,15 +47,19 @@
     <div class="sb-row"><span style="color:var(--muted)">Falling from</span><div class="sb-seg" id="fall" role="group" aria-label="How high it falls from"></div></div>
     <div class="sb-grid" id="marbles"></div>
     <h2>Rolling</h2>
-    <p>Three new ones, all glass on wood. The one you pick here is the one the machines below and the game itself use.</p>
-    <div class="sb-row"><div class="sb-seg" id="which" role="group" aria-label="Which roll"></div><span id="whichSay" style="color:var(--muted)"></span></div>
+    <p>Each marble gets its own copy, a little different from the rest. The machine plays the one for whatever a marble is rolling on.</p>
+    <div class="sb-row"><div class="sb-seg" id="which" role="group" aria-label="What it rolls on"></div><span id="whichSay" style="color:var(--muted)"></span></div>
     <div class="sb-row">
       <button id="roll" aria-pressed="false">Roll</button>
       <label>Speed <input id="pace" type="range" min="1" max="30" value="8" /> <output id="paceOut"></output></label>
-      <label>Marbles <input id="many" type="range" min="1" max="12" value="1" /> <output id="manyOut"></output></label>
+      <label>Marbles <input id="many" type="range" min="1" max="6" value="1" /> <output id="manyOut"></output></label>
+      <div class="sb-seg"><button data-many="1">One Marble</button><button data-many="6">Many Marbles</button></div>
     </div>
     <h2>Parts</h2>
     <div class="sb-grid" id="parts"></div>
+    <h2>Latches</h2>
+    <p>The first three are the pickup sounds from Time Combinator. Click one to hear it and use it, here and in the game.</p>
+    <div id="latches"></div>
     <h2>Notes</h2>
     <div class="sb-row"><div class="sb-seg"><button id="down" aria-label="Octave down">Octave −</button><button id="up" aria-label="Octave up">Octave +</button></div><button id="chord">Chord</button></div>
     <div class="sb-keys" id="keys"></div>
@@ -64,25 +69,34 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sound, wake, ring, rolling, rollers, ROLLS, rollNow, setRoll, beatSounds, NAMES, noteName, KINDS } from "./sound.js";
+    import { sound, wake, ring, rolling, rollers, ROLLS, beatSounds, NAMES, noteName, KINDS, LATCHES, latchOf, setLatch } from "./sound.js";
     import { EXAMPLES } from "./examples.js";
     import { Sim } from "./engine.js";
     const $ = (s) => document.getElementById(s);
-    const MARBLES = { knock: ["Lands on a part", "a marble drops onto wood"], floor: ["Lands on the floor", "a marble drops onto the mat"], clack: ["Marbles touch", "two of them bump"], joint: ["Crosses a gap", "rolling from one piece of track to the next"] };
+    const MARBLES = { knock: ["Lands on a part", "a marble drops onto wood"], mat: ["Lands on the mat", "the workshop's floor"], rug: ["Lands on the rug", "the playroom's floor"], stone: ["Lands on stone", "the museum's floor"], clack: ["Marbles touch", "two of them bump"], joint: ["Crosses a gap", "rolling from one piece of track to the next"] };
     const PARTS = { lever: ["Lever", "the flap slaps over"], gate: ["Gate", "the V tips"], plate: ["Plate", "a marble rolls over it"], stopper: ["Stopper", "it lets a marble go"], bumper: ["Pusher", "a panel shoots out"], pad: ["Jump Pad", "a throw"], lift: ["Lift", "one step up"], switch: ["Switch", "you click it"], lamp: ["Lamp", "it goes on or off"], drain: ["Drain", "a marble rattles down"], blocked: ["Blocked Source", "it tries to drop a marble and can't"] };
     // how loud each fall is in the machine
-    const FALLS = [["1 cell", { knock: 0.67, floor: 0.49 }], ["4 cells", { knock: 0.99, floor: 0.77 }], ["9 cells", { knock: 1, floor: 1 }]];
-    let hard = FALLS[1][1], last = null, timer = 0, sim = null;
+    const drop = (knock, floor) => ({ knock, mat: floor, rug: floor, stone: floor });
+    const FALLS = [["1 cell", drop(0.67, 0.49)], ["4 cells", drop(0.99, 0.77)], ["9 cells", drop(1, 1)]];
+    let under = "wood", hard = FALLS[1][1], last = null, timer = 0, sim = null;
     const bps = () => +$("speed").value;
+    const GOOD = new Set(["switch", "pad", "bumper", "drain"]);
     let n = 0;
     function card(kind, [name, when], to) {
-      const b = document.createElement("button"); b.className = "sb-card"; b.dataset.kind = kind; b.innerHTML = `<i>${++n}</i><b>${name}</b><span>${when}</span>`;
+      const b = document.createElement("button"); b.className = "sb-card"; b.dataset.kind = kind; b.innerHTML = `<i>${++n}</i><b>${name}</b><span>${when}</span>${GOOD.has(kind) ? "<em>Approved</em>" : "<em class=\"new\">New</em>"}`;
       b.onclick = async () => { await wake(); last = b; play(b); if ($("again").ariaPressed === "true") loop(); }; to.append(b);
     }
     function lit(b) { b.classList.add("lit"); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove("lit"), 160); }
     function play(b) { sound(b.dataset.kind, hard[b.dataset.kind] ?? 1); lit(b); }
     for (const [k, v] of Object.entries(MARBLES)) card(k, v, $("marbles"));
     for (const [k, v] of Object.entries(PARTS)) card(k, v, $("parts"));
+    for (const kind of ["lever", "gate", "stopper"]) {
+      const row = document.createElement("div"), seg = document.createElement("div"); row.className = "sb-row"; seg.className = "sb-seg"; seg.role = "group"; seg.ariaLabel = PARTS[kind][0];
+      row.innerHTML = `<span style="color:var(--muted);width:4.6em">${PARTS[kind][0]}</span>`;
+      const show = () => { for (const b of seg.children) b.ariaPressed = b.dataset.latch === latchOf(kind); };
+      for (const [k, name] of Object.entries(LATCHES)) { const b = document.createElement("button"); b.dataset.latch = k; b.textContent = name; b.onclick = async () => { await wake(); setLatch(kind, k); show(); last = document.querySelector(`[data-kind="${kind}"]`); play(last); }; seg.append(b); }
+      show(); row.append(seg); $("latches").append(row);
+    }
     const missing = KINDS.filter((k) => !MARBLES[k] && !PARTS[k]); if (missing.length) console.error("no button for " + missing);
 
     // one clock: the repeated sound, or a whole machine
@@ -99,20 +113,21 @@
     const say = () => { $("speedOut").textContent = bps() + "/s"; $("paceOut").textContent = $("pace").value + "/s"; $("manyOut").textContent = $("many").value; };
     $("speed").oninput = () => { say(); loop(); };
 
-    FALLS.forEach(([name, v]) => { const b = document.createElement("button"); b.textContent = name; b.ariaPressed = v === hard; b.onclick = async () => { await wake(); hard = v; for (const q of $("fall").children) q.ariaPressed = q === b; const k = last?.dataset.kind; play(k === "floor" ? last : document.querySelector('[data-kind="knock"]')); }; $("fall").append(b); });
+    FALLS.forEach(([name, v]) => { const b = document.createElement("button"); b.textContent = name; b.ariaPressed = v === hard; b.onclick = async () => { await wake(); hard = v; for (const q of $("fall").children) q.ariaPressed = q === b; const k = last?.dataset.kind; play(["mat", "rug", "stone"].includes(k) ? last : document.querySelector('[data-kind="knock"]')); }; $("fall").append(b); });
 
-    const roll = () => { const on = $("roll").ariaPressed === "true"; if (!sim) rolling(on ? Math.sqrt($("many").value * 0.32) : 0, $("pace").value / 8); };
-    const SAY = ["", "made here, like the other sounds", "from a sound model, crisp", "from a sound model, more hollow"];
-    const which = () => { for (const b of $("which").children) b.ariaPressed = +b.dataset.roll === rollNow(); $("whichSay").textContent = SAY[rollNow()]; };
-    for (let i = 1; i <= ROLLS; i++) { const b = document.createElement("button"); b.dataset.roll = i; b.textContent = "Roll " + "ABC"[i - 1]; b.onclick = async () => { await wake(); setRoll(i); which(); if (!sim) { $("roll").ariaPressed = true; keep(); } }; $("which").append(b); }
+    const roll = () => { const on = $("roll").ariaPressed === "true"; if (!sim) rolling(on ? { [under]: +$("many").value } : {}, $("pace").value / 8); };
+    const SAY = { wood: "Wood 1, with the static taken out", metal: "New: the same metal, but steady", mat: "New: the workshop's floor", rug: "New: the playroom's floor", stone: "New: the museum's floor" };
+    const which = () => { for (const b of $("which").children) b.ariaPressed = b.dataset.roll === under; $("whichSay").textContent = SAY[under]; };
+    for (const k in ROLLS) { const b = document.createElement("button"); b.dataset.roll = k; b.textContent = k[0].toUpperCase() + k.slice(1); b.onclick = async () => { await wake(); under = k; which(); if (!sim) { rolling({}); $("roll").ariaPressed = true; keep(); } }; $("which").append(b); }
     which();
+    for (const b of document.querySelectorAll("[data-many]")) b.onclick = async () => { await wake(); stop(); $("many").value = b.dataset.many; say(); $("roll").ariaPressed = true; keep(); };
     // a sound file can take a moment to arrive
     let kept = 0; const keep = () => { clearInterval(kept); roll(); if ($("roll").ariaPressed === "true") kept = setInterval(() => ($("roll").ariaPressed === "true" && !sim ? roll() : clearInterval(kept)), 150); };
     $("roll").onclick = async () => { await wake(); stop(); $("roll").ariaPressed = $("roll").ariaPressed !== "true"; keep(); };
     $("pace").oninput = $("many").oninput = () => { say(); roll(); };
 
     // machines
-    function stop() { sim = null; for (const b of $("machines").children) b.ariaPressed = false; rolling(0); clearInterval(timer); }
+    function stop() { sim = null; for (const b of $("machines").children) b.ariaPressed = false; rolling({}); clearInterval(timer); }
     for (const x of EXAMPLES.filter((e) => e.id !== "yours")) {
       const b = document.createElement("button"); b.textContent = x.name; b.ariaPressed = false; b.dataset.machine = x.id;
       b.onclick = async () => { await wake(); const on = b.ariaPressed !== "true"; stop(); $("again").ariaPressed = $("roll").ariaPressed = false; if (on) { sim = new Sim(x.make()); b.ariaPressed = true; loop(); } };
