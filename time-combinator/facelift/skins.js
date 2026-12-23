@@ -159,7 +159,7 @@ function plainBattery(c, l, t, w, h, y, f, n) {
   c.save(); c.beginPath(); c.roundRect(l, t, w, h, .06); c.clip(); c.fillStyle = BATT.fill; c.fillRect(l, t, w * f, h); c.fillStyle = "rgba(255,255,255,.35)"; c.fillRect(l, t, w * f, h * .2); c.restore();
   const X = l + w * .19; c.lineJoin = "round"; c.strokeStyle = "#0b1a08"; c.lineWidth = h * .14; bolt(c, X, y, h * .56, "#0b1a08"); c.stroke(); bolt(c, X, y, h * .56, "#fff");
   const cx = l + w * .62; if (n >= 900) { infinity(c, l + w * .655, y, w * .235, h * .42, "#0b1a08", h * .3); infinity(c, l + w * .655, y, w * .235, h * .42, "#fff", h * .13); return; }
-  c.save(); c.translate(cx, y); c.scale(.01, .01); c.font = `700 ${h * 88}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = h * 26; c.strokeText(n, 0, h * 5); c.fillStyle = "#fff"; c.fillText(n, 0, h * 5); c.restore();
+  c.save(); c.translate(n > 9 ? l + w * .665 : cx, y); c.scale(.01, .01); c.font = `700 ${h * (n > 9 ? 74 : 88)}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = h * (n > 9 ? 22 : 26); c.strokeText(n, 0, h * 5); c.fillStyle = "#fff"; c.fillText(n, 0, h * 5); c.restore();
 }
 const infinity = (c, x, y, rx, ry, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = 1 + Math.sin(a) ** 2; c.lineTo(x + rx * Math.cos(a) / q, y + ry * Math.sin(a) * Math.cos(a) / q * 1.6); } c.closePath(); c.stroke(); };
 const bolt = (c, x, y, h, f) => P(c, [[x + h * .1, y - h / 2], [x - h * .26, y + h * .08], [x - h * .02, y + h * .08], [x - h * .1, y + h / 2], [x + h * .26, y - h * .1], [x + h * .02, y - h * .1]], f);
