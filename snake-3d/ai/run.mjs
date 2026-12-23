@@ -4,8 +4,9 @@ import * as G from "../game.mjs";
 import { LoopAI } from "./loop.mjs";
 import { FreeAI } from "./free.mjs";
 import { writeFileSync } from "node:fs";
+import { seeded } from "./seeded.mjs";
 
-export const seeded = (s) => () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32; };
+export { seeded };
 const DT = 1 / 60;
 /** How tidy the tail looks: the share of it whose neighbor strands overlap it, and that pokes into a wall. */
 export function tidy(g) {

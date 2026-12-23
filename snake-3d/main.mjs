@@ -1,5 +1,6 @@
 import * as G from "./game.mjs";
 import { createView, CORNER } from "./view.mjs";
+import { Playback } from "./ai/playback.mjs";
 import * as audio from "../snake/audio.mjs";
 import { openModal, appHeight } from "../shared/cohesion.js";
 
@@ -20,7 +21,7 @@ try { view = createView(canvas); } catch {
 }
 
 // ---------- state ----------
-// menu: the autopilot plays while you see the whole room. play, paused, over: what they say.
+// menu: the AI plays while you see the whole room. play, paused, over: what they say.
 let mode = "menu", game = G.newGame(), best = +store.get("best") || 0;
 let out = 1;              // 0 is through the snake's eyes, 1 is the whole room
 let diedAt = 0, over = 0; // seconds since the crash
@@ -57,6 +58,7 @@ function renderHud() {
 let changing = false;
 function start() {
   if (changing) return;
+  home.worker?.terminate();
   audio.unlockAudio();
   capture();
   changing = true;
@@ -189,7 +191,7 @@ addEventListener("keydown", (e) => {
   if (e.target.matches?.("input")) return;
   if (e.code === "KeyP" && mode === "paused" && !e.repeat) return resume();
   if (e.repeat || (e.code !== "Space" && e.code !== "Enter")) return;
-  if (e.target.matches?.("button") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
+  if (e.target.matches?.("button, a") && !["playBtn", "againBtn", "pauseBtn"].includes(e.target.id)) return; // that button's own press
   e.preventDefault();
   go();
 });
@@ -206,7 +208,7 @@ function go() {
   }
 }
 // anywhere works, not just the button
-$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn")) go(); });
+$("menu").addEventListener("click", (e) => { if (!e.target.closest(".k-row, #newBtn, a")) go(); });
 $("newBtn").addEventListener("click", start);
 $("againBtn").addEventListener("click", start);
 $("pauseBtn").addEventListener("click", pause);
@@ -286,14 +288,10 @@ function tick(dt) {
     }
     if (what === "wall" || what === "tail") crash();
   } else if (mode === "menu") {
-    const before = game.egg;
-    G.autopilot(game, dt);
-    G.advance(game, dt);
-    if (game.egg !== before) view.eat(before);
+    playHome(dt);
     if (game.dead) over += dt;
-    else if (game.score >= 25) over = Math.max(over, 3) + dt; // long enough, start over
-    canvas.style.opacity = over > 3 ? 0 : 1;
-    if (over > 3.5) { over = 0; game = G.newGame(); }
+    canvas.style.opacity = home.ready && over <= 3 ? 1 : 0;
+    if (over > 3.5) { over = 0; openHome(); }
   } else if (mode === "over") {
     diedAt += dt;
     out = Math.min(1, Math.max(0, (diedAt - HOLD) / PULL));
@@ -302,6 +300,41 @@ function tick(dt) {
       idle += dt; // the room turns by itself, and picks up again a moment after you let go of it
       if (!drag && !calm) orbit.yaw += 0.22 * dt * Math.min(1, Math.max(0, idle / 1.5));
     }
+  }
+}
+
+// ---------- the start screen's snake ----------
+// The AI plays in a worker, carrying on from a saved game (ai/save.mjs) where the snake is already long
+// and tangled, and this plays back its flight. Without workers, the simple autopilot plays instead.
+const home = { worker: null, film: null, ready: false, told: 0, saved: null };
+async function openHome() {
+  home.film = null; home.ready = false;
+  try {
+    home.saved ??= await (await fetch("ai/home.json")).json();
+    if (mode !== "menu" || changing) return;
+    if (!home.worker) {
+      home.worker = new Worker(new URL("./ai/worker.mjs", import.meta.url), { type: "module" });
+      home.worker.onmessage = ({ data }) => { if (data.begin) { home.film = new Playback(data.begin); home.told = data.begin.s; } else home.film?.add(data); };
+      home.worker.onerror = simpleHome;
+    }
+    home.worker.postMessage({ seed: 1 + Math.floor(Math.random() * 1e9), from: home.saved });
+  } catch { simpleHome(); }
+}
+function simpleHome() {
+  if (mode !== "menu") return;
+  home.worker?.terminate(); home.worker = home.film = null; home.simple = home.ready = true;
+  game = G.newGame();
+}
+function playHome(dt) {
+  const { film } = home;
+  if (home.simple) {
+    const before = game.egg;
+    G.autopilot(game, dt); G.advance(game, dt);
+    if (game.egg !== before) view.eat(before);
+  } else if (film?.points.length > 60) {
+    for (const e of film.move(G.SPEED * dt)) view.eat(e.at);
+    if (film.g.s - home.told > 30) home.worker.postMessage({ at: (home.told = film.g.s) });
+    game = film.g; home.ready = true;
   }
 }
 
@@ -323,13 +356,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// a head start for the start screen, so the room isn't empty when the page opens
-for (let i = 0; i < 60 * 40 && game.score < 7; i++) { G.autopilot(game, 1 / 60); G.advance(game, 1 / 60); if (game.dead) game = G.newGame(); }
 {
   const size = touch ? "1024x2048" : "2048x4096";
   view.setSkin(`skin/rings-${size}.webp`, `skin/scale-height-${size}.webp`);
 }
 setMode("menu");
+openHome();
 resize();
 requestAnimationFrame((t) => { last = t; frame(t); });
 

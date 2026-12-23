@@ -27,6 +27,8 @@ body { font-family: var(--font-ui); color: var(--text); touch-action: none; over
 .k-btn.is-green { background: var(--accent); color: var(--on-accent); --lip: #23864f; }
 .k-btn.is-green:hover { background: #78eaab; }
 .k-btn.is-big { font-size: 1.35rem; padding: 14px 54px; border-radius: 20px; }
+a.k-btn { text-decoration: none; }
+#menu.is-paused .k-watch { display: none; }  /* it would end your game */
 .k-btn.is-round { width: 44px; height: 44px; padding: 0; border-radius: 50%; }
 
 /* ---------- while you play ---------- */
