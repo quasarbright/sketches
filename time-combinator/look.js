@@ -32,7 +32,7 @@ const BRIGHT = {
   cell: { frame: "#1d2736", empty: "#46566c" },
   start: "#93a1b4",
   gate: { bar: "#5d6c81", shut: "#2a3445", sign: "#1d2736", signText: "#ffffff" },
-  screen: { frame: "#e6ecf3", glass: "#0e1624", lit: "#8df3ff", unlit: "#1b2f44", backGlass: "rgba(160,110,255,.35)", backLit: "#e2ccff" },
+  screen: { frame: "#e6ecf3", glass: "#0e1624", lit: "#8df3ff", unlit: "#1b2f44" },
   robot: { sat: 78, light: 65, tire: "#1c2432", tread: "#66758c", hub: "#c5cfdb", metal: "#3d4a5f", face: "#141b2c", eyes: "#eafcff", outline: "#111827", halo: "#ffffff" },
   cable: { case: "#17202e", core: "#ffffff" },
   badge: { rim: "#ffffff", bolt: "#ffd23f", text: "#ffffff" },

@@ -1,15 +1,15 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798012845";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798012845";
-import { LEVELS } from "./levels.js?v=1798012845";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798012845";
-import { room, tile, robot, usedPortal, portalStep, ghost, badge, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798012845";
-import { cables } from "./cables.js?v=1798012845";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798013664";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798013664";
+import { LEVELS } from "./levels.js?v=1798013664";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798013664";
+import { room, tile, robot, usedPortal, portalStep, ghost, badge, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798013664";
+import { cables } from "./cables.js?v=1798013664";
+import { hueOf } from "./turns.js?v=1798013664";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
-// take. The hue runs from blue through purple and pink toward orange, fastest at first, and never comes
-// back round. step = presses before this stretch of your life + presses into it
-const hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));
+// take, going round the rainbow (hueOf in turns.js). Its age is the presses before this stretch of your life, plus
+// the ones into it
 const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
 const colorAt = (k, local = 0) => `hsl(${hueOf(lifeOffset(k) + local)}, ${K.selfInk})`;
 // the page's colors, from style.css, for the few things drawn in them on a canvas
@@ -100,7 +100,7 @@ function setAsideOldEdits() {
 if (Object.keys(EDITS).length) setAsideOldEdits();
 
 function loadLevel(id, text, name) {
-  S.levelId = id; S.name = name; S.hintText = "";
+  S.levelId = id; S.name = name; S.hintText = ""; S.scene = false;
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
@@ -109,7 +109,6 @@ function loadLevel(id, text, name) {
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
-  Object.assign(watch, { shown: 0, from: 0, to: 0 }); // a new level starts at t=0: nothing to rewind
 }
 function playLevel(lv) {
   if (S.editing) setEditing(false, true);
@@ -128,20 +127,31 @@ function showScreen(name) {
   if (name === "levels") renderLevelSelect();
   if (name === "title") $("t-play").textContent = S.solved.size ? "continue" : "play";
   document.body.classList.toggle("on-title", name === "title"); document.body.classList.toggle("on-levels", name === "levels");
-  if (name) startDemo();
+  if (name) { hideCard(); startDemo(); }
 }
-// behind the menus, the board plays a solved level's loop
+// Behind the menus, your latest solve plays, just as you did it (Mike). It's kept with the level it was in, and
+// played again here to be sure it still works: the level or the rules may have changed since. If you haven't solved
+// one, or it doesn't work any more, there's a robot in a portal, which gives nothing away
+const LAST = "tc:last-solve";
+function saveSolve() {
+  try { localStorage.setItem(LAST, JSON.stringify({ id: S.levelId, name: S.name, map: levelToText(S.L), tapes: S.game.tapes })); } catch {}
+}
 function startDemo() {
   if (S.replay && S.mode === "solved") return;
-  // the last level you solved, as long as it goes through a portal: just walking to the flag isn't a loop
-  const mine = S.solved.has(S.levelId) && LEVELS.find((l) => l.id === S.levelId && l.solution?.length > 1);
-  const lv = mine || LEVELS.find((l) => l.id === "two-plates");
-  if (!lv.solution) return;
-  loadLevel(lv.id, lv.map, lv.name);
-  let g = S.game, last = null;
-  for (const tape of lv.solution) for (const a of tape) { const r = press(S.L, g, a); g = r.game; if (r.event) last = r.event; }
-  if (!g.solved) return;
-  S.game = g; S.mode = "solved"; S.settle = g.solved; S.replay = { t0: performance.now(), laps: 0 };
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST)), lv = builtIn(last.id), map = lv ? mapOf(lv) : last.map;
+    let g = newGame(parseLevel(map));
+    loadLevel(last.id, map, lv?.name ?? last.name);
+    for (const a of last.tapes.flat()) g = press(S.L, g, a).game;
+    if (g.solved) { S.game = g; S.mode = "solved"; S.settle = g.solved; S.replay = { t0: performance.now(), laps: 0 }; return; }
+  } catch {}
+  loadLevel("scene", SCENE, ""); S.scene = true; document.title = "Time Combinator";
+}
+// a robot in a portal, living through all its turns and colors
+const SCENE = "#####\n#...#\n#.P.#\n#S..#\n#####";
+function drawScene(L, s, ctx) {
+  const big = 2.3, x = (2.5 - big / 2) * s, y = (2.6 - big / 2) * s, age = performance.now() / 300;
+  usedPortal(ctx, x, y, big * s, { show: Math.floor(age), roll: 0, hue: hueOf(age), face: "down", keys: 0, batts: 0, max: 1, alpha: 1 / .55 }); // at full strength: usedPortal dims whoever is inside
 }
 function renderLevelSelect() {
   const box = $("chapters");
@@ -265,6 +275,7 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game; S.mode = "solved"; S.settle = s;
       // an edited level might be easier, so solving it doesn't tick the real one
       if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
+      saveSolve();
       showStep(before, shownFrame(), s.sim);
       showSolved(s);
     } else showFailure(s, r.game, before);
@@ -670,7 +681,7 @@ function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
   const E = extentOf(L);
-  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), Math.max(120, innerHeight * .19))));
+  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), S.scene ? innerHeight * .24 : Math.max(120, innerHeight * .19))));
   // with the buttons over the board, shrink and shift it until they stand clear of the room
   let dx = 0, dy = 0;
   if (document.body.classList.contains("touch") && !STACKED.matches && S.screen !== "title") ({ s, dx, dy } = fitUnderButtons(wrap, r, L, s));
@@ -755,7 +766,7 @@ function drawTile(ctx, type, x, y, s, o = {}) {
 const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b < FOREVER)) || POWER;
 
 // what the screens on its chest and back say
-const chest = (c) => (CHEST === "turn" ? Math.round(watch.shown) : lifeOffset(c.k) + (c.local ?? 0));
+const chest = (c) => (CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
 // a value that moves to where it should be instead of jumping there; one not drawn lately starts there
 const glides = new Map();
 function glide(id, want, ms = 110) {
@@ -773,7 +784,7 @@ const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
 const looks = (c, px, py, s, age = ageOf(c)) => {
   const b = thing("batt" + c.k, c.batts || 0), k = thing("key" + c.k, c.keys || 0);
-  return { show: chest(c), roll: (px + py) / s, hue: hueOf(age) + (355 - hueOf(age)) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
+  return { show: chest(c), roll: (px + py) / s, hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: k.val, keysIn: k.k, batts: b.val, battsIn: b.k, max: Math.max(battCap(S.L), b.val) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   const Z = STAND.size;
@@ -844,19 +855,6 @@ function startReplay() {
   updateHint();
 }
 
-// The turn on the wall's time screen. Going back through a portal runs it all the way back to t=0 (Mike)
-const watch = { shown: 0, from: 0, to: 0, t0: 0, dur: 1, back: false };
-function showClock(turn) {
-  const now = performance.now();
-  if (turn !== watch.to) {
-    const back = turn < watch.to, far = watch.to - turn;
-    Object.assign(watch, { from: watch.shown, to: turn, t0: now, dur: S.viewTurn != null && !S.replay ? 1 : back && far > 1 ? S.replay ? 240 : Math.min(900, 350 + far * 30) : 130 });
-    watch.back = back && far > 1;
-  }
-  const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
-  watch.shown = watch.from + (watch.to - watch.from) * ease;
-  if (k >= 1) watch.back = false;
-}
 // how far up each door is, sliding toward open or shut (the same in play and in the replay). A move is timed
 // when it starts and always ends within the turn it started in, whatever the next turn does
 let lifts = { L: null, v: [] };
@@ -901,9 +899,9 @@ function render() {
   sizeBoard();
   const L = S.L, s = geo.s, ctx = bctx;
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
-  showClock(turn);
   ctx.clearRect(0, 0, L.w * s, L.h * s);
   drawWorld(L, s);
+  if (S.scene) return drawScene(L, s, ctx);
   // the editor's grid: every square you can paint, inside the walls and out
   if (S.editing) {
     ctx.strokeStyle = C.text; ctx.globalAlpha = .16; ctx.lineWidth = 1; ctx.beginPath();
@@ -976,7 +974,7 @@ function render() {
       ctx.setLineDash([]); ctx.globalAlpha = 1;
     }
   }
-  wallClock(ctx, L, s, Math.round(watch.shown), watch.back);
+  wallClock(ctx, L, s, turn); // it cuts straight to the turn, back to t=0 too (Mike)
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
   // loose keys and batteries lie on top of the cables
@@ -1431,7 +1429,6 @@ function setEditing(on, leaving = false) {
   showEditButtons();
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
-  Object.assign(watch, { shown: 0, from: 0, to: 0, back: false }); // straight to t=0: nobody went through a portal
 }
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
