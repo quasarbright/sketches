@@ -1,6 +1,6 @@
 import * as G from "./game.mjs";
 import { createView, CORNER } from "./view.mjs";
-import * as audio from "../snake/audio.mjs";
+import * as audio from "./sounds.mjs";
 import { openModal, appHeight } from "../shared/cohesion.js";
 
 const $ = (id) => document.getElementById(id);
@@ -80,7 +80,7 @@ function pause() {
   release();
 }
 function crash() {
-  audio.play("crash");
+  audio.play(game.dead);
   $("hit").classList.remove("is-on"); void $("hit").offsetWidth; $("hit").classList.add("is-on");
   if (navigator.vibrate) navigator.vibrate(60);
   diedAt = 0; idle = 0;
@@ -95,6 +95,7 @@ function showResult() {
   $("overBestLabel").textContent = game.score > startBest ? "New Best!" : "Best";
   $("overBestLabel").parentNode.classList.toggle("is-new", game.score > startBest);
   $("over").hidden = false;
+  if (game.score > startBest) audio.play("best");
 }
 
 // ---------- steering ----------
@@ -280,7 +281,7 @@ function tick(dt) {
     if (game.egg !== before) {
       view.eat(before);
       view.burst(before, game.fwd);
-      audio.play("eat", game.score - 1);
+      audio.play("eat");
       if (game.score > best) { best = game.score; store.set("best", best); }
       renderHud();
     }
@@ -312,6 +313,14 @@ function watchSpeed(dt) {
   if (slow > 40 && view.quality > 0.45) { view.setQuality(view.quality * 0.8); slow = 0; }
 }
 
+let faced = [0, 0, -1];
+function rustle(dt) {
+  const turn = Math.acos(Math.min(1, G.vec.dot(faced, game.fwd))) / Math.max(dt, 1e-3);
+  faced = game.fwd;
+  audio.slither(mode === "play" && wait <= 0, turn, dt);
+}
+view.head.onTongue = (is) => { if (mode === "play") audio.play(is === "poke" ? "poke" : "wag"); };
+
 let last = 0;
 function frame(now) {
   if (manual) return;
@@ -319,6 +328,7 @@ function frame(now) {
   last = now;
   if (raw < 0.25) watchSpeed(raw);
   tick(dt);
+  rustle(dt);
   draw(dt);
   requestAnimationFrame(frame);
 }
