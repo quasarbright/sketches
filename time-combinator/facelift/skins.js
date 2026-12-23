@@ -553,3 +553,32 @@ export function headlight(ctx, s, x, y, face, len, open, wall) {
     }
   });
 }
+
+// where a past self is about to go. Nothing has happened there yet, so it's no mark on the floor: a thin
+// line that wavers like a portal's rim, drifting on ahead of the robot and fading out. `pts` in tiles
+export function fate(ctx, s, pts, color) {
+  const P = [pts[0]]; // the path with its corners rounded, as a fine polyline
+  for (let i = 1; i < pts.length - 1; i++) {
+    const [a, b, c] = [pts[i - 1], pts[i], pts[i + 1]], to = (q) => { const d = Math.hypot(q[0] - b[0], q[1] - b[1]) || 1, k = Math.min(.3, d / 2) / d; return [b[0] + (q[0] - b[0]) * k, b[1] + (q[1] - b[1]) * k]; }, u = to(a), v = to(c);
+    for (let k = 0; k <= 6; k++) { const q = k / 6, m = 1 - q; P.push([m * m * u[0] + 2 * m * q * b[0] + q * q * v[0], m * m * u[1] + 2 * m * q * b[1] + q * q * v[1]]); }
+  }
+  P.push(pts.at(-1));
+  const Q = []; let far = 0; // every .06 of a tile: where, which way is sideways, how far along
+  for (let i = 1; i < P.length; i++) {
+    const [a, b] = [P[i - 1], P[i]], d = Math.hypot(b[0] - a[0], b[1] - a[1]); if (d < 1e-6) continue; const n = Math.max(1, Math.round(d / .06));
+    for (let k = 0; k < n; k++) Q.push([a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, -(b[1] - a[1]) / d, (b[0] - a[0]) / d, far + d * k / n]); far += d;
+  }
+  const t = performance.now() / 1000;
+  unit(ctx, 0, 0, s, (c) => {
+    c.lineCap = "butt"; c.lineJoin = "round"; const base = c.globalAlpha;
+    const strand = (amp, k, sp, w, f, a) => {
+      c.strokeStyle = f; c.lineWidth = w;
+      const at = (q) => { const o = amp * (Math.sin(q[4] * k - t * sp) * .6 + Math.sin(q[4] * (k + 3) - t * sp * 1.4) * .4); return [q[0] + q[2] * o, q[1] + q[3] * o]; };
+      for (let i = 0; i < Q.length - 1; i += 4) {
+        const d = Q[i][4], near = Math.min(1, Math.max(0, (d - .3) / .3)), end = 1 - .6 * Math.min(1, d / Math.max(3, far)), flow = .7 + .3 * Math.sin((d / 1.5 - t * .7) * Math.PI * 2);
+        if (!near) continue; c.globalAlpha = base * a * near * end * flow; c.beginPath(); c.moveTo(...at(Q[i])); for (let j = i + 1; j <= Math.min(i + 4, Q.length - 1); j++) c.lineTo(...at(Q[j])); c.stroke();
+      }
+    };
+    strand(.045, 6, 2.6, .1, color, DARK ? .22 : .2); strand(.05, 6, 2.6, .034, color, DARK ? .75 : .7); strand(.055, 8, 3.4, .014, DARK ? "#fff" : color, DARK ? .5 : .6);
+  });
+}
