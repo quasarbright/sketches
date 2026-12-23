@@ -82,31 +82,46 @@ const trim = (col, w = .06) => (c, x, y, o) => {
 };
 
 // ================= 1. the test lab =================
+// the lab's colors, by day and (?dark) with the lights down
+export const DARK = new URLSearchParams(location.search).has("dark");
+const LAB = DARK ? {
+  page: "#0f141d", ink: "#e8edf5", muted: "#a3b3c9", accent: "#a78bfa", scrim: "#0b0f17", cp: "#b794ff", goal: "#4ade80", danger: "#ff7a8c",
+  floor: "#232c3b", floorAlt: "#1f2734", grid: "#2e394b", under: "#090c12", line: "#05080d", outer: "#2d384b", cap: "#4d5b74", edge: "#7f90ad",
+  mortar: "#1b2331", bricks: ["#36435b", "#3f4d68", "#3a4862"], skirt: "#111824", shade: "rgba(0,0,0,.3)", bezel: "#a9b7cc",
+  base: "#3a465a", rim: "#5b6a83", bay: "#171e2b", bayIn: "#2a3547", goalFrame: "#3d4b63", start: "#7384a0", shadow: "rgba(0,0,0,.4)", beltSide: "#5b6a83", beltBed: "#121925",
+  tire: "#4b5a72", tread: "#a3b3c9",
+} : {
+  page: "#c3ccd7", ink: "#17212f", muted: "#3c4858", accent: "#5b35c9", scrim: "#d6dde6", cp: "#6d3fe0", goal: "#12894f", danger: "#c9213f",
+  floor: "#f3f5f8", floorAlt: "#ebeff3", grid: "#dbe1e8", under: "rgb(173,184,198)", line: "#2a3445", outer: "#46546a", cap: "#64748c", edge: "#94a5bd",
+  mortar: "#77869b", bricks: ["#a3b1c4", "#aebbcc", "#a9b6c8"], skirt: "#3a475c", shade: "rgba(45,62,88,.2)", bezel: "#e6ecf3",
+  base: "#9aa8ba", rim: "#c9d2dd", bay: "#c2ccd8", bayIn: "#e9eef4", goalFrame: "#1d2736", start: "#93a1b4", shadow: "rgba(30,42,62,.25)", beltSide: "#66758a", beltBed: "#39445a",
+  tire: "#1c2432", tread: "#66758c",
+};
 // the room as a model with its lid off: thick walls with a dark cap, brick on the side you can see,
 // and the outside of the building below
 const CAP = .34, BRICK = .58;
 function labRoom(c, L, b) {
-  c.fillStyle = "#c3ccd7"; c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  c.fillStyle = LAB.page; c.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
   const open = [], isOpen = (x, y) => !wallAt(L, x, y); eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (isOpen(x, y)) open.push([x, y]); });
   // solid wherever a wall sits between two rooms, or has rooms all round it, so no gaps show
   const ray = (x, y, dx, dy) => { for (x += dx, y += dy; x >= 0 && y >= 0 && x < L.w && y < L.h; x += dx, y += dy) if (isOpen(x, y)) return true; return false; };
   const fill = []; eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => { if (!isOpen(x, y) && ((isOpen(x - 1, y) && isOpen(x + 1, y)) || (isOpen(x, y - 1) && isOpen(x, y + 1)) || (ray(x, y, 1, 0) && ray(x, y, -1, 0) && ray(x, y, 0, 1) && ray(x, y, 0, -1)))) fill.push([x, y]); });
   const around = (l, t, r, bot, f) => { c.fillStyle = f; for (const [x, y] of [...open, ...fill]) c.fillRect(x - l, y - t, 1 + l + r, 1 + t + bot); };
   const top = BRICK + CAP;
-  around(CAP + .02, top, CAP + .14, CAP + .34, "rgb(173,184,198)"); around(CAP + .03, top + .03, CAP + .03, CAP + .25, "#2a3445"); around(CAP, top, CAP, CAP + .22, "#46546a"); around(CAP + .03, top + .03, CAP + .03, CAP + .03, "#2a3445"); around(CAP, top, CAP, CAP, "#64748c");
-  c.fillStyle = "#64748c"; for (const [x, y] of fill) c.fillRect(x - .01, y - .01, 1.02, 1.02);
+  around(CAP + .02, top, CAP + .14, CAP + .34, LAB.under); around(CAP + .03, top + .03, CAP + .03, CAP + .25, LAB.line); around(CAP, top, CAP, CAP + .22, LAB.outer); around(CAP + .03, top + .03, CAP + .03, CAP + .03, LAB.line); around(CAP, top, CAP, CAP, LAB.cap);
+  c.fillStyle = LAB.cap; for (const [x, y] of fill) c.fillRect(x - .01, y - .01, 1.02, 1.02);
   // brick
   eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => {
     if (isOpen(x, y) || !isOpen(x, y + 1)) return;
-    const y0 = y + 1 - BRICK, h = (BRICK - .08) / 4; c.fillStyle = "#77869b"; c.fillRect(x - .002, y0, 1.004, BRICK);
+    const y0 = y + 1 - BRICK, h = (BRICK - .08) / 4; c.fillStyle = LAB.mortar; c.fillRect(x - .002, y0, 1.004, BRICK);
     c.save(); c.beginPath(); c.rect(x, y0, 1, BRICK); c.clip();
-    for (let k = 0; k < 4; k++) for (let i = -1; i < 3; i++) { const X = x + i * .5 + (k % 2 ? .25 : 0), v = rnd(Math.round(X * 4), y, k); c.fillStyle = v < .3 ? "#a3b1c4" : v < .6 ? "#aebbcc" : "#a9b6c8"; c.fillRect(X + .012, y0 + k * h + .012, .476, h - .024); }
-    c.restore(); c.fillStyle = "#3a475c"; c.fillRect(x - .002, y + .92, 1.004, .08); c.fillStyle = "rgba(20,30,46,.28)"; c.fillRect(x - .002, y0, 1.004, .05);
+    for (let k = 0; k < 4; k++) for (let i = -1; i < 3; i++) { const X = x + i * .5 + (k % 2 ? .25 : 0), v = rnd(Math.round(X * 4), y, k); c.fillStyle = LAB.bricks[v < .3 ? 0 : v < .6 ? 1 : 2]; c.fillRect(X + .012, y0 + k * h + .012, .476, h - .024); }
+    c.restore(); c.fillStyle = LAB.skirt; c.fillRect(x - .002, y + .92, 1.004, .08); c.fillStyle = "rgba(20,30,46,.28)"; c.fillRect(x - .002, y0, 1.004, .05);
   });
   for (const [x, y] of open) { c.save(); c.translate(x, y); lab.world.floor(c, x, y); c.restore(); }
-  for (const [x, y] of open) { c.fillStyle = "rgba(45,62,88,.2)"; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
+  for (const [x, y] of open) { c.fillStyle = LAB.shade; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
   // a light edge along the top of the walls, so the cap reads as higher than the floor
-  c.fillStyle = "#94a5bd";
+  c.fillStyle = LAB.edge;
   for (const [x, y] of open) { if (!isOpen(x - 1, y)) c.fillRect(x - .05, y - (isOpen(x - 1, y - 1) ? 0 : isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
 }
 // how far the lab's walls reach, in tiles, so the whole building fits on screen
@@ -144,14 +159,14 @@ export function clockOf(L) {
   if (best) {
     const w = Math.min(1.7, best.n - .1), n = Math.ceil(w), mid = best.x + (best.n - n) / 2, busy = (i) => ({ socket: 3, lock: 2, floor: 0 })[L.tiles[(best.y + 1) * L.w + i]] ?? .5;
     let at = null; for (let x = best.x; x <= best.x + best.n - n; x++) { let cost = Math.abs(x - mid) * .4; for (let i = x; i < x + n; i++) cost += busy(i); if (!at || cost < at.cost) at = { x, cost }; }
-    best = { x: at.x + n / 2, y: best.y + .43, w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
+    best = { x: at.x + n / 2, y: best.y + (new URLSearchParams(location.search).get("stand") === "low" ? .43 : .25), w, tiles: Array.from({ length: n }, (_, i) => best.y * L.w + at.x + i) };
   }
   clocks.set(L, best); return best;
 }
 export function wallClock(ctx, L, s, t, back) {
   const q = clockOf(L); if (!q) return;
   unit(ctx, 0, 0, s, (c) => {
-    const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, "rgba(20,30,46,.35)"); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, "#e6ecf3"); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, "#0e1624");
+    const h = .54, small = q.w < 1.2; R(c, q.x - q.w / 2, q.y - h / 2 + .04, q.w, h, .09, "rgba(20,30,46,.35)"); R(c, q.x - q.w / 2, q.y - h / 2, q.w, h, .09, LAB.bezel); R(c, q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055, "#0e1624");
     if (back) { c.fillStyle = "rgba(160,110,255,.35)"; c.beginPath(); c.roundRect(q.x - q.w / 2 + .05, q.y - h / 2 + .05, q.w - .1, h - .1, .055); c.fill(); }
     const lit = back ? "#e2ccff" : "#8df3ff", str = String(t); if (small) { digits(c, str, q.x, q.y, .27, lit, "#1b2f44"); return; }
     // the "t=" in plain type, the number in lit bars
@@ -170,21 +185,21 @@ const portalEdge = (c, t) => {
   lick(PR + .012, .022, .085, "#6d28d9", 5, 2.6); lick(PR + .004, .017, .05, "#a855f7", 7, -3.2); lick(PR - .004, .01, .02, "#f0dcff", 6, 3.8);
 };
 const lab = {
-  name: "Test Lab", light: true, ink: "#17212f", muted: "#3c4858", page: "#c3ccd7", accent: "#5b35c9", scrim: "#d6dde6",
-  font: "Outfit", cp: "#6d3fe0", goal: "#12894f", danger: "#c9213f", ringOff: .8,
+  name: "Test Lab", light: !DARK, ink: LAB.ink, muted: LAB.muted, page: LAB.page, accent: LAB.accent, scrim: LAB.scrim,
+  font: "Outfit", cp: LAB.cp, goal: LAB.goal, danger: LAB.danger, ringOff: .8,
   sets: [
-    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", pale: "#d3fbf5", on: "#5eead4" },
-    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", pale: "#dde5ff", on: "#9db5ff" },
-    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", pale: "#e4f8d8", on: "#a6ec7f" },
+    { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", cable: DARK ? "#0f7d74" : undefined, pale: "#d3fbf5", on: "#5eead4" },
+    { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", cable: DARK ? "#3350cf" : undefined, pale: "#dde5ff", on: "#9db5ff" },
+    { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", cable: DARK ? "#3c8420" : undefined, pale: "#e4f8d8", on: "#a6ec7f" },
   ],
   wireOff: 1, green: "#86d95f", meter: labBattery,
   world: {
-    top: "#c3ccd7", shade: "rgba(45,62,88,.17)",
-    floor(c, x, y) { c.fillStyle = (x + y) % 2 ? "#f3f5f8" : "#ebeff3"; c.fillRect(0, 0, 1.003, 1.003); c.fillStyle = "#dbe1e8"; c.fillRect(0, .985, 1, .015); c.fillRect(.985, 0, .015, 1); },
+    top: LAB.page, shade: "rgba(45,62,88,.17)",
+    floor(c, x, y) { c.fillStyle = (x + y) % 2 ? LAB.floor : LAB.floorAlt; c.fillRect(0, 0, 1.003, 1.003); c.fillStyle = LAB.grid; c.fillRect(0, .985, 1, .015); c.fillRect(.985, 0, .015, 1); },
     room: labRoom,
   },
   dress: {
-    light: 60, ink: "#0d1020", you: "#111827", shadow: "rgba(30,42,62,.25)", green: "#86d95f",
+    light: 60, ink: "#0d1020", you: "#111827", shadow: LAB.shadow, green: "#86d95f",
     body(c, D, col, b) { c.fillStyle = "#fff"; if (D[1] >= 0) P(c, [[.4, .42], [.6, .42], [.5, .56]], "#fff"); },
     // a hard hat in your color
     head(c, D, col, b, out) {
@@ -201,18 +216,19 @@ const lab = {
     }
     if (type === "goal") {
       // the way out: a doorway full of daylight, under an exit sign
-      R(c, .04, .03, .92, .94, .06, "#1d2736"); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], "#ffe9a8"); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], "#fff8dc"); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], "#fff");
+      R(c, .04, .03, .92, .94, .06, LAB.goalFrame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], "#ffe9a8"); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], "#fff8dc"); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], "#fff");
       T(c, "EXIT", .5, .19, .235, "#fff"); return;
     }
     if (type === "plate") {
       // a big floor button
-      O(c, .5, .56, .43, .39, "#9aa8ba"); O(c, .5, .52, .43, .39, "#c9d2dd");
+      if (STAND.track < .6) c.translate(0, .04);
+      O(c, .5, .56, .43, .39, LAB.base); O(c, .5, .52, .43, .39, LAB.rim);
       { const k = o.press ?? (o.on ? 1 : 0), y = .44 + k * .09; O(c, .5, .53, .34, .3, S.dark); O(c, .5, y, .34 - k * .02, .3 - k * .03, k > .5 ? S.main : S.mid); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, S.on); } return;
     }
     if (type === "door") {
       // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
       const up = o.lift ?? (o.open ? 1 : 0), b = .97 - .81 * up;
-      c.fillStyle = "#c2ccd8"; c.fillRect(0, 0, 1.003, 1); c.fillStyle = "#e9eef4"; c.fillRect(.08, .1, .84, .9);
+      c.fillStyle = LAB.bay; c.fillRect(0, 0, 1.003, 1); c.fillStyle = LAB.bayIn; c.fillRect(.08, .1, .84, .9);
       c.fillStyle = "rgba(35,50,72,.2)"; c.fillRect(.08, b, .84, Math.min(.12, 1 - b));
       for (const x of [0, .92]) { c.fillStyle = "#5d6c81"; c.fillRect(x, 0, .083, 1); c.fillStyle = "#8a99ad"; c.fillRect(x + .025, 0, .03, 1); }
       c.save(); c.beginPath(); c.rect(.08, .04, .84, b - .04); c.clip(); c.fillStyle = S.mid; c.fillRect(.08, 0, .84, 1);
@@ -227,30 +243,30 @@ const lab = {
       // a plate set flat in the floor with a battery-shaped hollow; with a battery in, the plate lights up
       const on = !!o.power;
       if (on) { const k = .55 + Math.sin(t * 3) * .12, g = c.createRadialGradient(.5, .5, .38, .5, .5, .66); g.addColorStop(0, S.on); g.addColorStop(1, S.on + "00"); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(-.16, -.16, 1.32, 1.32); c.restore(); }
-      R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : S.pale);
+      R(c, .07, .07, .86, .86, .13, S.main); R(c, .115, .115, .77, .77, .095, on ? S.on : DARK ? S.dark : S.pale);
       for (const [x, y] of [[.19, .19], [.81, .19], [.19, .81], [.81, .81]]) O(c, x, y, .028, .028, S.main);
       if (on) { labBattery(c, .465, .5, .56, o.power, o.max); return; }
       const l = .185, w = .56, h = .3024, y = .5 - h / 2; R(c, l - .02, y - .02, w + .04, h + .04, .075, S.dark); R(c, l + w, .5 - .07, .07, .14, .02, S.dark); R(c, l, y, w, h, .06, "#0e1624");
       c.fillStyle = "#e0a526"; c.fillRect(l + .02, .5 - .08, .035, .16); c.fillRect(l + w - .055, .5 - .055, .035, .11); bolt(c, l + w / 2, .5, .24, S.mid); return;
     }
     if (type === "lock") {
-      R(c, .07, .13, .86, .84, .1, "#8796a9"); R(c, .07, .05, .86, .82, .1, "#dfe5ec"); R(c, .14, .12, .72, .68, .07, S.mid);
+      R(c, .07, .13, .86, .84, .1, LAB.base); R(c, .07, .05, .86, .82, .1, LAB.rim); R(c, .14, .12, .72, .68, .07, S.mid);
       O(c, .5, .46, .26, .25, S.dark); if (o.inside) key(c, .5, .43, .62, 0); else hole(c, .5, .44, .42, "#f3f5f8"); return;
     }
     if (type === "crate") {
       // a plastic storage tote
-      R(c, .1, .16, .82, .8, .07, "rgba(30,42,62,.22)"); R(c, .08, .06, .84, .86, .08, "#c4601a"); R(c, .08, .06, .84, .56, .08, "#ffa54a"); R(c, .16, .13, .68, .42, .05, "#f0872a");
+      R(c, .1, .16, .82, .8, .07, LAB.shadow); R(c, .08, .06, .84, .86, .08, "#c4601a"); R(c, .08, .06, .84, .56, .08, "#ffa54a"); R(c, .16, .13, .68, .42, .05, "#f0872a");
       R(c, .37, .7, .26, .1, .05, "#7c380a"); for (const x of [.17, .77]) R(c, x, .66, .06, .22, .02, "#a94e12"); return;
     }
     if (type === "belt") {
       const run = !(o.col >= 0) || o.open, ph = run && !o.icon ? (t * 1.2 % 1) * .333 : 0;
-      c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = o.col >= 0 ? S.main : "#66758a"; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = "#39445a"; c.fillRect(-.5, -.36, 1.003, .72);
+      c.save(); c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = o.col >= 0 ? S.main : LAB.beltSide; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = LAB.beltBed; c.fillRect(-.5, -.36, 1.003, .72);
       c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + ph; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, o.col >= 0 ? (run ? S.on : S.mid) : "#c5cfdb"); } c.restore(); return;
     }
-    if (type === "battery") { const y = .5 + Math.sin(t * 2.2) * .02; O(c, .5, .78, .32, .06, "rgba(30,42,62,.25)"); labBattery(c, .485, y, .7, o.power, o.max || o.power); return; }
-    if (type === "key") { O(c, .5, .86, .2, .05, "rgba(30,42,62,.22)"); key(c, .5, .47, 1); return; }
+    if (type === "battery") { const y = .5 + Math.sin(t * 2.2) * .02; O(c, .5, .78, .32, .06, LAB.shadow); labBattery(c, .485, y, .7, o.power, o.max || o.power); return; }
+    if (type === "key") { O(c, .5, .86, .2, .05, LAB.shadow); key(c, .5, .47, 1); return; }
     if (type === "cell") { R(c, .08, .24, .84, .58, .1, "#1d2736"); R(c, .11, .27, .78, .52, .08, o.power ? S.main : "#46566c"); labBattery(c, .485, .53, .6, o.power, o.max); return; }
-    if (type === "start") { c.setLineDash([.07, .06]); ring(c, .5, .5, .34, .32, .03, "#93a1b4"); c.setLineDash([]); }
+    if (type === "start") { c.setLineDash([.07, .06]); ring(c, .5, .5, .34, .32, .03, LAB.start); c.setLineDash([]); }
   },
 };
 
@@ -479,10 +495,14 @@ const pick = new URLSearchParams(location.search).get("look");
 export const LOOK_ID = LOOKS[pick] ? pick : "lab";
 export const K = LOOKS[LOOK_ID];
 const GUY = LOOK_ID === "lab" ? (GUYS[new URLSearchParams(location.search).get("guy")] ?? GUYS.bot) : null;
+GUYS.bot.tire = LAB.tire; GUYS.bot.tread = LAB.tread;
 K.sets.forEach((s) => Object.assign(s, { lit: s.on, shadow: s.dark, hi: s.on, paleHi: "#fff" }));
 
 // ?chest=t makes the robot wear the level's time instead of its own
 export const CHEST_T = new URLSearchParams(location.search).get("chest") === "t";
+// Where a robot stands: `foot` is the bottom of its wheel in its own drawing, `at` the spot on the tile it touches,
+// `track` where its tire tracks run. ?stand=low is how it was, with the wheel at the bottom of the tile
+export const STAND = LOOK_ID !== "lab" || new URLSearchParams(location.search).get("stand") === "low" ? { foot: .955, at: .955, size: 1, track: .7 } : { foot: .955, at: .6, size: .86, track: .57 };
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
 // a plate sinks and rises instead of jumping; one not drawn lately (another level) starts where it should be
 const presses = new Map();

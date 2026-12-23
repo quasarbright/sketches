@@ -2,6 +2,7 @@
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, the one going on from there waits for both, so you can see what's missing.
 const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FADE_MS = 170;
+const EDGE = new URLSearchParams(location.search).has("dark") ? "#070b12" : "#17202e";
 const REACH = { cell: .43, plate: .43, socket: .44, lock: .44, door: .47, belt: .47, portal: .47, goal: .47 };
 
 const plans = new WeakMap(), live = new WeakMap();
@@ -98,7 +99,7 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
   const joints = new Map();
   for (const pass of [0, 1, 2]) runs.forEach((r, i) => {
     const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "round";
-    if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = "#17202e"; c.lineWidth = .17; c.stroke(); }
+    if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = EDGE; c.lineWidth = .17; c.stroke(); }
     if (pass === 1) {
       trace(c, r, 0, r.long); c.strokeStyle = S.cable ?? S.dark; c.lineWidth = .1; c.stroke();
       if (v > 0 && a > 0) {
@@ -110,11 +111,11 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
       }
     }
     if (pass === 2) {
-      for (const p of r.plugs) { const q = r.pts[p]; c.fillStyle = "#17202e"; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill(); c.fillStyle = (p ? v === 1 : v > 0) && a > .5 ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill(); }
+      for (const p of r.plugs) { const q = r.pts[p]; c.fillStyle = EDGE; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill(); c.fillStyle = (p ? v === 1 : v > 0) && a > .5 ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill(); }
       for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.col + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.col + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
     }
   });
   // where cables join: lit once everything it waits for is on
-  for (const [q, S, on] of joints.values()) { c.fillStyle = "#17202e"; c.beginPath(); c.arc(q[0], q[1], .15, 0, 7); c.fill(); c.fillStyle = on ? "#fff" : S.mid; c.beginPath(); c.arc(q[0], q[1], .085, 0, 7); c.fill(); }
+  for (const [q, S, on] of joints.values()) { c.fillStyle = EDGE; c.beginPath(); c.arc(q[0], q[1], .15, 0, 7); c.fill(); c.fillStyle = on ? "#fff" : S.mid; c.beginPath(); c.arc(q[0], q[1], .085, 0, 7); c.fill(); }
   c.restore();
 }
