@@ -9,7 +9,7 @@ export const sun = [0xffdca6, 3.0];
 export const sunDir = [0.8, 0.62, 0.5];
 export const rayColor = 0x1b2447;
 export const rounds = []; // round posts you slide around
-export const start = [0, 0, 16];
+export const start = [0, 0, 12];
 const FOUNT_X = 21, FOUNTS = [13, -84, -134, -184]; // fountains on the open side of the square
 
 export const glsl = NOISE + /* glsl */`
