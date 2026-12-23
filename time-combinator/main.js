@@ -1,10 +1,10 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798014434";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798014434";
-import { LEVELS } from "./levels.js?v=1798014434";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798014434";
-import { room, tile, robot, usedPortal, portalStep, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798014434";
-import { cables } from "./cables.js?v=1798014434";
-import { hueOf } from "./turns.js?v=1798014434";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798014688";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798014688";
+import { LEVELS } from "./levels.js?v=1798014688";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798014688";
+import { room, tile, robot, usedPortal, portalStep, ghost, future, mark, markWidth, wallClock, clockOf, extentOf } from "./art.js?v=1798014688";
+import { cables } from "./cables.js?v=1798014688";
+import { hueOf } from "./turns.js?v=1798014688";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -147,11 +147,11 @@ function startDemo() {
   } catch {}
   loadLevel("scene", SCENE, ""); S.scene = true; document.title = "Time Combinator";
 }
-// a robot that has gone through a portal, just as in a level, living through all its turns and colors
-const SCENE = "#####\n#...#\n#.P.#\n#S..#\n#####";
+// a robot that has gone through a portal, just as in a level: looking into the past, its time stands still (Mike)
+const SCENE = "#####\n#...#\n#.P.#\n#S..#\n#####", SCENE_AGE = 8;
 function drawScene(L, s, ctx) {
-  const big = 2.3, x = (2.5 - big / 2) * s, y = (2.6 - big / 2) * s, age = performance.now() / 300;
-  usedPortal(ctx, x, y, big * s, { show: Math.floor(age), hue: hueOf(age), face: "down", keys: 0, batts: 0, max: 1 });
+  const big = 2.3, x = (2.5 - big / 2) * s, y = (2.6 - big / 2) * s;
+  usedPortal(ctx, x, y, big * s, { show: SCENE_AGE, hue: hueOf(SCENE_AGE), face: "down" });
 }
 function renderLevelSelect() {
   const box = $("chapters");
