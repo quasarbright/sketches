@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";
+import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, NEW } from "./skins.js";
 import { cables } from "./wires.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -14,7 +14,7 @@ const lifeOffset = (k) => { let n = 0; for (let j = 0; j < k; j++) n += S.game?.
 // oranges that mean danger and keys
 const HUE_SPAN = 105;
 // clothes run from blue through purple and pink toward orange, fastest at first, and never come back round
-const hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));
+const hueOf = (step) => NEW ? 200 + step * 3.6 : 200 + 200 * (1 - Math.exp(-step / 20));
 const hueColor = (step, a = 1) => { const h = hueOf(step); return `hsla(${h}, ${K.light ? "75%, 50%" : "85%, 74%"}, ${a})`; };
 const colorAt = (k, local = 0) => hueColor(lifeOffset(k) + local);
 const colorOf = (k) => colorAt(k, 0);
@@ -1135,7 +1135,7 @@ function showClock(turn) {
     el.classList.toggle("back", back && far > 1);
   }
   const k = Math.min(1, (now - watch.t0) / watch.dur), ease = k < .5 ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k);
-  watch.shown = watch.from + (watch.to - watch.from) * ease;
+  watch.shown = NEW ? watch.to : watch.from + (watch.to - watch.from) * ease;
   if (k >= 1) el.classList.remove("back");
   const text = String(Math.round(watch.shown));
   if (text !== watch.text) el.querySelector("b").textContent = watch.text = text;
@@ -1225,19 +1225,28 @@ function render() {
   if (!f) return drawTimeline(...tlArgs);
   const d = S.mode === "play" && S.viewTurn == null && !S.editing ? derived() : null;
   // where the ghosts are headed if you wait
+  const lines = [];
+  // the middle of a robot this moment, in squares, and whether it's on its way somewhere
+  const whereNow = (c) => {
+    const at = (i) => [i % L.w + .5, Math.floor(i / L.w) + .52], mv = S.anim?.moves.find((m) => m.c.k === c.k && !m.leaving);
+    if (!mv || mv.from === mv.to || mv.fadeIn) return [...at(c.pos), false];
+    const q = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), e = mv.late ? Math.pow(q, S.anim.rolling ? 3 : 2.2) : S.anim.rolling ? q : 1 - (1 - q) * (1 - q), [a, b] = [at(mv.from), at(mv.to)];
+    return [a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e, true];
+  };
   if (d) {
     for (const c of f.copies) {
       if (c.k === S.game.live || !c.here) continue;
-      const pts = [];
+      const pts = [], from = NEW && whereNow(c);
+      if (from?.[2]) pts.push([from[0] * s, from[1] * s, aged(c)]);
       for (let t = turn; t < d.forecast.frames.length; t++) {
         const fc = d.forecast.frames[t].copies[c.k];
         if (!fc || !(fc.here || fc.gone || fc.done)) break;
-        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + STAND.track) * s; const q = pts[pts.length - 1];
+        let X = (fc.pos % L.w + .5) * s, Y = (Math.floor(fc.pos / L.w) + (NEW ? .52 : STAND.track)) * s; const q = pts[pts.length - 1];
         if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
-        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y]);
+        if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y, lifeOffset(c.k) + (fc.local ?? 0)]);
         if (!fc.here) break;
       }
-      if (pts.length > 1) fate(ctx, s, pts.map(([x, y]) => [x / s, y / s]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2])));
+      if (pts.length > 1) lines.push(() => fate(ctx, s, pts.map(([x, y, a]) => [x / s, y / s, a]), hueColor(aged(c)), L.tiles.map((t, i) => [i % L.w, Math.floor(i / L.w), t]).filter((q) => ["lock", "socket", "plate"].includes(q[2]) && q[1] * L.w + q[0] !== c.pos), hueColor, f.copies.filter((q) => q !== c && q.here).map(whereNow)));
       ctx.globalAlpha = 1;
     }
     // knocked off course: a dashed outline where it was last time
@@ -1263,7 +1272,7 @@ function render() {
     rr(ctx, x * s + s * .04, y * s + s * .04, s * .92, s * .92, s * .26); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   // the first level points at its flag until you move
-  if (S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && turn === 0 && L.goal >= 0) {
+  if (!NEW && S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && turn === 0 && L.goal >= 0) {
     const gx = (L.goal % L.w + .5) * s, gy = (Math.floor(L.goal / L.w) + .5) * s;
     for (const o of [0, .5]) {
       const p = (performance.now() / 1600 + o) % 1;
@@ -1276,6 +1285,7 @@ function render() {
   if (LOOK_ID === "lab" && !up3) wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
+  for (const line of lines) line();
   if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {
     const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, n = (g ?? L).batts?.[i], k = t === "lock" ? 0 : (g ?? L).keys[i];
     if (n > 0) drawTile(ctx, "battery", x, y, s, { power: n });
@@ -1318,6 +1328,7 @@ function render() {
   upTo(Infinity);
   for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
   for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
+  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);
@@ -1436,8 +1447,9 @@ function drawTimeline(sim, turn, nowT) {
       // full color up to now, dim after it: the playhead is the boundary
       const x0 = X(from), x1 = X(to), xm = Math.max(x0, Math.min(x1, px));
       ctx.save(); rr(ctx, x0 - th / 2, y - th / 2, x1 - x0 + th, th, th / 2); ctx.clip();
-      ctx.fillStyle = col; ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
-      ctx.globalAlpha = K.light ? .28 : .6; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
+      if (NEW) { const g = ctx.createLinearGradient(x0, 0, x1, 0), n = Math.max(1, Math.min(60, to - from)); for (let i = 0; i <= n; i++) g.addColorStop(i / n, hueColor(lifeOffset(c.k) + (to - from) * i / n)); ctx.fillStyle = g; } else ctx.fillStyle = col;
+      ctx.fillRect(x0 - th, y - th, xm - x0 + th, th * 2);
+      ctx.globalAlpha = K.light ? .28 : NEW ? .42 : .6; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
     }
     // crushed by a door

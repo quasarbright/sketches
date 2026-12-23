@@ -231,18 +231,18 @@ export class World {
   // one turn: everyone present presses actionOf(copy), oldest first
   // One turn. A door counts as open for stepping into if it's open at the end of the turn, the same
   // way you can step out of a door on the turn it closes. So the moves are tried with the doors as
-  // they are; if that opens a door, they're tried again with it open, and that's kept as long as the
-  // door really ends up open.
+  // they are; if that opens some, they're tried again with those open too, leaving out any that don't
+  // really end up open. A door that was already open may shut meanwhile: that changes nothing for the rest.
   turn(t, actionOf) {
     const { colorOf } = infoOf(this.L);
     const base = this.clone(), before = this.open.slice();
     let w = base.clone(); w.step(t, actionOf, before);
-    const after = w.doorsOpen();
-    if (after.some((o, i) => o && !before[i])) {
-      const assume = before.map((o, i) => o || after[i]);
-      const w2 = base.clone(); w2.open = assume; w2.step(t, actionOf, before);
+    let opening = w.doorsOpen().map((o, i) => o && !before[i]);
+    while (opening.some(Boolean)) {
+      const w2 = base.clone(); w2.open = before.map((o, i) => o || opening[i]); w2.step(t, actionOf, before);
       const end = w2.doorsOpen();
-      if (assume.every((o, i) => !o || end[i])) w = w2;
+      if (opening.every((o, i) => !o || end[i])) { w = w2; break; }
+      opening = opening.map((o, i) => o && end[i]);
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));

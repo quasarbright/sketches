@@ -107,18 +107,18 @@ export function makeFlat({ LAB, labBattery, labKey, digits, DARK, R, O, P, T, li
     if (o.crushed) { c.scale(1 / 1.24, 1 / .36); c.translate(.12, -.62); c.translate(-.1, .29); c.scale(1.2, .5); }
     if (o.icon) { c.translate(-.09, -.01); c.scale(1.12, 1.12); }
     if (!o.icon) { c.translate(.5, .5); c.scale(.93, .93); c.translate(-.5, -.5); } // so a pressed plate shows all round it
-    if (o.live) { const k = .92 + Math.sin(performance.now() / 333) * .08, r = o.icon ? .2 : .25, rgb = DARK ? "255,186,84" : "255,170,30", g = c.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, `rgba(${rgb},${DARK ? .5 : .55})`); g.addColorStop(.45, `rgba(${rgb},.22)`); g.addColorStop(1, `rgba(${rgb},0)`); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(X - r, Y - r, r * 2, r * 2); c.restore(); }
+    if (o.live) { const k = .92, r = o.icon ? .2 : .25, rgb = DARK ? "255,186,84" : "255,170,30", g = c.createRadialGradient(X, Y, 0, X, Y, r); g.addColorStop(0, `rgba(${rgb},${DARK ? .5 : .55})`); g.addColorStop(.45, `rgba(${rgb},.22)`); g.addColorStop(1, `rgba(${rgb},0)`); c.save(); c.globalAlpha *= k; c.fillStyle = g; c.fillRect(X - r, Y - r, r * 2, r * 2); c.restore(); }
     R(c, .15, .46, .14, .17, .05, col(-18)); R(c, .71, .46, .14, .17, .05, col(-18)); R(c, .475, Y, .05, .14, .02, "#5d6c81");
     O(c, X, Y, .05, .05, o.live ? (DARK ? "#ffd98f" : "#ffab1a") : col(10));
     R(c, .215, .235, .57, .575, .13, col(-16)); R(c, .215, .235, .57, .54, .13, col(2));
     R(c, .27, .29, .46, .185, .075, "#0e1624");
     for (const s of [-1, 1]) { const x = X + s * .1 + ex * .055, y = .3825 + ey * .03; if (o.crushed) { c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, "#fff"); c.restore(); } else R(c, x - .032, y - .045, .064, .09, .032, "#fff"); }
     if (o.icon) return;
-    R(c, .27, .505, .46, .225, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show), X, .6175, .165, o.crushed ? "#ff7a8c" : "#8df3ff", "#1b2f44");
-    // what it holds, out at the side it's facing, in a little hand
-    const side = ex < -.5 ? -1 : 1, hand = (sd, fn) => { const x = X + sd * .37; fn(x, sd); R(c, x - sd * .135 - .04, .635, .08, .09, .035, col(-18)); };
-    if (o.batts > 0) hand(side, (x, sd) => labBattery(c, x + sd * .035, .68, .3, o.batts, o.max));
-    if (o.keys > 0) hand(o.batts > 0 ? -side : side, (x, sd) => labKey(c, x + sd * .02, .64, .52, .12 * sd));
+    R(c, .27, .505, .46, .225, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show % 100).padStart(2), X, .6175, .165, o.crushed ? "#ff7a8c" : "#8df3ff", "#1b2f44");
+    // what it holds: a battery always in one hand and a key always in the other, whichever way it's going
+    const hand = (sd) => R(c, X + sd * .21 - .04, .64, .08, .1, .035, col(-18));
+    if (o.batts > 0) { labBattery(c, .87, .69, .4, o.batts, o.max); hand(1); }
+    if (o.keys > 0) { labKey(c, .11, .64, .52, -.12); hand(-1); }
   }
 
   // what's in the socket or lock someone stands on: a tag on the bottom of its outline

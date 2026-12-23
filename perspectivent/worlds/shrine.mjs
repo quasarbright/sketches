@@ -366,7 +366,7 @@ export function build(ctx) {
     scene.add(stand);
     // Within about 20 m of it, it's 90 cm in every lens: next to you, only the rays change.
     fitCat = (width, d) => {
-      const near = THREE.MathUtils.smoothstep(d, 15, 45), s = 0.9 * Math.pow(Math.min(1, Math.max(0.003, width(far))), near), y = 1.655 - 0.6 * s;
+      const near = THREE.MathUtils.smoothstep(d, 15, 45), s = 0.9 * Math.pow(Math.min(1, Math.max(0.003, width(far))), near), y = 1.65 - 0.6 * s;
       lucky.scale.setScalar(s); lucky.position.y = y; stand.position.set(0, 1, cz); stand.scale.set(s, y - 1, s);
     };
     solid(-0.45, 0.45, 1, 2.1, cz - 0.4, cz + 0.4);

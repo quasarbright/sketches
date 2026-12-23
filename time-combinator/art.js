@@ -1,7 +1,7 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { K, STAND } from "./look.js?v=1798011121";
+import { K, STAND } from "./look.js?v=1798012845";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -270,4 +270,31 @@ export const badge = (ctx, x, y, s, S, n) => unit(ctx, x, y, s, (c) => {
 export const ghost = (ctx, x, y, s, o) => unit(ctx, x + s * (1 - STAND.size) / 2, y + s * (STAND.at - STAND.foot * STAND.size), s * STAND.size, (c) => {
   robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha, noShadow: true });
   c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.stroke(edge); c.setLineDash([]);
+});
+// A small sign for something that happened, on a row of the timeline, `h` high and markWidth times as wide. They're
+// drawn here on their own, so they stay simple and readable at 12 pixels. A plain battery or key was picked up; with
+// an arrow down into a slot of its color it was put in, and with one up out of it, taken out
+export const markWidth = (kind) => (/In$|Out$/.test(kind) ? 1.6 : 1);
+export const mark = (ctx, x, y, h, kind, col) => unit(ctx, x, y, h, (c) => {
+  const S = K.sets[col] ?? K.sets[0], what = kind.replace(/In$|Out$/, "");
+  const thing = (x, y, u) => {
+    c.save(); c.translate(x, y); c.scale(u, u);
+    if (what === "batt") { R(c, -.5, -.32, .92, .64, .14, K.slot); R(c, .4, -.15, .14, .3, .05, K.slot); R(c, -.38, -.2, .68, .4, .06, K.battery.charge); }
+    else {
+      c.lineCap = c.lineJoin = "round";
+      for (const [w, col] of [[.36, K.slot], [.17, K.key.face]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(-.24, 0, .17, 0, 7); c.moveTo(-.07, 0); c.lineTo(.42, 0); c.lineTo(.42, .2); c.moveTo(.2, 0); c.lineTo(.2, .16); c.stroke(); }
+    }
+    c.restore();
+  };
+  if (kind === "plate") { O(c, .5, .56, .5, .4, K.slot); O(c, .5, .56, .42, .32, S.main); O(c, .5, .47, .32, .22, S.on); }
+  else if (kind === "crate") { R(c, .06, .06, .88, .88, .16, K.crate.grip); R(c, .15, .15, .7, .7, .08, K.crate.rim); c.strokeStyle = K.crate.grip; c.lineWidth = .11; c.beginPath(); c.moveTo(.22, .22); c.lineTo(.78, .78); c.moveTo(.78, .22); c.lineTo(.22, .78); c.stroke(); }
+  else if (kind === "portal") { O(c, .5, .5, .5, .5, K.slot); O(c, .5, .5, .43, .43, K.portal.rim[1]); O(c, .5, .5, .25, .25, K.portal.hole); }
+  else if (kind === what) thing(.5, .5, .95);
+  else {
+    // the item, then an arrow and the slot it goes into or comes out of
+    R(c, -.02, -.02, 1.64, 1.04, .24, K.slot); thing(.46, .5, .8);
+    const up = kind.endsWith("Out"), tip = up ? .12 : .64, tail = up ? .64 : .12, d = up ? .2 : -.2;
+    c.strokeStyle = S.on; c.lineWidth = .13; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(1.22, tail); c.lineTo(1.22, tip); c.moveTo(1.02, tip + d); c.lineTo(1.22, tip); c.lineTo(1.42, tip + d); c.stroke();
+    R(c, .96, .78, .52, .15, .05, S.on);
+  }
 });

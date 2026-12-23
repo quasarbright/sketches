@@ -68,7 +68,7 @@ export function things(ctx, K) {
     const blob = mergeAll([[0, 0, 0, 1], [0.7, 0.2, 0.1, 0.7], [-0.65, 0.1, 0.2, 0.75], [0.1, 0.6, -0.1, 0.72]].map(([x, y, z, r]) => at(S(r, 20), 0xffffff, x, y, z)));
     const puffs = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(blob, steam); m.frustumCulled = false; m.renderOrder = 11; G.add(m); return m; });
     const stand = [box(0.6, 0.94, 0.9, 0xcbbfa6, 0, 0, -0.1, 0.1), box(0.76, 0.06, 1.1, 0x6d4f3c, 0, 0.94, -0.1, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
+    return { group: G, stand, tick(t, y0, size) {
       bell.rotation.x = 0.5 * Math.sin(t * 3.1);
       steamAt.value.set(y0 + (cy + R + 0.24) * size, 1.05 * size);
       puffs.forEach((p, i) => { const u = (t * 0.16 + i / 16) % 1, r = 0.04 + 0.17 * Math.pow(u, 0.7); p.position.set(0.05 * u * Math.sin(u * 5 + i * 2.4) + 0.3 * u * u, cy + R + 0.24 + 0.85 * u, 0.05 - 0.1 * u); p.scale.setScalar(r); p.rotation.y = i + u; });
@@ -80,7 +80,7 @@ export function things(ctx, K) {
     const G = group(), WHITE = 0xfffdf8, GRAY = 0x9fb0bd, NAVY = 0x23405e, GOLD = 0xf2b84c, BEAK = 0xf7a531, BLACK = 0x23262c, CORAL = 0xe2654a, WOOD = 0xb98a5c;
     mesh([ // the handcar
       box(0.86, 0.05, 0.5, WOOD, 0, 0.2, 0, 0.1), ...[-0.36, -0.18, 0, 0.18, 0.36].map((x) => box(0.012, 0.053, 0.51, 0x7d5a3c, x - 0.09, 0.2, 0, 0.1)), box(0.9, 0.07, 0.04, CORAL, 0, 0.175, 0.26, 0.1), box(0.9, 0.012, 0.044, 0xfff3dc, 0, 0.204, 0.262, 0.1),
-      ...mirror((s) => [torus(0.095, 0.02, 0x46545a, 0, 0, 0).rotateY(Math.PI / 2).translate(s * 0.34, 0.115, 0.14), drum(0.02, 0.03, GOLD, s * 0.3, 0.21, 0.285, 20)]), cyl(0.014, 0.014, 0.7, 0x46545a, 0, -0.35, 0, 12).rotateZ(Math.PI / 2).translate(0, 0.115, 0.14),
+      ...mirror((s) => [torus(0.095, 0.02, 0x46545a, 0, 0, 0).rotateY(Math.PI / 2).translate(s * 0.276, 0.115, 0.14), drum(0.02, 0.03, GOLD, s * 0.3, 0.21, 0.285, 20)]), cyl(0.014, 0.014, 0.58, 0x46545a, 0, -0.29, 0, 12).rotateZ(Math.PI / 2).translate(0, 0.115, 0.14),
       // legs and feet
       ...mirror((s) => [limb([[s * 0.075, 0.25, 0.03], [s * 0.07, 0.31, 0.01], [s * 0.065, 0.38, 0]], 0.014, 0.017, BEAK, 10), ...[-0.5, 0, 0.5].map((a) => limb([[s * 0.075, 0.262, 0.02], [s * 0.075 + Math.sin(a) * 0.05, 0.258, 0.06], [s * 0.075 + Math.sin(a) * 0.09, 0.254, 0.1]], 0.013, 0.007, BEAK, 8)), at(S(0.055, 16), BEAK, s * 0.075, 0.253, 0.062, 1, 0.1, 0.8)]),
     ], mat, G);
@@ -110,14 +110,14 @@ export function things(ctx, K) {
     mesh([torus(0.03, 0.005, GOLD, 0, -0.02, 0, 28), cyl(0.012, 0.045, 0.035, NAVY, 0, -0.085, 0, 28), cyl(0.05, 0.05, 0.012, GOLD, 0, -0.092, 0, 28), cyl(0.05, 0.055, 0.02, GOLD, 0, -0.205, 0, 28), ...[0, 1, 2, 3].map((i) => cyl(0.004, 0.004, 0.1, GOLD, Math.sin(i * 1.571 + 0.78) * 0.044, -0.19, Math.cos(i * 1.571 + 0.78) * 0.044, 8))], mat, lamp);
     mesh([lathe([[0.001, 0], [0.034, 0.008], [0.04, 0.04], [0.034, 0.08], [0.001, 0.092]], 0xffe28a, 0, -0.188, 0, 28)], lit(), lamp);
     const stand = [box(0.62, 0.94, 0.4, 0xcbbfa6, 0, 0, 0, 0.1), box(0.8, 0.06, 0.5, 0x6d4f3c, 0, 0.94, 0, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
+    return { group: G, stand, tick(t, y0, size) {
       B.rotation.z = 0.035 * Math.sin(t * 1.7); H.rotation.z = 0.12 * Math.sin(t * 0.9); H.rotation.y = 0.35 * Math.sin(t * 0.55);
       lamp.rotation.z = 0.55 * Math.sin(t * 2.6);
       const b = (t % 3.7) / 0.16; lids.visible = b < 1; L.rotation.z = -0.12 - 0.05 * Math.sin(t * 1.7);
     } };
   }
 
-  // A fountain with bronze turtles: the biggest one on top spouts, four climb the bowl's rim.
+  // A fountain with bronze turtles: the biggest one on top spouts, four lie on the bowl's rim.
   // bronze: shiny, with green in the grooves
   const metal = lensify(new THREE.MeshPhongMaterial({ vertexColors: true, side: THREE.DoubleSide, specular: 0xffdcaa, shininess: 30, emissive: 0x2a1408 }));
   metal.customProgramCacheKey = () => "metal";
@@ -131,12 +131,12 @@ export function things(ctx, K) {
     const seg = (r, y) => paint(new THREE.RingGeometry(0.002, r, 64, 8).rotateX(-Math.PI / 2), WATER).translate(0, y, 0);
     mesh([
       cyl(0.6, 0.62, 0.05, STONE2, 0, 0, 0, 8, 0.1), lathe([[0.56, 0.05], [0.56, 0.08], [0.52, 0.1], [0.5, 0.17], [0.53, 0.2], [0.53, 0.23], [0.47, 0.23], [0.46, 0.1], [0.001, 0.1]], STONE, 0, 0, 0, 72),
-      lathe([[0.16, 0.1], [0.15, 0.17], [0.08, 0.21], [0.07, 0.3], [0.1, 0.33], [0.07, 0.36], [0.09, 0.4], [0.22, 0.45], [0.36, 0.52], [0.38, 0.55], [0.38, 0.57], [0.345, 0.57], [0.2, 0.5], [0.001, 0.49]], STONE, 0, 0, 0, 72),
+      lathe([[0.16, 0.1], [0.15, 0.17], [0.08, 0.21], [0.07, 0.3], [0.1, 0.33], [0.07, 0.36], [0.09, 0.4], [0.2, 0.44], [0.32, 0.495], [0.358, 0.53], [0.365, 0.56], [0.358, 0.572], [0.228, 0.572], [0.216, 0.562], [0.2, 0.52], [0.001, 0.5]], STONE, 0, 0, 0, 72),
       ...Array.from({ length: 16 }, (_, i) => ball(0.017, GOLD, Math.sin(i * Math.PI / 8) * 0.531, 0.15, Math.cos(i * Math.PI / 8) * 0.531, 14)),
       lathe([[0.09, 0.49], [0.06, 0.53], [0.055, 0.58], [0.12, 0.62], [0.13, 0.65], [0.001, 0.655]], STONE2, 0, 0, 0, 48),
     ], smooth, G);
     const ripple = K.material(`c *= 0.85 + 0.35 * wn(p.xz * 9.0); c = mix(c, vec3(0.8, 0.97, 1.0), 0.5 * smoothstep(0.82, 0.98, 1.0 - abs(2.0 * wn(p.xz * 14.0 + 4.0) - 1.0)));`);
-    mesh([seg(0.465, 0.195), seg(0.34, 0.55)], ripple, G);
+    mesh([seg(0.465, 0.195), seg(0.217, 0.56)], ripple, G);
     // one turtle, 1 long, nose toward +z; its head and flippers are separate
     const shell = () => { const g = new THREE.SphereGeometry(1, 48, 24, 0, 2 * Math.PI, 0, Math.PI / 2), p = g.attributes.position;
       const cells = [[0, 0], ...Array.from({ length: 6 }, (_, i) => [Math.sin(i * Math.PI / 3) * 0.55, Math.cos(i * Math.PI / 3) * 0.55]), ...Array.from({ length: 12 }, (_, i) => [Math.sin((i + 0.5) * Math.PI / 6) * 0.98, Math.cos((i + 0.5) * Math.PI / 6) * 0.98])];
@@ -144,7 +144,7 @@ export function things(ctx, K) {
       for (let i = 0; i < p.count; i++) { const k = 1 + 0.06 * Math.min(1, edge(p.getX(i), p.getZ(i)) / 0.16) ; p.setXYZ(i, p.getX(i) * k, p.getY(i) * k, p.getZ(i) * k); }
       g.computeVertexNormals(); return paint(g, (x, y, z) => (edge(x, z) < 0.07 ? DARK : edge(x, z) < 0.2 ? BRONZE : LIGHT)).scale(0.34, 0.27, 0.42); };
     const body = [shell(), at(new THREE.TorusGeometry(1, 0.09, 14, 56).rotateX(Math.PI / 2), GOLD, 0, 0.005, 0, 0.35, 0.4, 0.43), at(S(0.3, 32), LIGHT, 0, -0.01, 0, 1.05, 0.25, 1.3), at(new THREE.ConeGeometry(0.05, 0.14, 12, 3).rotateX(-Math.PI / 2), BRONZE, 0, 0, -0.48)];
-    const head = [limb([[0, 0, -0.05], [0, 0.05, 0.08], [0, 0.11, 0.16]], 0.085, 0.075, BRONZE, 20), at(S(0.115, 40), BRONZE, 0, 0.15, 0.2, 1, 0.92, 1.12), at(S(0.07, 24), LIGHT, 0, 0.12, 0.275, 1.05, 0.62, 0.9),
+    const head = [at(S(0.03, 20), 0x3a2414, 0, 0.115, 0.318, 1.1, 0.75, 0.9), limb([[0, 0, -0.05], [0, 0.05, 0.08], [0, 0.11, 0.16]], 0.085, 0.075, BRONZE, 20), at(S(0.115, 40), BRONZE, 0, 0.15, 0.2, 1, 0.92, 1.12), at(S(0.07, 24), LIGHT, 0, 0.12, 0.275, 1.05, 0.62, 0.9),
       ...mirror((s) => [ball(0.03, 0xfff3dc, s * 0.078, 0.185, 0.262, 20), ball(0.019, 0x1f2a2c, s * 0.084, 0.187, 0.283, 16), at(S(0.036, 20), BRONZE, s * 0.076, 0.203, 0.252, 1, 0.55, 1)])];
     const flip = (s, f) => [at(S(0.13, 28), BRONZE, s * 0.12, -0.03, f * 0.03, 1.15, 0.26, 0.62), at(S(0.06, 16), LIGHT, s * 0.2, -0.02, f * 0.03, 1, 0.3, 0.7)];
     const geos = { body: K.share(mergeGeometries(body)), head: K.share(mergeGeometries(head)), fl: [-1, 1].flatMap((s) => [1, -1].map((f) => ({ s, f, g: K.share(mergeGeometries(flip(s, f))) }))) };
@@ -152,20 +152,24 @@ export function things(ctx, K) {
       const add = (g, a, b, c) => { const m = new THREE.Mesh(g, metal); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.position.set(a, b, c); T.add(m); return m; };
       add(geos.body, 0, 0, 0); return { T, head: add(geos.head, 0, 0.02, 0.38), fl: geos.fl.map(({ s, f, g }) => ({ s, f, m: add(g, s * 0.27, 0, f * 0.24) })) }; };
     const top = one(G, 0, 0.69, 0, 0.44, 0.75, -0.3);
-    const small = [0.62, -0.62, 2.5, -2.5].map((a) => one(G, Math.sin(a) * 0.4, 0.555, Math.cos(a) * 0.4, 0.2, a + Math.PI, -0.75));
-    // water: an arc from the top turtle's mouth, and strands over the rim that shimmer downward
-    const wet = K.light(0xdaf6fa), JET = group(G); JET.rotation.y = 0.75;
-    mesh([stream(fallTo(0.285, 0.812, 0.45, 0.2, 0.05), 0.007, 0.013)], wet, JET);
-    mesh(Array.from({ length: 18 }, (_, i) => stream(fallTo(0.372, 0.566, 0.43, 0.2, 0.004), 0.0035, 0.0075 + 0.003 * (i % 3)).rotateY((i + 0.5) / 18 * 2 * Math.PI)), wet, G);
+    // the small ones lie on the bowl's wide rim, one after the other around it
+    const small = [-0.42, 1.95, -1.9, 3.25].map((a) => one(G, Math.sin(a) * 0.297, 0.5885, Math.cos(a) * 0.297, 0.2, a - Math.PI / 2, 0));
+    // water: every stream starts inside what it comes from, the top turtle's mouth or a bronze spout
+    top.T.updateMatrix(); top.head.updateMatrix();
+    const lip = new THREE.Vector3(0, 0.115, 0.285).applyMatrix4(top.head.matrix).applyMatrix4(top.T.matrix), reach = Math.hypot(lip.x, lip.z);
+    const wet = K.light(0xdaf6fa), JET = group(G), ROUND = Array.from({ length: 14 }, (_, i) => (i + 0.5) / 14 * 2 * Math.PI); JET.rotation.y = Math.atan2(lip.x, lip.z);
+    mesh([stream(fallTo(reach, lip.y, 0.45, 0.2, 0.04), 0.0085, 0.013)], wet, JET);
+    mesh(ROUND.map((a, i) => stream(fallTo(0.36, 0.531, 0.435, 0.2, 0.004), 0.0045, 0.008 + 0.002 * (i % 3)).rotateY(a)), wet, G);
+    mesh(ROUND.flatMap((a) => [paint(new THREE.CylinderGeometry(0.0095, 0.013, 0.034, 20, 2).rotateX(Math.PI / 2).translate(0, 0.531, 0.355), GOLD).rotateY(a), torus(0.011, 0.004, GOLD, 0, 0.531, 0.372, 20).rotateY(a)]), metal, G);
     const dropG = at(S(0.0085, 12), 0xffffff, 0, 0, 0, 1, 1.3, 1), drops = Array.from({ length: 26 }, (_, i) => { const m = new THREE.Mesh(dropG, wet); m.frustumCulled = false; (i < 14 ? G : JET).add(m); return m; });
     const stand = [box(0.9, 0.93, 0.9, 0xf2dcb8, 0, 0, 0, 0.1), box(1.2, 0.07, 1.2, 0xfff0d6, 0, 0.93, 0, 0.1)];
-    return { group: G, stand, mid: 0.48, tick(t, y0, size) {
-      top.head.rotation.y = 0.0; top.head.rotation.x = 0.07 * Math.sin(t * 1.6);
+    return { group: G, stand, tick(t, y0, size) {
+      // (its head keeps still, so the water stays in its mouth)
       for (const { s, f, m } of top.fl) { m.rotation.z = s * (0.18 + 0.3 * Math.sin(t * 1.8 + (s * f > 0 ? 0 : Math.PI))); m.rotation.y = -s * f * 0.35; }
-      small.forEach((o, i) => { o.head.rotation.y = 0.45 * Math.sin(t * 0.8 + i * 1.9); for (const { s, f, m } of o.fl) { m.rotation.y = -s * f * 0.4 + 0.35 * Math.sin(t * 2.1 + i + (s * f > 0 ? 0 : Math.PI)); } });
+      small.forEach((o, i) => { o.head.rotation.y = 0.45 * Math.sin(t * 0.8 + i * 1.9); for (const { s, f, m } of o.fl) { m.rotation.y = -s * f * 0.45 + 0.1 * Math.sin(t * 1.3 + i + (s * f > 0 ? 0 : Math.PI)); m.rotation.z = -s * 0.16; } });
       // splashes where the water lands
-      drops.forEach((d, i) => { const u = (t * 1.5 + i * 0.618) % 1, k = i * 2.4 + Math.floor(t * 1.5 + i * 0.618) * 1.7, a = (i % 18 + 0.5) / 18 * 2 * Math.PI, far = 0.045 * u;
-        if (i < 14) d.position.set(Math.sin(a) * 0.43 + Math.sin(k) * far, 0.2 + 0.16 * u * (1 - u), Math.cos(a) * 0.43 + Math.cos(k) * far);
+      drops.forEach((d, i) => { const u = (t * 1.5 + i * 0.618) % 1, k = i * 2.4 + Math.floor(t * 1.5 + i * 0.618) * 1.7, a = ROUND[i % 14], far = 0.045 * u;
+        if (i < 14) d.position.set(Math.sin(a) * 0.435 + Math.sin(k) * far, 0.2 + 0.16 * u * (1 - u), Math.cos(a) * 0.435 + Math.cos(k) * far);
         else d.position.set(Math.sin(k) * 0.08 * u, 0.2 + 0.3 * u * (1 - u), 0.45 + Math.cos(k) * 0.05 * u); });
     } };
   }
@@ -183,7 +187,9 @@ export function things(ctx, K) {
     return (pos, width) => {
       const k = THREE.MathUtils.smoothstep(Math.hypot(pos.x, pos.z - z), 15, 45);
       const s = size * Math.pow(Math.min(1, near * Math.max(0.003, width(far)) / size), k);
-      const y = floor + Math.max(0, eye - o.mid * s - floor) * THREE.MathUtils.smoothstep(1 - s / size, 0, 0.3);
+      // The point of it that's level with your eye stays there at every size. Were it to climb as it
+      // shrinks, it would dip and come back up on screen while the lens changes.
+      const y = eye - (eye - floor) * s / size;
       o.group.scale.setScalar(s); o.group.position.y = y;
       stand.visible = y > floor + 1e-4; stand.scale.set(s, y - floor, s); // something to stand on when it's small (1 m tall, stretched)
       o.tick(performance.now() / 1000, y, s);
