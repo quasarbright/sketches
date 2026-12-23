@@ -1,9 +1,9 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798011121";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798011121";
-import { LEVELS } from "./levels.js?v=1798011121";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798011121";
-import { room, tile, robot, usedPortal, portalStep, ghost, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798011121";
-import { cables } from "./cables.js?v=1798011121";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS } from "./engine.js?v=1798012001";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798012001";
+import { LEVELS } from "./levels.js?v=1798012001";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798012001";
+import { room, tile, robot, usedPortal, portalStep, ghost, badge, wallClock, clockOf, extentOf } from "./art.js?v=1798012001";
+import { cables } from "./cables.js?v=1798012001";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you

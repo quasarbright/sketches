@@ -469,6 +469,19 @@ test("moving in step: a self can push a crate into the tile another self is leav
   assert.equal(s2.frames[3].copies[0].pos, at2(2, 1));
 });
 
+test("you can step into a door on the turn it opens, even when another door shuts that same turn", () => {
+  // Hold the Door, as Mike played it: you hold the teal door from its plate and step off it to the right as your past
+  // self puts the key in the lock of the blue door beside you
+  const L = parseLevel(LEVELS.find((l) => l.id === "hold-the-door").map);
+  const past = ["right", "right", "right", "right"], at = (sim, t) => sim.frames[t].copies[1];
+  const sim = simulate(L, [past, ["down", "wait", "wait", "right"]], [{ keys: 0, batts: 0, via: 0 }], { live: 1 });
+  const before = sim.frames[3], after = sim.frames[4];
+  assert.deepEqual([before.open[0], before.open[1]], [true, false]);
+  assert.deepEqual([after.open[0], after.open[1]], [false, true]);
+  assert.equal(at(sim, 4).pos, at(sim, 3).pos + 1);
+  assert.equal(L.tiles[at(sim, 4).pos], "door");
+});
+
 test("door timing is the same both ways: you can step into a door on the turn it opens", () => {
   const L = parseLevel(`
 ######
