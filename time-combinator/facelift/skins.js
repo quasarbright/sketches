@@ -218,6 +218,11 @@ const rimPath = (c, d, cut = 0) => { // clockwise from the middle of the top. cu
 };
 const rimLine = (c, d, w, f, cut) => { rimPath(c, d, cut); c.lineWidth = w; c.strokeStyle = f; c.lineJoin = "round"; c.stroke(); };
 const halo = (c, f, k, cut) => { if (k <= 0) return; c.save(); c.globalAlpha *= k; c.shadowColor = f; c.shadowBlur = Math.hypot(c.getTransform().a, c.getTransform().b) * .24; for (let n = 0; n < 2; n++) rimLine(c, .06, .08, f, cut); c.restore(); };
+// what slides to the corner is drawn after the tiles, so nothing next door cuts it off: over the cables on its way
+// there, and on top of everything once it's in place
+const later = [];
+const dock = (c, st, fn) => { if (!NEW || c.canvas.id !== "board" || !st) return fn(c); later.push({ m: c.getTransform(), a: c.globalAlpha, st, fn }); };
+export function docks(ctx, end) { for (const q of later) if (q.st >= 1 === end) { ctx.save(); ctx.setTransform(q.m); ctx.globalAlpha = q.a; q.fn(ctx); ctx.restore(); } if (end) later.length = 0; }
 function frameTile(c, type, o, S, t) {
   const st = o.stood || 0, q0 = st * st * (3 - 2 * st), go = (a, b) => a + (b - a) * q0, tint = DARK ? S.off : S.pale, bed = DARK ? "#161e2a" : "#dde4ec", steel = LAB.rim, hollow = "#0e1624", mid = BAND / 2, off = DARK ? S.cable : S.main, breathe = .85 + Math.sin(t * 3) * .15;
   // the sunken floor inside the rim
@@ -235,20 +240,22 @@ function frameTile(c, type, o, S, t) {
     rimLine(c, mid, BAND, S.dark); rimLine(c, mid, BAND - .035, on ? S.off : off);
     if (f) { c.save(); const q = 1 - E - mid, side = q * 2 - 1, len = side * 4 - .1; c.setLineDash([len * f, 9]); rimLine(c, mid, BAND - .035, S.on); c.restore(); }
     hug(S.on);
+    dock(c, st, (c) => {
     c.save(); c.translate(go(.485, NEW ? .185 : .215), go(.5, NEW ? .9 : .855)); c.scale(go(1.35, 1), go(1.35, 1));
     if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.265, -.16, .535, .32, .09, S.dark); R(c, -.245, -.14, .495, .28, .075, on ? S.main : off); c.restore(); }
     if (on) labBattery(c, -.015, 0, .4, o.power, o.max, o.level); else { R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, hollow); R(c, .18, -.042, .05, .084, .015, hollow); bolt(c, -.015, 0, .17, DARK ? S.on : S.mid); }
-    c.restore(); return true;
+    c.restore(); }); return true;
   }
   if (type === "lock") {
     // eight-sided and steel, like a vault: the bolts across its corners draw back when the key's in
     const key_ = !!o.inside, lit = key_ || !!o.on, C8 = .25; halo(c, S.on, lit ? .8 * breathe : 0, C8); inside(tint, C8);
-    rimLine(c, mid, BAND + .02, LAB.base, C8); rimLine(c, mid, BAND - .015, steel, C8); rimLine(c, mid + .008, .062, lit ? S.on : off, C8); hug(S.on, C8);
+    rimLine(c, mid, BAND + .02, !DARK && lit ? S.dark : LAB.base, C8); rimLine(c, mid, BAND - .015, !DARK && lit ? S.main : steel, C8); rimLine(c, mid + .008, .062, lit ? S.on : off, C8); hug(S.on, C8);
     for (const a of [-3, -1, 1]) { c.save(); c.translate(.5, .5); c.rotate(a * Math.PI / 4); const x = lit ? .485 : .4; R(c, x, -.095, .15, .19, .035, LAB.base); R(c, x + .02, -.075, .11, .15, .025, lit ? S.main : "#a3b3c9"); c.restore(); }
+    dock(c, st, (c) => {
     c.save(); c.translate(go(.5, NEW ? .165 : .19), go(.5, NEW ? .885 : .845)); c.scale(go(1.25, 1), go(1.25, 1));
     if (key_) { if (q0 > 0) { c.save(); c.globalAlpha *= q0; R(c, -.24, -.15, .54, .3, .1, LAB.base); R(c, -.22, -.13, .5, .26, .085, S.main); c.restore(); } c.translate(go(0, .03), .015); c.scale(1, -1); key(c, 0, 0, .54, -Math.PI / 2); }
     else { O(c, 0, 0, .195, .195, LAB.base); O(c, 0, 0, .175, .175, off); O(c, 0, 0, .13, .13, DARK ? "#9aa9c0" : "#8593a8"); O(c, 0, -.035, .046, .046, hollow); P(c, [[-.021, -.02], [.021, -.02], [.04, .08], [-.04, .08]], hollow); }
-    c.restore(); return true;
+    c.restore(); }); return true;
   }
   if (type === "portal") {
     portalHole(c); if (o.tlabel && !o.sealed) T(c, o.tlabel, .5, .515, .27, "#efe6ff"); if (st > 0) { c.save(); c.globalAlpha *= st; ring(c, .5, .5, PR - .045, PR - .045, .025, "#c9a2ff"); c.restore(); } portalEdge(c, t); return true;
@@ -307,6 +314,7 @@ const lab = {
       R(c, .04, .03, .92, .94, .06, LAB.goalFrame); P(c, [[.16, .97], [.16, .34], [.84, .34], [.84, .97]], "#ffe9a8"); P(c, [[.27, .97], [.27, .43], [.73, .43], [.73, .97]], "#fff8dc"); P(c, [[.36, .97], [.36, .52], [.64, .52], [.64, .97]], "#fff");
       T(c, "EXIT", .5, .19, .235, "#fff"); return;
     }
+    if (type === "goalsign") { R(c, .04, .03, .92, .29, .06, LAB.goalFrame); T(c, "EXIT", .5, .19, .235, "#fff"); return; } // over the head of whoever is in the doorway
     if (type === "plate") {
       // a big floor button
       if (STAND.track < .6 && SIT !== "top") c.translate(0, .04);

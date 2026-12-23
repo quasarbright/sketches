@@ -3,7 +3,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js";
 import { LEVELS } from "./levels.js";
 
-import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";
+import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, docks, NEW } from "./skins.js";
 import { cables } from "./wires.js";
 // ---------- look ----------
 // it's one life, so your color drifts a little with every step you take: a past self is just an
@@ -1276,6 +1276,7 @@ function render() {
   if (LOOK_ID === "lab" && !up3) wallClock(ctx, L, s, Math.round(watch.shown), $("clock").classList.contains("back"));
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
   drawWires(ctx, L, s, g);
+  docks(ctx, false);
   if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {
     const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, n = (g ?? L).batts?.[i], k = t === "lock" ? 0 : (g ?? L).keys[i];
     if (n > 0) drawTile(ctx, "battery", x, y, s, { power: n });
@@ -1318,6 +1319,8 @@ function render() {
   upTo(Infinity);
   for (const c of f.copies) if ((c.here || c.dead) && L.tiles[c.pos] === "door" && !c.batts) drawTile(ctx, "doortop", (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { col: L.color[c.pos], open: f.open[Math.max(0, L.color[c.pos])] });
   for (const c of f.copies) if (c.here && (g.power[c.pos] > 0 || (L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, PAL[Math.max(0, L.color[c.pos])], g.power[c.pos] || null);
+  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });
+  docks(ctx, true);
   // whoever a door crushed stays there, flattened, so you can see what happened
   if (!S.anim) for (const c of f.copies) if (c.dead) {
     ctx.save(); ctx.translate((c.pos % L.w - .12) * s, (Math.floor(c.pos / L.w) + .62) * s); ctx.scale(1.24, .36);

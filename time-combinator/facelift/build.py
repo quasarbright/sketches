@@ -15,7 +15,7 @@ sounds = lambda t: t
 (here / "sounds").mkdir(exist_ok=True)
 for f in subprocess.check_output(["git", "ls-tree", "--full-tree", "-r", "--name-only", f"{REV}:time-combinator/sounds"], cwd=here, text=True).split(): (here / "sounds" / f).write_bytes(subprocess.check_output(["git", "show", f"{REV}:time-combinator/sounds/{f}"], cwd=here))
 for f in ("engine.js", "sound.js", "levels.js", "style.css"): (here / f).write_text(sounds(re.sub(r"\.js\?v=\d+", ".js", live(f))))
-sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
+sub('// ---------- look ----------', 'import { K, LOOK_ID, tile, self, badge, tag, through, world, doorTop, tagged, wallClock, clockOf, extentOf, CHEST_T, STAND, headlight, fate, docks, NEW } from "./skins.js";\nimport { cables } from "./wires.js";\n// ---------- look ----------')
 sub('"tc:', '"tcf:', 0)  # its own saved progress, apart from the real game's
 sub('const PAL = [', 'const PAL = K ? K.sets : [')
 sub('const hueColor = (step, a = 1) => {', '// clothes run from blue through purple and pink toward orange, fastest at first, and never come back round\nconst hueOf = (step) => 200 + 200 * (1 - Math.exp(-step / 20));\nconst hueColor = (step, a = 1) => {')
@@ -226,6 +226,9 @@ sub('stands.push([y + .95, () => drawTile(ctx, "crate"', 'if (up3) up3.crates.pu
 sub('L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) badge(', 'L.tiles[c.pos] === "lock" && g.keys[c.pos] > 0))) if (up3) up3.tags.push({ x: c.pos % L.w, y: Math.floor(c.pos / L.w), col: Math.max(0, L.color[c.pos]), n: g.power[c.pos] || null }); else badge(')
 sub('  if (doorTop) L.tiles.forEach(', '  if (doorTop && !up3) L.tiles.forEach(')
 sub('  // the editor: a see-through ghost of the tool', '  if (up3) view3.draw({ L, wires: wiresOf(L), ...up3, pressed: (i) => onTile.has(i) || crateOn.has(i), lift: (i) => lifts.v[i]?.k ?? 0, clock: Math.round(watch.shown), back: $("clock").classList.contains("back") });\n  // the editor: a see-through ghost of the tool')
+# what slid to a socket's corner, and the exit's sign, over whatever is next to them
+sub('  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s', '  docks(ctx, false);\n  if (LOOK_ID === "lab") L.tiles.forEach((t, i) => {\n    const x = (i % L.w) * s')
+sub("  // whoever a door crushed stays there", "  if (NEW) L.tiles.forEach((t, i) => { if (t === 'goal') drawTile(ctx, 'goalsign', (i % L.w) * s, Math.floor(i / L.w) * s, s); });\n  docks(ctx, true);\n  // whoever a door crushed stays there")
 # ?level=<id> opens that level
 m += '\n{ const lv = LEVELS.find((l) => l.id === new URLSearchParams(location.search).get("level")); if (lv) playLevel(lv); }\n'
 (here / "main.js").write_text("// made by build.py from ../main.js; don't edit by hand\n" + m)

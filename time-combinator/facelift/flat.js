@@ -116,8 +116,8 @@ export function makeFlat({ LAB, labBattery, labKey, digits, DARK, R, O, P, T, li
     if (o.icon) return;
     R(c, .27, .505, .46, .225, .05, "#0e1624"); if (o.show != null) digits(c, String(o.show), X, .6175, .165, o.crushed ? "#ff7a8c" : "#8df3ff", "#1b2f44");
     // what it holds, out at the side it's facing, in a little hand
-    const side = ex < -.5 ? -1 : 1, hand = (sd, fn) => { const x = X + sd * .37; fn(x, sd); R(c, x - sd * .135 - .04, .635, .08, .09, .035, col(-18)); };
-    if (o.batts > 0) hand(side, (x, sd) => labBattery(c, x + sd * .035, .68, .3, o.batts, o.max));
+    const side = ex < -.5 ? -1 : 1, hand = (sd, fn) => { const x = X + sd * .37; fn(x, sd); R(c, x - sd * .16 - .04, .64, .08, .1, .035, col(-18)); };
+    if (o.batts > 0) hand(side, (x, sd) => labBattery(c, x + (sd > 0 ? .05 : -.09), .69, .4, o.batts, o.max));
     if (o.keys > 0) hand(o.batts > 0 ? -side : side, (x, sd) => labKey(c, x + sd * .02, .64, .52, .12 * sd));
   }
 
