@@ -36,16 +36,17 @@ const { chromium } = require("playwright");
     }, [id, id === "closing-time"]);
     if (out.problems.length) { bad++; console.log("BAD ", id, out.problems.join("; ")); } else console.log(`ok   ${id}: ${out.spots} portals, ${out.looked} pictures`);
   }
-  // going in and coming out in play and in the replay: no robot, label or rim is ever drawn see-through on a portal
+  // going in and coming out in play and in the replay: no robot is ever drawn see-through anywhere (Mike: "like, ever"), and no label on a portal
   const seen = await p.evaluate(async () => {
     const S = __tc.S, faint = new Set(), c = document.getElementById("board").getContext("2d"), text = c.fillText.bind(c), fill = c.fill.bind(c); let texts = 0, on = false;
     c.fillText = (t, ...a) => { if (on && t === "t=0") { texts++; if (c.globalAlpha < 1) faint.add("t=0 at " + c.globalAlpha.toFixed(2)); } return text(t, ...a); };
-    const onPortal = () => { const m = c.getTransform(), L = S.L, s = c.canvas.width / L.w, x = (m.a * .5 + m.c * .5 + m.e) / s - .5, y = (m.b * .5 + m.d * .5 + m.f) / s - .5; return [...S.L.pins, ...S.L.pouts].some((i) => Math.hypot(x - i % L.w, y - Math.floor(i / L.w)) < .7); };
-    c.fill = (...a) => { if (on && onPortal() && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
-    for (const id of ["closing-time", "two-plates", "relay"]) {
+    c.fill = (...a) => { if (on && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
+    for (const id of ["closing-time", "two-plates", "relay", "airlock"]) {
       const lv = __tc.LEVELS.find((l) => l.id === id); on = false; __tc.playLevel(lv); for (let i = 0; i < 30; i++) tick(16); on = true;
       for (const a of lv.solution.flat()) { __tc.act(a); for (let i = 0; i < 30; i++) tick(16); }
-      on = false; S.replay = { t0: performance.now(), laps: 0 }; for (let i = 0; i < 2500 && S.replay.laps < 2; i++) { on = S.viewTurn > 0 || !S.anim; tick(16); }
+      S.replay = { t0: performance.now(), laps: 0 }; for (let i = 0; i < 2500 && S.replay.laps < 2; i++) { on = true; tick(16); }
+      // jumps: restart, and undo back over a portal
+      __tc.playLevel(lv); for (const a of lv.solution[0]) { __tc.act(a); tick(400); } for (const a of ["undo", "right", "restart", "undo"]) { __tc.act(a); for (let i = 0; i < 20; i++) tick(16); }
     }
     on = false; return { faint: [...faint], texts };
   });
