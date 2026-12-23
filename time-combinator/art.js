@@ -1,11 +1,11 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798069628";
-import { rings } from "./rings.js?v=1798069628";
-import { K, STAND } from "./look.js?v=1798069628";
-import { digitsOf } from "./turns.js?v=1798069628";
-import { exitBack } from "./exit.js?v=1798069628";
+import { lockerArt } from "./locker.js?v=1798070054";
+import { rings } from "./rings.js?v=1798070054";
+import { K, STAND } from "./look.js?v=1798070054";
+import { digitsOf } from "./turns.js?v=1798070054";
+import { exitBack } from "./exit.js?v=1798070054";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -194,15 +194,16 @@ function piece(c, type, o) {
     R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, S.main); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? K.door.lamp : S.mid); return;
   }
   if (type === "socket") {
-    // its frame is a gauge that runs down with the battery. The battery itself makes way for whoever is on it (`stood`)
-    const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1))), st = soft(o.stood || 0);
+    // its frame is a gauge that runs down with the battery. The battery lies in it, the same whoever is on it (Mike)
+    const on = !!o.power, f = !on ? 0 : o.power >= 900 ? 1 : Math.max(0, Math.min(1, (o.level ?? o.power) / (o.max || 1)));
     if (on) bloom(c, S.on, 1); framePath(c, .02); c.fillStyle = S.bed; c.fill(); frame(c, BAND / 2, BAND, S.dark); frame(c, BAND / 2, BAND - .035, on ? S.bed : S.dim);
     if (f) { c.save(); const side = 1 - IN * 2 - BAND; c.setLineDash([(side * 4 - .1) * f, 9]); frame(c, BAND / 2, BAND - .035, S.on); c.restore(); }
-    if (on) faded(c, st, () => frame(c, BAND + .012, .03, S.on));
-    faded(c, 1 - st, () => {
-      c.translate(.485, .5); c.scale(1.35 - st * .3, 1.35 - st * .3); if (on) { battery(c, -.015, 0, .4, o.power, o.max, o.level); return; }
+    c.save(); c.translate(.485, .5); c.scale(1.35, 1.35);
+    if (on) battery(c, -.015, 0, .4, o.power, o.max, o.level);
+    else {
       R(c, -.235, -.128, .44, .256, .065, S.dark); R(c, .19, -.06, .06, .12, .02, S.dark); R(c, -.215, -.108, .4, .216, .05, K.slot); R(c, .18, -.042, .05, .084, .015, K.slot); bolt(c, -.015, 0, .17, S.mid);
-    }); return;
+    }
+    c.restore(); return;
   }
   if (type === "lock") {
     // eight-sided and steel. The key goes straight in, so you see it end on, and turns the middle of the lock with it.
@@ -295,8 +296,8 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
   // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
   // Near a portal it holds them in front of itself, low enough to read its chest, so they fit through the hole (`tuck`, 0 to 1)
-  const tuck = o.tuck ?? 0, held = (n, side, k, x, y, draw) => { if (!(n > 0) || k <= 0) return; k *= 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
-  held(o.batts, 1, o.battsIn ?? 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, o.keysIn ?? 1, .11, .64, () => key(c, 0, 0, .52, -.12));
+  const tuck = o.tuck ?? 0, held = (n, side, x, y, draw) => { if (!(n > 0)) return; const k = 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
+  held(o.batts, 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
 // A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly, and wavy rings sink away in it (rings.js), as in a locker.
 const DIM = .45; // how much someone inside a portal is dimmed

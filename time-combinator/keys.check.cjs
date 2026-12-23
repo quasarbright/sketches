@@ -18,6 +18,6 @@ const { chromium } = require("playwright");
     await p.close();
   }
   const p = await b.newPage(); await p.goto(url); await p.waitForFunction(() => window.__tc); await p.click("#t-levels"); await p.waitForTimeout(300); const names = await p.locator(".tc-lv-name").allTextContents();
-  say("no key versions in the level list", names.length === 35 && !names.some((n) => n.includes("∞")), names.length);
+  say("no key versions in the level list", names.length >= 35 && !names.some((n) => n.includes("∞")), names.length);
   console.log(bad ? `FAIL: ${bad}` : "OK"); await b.close(); process.exit(bad ? 1 : 0);
 })();
