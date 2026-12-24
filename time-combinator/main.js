@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798095098";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798095098";
-import { LEVELS as OURS } from "./levels.js?v=1798095098";
-import { SCREENS, slugOf } from "./pages.js?v=1798095098";
-import { DOUBLES } from "./doubles.js?v=1798095098";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798095098";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798095098";
-import { sinking, sunkCrate } from "./crumble.js?v=1798095098";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798095098";
-import { cables, plug } from "./cables.js?v=1798095098";
-import { hueOf } from "./turns.js?v=1798095098";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798095098";
-import { DEV, levelFilters } from "./dev.js?v=1798095098";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798095098";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798095098";
-import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798095098";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798095716";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798095716";
+import { LEVELS as OURS } from "./levels.js?v=1798095716";
+import { SCREENS, slugOf } from "./pages.js?v=1798095716";
+import { DOUBLES } from "./doubles.js?v=1798095716";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798095716";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798095716";
+import { sinking, sunkCrate } from "./crumble.js?v=1798095716";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798095716";
+import { cables, plug } from "./cables.js?v=1798095716";
+import { hueOf } from "./turns.js?v=1798095716";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798095716";
+import { DEV, levelFilters } from "./dev.js?v=1798095716";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798095716";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798095716";
+import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798095716";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -867,7 +867,7 @@ function words() {
   const f = shownFrame(), on = (pos) => ({ x: pos % S.L.w + .5, y: Math.floor(pos / S.L.w) + .5 });
   if (S.freeze) {
     if (performance.now() < S.freeze.from) return null;
-    const next = `<p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to go on</p>`;
+    const next = `<p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to continue</p>`;
     if (S.freeze.kind === "shut") return { key: "shut", html: `Too late! The door shut before you got there.${next}`, ...on(S.L.tiles.indexOf("door")), go: goOn };
     const me = f.copies.find((c) => isYou(c.k)), past = f.copies.find((c) => !isYou(c.k) && c.here), clock = clockOf(S.L), { kind } = S.freeze; if (!past) { S.freeze = null; if (kind === "loop") { celebrate(); updateHint(); } return null; }
     if (kind === "loop") return { key: "loop", html: `You made it! Your past self still has to go into the portal.<p>Otherwise the timeline doesn't add up.</p>${next}`, ...on(past.pos), go: goOn };
@@ -886,6 +886,11 @@ function words() {
     const c = [b.end, b.turn].map((t) => F[t].copies[b.copy]).find((c) => c?.pos >= 0), fixed = b.locker ?? (b.blocker != null ? b.ref.frames[Math.min(b.end, b.ref.frames.length - 1)].copies[b.copy].pos : null);
     const pos = fixed ?? c?.pos ?? S.L.starts[0], ring = [b.turn, b.end].includes(f.t) ? fixed ?? f.copies[b.copy]?.pos ?? -1 : -1;
     return { key: "paradox" + b.turn + S.settle.why, red: true, html: `<b>Paradox:</b> ${S.settle.why}${law ? `<p>${S.settle.because}</p>` : ""}`, ...on(pos), point: ring >= 0 ? on(ring) : null, near: .66 };
+  }
+  // the first level's replay, once, for as long as you watch it (Mike)
+  if (S.mode === "solved" && S.replay && S.levelId === LEVELS[0].id && (TEACH || !S.quiet && S.solved.size < 2)) {
+    if (wordUp() || !(S.settle.replays ??= !TAUGHT.replay || TEACH)) return null; readFor(S.settle, "replay");
+    return { key: "replay", html: "This is a replay of your solution. You get one after every level.<p>They get more interesting soon.</p>", x: S.L.starts[0] % S.L.w + .5, y: S.L.h + .4, point: null };
   }
   if (S.mode !== "play") return null;
   const theft = stolenPortal();
