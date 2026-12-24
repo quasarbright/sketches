@@ -45,9 +45,10 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, how = {} } =
 
 function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = false }) {
   // it's your first self who took each locker's battery out of the future, so in the finished loop it only gets what
-  // somebody put there. unpaid: look only for ways round that, where it never gets one from the locker. missed: also
+  // somebody put there. unpaid: look only for ways round that, where it never gets one from some locker. missed: also
   // allow it to have found the locker empty
   const lent = Object.fromEntries(L.tiles.flatMap((t, i) => (t === "locker" ? [[i, 0]] : [])));
+  const lockers = Object.keys(lent).map(Number);
   const W0 = new World(L, arr, N, false, N > 1 ? lent : {});
   W0.emerge(0);
   const keyOf = (W, t) => [Math.min(t, maxGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0 ? 1 : 0, c.gone >= 0 ? 1 : 0, c.goal >= 0 ? 1 : 0].join(",")).join(";"),
@@ -71,7 +72,7 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = 
         W.turn(t, (c) => pick[c.life]);
         W.emerge(t + 1);
         if (!missed && W.opens.some((o) => o.owed)) continue;
-        const paid = W.opens.some((o) => o.k === 0 && o.by > 0); if (unpaid && paid) continue;
+        if (unpaid && lockers.every((i) => W.opens.some((o) => o.i === i && o.k === 0 && o.by > 0))) continue;
         let bad = false, done = true;
         for (const c of W.copies) {
           if (c.dead >= 0) { bad = true; break; }
