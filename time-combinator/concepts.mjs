@@ -54,6 +54,7 @@ export const CONCEPTS = {
   "leave the crumbling floor for a past self": { taught: "after-you" },
   "pay the locker back": { taught: "borrow" },
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
+  "a past self takes the crate's place": { taught: "muscle-memory" },
   "get the two rooms out of step": { taught: "double-vision" },
 };
 
@@ -101,6 +102,7 @@ export const USES = {
   "both-ways": ["take a battery back out", "carry a battery back", "pay the locker back", "plan a sequence ahead"],
   "all-hands": ["brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
   "daisy-chain": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "stay and wait so your past self can go do something", "a middle self helps the first one, who helps you"],
+  "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
   "courier-battery": ["wait for your future self", "come back out behind a door", "carry a battery back"],
   "all-hands-locker": ["brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "duplicate a battery", "pay the locker back", "wait for your future self", "plan a sequence ahead"],
   "double-vision": ["get the two rooms out of step"],
@@ -115,6 +117,7 @@ export const AFTER = {
   "two-plates": { "stand-in": "the same room without the crate" },
   "brake": { "logjam": "the same belt with one crate too few" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
+  "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },
   "all-hands": { "ballast": "the same loop of belt and battery, with one more self" },
   "all-hands-locker": { "all-hands": "Mike: the harder one, well after it" },
 };
