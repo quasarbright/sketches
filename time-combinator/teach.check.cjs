@@ -25,7 +25,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     await is("and nothing you hammered got through", await n(), 10);
     await q.keyboard.press("ArrowUp"); await is("moving does nothing meanwhile", await n(), 10); await q.waitForTimeout(600);
     if (touch) await q.touchscreen.tap(width / 2, height - 60); else await q.keyboard.press(" "); await q.waitForTimeout(120);
-    await is("going on isn't a wait too", [await say(), await n()], ["Go through the door before it shuts", 10]); await is("it says to go", await say(), "Go through the door before it shuts"); await is("clear of everything", await clear(), CLEAR); await play(["up"]); await is("then you move", await n(), 11);
+    await is("going on isn't a wait too", [await say(), await n()], ["You came out here, near the door.Get through before it shuts.", 10]); await is("it says to go", await say(), "You came out here, near the door.Get through before it shuts."); await is("clear of everything", await clear(), CLEAR); await play(["up"]); await is("then you move", await n(), 11);
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await q.waitForTimeout(800); await is("it never stops you again", await q.evaluate(() => !!__tc.S.freeze), false);
     // One Plate, a step at a time, and what it says when you go wrong
     const R = (a, n) => Array(n).fill(a), PLATE = R("right", 2), BACK = ["down", "down", "left", "left"], step = async (what, tape, want) => { await open("one-plate"); await play(tape); await q.waitForTimeout(tape.length > 5 ? 700 : 250); await is("One Plate, " + what, want.test(await say()), true); await is("clear of everything", await clear(), CLEAR); };

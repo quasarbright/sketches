@@ -4,8 +4,8 @@
 // covers the least: beside the room if there's space, else over floor nobody walks on.
 // Neither can be clicked through to, nor stops anything, except a sign with `go`, which waits for you.
 const layer = document.body.appendChild(Object.assign(document.createElement("div"), { id: "say" }));
-layer.innerHTML = `<svg aria-hidden="true"></svg><div class="tc-tags" aria-hidden="true"></div><div class="tc-says" role="status" hidden></div>`;
-const [lines, tags, box] = layer.children;
+layer.innerHTML = `<svg aria-hidden="true"></svg><div class="tc-tags" aria-hidden="true"></div><div class="tc-says" role="status" hidden></div><div class="tc-tags tc-names" aria-hidden="true"></div>`;
+const [lines, tags, box, names] = layer.children;
 // the letters go in with the board, so the buttons stay in front of them
 const word = document.getElementById("stage").appendChild(Object.assign(document.createElement("div"), { className: "tc-word", hidden: true })); word.setAttribute("aria-hidden", "true");
 let goOn = null; layer.addEventListener("click", () => goOn?.()); // the whole tap is over by then, so none of it lands on a button underneath
@@ -45,9 +45,10 @@ function bestSpot(w, h, x, y, s, avoid, pull) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
+  callThem(say?.names ?? [], where.s);
   const key = say && say.key + "|" + where.key; if (key === shown) { if (say && spot) { drawLine(say); peep(where); } return; }
   spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
@@ -82,6 +83,14 @@ export function sign(say, where) {
   Object.assign(box.style, { maxWidth: Math.min(best.em * size, innerWidth - 16) + "px", left: r.left + "px", top: r.top + "px" });
   spot = { r, s, lit: say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * (t.r ?? .72)}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "" };
   drawLine(say); peep(where);
+}
+// names that go along with the robots, past selves' above them and yours below
+function callThem(list, s) {
+  while (names.children.length > list.length) names.lastChild.remove();
+  list.forEach((n, i) => {
+    const el = names.children[i] ?? names.appendChild(document.createElement("b")); if (el.textContent !== n.text) el.textContent = n.text;
+    const half = el.offsetWidth / 2, left = Math.round(Math.max(half + 4, Math.min(innerWidth - half - 4, n.x))) + "px", top = Math.round(n.y + s * (n.up ? -.72 : .72)) + "px"; if (el.style.left !== left) el.style.left = left; if (el.style.top !== top) el.style.top = top;
+  });
 }
 // a robot under the sign stays in sight, through a hole just big enough for it
 function peep({ robots, s }) {

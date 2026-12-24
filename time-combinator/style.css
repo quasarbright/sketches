@@ -379,6 +379,7 @@ body:is(.on-title, .on-levels, .editing) #say { display: none; }
 .tc-says kbd { font-size: .86em; margin: 0 .15em 2px; background: #3d4b66; color: #e8edf5; border-color: #5b6a83; box-shadow: 0 2px 0 #26314a; }
 .tc-says p.go { margin-top: .6em; font-weight: 700; }
 .tc-tags b { position: absolute; white-space: nowrap; font: 700 calc(var(--say) * .9)/1.2 var(--font-ui); color: #fff; padding: 0 4px; }
+.tc-names b { translate: -50% -50%; transition: left .12s, top .12s; color: var(--text); text-shadow: 0 0 4px var(--bg), 0 0 4px var(--bg), 0 0 8px var(--bg); }
 .tc-word { position: fixed; z-index: 1; pointer-events: none; translate: -50% -50%; white-space: nowrap; font: 800 100px/.8 var(--font-ui); letter-spacing: .01em; text-transform: uppercase; }
 .tc-word.tc-good { color: color-mix(in srgb, var(--success) 62%, transparent); } .tc-word.tc-bad { color: color-mix(in srgb, var(--danger) 66%, transparent); }
 /* the key it's teaching, on the bar */
