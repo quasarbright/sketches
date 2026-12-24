@@ -563,7 +563,7 @@ export const LEVELS = [
     // first, then go round and hold the blue one
     solution: [
       "down wait wait wait wait up right right right right right right down down wait wait wait down down left left left left left left up".split(" "),
-      "right right right right right wait wait wait wait wait wait wait wait down down down down".split(" "),
+      "right right right right right wait wait wait wait wait wait wait wait down down down".split(" "),
     ],
   },
   {
