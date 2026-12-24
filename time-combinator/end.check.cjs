@@ -36,7 +36,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
   ok("a shorter solve is your best yet", /your best yet/.test(fast));
   await solve("paperweight", 2); ok("a longer one says your best", /your best is/.test(await q.evaluate(() => document.getElementById("hint").textContent)));
   const best = await q.evaluate(() => __tc.bestOf().n); ok("which is the shorter one", fast.includes(`${best}-turn loop`));
-  await q.reload(); await q.waitForFunction(() => window.__tc); await q.click("#t-levels"); await q.waitForTimeout(300);
+  await q.reload(); await q.waitForFunction(() => window.__tc); await q.evaluate(() => __tc.showScreen("levels")); await q.waitForTimeout(300);
   ok("the level list says how long it was", await q.locator('.tc-lv:has-text("Paperweight") .tc-lv-best').textContent(), `${best}-turn loop`);
   if (dir) await q.screenshot({ path: `${dir}/levels.png` });
   await q.click('.tc-lv:has-text("Paperweight")'); await q.waitForTimeout(500);

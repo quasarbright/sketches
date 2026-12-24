@@ -1,9 +1,10 @@
 import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798073960";
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798073960";
 import { LEVELS as OURS } from "./levels.js?v=1798073960";
+import { SCREENS, slugOf } from "./pages.js?v=1798073960";
 import { DOUBLES } from "./doubles.js?v=1798073960";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798073960";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798073960";
+import { room, tile, late, robot, usedPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798073960";
 import { sinking } from "./crumble.js?v=1798073960";
 import { cables } from "./cables.js?v=1798073960";
 import { hueOf } from "./turns.js?v=1798073960";
@@ -149,10 +150,8 @@ function loadLevel(id, text, name) {
 // `fresh` skips that
 function playLevel(lv, fresh = false) {
   if (S.editing) setEditing(false, true);
-  hashSeq++; // drop a link that's still being packed
-  history.replaceState(null, "", location.pathname + location.search);
   loadLevel(lv.id, mapOf(lv), lv.name);
-  showScreen(null); updateHint();
+  showScreen(null); showPlace(); updateHint();
   const past = fresh ? null : playBack(S.L, bestOf()?.tapes);
   if (!past) { if (lv.splits && S.L.sides > 1) S.split = { t0: performance.now() }; return; }
   S.game = past.game; S.hist = past.hist; S.lastShown = null; S.anim = null;
@@ -199,6 +198,33 @@ function keepSolve() {
 // the last solve from before there was one per level
 try { const last = JSON.parse(localStorage.getItem("tc:last-solve")); if (last && builtIn(last.id) && !BEST[bestKey(last.id)]) BEST[bestKey(last.id)] = { tapes: last.tapes }; } catch {}
 
+// ---------- addresses ----------
+// Each level and screen has its own address (pages.js), and the browser's back and forward go between them. What's kept
+// with each one is where you were: { screen }, { level, edit }, or a level that isn't the game's: { text, name, par, edit }
+const BASE = new URL(".", import.meta.url).pathname, MINE = "Your level";
+const query = () => { const q = location.search.slice(1).split("&").filter((x) => x && !x.startsWith("go=")).join("&"); return q && "?" + q; };
+let arriving = true; // on the way to an address, not away from one: while the page loads, and on back and forward
+const samePlace = (a, b) => !!a && a.screen === b.screen && a.level === b.level && !a.edit === !b.edit && (a.text == null) === (b.text == null);
+function showPlace() {
+  const lv = builtIn(), edit = S.editing || undefined;
+  const [path, state] = S.screen ? [S.screen === "title" ? "" : S.screen, { screen: S.screen }]
+    : lv ? [edit ? "editor" : slugOf(lv), { level: lv.id, edit }]
+    : [edit ? "editor" : "", { text: levelToText(S.L), name: S.name, par: S.par, edit }];
+  hashSeq++; // drop a link that's still being packed
+  history[arriving || samePlace(history.state, state) ? "replaceState" : "pushState"](state, "", BASE + path + query() + (lv && edit && !S.screen ? "#" + slugOf(lv) : ""));
+  if (state.text != null) setLevelHash(state.text);
+}
+function openPlace(at) {
+  const lv = builtIn(at.level);
+  if (at.text != null) openText(at);
+  else if (lv) at.edit ? editLevel(lv) : playLevel(lv);
+  else showScreen(at.screen ?? "levels");
+}
+addEventListener("popstate", (e) => {
+  if (!e.state) return location.reload(); // a link pasted over this one's address
+  arriving = true; try { openPlace(e.state); } finally { arriving = false; }
+});
+
 // ---------- menus ----------
 function showScreen(name) {
   if (name && S.editing) setEditing(false, true);
@@ -208,7 +234,7 @@ function showScreen(name) {
   if (name === "levels") renderLevelSelect();
   if (name === "title") $("t-play").textContent = S.solved.size ? "continue" : "play";
   document.body.classList.toggle("on-title", name === "title"); document.body.classList.toggle("on-levels", name === "levels");
-  if (name) startDemo();
+  if (name) { startDemo(); document.title = SCREENS[name] ? `${SCREENS[name]} · Time Combinator` : "Time Combinator"; showPlace(); }
 }
 // Behind the menus, your latest solve plays, just as you did it (Mike). It's kept with the level it was in, and
 // played again here to be sure it still works: the level or the rules may have changed since. If you haven't solved
@@ -310,7 +336,7 @@ function packNow() {
 let hashSeq = 0;
 function setLevelHash(text) {
   const n = ++hashSeq;
-  packLevel(text).then((z) => { if (n === hashSeq) history.replaceState(null, "", "#z=" + z); }).catch(() => {});
+  packLevel(text).then((z) => { if (n === hashSeq) history.replaceState({ ...history.state, text, name: S.name, par: S.par }, "", `#z=${z}${S.par ? `&turns=${S.par}` : ""}`); }).catch(() => {});
 }
 async function levelFromHash() {
   const z = location.hash.match(/z=([A-Za-z0-9_-]+)/);
@@ -1170,15 +1196,14 @@ function render() {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
       poses.set(c.k, { L, x, y, rest, age });
       S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: false }); upTo(y + STAND.at);
-      if (going) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
+      if (going) robot(ctx, x * s, y * s, s, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
       continue;
     }
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
-    if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
-    else if (m.out) intoPortal(ctx, fx * s, fy * s, s, x - fx, y - fy, { ...looks(c, x * s, y * s, s, age), live });
+    if (m.into || m.out) robot(ctx, x * s, y * s, s, { ...looks(c, x * s, y * s, s, age), live }); // over the whole portal, its rim too (Mike)
     else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;
   }
@@ -1544,18 +1569,16 @@ function setEditing(on, leaving = false) {
   if (on) pickTool("move"); // the editor always opens on select and move (Mike)
   // painting shows the panel; playing shows the header's pencil, which comes back here
   $("editor-panel").hidden = !on;
-  // a refresh in the editor comes back to it (your own level is in the link already)
-  if (on && builtIn()) sessionStorage.setItem("tc:editing", S.levelId); else sessionStorage.removeItem("tc:editing");
   showEditButtons();
   if (!on) S.playable = checkLevel(S.L).length === 0;
-  if (!leaving) restart();
+  if (!leaving) { restart(); showPlace(); }
   if (!on) packNow();
 }
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
 function packLink() {
   const L = S.L;
-  packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${location.pathname}#z=${z}${bestOf() ? `&turns=${bestOf().n}` : ""}`; }).catch(() => {});
+  packLevel(levelToText(L)).then((z) => { if (S.L === L) levelLink = `${location.origin}${BASE}#z=${z}${bestOf() ? `&turns=${bestOf().n}` : ""}`; }).catch(() => {});
 }
 // the header's pencil (while playing) and the editor's reset (built-in levels)
 function showEditButtons() {
@@ -1573,12 +1596,20 @@ const BLANK = `##########
 #P.......#
 #####G####`;
 function openEditor(text) {
-  showScreen(null);
   const t = text || localStorage.getItem("tc:custom") || BLANK;
   localStorage.setItem("tc:custom", t);
-  setLevelHash(t);
-  loadLevel("custom", t, "Your level");
-  setEditing(true);
+  openText({ text: t, name: MINE, edit: true });
+}
+// a level that isn't one of the game's: yours (always as you last left it), or one from a link
+function openText({ text, name, par = null, edit = false }) {
+  if (S.editing) setEditing(false, true);
+  showScreen(null);
+  loadLevel("custom", (name === MINE && localStorage.getItem("tc:custom")) || text, name); S.par = par;
+  if (edit) setEditing(true); else { showPlace(); updateHint(); }
+}
+function editLevel(lv) {
+  if (S.editing) setEditing(false, true);
+  showScreen(null); loadLevel(lv.id, mapOf(lv), lv.name); setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", portalT: "T", portalB: "U", portalC: "V", goal: "G", cell: "u", doorC: "F", belt: ">",
@@ -1751,9 +1782,10 @@ function timeTravel(from, to) {
 }
 function putLevel(text) {
   if (builtIn()) storeEdit(S.levelId, text);
-  else { localStorage.setItem("tc:custom", text); setLevelHash(text); }
+  else localStorage.setItem("tc:custom", text);
   S.par = null;
-  if (!builtIn() && S.name !== "Your level") { S.name = "Your level"; $("level-name").textContent = S.name; document.title = `${S.name} · Time Combinator`; }
+  if (!builtIn() && S.name !== MINE) { S.name = MINE; $("level-name").textContent = S.name; document.title = `${S.name} · Time Combinator`; }
+  if (!builtIn()) setLevelHash(text);
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
   restart();
@@ -2008,7 +2040,7 @@ function movesForChat() {
   while (tapes.length > 1 && !tapes.at(-1) && S.game.solved) tapes.pop();
   const n = tapes.join("").length, now = S.game.solved ? `solved with ${aLoop(loopTurns(S.game.solved.sim))}` : S.mode === "paradox" ? "ended in a paradox" : S.mode === "fail" ? `crushed: ${S.settle.why}` : `still playing, at t=${liveTurn()}`;
   const name = builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId}${isEdited() ? ", edited" : ""})` : S.name;
-  return { n, text: `Time Combinator: ${name}\n\`\`\`\n${packed.text}\n\`\`\`\nMy moves (${n}, W is a wait, a new line after each portal), ${now}:\n\`\`\`\n${tapes.map((t, i) => `${i + 1}: ${t}`).join("\n")}\n\`\`\`${packed.z ? `\n${location.origin}${location.pathname}#z=${packed.z}&moves=${tapes.join("-")}` : ""}` };
+  return { n, text: `Time Combinator: ${name}\n\`\`\`\n${packed.text}\n\`\`\`\nMy moves (${n}, W is a wait, a new line after each portal), ${now}:\n\`\`\`\n${tapes.map((t, i) => `${i + 1}: ${t}`).join("\n")}\n\`\`\`${packed.z ? `\n${location.origin}${BASE}#z=${packed.z}&moves=${tapes.join("-")}` : ""}` };
 }
 let copiedTimer = 0;
 $("copy-moves").onclick = async () => {
@@ -2031,18 +2063,23 @@ $("copy-text").onclick = async () => {
 addEventListener("resize", () => { cache.game = null; updateHint(); });
 
 buildTools();
-const fromHash = await levelFromHash();
-// your own level's link goes back to editing it; someone else's opens ready to play, and doesn't
-// replace yours unless you edit it; a refresh while editing a built-in level goes back to that
-const wasEditing = builtIn(sessionStorage.getItem("tc:editing"));
-if (fromHash && !/moves=/.test(location.hash) && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
-else if (fromHash) {
+// Where the address leads. A level's or screen's own page sends you here with ?go= (tools/pages.mjs). A level in the link
+// opens ready to play if it's someone else's, and doesn't replace yours unless you edit it. Yours goes back to editing it,
+// unless you were playing it before a refresh
+const go = new URLSearchParams(location.search).get("go"), fromHash = await levelFromHash(), link = location.href;
+if (fromHash) {
   // with moves it's somebody showing what they did: it goes by the level's own name
   const moves = location.hash.match(/moves=([UDLRW-]+)/)?.[1], known = moves && LEVELS.find((l) => levelToText(parseLevel(l.map)) === fromHash);
-  loadLevel("custom", fromHash, known?.name ?? "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); if (moves) playMoves(moves);
+  const mine = !moves && fromHash === localStorage.getItem("tc:custom"), playing = history.state?.text != null && !history.state.edit;
+  const edit = go === "editor" || (mine && !playing);
+  openText({ text: fromHash, name: mine ? MINE : known?.name ?? "Their level", par: Number(location.hash.match(/turns=(\d+)/)?.[1]) || null, edit });
+  if (!edit) { hashSeq++; history.replaceState(history.state, "", link); } // the link stays as it came
+  if (moves && !edit) playMoves(moves);
 }
-else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
+else if (go === "editor") { const lv = LEVELS.find((l) => slugOf(l) === location.hash.slice(1)); lv ? editLevel(lv) : openEditor(); }
+else if (go) openPlace({ level: go });
 else showScreen("title");
+arriving = false;
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
 window.__tc = { derived, knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
