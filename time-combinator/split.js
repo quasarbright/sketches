@@ -1,7 +1,7 @@
 // How two rooms at once first appears (Mike): one room, it shakes, a second lies over it with both of them see-through,
 // and they slide apart and turn solid. It plays when you open the first level with two rooms, and a press ends it.
 // Robots never fade anywhere else.
-import { half } from "./art.js?v=1798092097";
+import { half } from "./art.js?v=1798094948";
 const SHOW = 750, SHAKE = 650, JOIN = 260, HOLD = 420, PART = 800;
 const between = (t, from, len) => Math.max(0, Math.min(1, (t - from) / len)), ease = (k) => k * k * (3 - 2 * k);
 export const SPLIT_MS = SHOW + SHAKE + JOIN + HOLD + PART, APART = SHOW + SHAKE + JOIN + HOLD;
