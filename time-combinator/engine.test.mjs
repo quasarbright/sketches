@@ -8,6 +8,7 @@ import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
 import { problems, graph } from "./concepts.mjs";
+import { pageProblems } from "./tools/pages.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -929,4 +930,11 @@ test("a wall battery that never runs out keeps its portal on, and reads back as 
   const text = "####w##\n#S..WG#\n#######", L = parseLevel(text);
   assert.equal(levelToText(L), text);
   assert.equal(play(L, [[...rep("wait", 60), ...rep("right", 3)]]).events[0]?.settle.ok, true, "still on after 60 turns");
+});
+
+test("every level and screen has the page behind its address, and no two share one", () => {
+  assert.deepEqual(pageProblems(), []);
+  const named = (name) => pageProblems({ levels: [...LEVELS, { id: "new", name }] }).join();
+  for (const name of ["Levels", "Editor", "Gym", "borrow", "Sounds", "!"]) assert.match(named(name), /can't be at|no letters/, name);
+  assert.match(named("Brand New Name"), /has no page/);
 });
