@@ -1,16 +1,16 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072956";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798072956";
-import { LEVELS as OURS } from "./levels.js?v=1798072956";
-import { DOUBLES } from "./doubles.js?v=1798072956";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798072956";
-import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072956";
-import { sinking } from "./crumble.js?v=1798072956";
-import { cables } from "./cables.js?v=1798072956";
-import { hueOf } from "./turns.js?v=1798072956";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072956";
-import { DEV, levelFilters } from "./dev.js?v=1798072956";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072956";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072956";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798073516";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798073516";
+import { LEVELS as OURS } from "./levels.js?v=1798073516";
+import { DOUBLES } from "./doubles.js?v=1798073516";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798073516";
+import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798073516";
+import { sinking } from "./crumble.js?v=1798073516";
+import { cables } from "./cables.js?v=1798073516";
+import { hueOf } from "./turns.js?v=1798073516";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798073516";
+import { DEV, levelFilters } from "./dev.js?v=1798073516";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798073516";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798073516";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -885,7 +885,7 @@ function drawRaised(ctx, L, s) {
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.shut && o.col >= 0 && o.shut.ms > 0) burntPortal(ctx, x, y, s, o.shut.ms, o.shut.seed, o.col, o.shut.who && looks({ ...o.shut.who, slot: "in" + o.shut.who.k }, x, y, s));
+  else if (type === "portal" && o.shut && o.col >= 0 && o.shut.ms > 0) burntPortal(ctx, x, y, s, o.shut.ms, o.shut.seed, o.col);
   else if (type === "portal" && o.shut) closedPortal(ctx, x, y, s, o.shut.k, o.shut.seed, o.shut.who && looks({ ...o.shut.who, slot: "in" + o.shut.who.k }, x, y, s));
   else tile(ctx, type, x, y, s, o);
 }
@@ -960,18 +960,17 @@ function drawBreak(ctx, L, s, f, turn) {
 // How far each used portal has melted, as { k, who, seed }, or null while it's open. It melts once whoever went in has slid all
 // the way in, and only when time goes on after that: when the view jumps straight back to t=0 with them (your own trip, or
 // one on a replay's last turn) it's the same open portal they come back out of, so they stay in sight until the jump (Mike)
+const jumpsWith = (k, sim) => (sim === S.settle?.sim ? sim.copies[k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(k));
 const PORTAL_MELT_MS = 520; let shuts = { L: null, at: {} };
 function portalShut(i, f, sim) {
   if (shuts.L !== S.L) shuts = { L: S.L, at: {} };
-  const p = S.L.pairOf[i], sliding = !!S.anim?.moves.some((m) => m.into && m.to === i), now = performance.now(), at = shuts.at;
+  const p = S.L.pairOf[i], now = performance.now(), sliding = !!S.anim?.moves.some((m) => m.into && m.to === i) && now - S.anim.t0 < S.anim.dur, at = shuts.at;
   if (!f?.sealed?.[p] || sliding) { at[i] = sliding ? "sliding" : null; return null; }
-  const who = f.copies.find((c) => c.gone && c.via === p), settled = sim === S.settle?.sim;
-  const jumps = settled ? sim.copies[who.k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(who.k);
-  if (jumps) return { k: 0, ms: 0, who, seed: i };
+  const who = f.copies.find((c) => c.gone && c.via === p); if (jumpsWith(who.k, sim)) return { k: 0, ms: 0, who, seed: i };
   if (at[i] === "sliding") at[i] = now; // seen going in just now; otherwise it melted a while ago
   const k = at[i] == null ? 1 : Math.min(1, (now - at[i]) / PORTAL_MELT_MS);
   if (at[i] == null || now > at[i]) if (S.L.color[i] >= 0) snapped.set(i, at[i] == null ? Infinity : now - at[i]);
-  return { k, ms: at[i] == null ? Infinity : Math.max(1, now - at[i]), who: k < 1 ? who : null, seed: i };
+  return { k, ms: at[i] == null ? Infinity : Math.max(1, now - at[i]), seed: i };
 }
 // a point `e` of the way along a line of squares, and the squares still ahead of it
 function along(path, e) {
@@ -1194,15 +1193,15 @@ function render() {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
       poses.set(c.k, { L, x, y, rest, age });
       S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: false }); upTo(y + STAND.at);
-      if (going) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
+      if (going) robot(ctx, x * s, y * s, s, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
       continue;
     }
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
-    if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
-    else if (m.out) intoPortal(ctx, fx * s, fy * s, s, x - fx, y - fy, { ...looks(c, x * s, y * s, s, age), live });
+    if (m.into && !jumpsWith(c.k, sim)) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, k, { ...looks(c, x * s, y * s, s, age), live });
+    else if (m.into || m.out) robot(ctx, x * s, y * s, s, { ...looks(c, x * s, y * s, s, age), live }); // over the whole portal, its rim too (Mike)
     else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;
   }

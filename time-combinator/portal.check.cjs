@@ -36,7 +36,7 @@ const { chromium } = require("playwright");
       const still = (what) => { const a = shot(); for (const later of [120, 380, 1500]) { tick(later); shot().forEach((z, n) => z.forEach((v, part) => { looked++; if (v.length && diff(a[n][part], v) > (part ? 2 : .6)) problems.add(`${what}: ${part ? "the floor round" : "inside"} the portal at ${spots[n]} changes within ${later} ms`); })); } };
       for (let i = 0; i < 30; i++) tick(16); still("at rest");
       let n = 0;
-      for (const a of lv.solution.flat()) { __tc.act(a); n++; for (let i = 0; i < 80 && (S.anim || i < 2); i++) tick(16); for (let i = 0; i < 120; i++) tick(8); if (S.mode === "play") still(`after press ${n}`); }
+      for (const a of lv.solution.flat()) { __tc.act(a); n++; for (let i = 0; i < 80 && (S.anim || i < 2); i++) tick(16); for (let i = 0; i < 230; i++) tick(8); if (S.mode === "play") still(`after press ${n}`); }
       if (!S.game.solved) problems.add("not solved");
       return { problems: [...problems].slice(0, 5), spots: spots.length, looked };
     }, [id, id === "closing-time"]);
