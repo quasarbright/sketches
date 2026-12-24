@@ -1953,4 +1953,4 @@ else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { derived, knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };

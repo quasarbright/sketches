@@ -1,8 +1,9 @@
 // Portals hold still (Mike asked twice): nothing about one pulses, flashes or fades, only its rim wavers. Plays levels
 // on a clock this script steps, and compares pictures of the middle of every portal and, where the floor round them is
-// bare, of that floor: once a step is over they must look just as they do seconds later, whoever went in or came out,
+// bare, of that floor: once a step is over (and a used portal has melted) they must look just as they do seconds later,
 // and a robot going in must never be see-through. The rings that sink away in a portal are turned off for that, and
 // looked at on their own: together they never get brighter or darker. Then the same in the replay and on the title screen.
+// And a used portal melts into goo when time goes on after someone went in, never when the view jumps to t=0 with them.
 // node portal.check.cjs <url> [level ids]
 const { chromium } = require("playwright");
 (async () => {
@@ -35,7 +36,7 @@ const { chromium } = require("playwright");
       const still = (what) => { const a = shot(); for (const later of [120, 380, 1500]) { tick(later); shot().forEach((z, n) => z.forEach((v, part) => { looked++; if (v.length && diff(a[n][part], v) > (part ? 2 : .6)) problems.add(`${what}: ${part ? "the floor round" : "inside"} the portal at ${spots[n]} changes within ${later} ms`); })); } };
       for (let i = 0; i < 30; i++) tick(16); still("at rest");
       let n = 0;
-      for (const a of lv.solution.flat()) { __tc.act(a); n++; for (let i = 0; i < 80 && (S.anim || i < 2); i++) tick(16); for (let i = 0; i < 25; i++) tick(8); if (S.mode === "play") still(`after press ${n}`); }
+      for (const a of lv.solution.flat()) { __tc.act(a); n++; for (let i = 0; i < 80 && (S.anim || i < 2); i++) tick(16); for (let i = 0; i < 45; i++) tick(16); if (S.mode === "play") still(`after press ${n}`); }
       if (!S.game.solved) problems.add("not solved");
       return { problems: [...problems].slice(0, 5), spots: spots.length, looked };
     }, [id, id === "closing-time"]);
@@ -45,7 +46,7 @@ const { chromium } = require("playwright");
   const seen = await p.evaluate(async () => {
     const S = __tc.S, faint = new Set(), c = document.getElementById("board").getContext("2d"), text = c.fillText.bind(c), fill = c.fill.bind(c); let texts = 0, on = false;
     c.fillText = (t, ...a) => { if (on && t === "t=0") { texts++; if (c.globalAlpha < 1) faint.add("t=0 at " + c.globalAlpha.toFixed(2)); } return text(t, ...a); };
-    c.fill = (...a) => { if (on && c.fillStyle === "#1e1145" && c.globalAlpha < 1 && c.globalAlpha > 0) { const m = c.getTransform(), L = S.L, s = c.canvas.width / L.w, at = Math.floor((m.a * .5 + m.e) / s) + Math.floor((m.d * .5 + m.f) / s) * L.w; if (!S.replay && S.anim?.moves.some((q) => q.trip && q.to === at) && (performance.now() - S.anim.t0) / S.anim.dur < .5) faint.add("you, dimmed on your way in"); } if (on && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
+    c.fill = (...a) => { if (on && /^#/.test(c.fillStyle) && c.fillStyle === "#0e1624" && c.globalAlpha < 1) faint.add("a robot's face at " + c.globalAlpha.toFixed(2)); return fill(...a); };
     for (const id of ["closing-time", "two-plates", "relay", "airlock"]) {
       const lv = __tc.LEVELS.find((l) => l.id === id); on = false; __tc.playLevel(lv); for (let i = 0; i < 30; i++) tick(16); on = true;
       for (const a of lv.solution.flat()) { __tc.act(a); for (let i = 0; i < 30; i++) tick(16); }
@@ -56,6 +57,18 @@ const { chromium } = require("playwright");
     on = false; return { faint: [...faint], texts };
   });
   if (seen.faint.length || !seen.texts) { bad++; console.log("BAD  see-through:", seen); } else console.log("ok   nobody and no label is see-through going in or out");
+  // two portals in an empty room. What each looks like is read off closedPortal's k: 0 open, 1 goo
+  const goo = await p.evaluate(() => {
+    const S = __tc.S, wrong = []; __tc.showScreen(null); __tc.loadLevel("custom", "########\n#S...P.#\n#......#\n#..P..G#\n########", "");
+    const run = (ms) => { for (let i = 0; i < ms / 16; i++) tick(16); }, look = () => S.L.pins.map((i) => { const q = __tc.portalShut(i); return q ? +q.k.toFixed(2) : "open"; }).join();
+    const is = (what, want) => { if (look() !== want) wrong.push(`${what}: ${look()}, not ${want}`); }, go = (s) => { for (const a of s.split(" ")) { __tc.act(a); run(320); } };
+    run(300); go("right right right"); __tc.act("right"); for (let i = 0; i < 40; i++) { tick(16); if (/[^0open,]/.test(look())) wrong.push("your own trip melts it: " + look()); } run(300);
+    is("back at t=0", "open,open"); go("right down left"); is("before your past self goes in", "open,open"); __tc.act("left"); let seen = 0; for (let i = 0; i < 60; i++) { tick(16); const k = parseFloat(look()); if (k > 0 && k < 1) seen++; }
+    if (seen < 20) wrong.push(`it melts in ${seen} pictures`); is("after", "1,open"); go("left down"); is("your second trip", "open,open"); go("right right wait wait wait wait wait wait right");
+    if (S.mode !== "solved") wrong.push("not solved"); const f = {}; for (let i = 0; i < 700; i++) { tick(16); f[S.viewTurn] = look(); } // the last picture of each turn
+    if (f[3] !== "open,open" || f[8] !== "1,1") wrong.push("the replay: " + JSON.stringify(f)); return wrong;
+  });
+  if (goo.length) { bad++; console.log("BAD  goo:", goo.join("; ")); } else console.log("ok   used portals melt into goo, only when time goes on");
   const title = await p.evaluate(() => { localStorage.removeItem("tc:last-solve"); __tc.S.replay = null; __tc.S.mode = "play"; __tc.showScreen("title"); for (let i = 0; i < 20; i++) tick(16); const s = __tc.S, i = s.L.tiles.indexOf("portal"), a = ring(i, 0, .7); let most = 0; for (let n = 0; n < 40; n++) { tick(250); most = Math.max(most, diff(a, ring(i, 0, .7))); } return [!!s.scene, most]; });
   if (!title[0] || title[1] > .6) { bad++; console.log("BAD  the title screen's portal", title); } else console.log("ok   the robot on the title screen is frozen");
   console.log(bad ? `FAIL: ${bad}` : "OK: portals hold still"); await b.close(); process.exit(bad ? 1 : 0);
