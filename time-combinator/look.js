@@ -8,6 +8,7 @@ const BRIGHT = {
     { main: "#0d9488", mid: "#14a89b", dark: "#0b5f59", pale: "#d3fbf5", on: "#2ce8cb", core: "#a5fff0", cable: "#0b5f59", dim: "#0b5f59", bed: "#d3fbf5" },
     { main: "#2f55e6", mid: "#4168f5", dark: "#1c3497", pale: "#dde5ff", on: "#3f78ff", core: "#8db0ff", cable: "#1c3497", dim: "#1c3497", bed: "#dde5ff" },
     { main: "#3f8f1f", mid: "#55a832", dark: "#28610f", pale: "#e4f8d8", on: "#7dea45", core: "#d2ffb5", cable: "#28610f", dim: "#28610f", bed: "#e4f8d8" },
+    { main: "#6b7a92", mid: "#8595ae", dark: "#46546a", pale: "#ffffff", on: "#ffffff", core: "#c9d8ee", cable: "#46546a", dim: "#46546a", bed: "#ffffff" }, // the battery in the wall that's always on
   ],
   // the past selves' colors, as numbers on the timeline and tracks: hsl(hue, this)
   selfInk: "75%, 50%",
@@ -23,7 +24,7 @@ const BRIGHT = {
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
   door: { way: "#e9eef4", shade: "rgba(35,50,72,.2)", lamp: "#b8ff9c" },
   exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc"], floor: "#f3cf7c", sign: "#ffffff", lamp: "#6df59a", steel: { face: "#aebaca", edge: "#7c8ba1", light: "#cfd8e3" } },
-  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], hatch: { lid: "#776c93", lite: "#aca2c8", glint: "#dcd4f0", seam: "#443a5e", rim: "#4b4166" } }, // hatch: over one that has no power
+  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], goo: { side: "#5322a0", top: "#6b31bd" }, hatch: { lid: "#776c93", lite: "#aca2c8", glint: "#dcd4f0", seam: "#443a5e", rim: "#4b4166" }, wreck: { soot: "rgba(24,22,28,.3)", frame: "#4a4a52", ring: "#6a6176", frameLight: "#77767f", crack: "#1c1a1f", pit: "#0d0b10", side: "#0f0d12", blade: "#3a363f", bladeLight: "#7b747f", edge: "#15131a" } }, // hatch: over one that has no power
   locker: { hole: "#0d2a14", text: "#e6ffdc", rim: ["#33b01c", "#6fdc4b", "#e0ffd4"], goo: ["#3f8f34", "#2f7a26"], late: "#ff5c72", tray: "#16291b", groove: "#274330", still: "#4d7f50" }, // a portal for batteries: the green of their charge, not of the doors (Mike)
   battery: { case: "#ffffff", body: "#121a26", nub: "#b9c6d8", charge: "#6fdc4b", shine: "rgba(255,255,255,.35)", text: "#ffffff", textEdge: "#0b1a08" },
   slot: "#0e1624",
@@ -50,6 +51,7 @@ const DARK = {
     { ...S[0], cable: "#0c5955", dim: "#0c5955", bed: "#123a3c", railOff: "#123a3c", well: "#0f4948", face: "#0b5f59", top: S[0].main, arrow: "#0e4e4c" },
     { ...S[1], cable: "#1c328e", dim: "#1c328e", bed: "#1c2a5c", railOff: "#1c2a5c", well: "#1c2e74", face: "#1c3497", top: S[1].main, arrow: "#1c307c" },
     { ...S[2], cable: "#275c11", dim: "#275c11", bed: "#21401a", railOff: "#21401a", well: "#244d16", face: "#28610f", top: S[2].main, arrow: "#255214" },
+    { ...S[3], main: "#8fa3c2", cable: "#3a465a", dim: "#3a465a", on: "#e8f1ff", core: "#8fb4ea" },
   ],
   selfInk: "85%, 74%", later: .42, forecast: "4d",
   room: {
@@ -58,7 +60,7 @@ const DARK = {
     mortar: "#1b2331", bricks: ["#36435b", "#3f4d68", "#3a4862"], foot: "#111824", brickShade: "rgba(20,30,46,.28)",
   },
   future: { soft: .2, line: .8, core: .35, off: "#ff3b4e" },
-  portal: { ...BRIGHT.portal, hatch: { lid: "#3a3253", lite: "#665990", glint: "#9184bd", seam: "#17122a", rim: "#5a4f7a" } },
+  portal: { ...BRIGHT.portal, hatch: { lid: "#3a3253", lite: "#665990", glint: "#9184bd", seam: "#17122a", rim: "#5a4f7a" }, wreck: { soot: "rgba(0,0,0,.5)", frame: "#34343c", ring: "#5b5268", frameLight: "#5c5b66", crack: "#0a090c", pit: "#060508", side: "#070609", blade: "#3a363d", bladeLight: "#7d7580", edge: "#121014" } },
   shadow: "rgba(0,0,0,.4)",
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
   door: { ...BRIGHT.door, way: "#2a3547" },

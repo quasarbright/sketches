@@ -71,7 +71,7 @@ export const DOUBLES = [
     // each room's plate opens the other room's door, and both stretches need you out of step
     solution: [
       ["up", "up", "up", "down", "down", "left", "left", "up", "left", "left", "down", "down"],
-      ["down", "right", "right", "right", "up", "up", "left", "left", "left", "up", "left", "up"],
+      ["up", "left", "left", "left", "left", "left", "left", "left", "up", "up"],
     ],
   },
 ];

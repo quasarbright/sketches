@@ -99,21 +99,29 @@ test("if older fills only one lock, the door never opens", () => {
   assert.ok(!g.solved);
 });
 
-test("a portal your past self uses is taken from t=0: you bump into it, and your past self still goes in", () => {
-  const L = parseLevel(`
-#######
-#S.P..#
-#######`);
-  const young = ["wait", "wait", "right", "right"];
-  const older = ["right", "left"]; // you come out on the portal, step off and try to step straight back in
-  const s = settle(L, [young, older], [0], { upTo: 1 });
-  assert.equal(s.ok, true);
-  assert.deepEqual(s.sim.frames.map((f) => f.owner[0]), s.sim.frames.map(() => 0));
-  assert.equal(s.sim.copies[0].gone, 4);
-  const me = s.sim.frames[2].copies[1];
-  assert.ok(me.failed && me.pos % L.w === 4);
-  // the first time through nobody has used it yet, so it's open
-  assert.deepEqual(simulate(L, [young], []).frames.map((f) => f.owner[0]), rep(null, 5));
+test("a past self's portal is open until it's used: going into it first is a paradox, and after that it's goo you walk over", () => {
+  const two = parseLevel(`
+########
+#S.P...#
+#...P..#
+########`);
+  const young = ["wait", "wait", "right", "right"]; // into the first portal at 4
+  let g = newGame(two);
+  for (const a of young) g = press(two, g, a).game;
+  assert.equal(g.live, 1);
+  // you step off it and straight back in, before your past self gets there
+  g = press(two, g, "right").game;
+  const r = press(two, g, "left");
+  assert.equal(r.event.type, "loop");
+  assert.equal(r.event.settle.ok, false);
+  // once your past self has gone in you can walk over the goo, and nothing happens
+  for (const a of ["wait", "wait", "wait"]) g = press(two, g, a).game;
+  g = press(two, g, "left").game;
+  const f = liveSim(two, g).frames.at(-1), me = f.copies[1];
+  assert.ok(f.sealed[0] && f.copies[0].gone && me.here && !me.failed && me.pos === two.pins[0]);
+  // and the other one still works
+  g = press(two, g, "right").game;
+  assert.equal(press(two, g, "down").event.settle.ok, true);
 });
 
 test("a nudge that young recovers from settles", () => {
@@ -176,7 +184,7 @@ test("every starter level with a solution solves", () => {
 });
 
 
-test("portals are single use: after your past self goes in, you bump into it", () => {
+test("portals are single use: after your past self goes in, you walk over it, or bump into it if it needed power", () => {
   const L = parseLevel(`
 #######
 #S.P..#
@@ -185,8 +193,13 @@ test("portals are single use: after your past self goes in, you bump into it", (
   const sim = simulate(L, [["right", "right"], ["right", "wait", "wait", "left"]], [0]);
   assert.equal(sim.copies[0].gone, 2);
   assert.equal(sim.copies[1].gone, -1);
-  assert.ok(sim.frames.at(-1).copies[1].failed);
+  assert.equal(sim.frames.at(-1).copies[1].pos, L.pins[0]);
   assert.ok(sim.frames.at(-1).sealed[0]);
+  const M = parseLevel("########\n#S.T..A#\n########\n@ ∞"), burnt = simulate(M, [["right", "right"], ["right", "wait", "wait", "left"]], [0]).frames.at(-1);
+  assert.ok(burnt.sealed[0] && burnt.copies[1].failed && burnt.copies[1].pos === M.pins[0] + 1);
+  // a crate slides over the goo too
+  const C = parseLevel("########\n#S.P.c.#\n#......#\n########");
+  assert.deepEqual(simulate(C, [["right", "right"], ["down", "right", "right", "right", "up", "left", "left"]], [0]).frames.at(-1).crates, C.pins);
 });
 
 test("each portal sends you back to t=0 on its own tile", () => {
@@ -323,9 +336,9 @@ test("colors: a plate only opens doors of its own color", () => {
 #G#G###`);
   // standing on the B plate opens the B door (E) and not the A door (D)
   const s = simulate(L, [["right"]], []);
-  assert.deepEqual(s.frames[1].open, [false, true, false]);
+  assert.deepEqual(s.frames[1].open, [false, true, false, false]);
   const s2 = simulate(L, [["right", "right", "right"]], []);
-  assert.deepEqual(s2.frames[3].open, [true, false, false]);
+  assert.deepEqual(s2.frames[3].open, [true, false, false, false]);
 });
 
 test("colors: locks latch per color", () => {
@@ -335,7 +348,7 @@ test("colors: locks latch per color", () => {
 #D#E##
 #G#G##`);
   const s = simulate(L, [["right", "right"]], []);
-  assert.deepEqual(s.frames[2].open, [true, false, false]);
+  assert.deepEqual(s.frames[2].open, [true, false, false, false]);
   assert.deepEqual(s.frames[2].latched.filter(Boolean).length, 1);
 });
 
@@ -371,7 +384,7 @@ test("crates: pushed one tile, hold plates down, never onto doors, portals, gate
 ######G#`);
   const s = simulate(L, [["right", "right"]], []);
   assert.equal(s.frames[2].crates[0], L.tiles.indexOf("plate"));
-  assert.deepEqual(s.frames[2].open, [true, false, false]);
+  assert.deepEqual(s.frames[2].open, [true, false, false, false]);
   // can't push it into a wall
   const L2 = parseLevel("#Sc#P.G#");
   const s2 = simulate(L2, [["right"]], []);
@@ -406,7 +419,7 @@ test("a lock can start with a key: its door is open from t=0, and the key comes 
   const L = parseLevel(txt);
   assert.equal(levelToText(L), txt);
   const s = simulate(L, [["right", "right", "right", "down"]], []);
-  assert.deepEqual(s.frames[0].open, [true, false, false]);
+  assert.deepEqual(s.frames[0].open, [true, false, false, false]);
   assert.equal(s.frames[1].copies[0].keys, 1); // took it out
   assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
   assert.ok(s.copies[0].goal >= 0); // the door stays latched open
@@ -446,7 +459,7 @@ test("a lock can start with a key: its door is open from t=0, and the key comes 
   const L = parseLevel(txt);
   assert.equal(levelToText(L), txt);
   const s = simulate(L, [["right", "right", "right", "down"]], []);
-  assert.deepEqual(s.frames[0].open, [true, false, false]);
+  assert.deepEqual(s.frames[0].open, [true, false, false, false]);
   assert.equal(s.frames[1].copies[0].keys, 1); // took it out
   assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
   assert.ok(s.copies[0].goal >= 0); // the door stays latched open
@@ -820,11 +833,15 @@ test("a powered portal works like a door: only while its color is on, and it rea
     const s = parseLevel(`#######\n#Sb${socket}.${portal}#\n#######\n@ ∞`);
     assert.equal(play(s, [rep("right", 4)]).events[0]?.settle.ok, true, "with a battery in the socket you go in");
     assert.equal(play(s, [["right", "right", "left", ...rep("right", 4)]]).events.length, 0, "and not once it's taken out again");
-    if (plate) assert.equal(play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0]?.settle.ok, true, "straight off the plate, it was on as the turn began");
+    if (plate) {
+      const p = play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0];
+      assert.equal(p?.type, "dead", "straight off the plate it closes on you, like a door (Mike)"); const me = p.sim.copies[0];
+      assert.ok(me.gone < 0 && me.dead === 2, "and you never went"); assert.ok(!p.sim.frames.at(-1).sealed[0]);
+    }
   }
 });
-test("you come back out of a powered portal while it's off, and it's a wall to you from then on", () => {
-  const L = parseLevel("########\n#.Sbs.T#\n########\n@ ∞"), { g: game } = play(L, [rep("right", 4)]), s = liveSim(L, game), me = s.copies[1];
+test("you come back out of a powered portal while it's off, and it's a wall to you while it has no power", () => {
+  const L = parseLevel("########\n#S.bs.T#\n########\n@ ∞"), { g: game } = play(L, [rep("right", 5)]), s = liveSim(L, game), me = s.copies[1];
   assert.equal(me.emerged, 0); assert.equal(s.frames[0].open[0], false);
   let g = press(L, game, "left").game; g = press(L, g, "right").game;
   assert.equal(liveSim(L, g).frames.at(-1).copies[1].pos, L.pins[0] - 1);
@@ -896,6 +913,30 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
+});
+
+test("a past self a powered portal closes on is a paradox, and coming out of one without power is fine", () => {
+  // the first self needs the second to hold the plate until it's in. One turn less, and it's crushed
+  const L = parseLevel(LEVELS.find((l) => l.id === "step-aside").map), first = "up up up right right left down".split(" ");
+  const held = (n) => play(L, [first, [...rep("wait", 2), "up", ...rep("wait", n), "right"]]).events.at(-1).settle;
+  assert.equal(held(4).ok, true); const early = held(3); assert.equal(early.ok, false);
+  assert.ok(early.rounds.length > 1);
+});
+
+test("a portal that ran on power burns out once someone has gone in, and blocks the way for good; a plain one you can walk over", () => {
+  // the first self goes in from the left. The next one comes out, waits for it on the right, and tries to walk back over
+  const walk = (p) => {
+    const L = parseLevel(`####w###\n#S..${p}..G#\n########`.replace("####w###", "####w####").replace("########", "#########"));
+    const { g } = play(L, [rep("right", 3), ["right", "wait", "wait", "wait", "left", "left"]]);
+    return liveSim(L, g).frames.at(-1).copies[1].pos % L.w;
+  };
+  assert.equal(walk("W"), 5, "burnt out: a wall"); assert.equal(walk("P"), 3, "goo: you walk over it");
+});
+
+test("a wall battery that never runs out keeps its portal on, and reads back as itself", () => {
+  const text = "####w##\n#S..WG#\n#######", L = parseLevel(text);
+  assert.equal(levelToText(L), text);
+  assert.equal(play(L, [[...rep("wait", 60), ...rep("right", 3)]]).events[0]?.settle.ok, true, "still on after 60 turns");
 });
 
 test("every level and screen has the page behind its address, and no two share one", () => {

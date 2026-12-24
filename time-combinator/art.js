@@ -1,13 +1,14 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798074871";
-import { rings } from "./rings.js?v=1798074871";
-import { aperture } from "./iris.js?v=1798074871";
-import { K, STAND } from "./look.js?v=1798074871";
-import { crumbleArt } from "./crumble.js?v=1798074871";
-import { digitsOf } from "./turns.js?v=1798074871";
-import { exitBack } from "./exit.js?v=1798074871";
+import { lockerArt, lateLabel } from "./locker.js?v=1798074972";
+import { rings } from "./rings.js?v=1798074972";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798074972";
+import { melt } from "./goo.js?v=1798074972";
+import { K, STAND } from "./look.js?v=1798074972";
+import { crumbleArt } from "./crumble.js?v=1798074972";
+import { digitsOf } from "./turns.js?v=1798074972";
+import { exitBack } from "./exit.js?v=1798074972";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -136,7 +137,7 @@ export function wallClock(ctx, L, s, t) {
 }
 
 // ---------- pieces ----------
-// a portal: a dark hole with a burning purple edge, the same whether or not someone's in it
+// a portal: a dark hole with a burning purple edge
 const PR = .385;
 const portalHole = (c, t) => {
   const g = c.createRadialGradient(.5, .5, PR, .5, .5, .5); g.addColorStop(0, `rgba(${K.portal.glow},.55)`); g.addColorStop(1, `rgba(${K.portal.glow},0)`);
@@ -174,7 +175,7 @@ function piece(c, type, o) {
   if (type === "portal") {
     const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
     if (o.col >= 0) { c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } // it stays inside its ring
-    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > .3 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && on > .3 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
     if (o.col >= 0) c.restore();
     if (o.col >= 0) aperture(c, on, PR + .03, K.portal.hatch); return;
   }
@@ -313,23 +314,29 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const tuck = o.tuck ?? 0, held = (n, side, x, y, draw) => { if (!(n > 0)) return; const k = 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
   held(o.batts, 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
-// A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly, and wavy rings sink away in it (rings.js), as in a locker.
-const DIM = .45; // how much someone inside a portal is dimmed
-// a robot dimmed as one picture, by laying some of the hole's color over it, so its parts don't show through each other
-let shade = null;
-const dimmed = (c, o) => {
-  const n = Math.ceil(px(c) * 1.6); shade ??= document.createElement("canvas").getContext("2d"); if (shade.canvas.width !== n) shade.canvas.width = shade.canvas.height = n;
-  shade.setTransform(1, 0, 0, 1, 0, 0); shade.globalCompositeOperation = "source-over"; shade.globalAlpha = 1; shade.clearRect(0, 0, n, n);
-  shade.save(); shade.setTransform(n / 1.6, 0, 0, n / 1.6, n * .3 / 1.6, n * .3 / 1.6); robot(shade, 0, 0, 1, o); shade.restore();
-  shade.globalCompositeOperation = "source-atop"; shade.globalAlpha = DIM; shade.fillStyle = K.portal.hole; shade.fillRect(0, 0, n, n); c.drawImage(shade.canvas, -.3, -.3, 1.6, 1.6);
-};
-// a portal someone went into, with that self on it, where they always stand: over all of it, its rim too (Mike)
-// (`seat`: { col, on } for one that needs power, with its hatch shut over whoever is inside while it has none)
-export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (c) => {
-  const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
-  const hole = () => { portalHole(c, performance.now() / 1000); portalEdge(c, performance.now() / 1000); };
-  if (seat) { if (on > 0) { c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); hole(); c.restore(); } aperture(c, on, PR + .03, K.portal.hatch); } else hole();
-  dimmed(c, o);
+// A portal looks the same all the time it's open and nothing about it pulses or fades (Mike, twice); only its rim wavers,
+// slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
+// gone in, it melts into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: whoever still stands on it
+// because time jumps straight back to t=0 with them. They're over all of it, its rim too (Mike)
+export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => {
+  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false); if (o) robot(c, 0, 0, 1, o);
+});
+// One that ran on power doesn't melt: its aperture slams shut and burns out, and what's left blocks the way for good (Mike)
+export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (c) => {
+  if (ms >= SLAM_MS) return wreck(c, ms, 25, K.portal.wreck, PR + .03);
+  const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
+});
+export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));
+// Someone a powered portal shut on: the blades have them by both sides and can't close any further
+export const JAM = .55;
+export const crushedPortal = (ctx, x, y, s, o, on) => unit(ctx, x, y, s, (c) => {
+  c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); portalHole(c, performance.now() / 1000); c.translate(0, -.06); robot(c, 0, 0, 1, o); c.restore(); aperture(c, on, PR + .03, K.portal.hatch);
+});
+// Someone going into a portal that closes behind them: over the whole of it, they drop down the hole at the end of the step
+// (k: how much of it has gone by), so they're gone before it melts or burns out. (dx, dy): where they are, in tiles from its middle
+export const intoPortal = (ctx, x, y, s, dx, dy, k, o) => unit(ctx, x, y, s, (c) => {
+  const q = Math.max(0, (k - .55) / .45), z = 1 - q * q; if (z <= .02) return;
+  c.translate(.5 + dx, .5 + dy); c.scale(z, z); c.translate(-.5, -.5); robot(c, 0, 0, 1, o);
 });
 // where someone had to go, when they went another way: a see-through robot with a dashed edge
 export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {

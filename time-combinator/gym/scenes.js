@@ -25,12 +25,17 @@ export const GROUPS = [
   { name: "Portal", scenes: [
     { id: "portal", name: "Through a portal", note: "In, back to t=0, and your past self goes in after you", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWW" },
     { id: "portal-battery", name: "Through a portal with a battery", map: "########\n#S.b.P.#\n########\n@ ∞", moves: "RRRR-RWWWW" },
-    { id: "portal-taken", name: "Your past self's portal", note: "It's taken from t=0 on, so you bump into it", map: "#######\n#S..P.#\n#######", moves: "RRR-RLWWWLW" },
+    { id: "goo", name: "A used portal melts into goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
+    { id: "goo-walk", name: "Walking over the goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
+    { id: "goo-blocker", name: "Using your past self's portal", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox: you used up your past self's portal" },
     { id: "shift", name: "The timeline shifts", note: "You take the battery your past self was going to carry, and it still holds together", map: "##############\n#S.......b.P##\n#########.#sP#\n#########...##\n##############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDRRUR-WWW", every: 260 },
   ] },
   { name: "Powered portal", scenes: [
     { id: "aperture", name: "Power on and off", note: "The light runs down the cable, then the blades turn", map: "#########\n#S.p...T#\n#########", moves: "RRWWWWRWWWW" },
     { id: "powered-in", name: "Through a powered portal", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWW" },
+    { id: "burnout", name: "It burns out once it's used", note: "The blades wreck, the cable snaps, and it blocks for good", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWWLL" },
+    { id: "wall-battery", name: "A battery in the wall that never runs out", map: "###w#####\n#S....W.#\n#########", moves: "RRRRR-RWWWWWLL" },
+    { id: "powered-crushed", name: "Crushed by a closing portal", note: "It shuts the moment you step off the plate, like a door", map: "########\n#S.pT..#\n########", moves: "WRRWR", ends: "Crushed: the portal closed on you", hold: 2400 },
     { id: "powered-off", name: "Bumping into one that's off", map: "#######\n#pS..T#\n#######", moves: "RRRR" },
     { id: "powered-blue", name: "A blue one", map: "#########\n#S.q...U#\n#########", moves: "RRWWWWRWWW" },
     { id: "powered-green", name: "A green one, running out", map: "###u####\n#S....V#\n########\n@ 5", moves: "WWWWWWWWW" },
@@ -83,18 +88,12 @@ export const GROUPS = [
     { id: "exit-loop", name: "Solved with a past self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [
-    { id: "paradox-miss", name: "Past self misses the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LWWDRRUR", ends: "Paradox: your past self misses the portal" },
+    { id: "paradox-miss", name: "Past self misses the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LLLDRRUR", ends: "Paradox: your past self misses the portal" },
     { id: "paradox-off", name: "Past self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: your past self finds the portal off" },
     { id: "paradox-door", name: "A door closes on your past self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: a door closes on your past self" },
+    { id: "paradox-portal", name: "A portal closes on your past self", map: "############\n#S....T.AG##\n############\n@ ∞", moves: "RRRRR-RWWWRR", ends: "Paradox: a portal closes on your past self" },
     { id: "paradox-empty", name: "Past self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your past self comes back empty-handed" },
     { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: next time, you don't reach the exit" },
-  ] },
-  { name: "Not in the game yet", scenes: [
-    { id: "goo", next: "goo", name: "A used portal melts into goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
-    { id: "goo-walk", next: "goo", name: "Walking over the goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
-    { id: "goo-blocker", next: "goo", name: "Using your past self's portal", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox" },
-    { id: "burnout", next: "burnout", name: "A powered portal burns out", note: "The blades wreck, the cable snaps, and it blocks for good", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWWLL" },
-    { id: "wall-battery", next: "burnout", name: "A battery in the wall that never runs out", map: "###w#####\n#S....W.#\n#########", moves: "RRRRR-RWWWWWLL" },
   ] },
 ];
 export const SCENES = GROUPS.flatMap((g) => g.scenes.map((s) => ({ ...s, group: g.name })));
