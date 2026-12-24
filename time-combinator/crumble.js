@@ -1,6 +1,6 @@
 // Crumbling floor: a cracked stone slab over a pit. It holds one of you (or a crate) once: it sags while someone's on it,
 // and drops in pieces as they leave. Whoever comes next goes down too, and lies there small, on the rubble.
-import { K } from "./look.js?v=1798086144";
+import { K } from "./look.js?v=1798086665";
 const A = .035, B = .965, tl = [A, A], tr = [B, A], br = [B, B], bl = [A, B], t = [.41, A], r = [B, .43], b = [.56, B], l = [A, .6], p = [.44, .41], q = [.62, .6], m = [.7, .27], n = [.29, .76];
 const SHARDS = [[tl, t, p, l], [t, tr, m, p], [tr, r, q, p, m], [r, br, b, q], [l, p, n, bl], [bl, n, p, q, b]].map((pts, i) => {
   const cx = pts.reduce((a, v) => a + v[0], 0) / pts.length, cy = pts.reduce((a, v) => a + v[1], 0) / pts.length;
