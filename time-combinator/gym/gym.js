@@ -1,8 +1,9 @@
 // The gym (Mike: "a gallery of everything"): every device and effect in the game, playing. The scenes are in scenes.js and each
 // one plays in the real game (player.js). A tool for Mike, linked from the level list behind ?dev: to remove it, delete this folder,
 // gym.check.cjs and the link in dev.js.
-import { GROUPS, SCENES } from "./scenes.js";
-import { Player } from "./player.js";
+import { GROUPS, SCENES } from "./scenes.js?v=1798075725";
+import { SOUNDS } from "./sounds.js?v=1798075725";
+import { Player } from "./player.js?v=1798075725";
 const $ = (id) => document.getElementById(id), root = document.documentElement;
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} }, kept = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 let look = root.dataset.look, muted = kept("tc:muted") === "1", open = null;
@@ -56,31 +57,36 @@ function stageFor(next = "") {
   return stages.get(next);
 }
 const shownScenes = () => { const l = [...cards].filter(([b]) => !b.hidden).map(([, c]) => c.scene); return l.some((s) => s.id === open) ? l : SCENES; };
-function show(id, keepHash) {
+function show(id, went) { // went: the address is already there
   const s = SCENES.find((q) => q.id === id); if (!s) return;
   const first = !open; open = id; hold();
   if (first) { document.body.classList.add("open"); $("big").inert = false; $("wall").inert = true; $("b-close").focus({ preventScroll: true }); }
-  $("b-name").textContent = s.name; $("b-note").textContent = s.next ? ["Not in the game yet.", s.note].filter(Boolean).join(" ") : s.note ?? "";
-  $("b-sounds").replaceChildren();
+  $("b-group").textContent = s.group; $("b-name").textContent = s.name; $("b-note").textContent = s.next ? ["Not in the game yet.", s.note].filter(Boolean).join(" ") : s.note ?? "";
+  $("b-sounds").replaceChildren(...(SOUNDS[id] ?? "").split(" ").filter(Boolean).map(chip));
   stage = stageFor(s.next);
   for (const p of stages.values()) { p.box.hidden = p !== stage; p.setHeld(p !== stage); }
   setPaused(false); stage.setRate(rate); stage.setLook(look); stage.setMuted(muted); stage.wakeSound(); stage.play(s);
-  if (!keepHash) history.replaceState(null, "", "#" + id);
+  // from the wall it's a step in the browser's history, so Back returns to the wall; from scene to scene it isn't
+  if (!went) first ? history.pushState({ fromWall: true }, "", "#" + id) : history.replaceState(history.state, "", "#" + id);
 }
-function hide() {
+function hide(went) {
   const was = open; if (!was) return; open = null;
   for (const p of stages.values()) p.setHeld(true);
   document.body.classList.remove("open"); $("big").inert = true; $("wall").inert = false;
-  history.replaceState(null, "", location.pathname + location.search);
+  if (!went) history.state?.fromWall ? history.back() : history.replaceState(null, "", location.pathname + location.search);
   const b = [...cards.keys()].find((q) => q.dataset.id === was); b.scrollIntoView({ block: "nearest" }); b.focus({ preventScroll: true });
   hold(); fill();
 }
 const move = (d) => { const l = shownScenes(), i = l.findIndex((s) => s.id === open); show(l[(i + d + l.length) % l.length].id); };
 const NAMES = { step: "step", bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate down", plateUp: "plate up", open: "door open", close: "door shut", gate: "gate", portal: "into a portal", back: "out of a portal", goal: "exit", solved: "solved", crush: "crushed", crumble: "floor breaks", fall: "falling", paradox: "paradox" };
-// each sound as it's first heard; it lights up whenever it plays, and plays by itself when you press it
+// every sound of the scene (sounds.js); one lights up whenever it plays, and plays by itself when you press it
+function chip(n) {
+  const b = document.createElement("button"); b.className = "btn"; b.dataset.n = n; b.textContent = NAMES[n] ?? n; b.setAttribute("aria-label", `Play the sound: ${b.textContent}`); b.onclick = () => { if (muted) setMuted(false); stage.sfx?.[n](); light(b); };
+  return b;
+}
 function heard(n) {
   let b = $("b-sounds").querySelector(`[data-n="${n}"]`);
-  if (!b) { b = document.createElement("button"); b.className = "btn"; b.dataset.n = n; b.textContent = NAMES[n] ?? n; b.setAttribute("aria-label", `Play the sound: ${b.textContent}`); b.onclick = () => { if (muted) setMuted(false); stage.sfx?.[n](); light(b); }; $("b-sounds").append(b); }
+  if (!b) $("b-sounds").append(b = chip(n)); // a new scene that isn't in sounds.js yet
   light(b);
 }
 const light = (b) => { b.classList.add("now"); clearTimeout(b.off); b.off = setTimeout(() => b.classList.remove("now"), 180); };
@@ -93,7 +99,7 @@ const frame = () => { setPaused(true); if (stage?.ready) stage.w.gym.tick(1000 /
 const SPEEDS = [[1, "1×"], [.5, "½"], [.25, "¼"], [.1, "⅒"]];
 for (const [r, label] of SPEEDS) { const b = document.createElement("button"); b.className = "btn"; b.textContent = label; b.setAttribute("aria-label", `${r} times the speed`); b.onclick = () => setRate(r); b.dataset.r = r; $("b-speeds").append(b); }
 function setRate(r) { rate = r; stage?.setRate(r); for (const b of $("b-speeds").children) b.setAttribute("aria-pressed", String(+b.dataset.r === r)); }
-$("b-close").onclick = hide; $("b-prev").onclick = () => move(-1); $("b-next").onclick = () => move(1); $("b-step").onclick = frame;
+$("b-close").onclick = () => hide(); $("b-prev").onclick = () => move(-1); $("b-next").onclick = () => move(1); $("b-step").onclick = frame;
 const again = () => { setPaused(false); stage.play(stage.scene); }, toggle = () => setPaused(!paused);
 $("b-again").onclick = again; $("b-pause").onclick = toggle;
 
@@ -120,14 +126,14 @@ addEventListener("keydown", (e) => {
   if (k === "l") return flip();
   if (!open) return;
   if (k === "." && e.repeat) return frame();
-  const run = { escape: hide, arrowleft: () => move(-1), arrowright: () => move(1), " ": toggle, ".": frame, r: again, m: () => setMuted(!muted), 1: () => setRate(1), 2: () => setRate(.5), 3: () => setRate(.25), 4: () => setRate(.1) }[k];
+  const run = { escape: () => hide(), arrowleft: () => move(-1), arrowright: () => move(1), " ": toggle, ".": frame, r: again, m: () => setMuted(!muted), 1: () => setRate(1), 2: () => setRate(.5), 3: () => setRate(.25), 4: () => setRate(.1) }[k];
   if (!run || e.repeat) return;
   if (k === " ") document.activeElement?.blur(); // or the button it's on would be pressed too
   e.preventDefault(); run();
 });
 // a clicked button lets go of the keyboard
 $("big").addEventListener("click", (e) => { if (e.detail > 0) e.target.closest("button")?.blur(); });
-addEventListener("hashchange", () => { const id = location.hash.slice(1); if (SCENES.some((s) => s.id === id)) show(id, true); });
+addEventListener("popstate", () => { const id = location.hash.slice(1); SCENES.some((s) => s.id === id) ? id !== open && show(id, true) : hide(true); });
 
 lookLabel(); setMuted(muted); setRate(1);
 stage = stageFor(); // so it's ready before the first click

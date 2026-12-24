@@ -2,10 +2,10 @@
 // hold (found by trying every character on the engine), every sound the game can make (sound.js) and everything that can
 // happen to a robot or the room (read off the engine's frames) is in at least one of them. So a new device, sound or
 // effect fails this until it has a scene in gym/scenes.js. Then the gym's own controls, in both looks and at every size.
-// node gym.check.cjs <url> [folder for pictures]
-const { chromium } = require("playwright");
+// node gym.check.cjs <url> [folder for pictures] [--write: list each scene's sounds in gym/sounds.js]
+const { chromium } = require("playwright"), fs = require("fs"), path = require("path"), args = process.argv.slice(2).filter((a) => a !== "--write"), write = process.argv.includes("--write");
 (async () => {
-  const url = (process.argv[2] || "http://localhost:8765/time-combinator/") + "gym/", pics = process.argv[3], b = await chromium.launch(); let bad = 0;
+  const url = (args[0] || "http://localhost:8765/time-combinator/") + "gym/", pics = args[1], b = await chromium.launch(); let bad = 0;
   const say = (name, ok, more = "") => { if (!ok) bad++; console.log(ok ? "ok  " : "BAD ", name, ok ? "" : typeof more === "string" ? more : JSON.stringify(more)); };
   const c = await b.newContext({ viewport: { width: 1280, height: 800 } }), p = await c.newPage();
   p.on("pageerror", (e) => { bad++; console.log("BAD ", e.stack); }); p.on("console", (m) => { if (m.type() === "error") { bad++; console.log("BAD  console:", m.text(), m.location().url); } });
@@ -21,14 +21,14 @@ const { chromium } = require("playwright");
       while (P.laps < 1 && n++ < 6000) {
         P.w.gym.tick(16); const S = tc.S, f = tc.frame(); if (P.laps) break;
         word = S.mode === "solved" ? "solved" : S.mode === "play" ? "" : P.w.document.getElementById("hint").textContent;
-        if (P.at === P.moves.length && S.mode === "play") stuck = S.game.live - (s.moves.split("-").length - 1);
+        if (P.at === P.moves.length && S.mode === "play") stuck = S.game.live - (s.moves.split("-").length - s.moves.split("+").length);
         if (live) for (const [part, list] of [[f, seen.happens]]) {
           for (const c of part.copies) for (const [k, v] of Object.entries(c)) { if (typeof v === "boolean") { all.happens.add(k); if (v) list.add(k); } else if (k === "keys" || k === "batts") { all.happens.add(k); if (v) list.add(k); } }
           for (const [k, v] of Object.entries(part)) if (Array.isArray(v) && typeof v[0] === "boolean") { all.happens.add(k); if (v.some(Boolean)) list.add(k); }
         }
       }
       if (live) { for (const x of P.log.sounds) seen.sounds.add(x); for (const x of s.map.split("\n").filter((r) => !r.startsWith("@")).join("")) seen.devices.add(x); for (const x of Object.keys(P.sfx)) all.sounds.add(x); }
-      out.push({ id: s.id, ends: s.ends ?? "", word, stuck, over: P.laps >= 1, size: s.map.split("\n")[0].length });
+      out.push({ id: s.id, sounds: [...P.log.sounds].join(" "), ends: s.ends ?? "", word, stuck, over: P.laps >= 1, size: s.map.split("\n")[0].length });
     }
     for (const g of Object.values(games)) g.close(); box.remove();
     // every character the engine takes for something other than wall or bare floor
@@ -46,6 +46,10 @@ const { chromium } = require("playwright");
   say("nothing that's left out is there after all", !got.stale.length, got.stale);
   say("your solves and settings are untouched", before === await p.evaluate(() => JSON.stringify(Object.entries(localStorage).sort())));
 
+  const file = path.join(__dirname, "gym/sounds.js"), list = "// The sounds of each scene, in the order they're first heard. Made by gym.check.cjs --write\nexport const SOUNDS = " + JSON.stringify(Object.fromEntries(got.out.map((o) => [o.id, o.sounds])), null, 2) + ";\n";
+  if (write) fs.writeFileSync(file, list);
+  say("sounds.js lists every scene's sounds (if not, run this with --write)", fs.readFileSync(file, "utf8") === list);
+
   // the wall and the big view
   const now = () => p.evaluate(() => { const g = __gym.stage.w.gym; return { t: g.now(), rate: g.rate, held: g.held, paused: g.paused, id: __gym.stage.scene?.id, muted: __gym.stage.w.localStorage.getItem("tc:muted"), look: __gym.stage.w.document.documentElement.dataset.look }; });
   const running = () => p.$$eval("#groups .card", (l) => l.filter((x) => { const q = __gym.cards.get(x).player; return q?.ready && !q.w.gym.held; }).map((x) => x.dataset.id));
@@ -53,7 +57,7 @@ const { chromium } = require("playwright");
   const run = await running(); say("the cards you can see are playing, and only those", run.length > 5 && run.length < 25, run);
   await p.click('.card[data-id="portal"]'); let s = await now(); say("a card opens big, with its scene", s.id === "portal" && !s.held && p.url().endsWith("#portal"), s);
   say("and the wall stands still meanwhile", !(await running()).length);
-  await p.waitForFunction(() => document.querySelector('[data-n="step"]') && document.querySelector('[data-n="portal"]')); say("it lists the sounds it hears", true);
+  say("it says which group it's in, and lists its sounds from the start", await p.evaluate(() => document.getElementById("b-group").textContent === "Portal" && ["step", "portal", "back"].every((n) => document.querySelector(`#b-sounds [data-n="${n}"]`))));
   say("the click let it make sound", await p.evaluate(() => __gym.stage.w.__tcSound().context) === "running");
   await p.keyboard.press(" "); const a = await now(); await p.waitForTimeout(200); s = await now(); say("Space pauses", s.paused && s.t === a.t);
   await p.keyboard.press("."); const one = (await now()).t - s.t; say("the period goes one frame on", Math.abs(one - 1000 / 60) < .01, one);
@@ -63,8 +67,11 @@ const { chromium } = require("playwright");
   await p.keyboard.press("l"); s = await now(); say("L turns the lights on everywhere", s.look === "bright" && await p.evaluate(() => document.documentElement.dataset.look) === "bright"); await p.keyboard.press("l");
   await p.keyboard.press("m"); say("M turns the sound off", (await now()).muted === "1"); await p.keyboard.press("m");
   await p.keyboard.press("Escape"); say("Escape goes back to the wall", !(await p.evaluate(() => document.body.classList.contains("open"))) && !p.url().includes("#")); say("which plays on", await p.waitForFunction(() => { const l = [...__gym.cards.values()].filter((c) => c.seen); return l.length > 2 && l.every((c) => c.player?.ready && !c.player.w.gym.held); }, null, { timeout: 20000 }).then(() => true, () => false));
-  await p.fill("#find", "locker"); say("search", (await p.$$eval(".card", (l) => l.filter((x) => x.offsetParent).map((x) => x.dataset.id))).every((i) => i.startsWith("locker"))); await p.fill("#find", "zzz"); say("nothing found says so", await p.isVisible("#none")); await p.fill("#find", "");
-  await p.goto(url + "#goo"); await p.reload(); await p.waitForFunction(() => __gym.stage?.ready && __gym.stage.scene?.id === "goo"); say("a link opens a scene, also one that isn't live yet", true);
+  const isOpen = () => p.evaluate(() => document.body.classList.contains("open")), far = await p.evaluate(() => { document.querySelector('.card[data-id="exit"]').scrollIntoView(); return scrollY; });
+  await p.click('.card[data-id="exit"]'); await p.click("#b-next"); await p.goBack(); await p.waitForTimeout(300); say("the browser's Back goes to the wall, where you were", !(await isOpen()) && p.url() === url && Math.abs(await p.evaluate(() => scrollY) - far) < 5, p.url());
+  await p.goForward(); await p.waitForTimeout(300); say("and Forward opens the scene again", (await isOpen()) && p.url().endsWith("#exit-battery"), p.url()); await p.keyboard.press("Escape"); await p.waitForTimeout(300); say("Escape after that too", !(await isOpen()) && p.url() === url, p.url());
+  await p.fill("#find", "undo"); say("a search for undo finds it", await p.isVisible('.card[data-id="undo"]')); await p.fill("#find", "locker"); say("search", (await p.$$eval(".card", (l) => l.filter((x) => x.offsetParent).map((x) => x.dataset.id))).every((i) => i.startsWith("locker"))); await p.fill("#find", "zzz"); say("nothing found says so", await p.isVisible("#none")); await p.fill("#find", "");
+  await p.goto(url + "#goo"); await p.reload(); await p.waitForFunction(() => __gym.stage?.ready && __gym.stage.scene?.id === "goo"); say("a link opens a scene", true); await p.click("#b-close"); say("and its way back is the wall, not another page", !(await isOpen()) && p.url() === url, p.url());
 
   // three pages at a time
   const sizes = [[386, 534], [375, 667], [669, 755], [871, 553], [1280, 800], [2560, 1300]], fits = async (p, w, h, look) => {
@@ -73,6 +80,8 @@ const { chromium } = require("playwright");
     const wide = await p.evaluate(() => document.documentElement.scrollWidth > innerWidth); if (pics) await p.screenshot({ path: `${pics}/wall-${w}-${look}.png` });
     await p.click('.card[data-id="shove"]'); await p.waitForTimeout(3200);
     const r = await p.evaluate(() => { const e = [...document.querySelectorAll("#big button, #big h2, #view")].map((x) => [x.id || x.textContent, x.getBoundingClientRect()]).filter(([, q]) => q.width); const bar = [...document.querySelectorAll(".controls > .btn, .speeds .btn")].map((x) => x.getBoundingClientRect().height); return { out: e.filter(([, q]) => q.left < -1 || q.right > innerWidth + 1 || q.top < -1 || q.bottom > innerHeight + 1).map(([n]) => n), heights: new Set(bar).size, view: document.getElementById("view").offsetHeight / innerHeight }; });
+    // every scene, for its own words and sounds
+    if (look === "dark") { const over = await p.evaluate(() => { const bad = []; for (const s of __gym.SCENES) { __gym.show(s.id); const out = [...document.querySelectorAll("#big, #big button, #big h2, #b-note, #view")].filter((x) => { const q = x.getBoundingClientRect(); return q.width && (q.left < -.5 || q.right > innerWidth + .5 || q.bottom > innerHeight + .5); }), v = document.getElementById("view").offsetHeight / innerHeight; if (out.length || v < .4) bad.push([s.id, out.map((x) => x.id || x.textContent), +v.toFixed(2)]); } return bad; }); say(`and so does each of the scenes at ${w}×${h}`, !over.length, over); await p.evaluate(() => __gym.show("shove")); }
     say(`fits at ${w}×${h}, ${look}`, !wide && !r.out.length && r.heights === 1 && r.view > .4, { wide, ...r }); if (pics) await p.screenshot({ path: `${pics}/big-${w}-${look}.png` });
   };
   await p.close();

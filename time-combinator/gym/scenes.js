@@ -5,12 +5,13 @@
 //   id     goes in the address, gym/#id, so you can link to it
 //   name   what you see happen, in a few words; note: one line on what to look for
 //   map    as in levels.js (engine.js parseLevel lists every character). It needs no exit
-//   moves  U D L R, W waits, and a - after each time through a portal
+//   moves  U D L R, W waits, Z undoes, Y redoes, and . is a moment with no press. A - after each time through a portal, and a
+//          + after undoing back out of one
 //   ends   how it ends, if it does: "solved", or the red words, "Crushed: ..." or "Paradox: ..."
 //   every  ms between two presses (320); hold: ms it stays on the last one (1700)
 //   next   for something that isn't in the live game yet: the folder in next/ with that version of it (snapshot.sh makes it).
 //          Once it's live, take `next` off, and the folder away with its last scene
-// node time-combinator/gym.check.cjs <url> plays them all. It fails when a device, a sound or something that can happen to a
+// Then run  node time-combinator/gym.check.cjs <url> --write  which plays them all and lists their sounds in sounds.js. It fails when a device, a sound or something that can happen to a
 // robot has no scene.
 export const GROUPS = [
   { name: "Robot", scenes: [
@@ -25,16 +26,16 @@ export const GROUPS = [
   { name: "Portal", scenes: [
     { id: "portal", name: "Through a portal", note: "In, back to t=0, and your past self goes in after you", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWW" },
     { id: "portal-battery", name: "Through a portal with a battery", map: "########\n#S.b.P.#\n########\n@ ∞", moves: "RRRR-RWWWW" },
-    { id: "goo", name: "A used portal melts into goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
-    { id: "goo-walk", name: "Walking over the goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
-    { id: "goo-blocker", name: "Using your past self's portal", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox: you used up your past self's portal" },
+    { id: "goo", name: "A used portal melts into goo", note: "It melts once your past self has gone in", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
+    { id: "goo-walk", name: "Walking over the goo", note: "It's flat, so it never blocks you", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
+    { id: "goo-blocker", name: "Using your past self's portal", note: "You get there first, so there's nothing left for it to go into", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox: you used up your past self's portal" },
     { id: "shift", name: "The timeline shifts", note: "You take the battery your past self was going to carry, and it still holds together", map: "##############\n#S.......b.P##\n#########.#sP#\n#########...##\n##############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDRRUR-WWW", every: 260 },
   ] },
   { name: "Powered portal", scenes: [
     { id: "aperture", name: "Power on and off", note: "The light runs down the cable, then the blades turn", map: "#########\n#S.p...T#\n#########", moves: "RRWWWWRWWWW" },
     { id: "powered-in", name: "Through a powered portal", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWW" },
     { id: "burnout", name: "It burns out once it's used", note: "The blades wreck, the cable snaps, and it blocks for good", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWWLL" },
-    { id: "wall-battery", name: "A battery in the wall that never runs out", map: "###w#####\n#S....W.#\n#########", moves: "RRRRR-RWWWWWLL" },
+    { id: "wall-battery", name: "A battery in the wall that never runs out", note: "Its white cable runs down to the portal, and snaps when the portal burns out", map: "###w#####\n#S....W.#\n#########", moves: "RRRRR-RWWWWWLL" },
     { id: "powered-crushed", name: "Crushed by a closing portal", note: "It shuts the moment you step off the plate, like a door", map: "########\n#S.pT..#\n########", moves: "WRRWR", ends: "Crushed: the portal closed on you", hold: 2400 },
     { id: "powered-off", name: "Bumping into one that's off", map: "#######\n#pS..T#\n#######", moves: "RRRR" },
     { id: "powered-blue", name: "A blue one", map: "#########\n#S.q...U#\n#########", moves: "RRWWWWRWWW" },
@@ -81,6 +82,14 @@ export const GROUPS = [
     { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
     { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
     { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: you find no battery there" },
+  ] },
+  { name: "Undo and redo", scenes: [
+    { id: "undo", name: "Undoing and redoing steps", note: "The clock and the color go back with you", map: "#####\n#S..#\n#...#\n#####", moves: "RRDL.ZZZZ.YYYY" },
+    { id: "undo-crate", name: "Undoing a push", map: "########\n#S.c.pD#\n########", moves: "RRRW.ZZZZ.YYYY" },
+    { id: "undo-battery", name: "Undoing a battery", note: "Out of the socket, back into the hand, back onto the floor", map: "#########\n#S.b.s.D#\n#########\n@ ∞", moves: "RRRRW.ZZZZ.YYYY" },
+    { id: "undo-portal", name: "Undoing a trip through a portal", note: "You walk back out of it, and redoing takes you in again", map: "#######\n#S..P.#\n#######", moves: "RRR-RW.ZZZ+Z..YY-Y" },
+    { id: "undo-crushed", name: "Undoing a crush", map: "##u####\n#S.F..#\n#######\n@ 3", moves: "RRW....ZLW" },
+    { id: "undo-paradox", name: "Undoing a paradox", note: "The replay stops, and you're back before the step that caused it", map: "########\n#S...P.#\n########", moves: "RRRR-RL..........ZW" },
   ] },
   { name: "Endings", scenes: [
     { id: "exit", name: "The exit", map: "#######\n#S...G#\n#######", moves: "RRRR", ends: "solved" },

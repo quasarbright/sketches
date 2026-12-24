@@ -5,7 +5,7 @@
 // - its sounds can be listened in on
 // The game doesn't know about any of it, so a version of it that isn't live yet plays here just as well (next/).
 const pages = new Map(), page = (dir) => { if (!pages.has(dir)) pages.set(dir, fetch(dir + (dir.includes("/next/") ? "page.txt" : "index.html"), { cache: "no-cache" }).then((r) => { if (!r.ok) throw new Error(`${dir}: ${r.status}`); return r.text(); }).catch((e) => { pages.delete(dir); throw e; })); return pages.get(dir); };
-const PRESS = { U: "up", D: "down", L: "left", R: "right", W: "wait" };
+const PRESS = { U: "up", D: "down", L: "left", R: "right", W: "wait", Z: "undo", Y: "redo" }; // anything else is a moment with no press
 export const EVERY = 320, HOLD = 1700;
 
 // runs inside the frame, before the game does
@@ -58,7 +58,7 @@ export class Player {
     const { __tc: tc, gym } = this.w, s = this.scene;
     for (const k of Object.keys(tc.BEST)) delete tc.BEST[k]; // each time round is the first
     tc.loadLevel("gym", s.map, s.name); tc.S.playable = true; this.w.dispatchEvent(new this.w.Event("resize"));
-    this.moves = [...s.moves.replace(/-/g, "")]; this.at = 0; this.next = gym.now() + 500; this.end = Infinity;
+    this.moves = [...s.moves.replace(/[-+]/g, "")]; this.at = 0; this.next = gym.now() + 500; this.end = Infinity;
     this.frame.classList.add("on");
   }
   // once a frame of the game
@@ -67,7 +67,7 @@ export class Player {
     const { __tc: tc, gym } = this.w, S = tc.S, now = gym.now(), s = this.scene;
     if (this.at < this.moves.length) {
       if (now < this.next || S.anim?.trip) return;
-      tc.act(PRESS[this.moves[this.at++]]); this.next = now + (s.every ?? EVERY); this.end = now + (s.hold ?? HOLD);
+      const press = PRESS[this.moves[this.at++]]; if (press) tc.act(press); this.next = now + (s.every ?? EVERY); this.end = now + (s.hold ?? HOLD);
       return;
     }
     // what ends in a replay goes on till it has been round once
