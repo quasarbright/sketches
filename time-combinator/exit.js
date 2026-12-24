@@ -47,7 +47,7 @@ export function exitFront(ctx, x, y, s, k) {
 // Two rooms: a light for each of you, on every exit and portal that needs you both, lit while that one of you stands on
 // one of its own. So with one of you there, both rooms show who's missing
 export function pairLights(ctx, x, y, s, kind, on) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const Y = kind === "goal" ? .015 : .9, off = kind === "goal" ? K.exit.steel.edge : K.portal.rim[0] + "80", lit = kind === "goal" ? K.exit.lamp : K.portal.rim[2];
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const Y = kind === "goal" ? .015 : .9, off = kind === "goal" ? K.exit.steel.face : K.portal.rim[0], lit = kind === "goal" ? K.exit.lamp : K.portal.rim[2];
   rect(ctx, .27, Y, .46, .13, .065, kind === "goal" ? K.exit.frame : K.portal.hole);
   [.31, .52].forEach((at, n) => {
     rect(ctx, at, Y + .035, .17, .06, .03, off);
