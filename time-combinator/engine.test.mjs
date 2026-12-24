@@ -843,3 +843,27 @@ test("two rooms: the levels need both rooms, no trip back to spare, and can't be
     const w = L.w / 2, F = g.solved.sim.frames; assert.ok(F.some((f) => f.copies.some((c, k) => k % 2 === 0 && c.here && f.copies[k + 1].pos !== c.pos + w)), lv.name);
   }
 });
+
+// crumbling floor
+const walk = (map, acts) => { const L = parseLevel(map); let g = newGame(L), ev = null; for (const a of go(acts)) { const r = press(L, g, a); g = r.game; ev = r.event; if (ev) break; } return { L, g, ev, f: ev?.sim ? ev.sim.frames.at(-1) : liveSim(L, g).frames.at(-1) }; };
+test("crumbling floor: it holds while you stand on it, and falls away as you leave", () => {
+  const map = "#######\n#Sx..G#\n#######", i = 9;
+  assert.equal(walk(map, "right wait wait wait").f.broken[i], false);
+  assert.equal(walk(map, "right wait right").f.broken[i], true);
+  const back = walk(map, "right right left"); assert.equal(back.ev.type, "dead"); assert.equal(back.ev.sim.copies[0].fell, true);
+  assert.equal(walk(map, "right up left").f.broken[i], true, "a blocked move stays on it, leaving breaks it");
+  assert.equal(levelToText(parseLevel(map)), map);
+});
+test("crumbling floor: a crate counts, falls into the pit, and whoever pushes it off goes down", () => {
+  const map = "########\n#Scx..G#\n########";
+  let q = walk(map, "right"); assert.deepEqual([q.f.crates[0], q.f.broken[11]], [11, false]);
+  q = walk(map, "right right"); assert.equal(q.ev.type, "dead"); assert.equal(q.f.crates[0], 12);
+  q = walk("#######\n#S.cx.#\n#.....#\n#####G#", "down right right right up down left left up right"); assert.equal(q.ev, null); assert.deepEqual([q.f.crates[0], q.f.sunk[0], q.f.copies[0].pos], [-1, 11, 10]);
+});
+test("crumbling floor: crossing before your past self drops them, a paradox", () => {
+  const map = "##G#####\n#S.x.P.#\n########", L = parseLevel(map);
+  let g = newGame(L); for (const a of go("wait wait wait right right right right")) g = press(L, g, a).game; assert.equal(g.live, 1);
+  let last; for (const a of go("left left left up")) { const r = press(L, g, a); g = r.game; last = r.event ?? last; }
+  assert.equal(last?.type, "goal"); assert.equal(last.settle.ok, false); assert.equal(last.settle.reason, "cycle");
+  assert.ok(liveSim(L, g).copies[0].fell === false);
+});

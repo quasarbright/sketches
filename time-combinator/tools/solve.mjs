@@ -51,7 +51,7 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = 
   const W0 = new World(L, arr, N, false, N > 1 ? lent : {});
   W0.emerge(0);
   const keyOf = (W, t) => [Math.min(t, maxGate + 1), W.copies.map((c) => [c.pos, c.keys, c.batts, c.emerged >= 0 ? 1 : 0, c.gone >= 0 ? 1 : 0, c.goal >= 0 ? 1 : 0].join(",")).join(";"),
-    W.keys.join(""), W.batts.join(""), W.power.join(""), W.latched.map(Number).join(""), W.sealed.map(Number).join(""), W.crates.join(","), W.queue.join(","), W.locker.join(""), W.closed.map(Number).join(""), W.stocked.join(","), W.opens.map((o) => [o.i, o.k, o.owed, o.by].join()).join(";")].join("|");
+    W.keys.join(""), W.batts.join(""), W.power.join(""), W.latched.map(Number).join(""), W.sealed.map(Number).join(""), W.crates.join(","), W.broken.map(Number).join(""), W.queue.join(","), W.locker.join(""), W.closed.map(Number).join(""), W.stocked.join(","), W.opens.map((o) => [o.i, o.k, o.owed, o.by].join()).join(";")].join("|");
   const seen = new Set([keyOf(W0, 0)]);
   let layer = [{ W: W0, tapes: Array.from({ length: N }, () => []) }];
   let nodes = 0;

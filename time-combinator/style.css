@@ -165,7 +165,8 @@ body:not(.touch) .tc-acts { grid-column: 2; justify-self: end; }
 @media (max-width: 700px) {
   #stage { padding: 10px 10px 30px; gap: 6px; }
   .tc-head { min-height: 0; gap: 10px; }
-  .tc-title { font-size: 1.1rem; }
+  .tc-title { font-size: clamp(.8rem, 4.1vw, 1.1rem); gap: 8px; } .tc-title .tc-num { font-size: .9em; }
+  @media (min-width: 350px) { .tc-title { white-space: nowrap; } }
   .tc-hint { font-size: .82rem; }
   body.editing #stage { padding-left: 62px; }
   .tc-bar { gap: 12px; }
