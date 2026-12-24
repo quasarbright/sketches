@@ -1,16 +1,16 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072338";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798072338";
-import { LEVELS as OURS } from "./levels.js?v=1798072338";
-import { DOUBLES } from "./doubles.js?v=1798072338";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798072338";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072338";
-import { sinking } from "./crumble.js?v=1798072338";
-import { cables } from "./cables.js?v=1798072338";
-import { hueOf } from "./turns.js?v=1798072338";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072338";
-import { DEV, levelFilters } from "./dev.js?v=1798072338";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072338";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072338";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072485";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798072485";
+import { LEVELS as OURS } from "./levels.js?v=1798072485";
+import { DOUBLES } from "./doubles.js?v=1798072485";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798072485";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072485";
+import { sinking } from "./crumble.js?v=1798072485";
+import { cables } from "./cables.js?v=1798072485";
+import { hueOf } from "./turns.js?v=1798072485";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072485";
+import { DEV, levelFilters } from "./dev.js?v=1798072485";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072485";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072485";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -301,7 +301,7 @@ async function unpackLevel(code) {
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
 }
-const COPY = DEV || /[?&]copy/.test(location.search); // until Pam has seen the button
+const COPY = DEV; // the copy button, a dev tool: goes when dev.js does
 const packed = { text: null, z: null }; // ready before it's asked for: a phone only lets you copy in the tap itself
 function packNow() {
   const text = levelToText(S.L); if (packed.text === text) return;
