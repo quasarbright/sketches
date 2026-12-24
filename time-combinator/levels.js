@@ -782,6 +782,47 @@ export const LEVELS = [
     ],
   },
   {
+    id: "changeling",
+    chapter: "Paradoxes",
+    name: "Changeling",
+    map: `
+#############
+#...J...P<<.#
+#.####v####b#
+#.##t<s####.#
+#S##E#D>>...#
+####G########
+#############
+@ ∞`,
+    // the locker's own battery has to stay in the socket to let you through the door, so it can't be the one you take
+    // back in time. The other battery can: it goes in the locker, and the locker's opens the exit. A complete search
+    // (tools/swap-search.cpp) found no win with the locker's own battery, also if used portals can be walked over
+    solution: [
+      "up up up right right right right right down down right wait right right up up up left left".split(" "),
+      "left left left left right right right wait wait wait wait left down left down down".split(" "),
+    ],
+  },
+  {
+    id: "jinn-twins",
+    chapter: "Paradoxes",
+    name: "Jinn Twins",
+    map: `
+#############
+#....J...<<.#
+#.#####v###P#
+#.#####sD>>.#
+#S#######.pJ#
+#########G###
+#############`,
+    // the second locker's battery is the only one that gets to the portal, and it comes out by the first locker. That
+    // one's battery is left in the socket, and gets to the second locker only while your past self holds the plate. So
+    // the two swap. A complete search (tools/swap-search.cpp) found no win where either goes back where it came from
+    solution: [
+      "up up up right right right right right right down right right down up wait wait down up up".split(" "),
+      "up left wait left left left wait wait wait wait left down right right down right left left down".split(" "),
+    ],
+  },
+  {
     id: "all-hands",
     chapter: "Paradoxes",
     name: "Most Hands",

@@ -766,7 +766,7 @@ test("turns are always shown two digits wide and roll over at 100, and so do the
 const go = (s) => s.split(" "), lockers = LEVELS.filter((l) => l.map.includes("J")), borrow = LEVELS.find((l) => l.id === "borrow");
 const ends = (map, tapes) => { const L = parseLevel(map), { g, events } = play(L, tapes); return { L, g, last: events.at(-1) }; };
 test("locker: in its level the past self takes what the older one put there", () => {
-  for (const lv of lockers) { const { g } = ends(lv.map, lv.solution); assert.ok(g.solved, lv.name); assert.deepEqual(g.solved.sim.opens.map((o) => [o.k, o.by, o.owed]), [[0, lv.solution.length - 1, false]], lv.name); }
+  for (const lv of lockers) { const { g } = ends(lv.map, lv.solution); assert.ok(g.solved, lv.name); assert.deepEqual(g.solved.sim.opens.map((o) => [o.k, o.by, o.owed]), [...lv.map].filter((c) => c === "J").map(() => [0, lv.solution.length - 1, false]), lv.name); }
 });
 test("locker: with a portal still to go, your past self keeps what it took; on your last life, an unpaid locker is empty", () => {
   const lv = LEVELS.find((l) => l.id === "all-hands-locker"), L = parseLevel(lv.map), [first, second] = lv.solution;
@@ -810,6 +810,13 @@ test("locker: a past self who gets there before anyone put one in finds nothing,
 test("locker: no way to win without putting the battery back", () => {
   for (const lv of lockers) { const r = solve(parseLevel(lv.map), { copies: 2, secs: 60, how: { unpaid: true } }); assert.equal(r.timedOut, false); assert.equal(r.found, false, lv.name); }
   assert.ok(solve(parseLevel("############\n#S.....J..s#\n#..........#\n#.....P..D##\n#########G##\n############"), { copies: 2, secs: 60, how: { unpaid: true } }).found, "the check itself works");
+});
+// which battery goes into which locker is checked by tools/swap-search.cpp: run it again after changing a rule or either map
+test("locker: Changeling needs its other battery, and Jinn Twins its second locker and the plate", () => {
+  const map = (id) => LEVELS.find((l) => l.id === id).map, twins = map("jinn-twins"), at = twins.lastIndexOf("J");
+  for (const m of [map("changeling").replace("b", "."), twins.slice(0, at) + "." + twins.slice(at + 1), twins.replace("p", ".")]) {
+    const r = solve(parseLevel(m), { copies: 2, secs: 60 }); assert.equal(r.found || r.timedOut, false, m);
+  }
 });
 
 test("keys and locks are out of the game's own levels", () => {

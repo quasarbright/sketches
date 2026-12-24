@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798074871";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798074871";
-import { LEVELS as OURS } from "./levels.js?v=1798074871";
-import { SCREENS, slugOf } from "./pages.js?v=1798074871";
-import { DOUBLES } from "./doubles.js?v=1798074871";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798074871";
-import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798074871";
-import { sinking } from "./crumble.js?v=1798074871";
-import { cables } from "./cables.js?v=1798074871";
-import { hueOf } from "./turns.js?v=1798074871";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798074871";
-import { DEV, levelFilters } from "./dev.js?v=1798074871";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798074871";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798074871";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798074972";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798074972";
+import { LEVELS as OURS } from "./levels.js?v=1798074972";
+import { SCREENS, slugOf } from "./pages.js?v=1798074972";
+import { DOUBLES } from "./doubles.js?v=1798074972";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798074972";
+import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798074972";
+import { sinking } from "./crumble.js?v=1798074972";
+import { cables } from "./cables.js?v=1798074972";
+import { hueOf } from "./turns.js?v=1798074972";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798074972";
+import { DEV, levelFilters } from "./dev.js?v=1798074972";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798074972";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798074972";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
