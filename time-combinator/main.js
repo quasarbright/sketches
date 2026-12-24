@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798076061";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798076061";
-import { LEVELS as OURS } from "./levels.js?v=1798076061";
-import { SCREENS, slugOf } from "./pages.js?v=1798076061";
-import { DOUBLES } from "./doubles.js?v=1798076061";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798076061";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal } from "./art.js?v=1798076061";
-import { sinking } from "./crumble.js?v=1798076061";
-import { cables, plug } from "./cables.js?v=1798076061";
-import { hueOf } from "./turns.js?v=1798076061";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798076061";
-import { DEV, levelFilters } from "./dev.js?v=1798076061";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798076061";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798076061";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798076363";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798076363";
+import { LEVELS as OURS } from "./levels.js?v=1798076363";
+import { SCREENS, slugOf } from "./pages.js?v=1798076363";
+import { DOUBLES } from "./doubles.js?v=1798076363";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798076363";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798076363";
+import { sinking } from "./crumble.js?v=1798076363";
+import { cables, plug } from "./cables.js?v=1798076363";
+import { hueOf } from "./turns.js?v=1798076363";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798076363";
+import { DEV, levelFilters } from "./dev.js?v=1798076363";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798076363";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798076363";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1033,11 +1033,11 @@ function startReplay() {
 // how far up each door is, sliding toward open or shut (the same in play and in the replay). A move is timed
 // how far open the aperture on each powered portal is. Opening takes its time, so you can follow the blades (Mike), whatever
 // the turns do meanwhile. Someone on their way through it makes it hurry. Shutting is like a door: over within the turn that
-// did it, so you see what it did to whoever was going in (Mike). With someone caught in it, it shuts only as far as it can
+// did it, so you see what it did to whoever was going in (Mike)
 const IRIS_MS = 850; let irises = { L: null, v: [] };
-function irisAt(i, open, hurry, caught) {
+function irisAt(i, open, hurry) {
   if (irises.L !== S.L) irises = { L: S.L, v: [] };
-  const now = performance.now(), b = S.beat, want = open ? 1 : caught ? JAM : 0, d = (irises.v[i] ??= { q: want, at: now, want });
+  const now = performance.now(), b = S.beat, want = open ? 1 : 0, d = (irises.v[i] ??= { q: want, at: now, want });
   if (d.want !== want) { d.want = want; d.q0 = d.q; d.t0 = Math.max(now, b.on); d.len = Math.max(60, (now < b.end ? b.end : now + 160) - d.t0); }
   // it waits until the light has come down the cable
   const wait = want && d.q === 0 && now < b.on + b.fill && !hurry, step = wait ? 0 : Math.min(60, now - d.at) / (hurry ? IRIS_MS / 3 : IRIS_MS); d.at = now;
@@ -1129,7 +1129,7 @@ function render() {
   snapped.clear();
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "portal" && { under: glide("under" + i, crateOn.has(i) ? 1 : 0, 130) }), ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i), caught(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "portal" && { under: glide("under" + i, crateOn.has(i) ? 1 : 0, 130) }), ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) && !caught(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", shut: t === "portal" && !caught(i) ? portalShut(i, f, sim) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1246,10 +1246,9 @@ function render() {
   }
   upTo(Infinity);
   if (!coming) exitDoorsOver();
-  // whoever a door crushed stays there, flattened, so you can see what happened
+  // whoever a door or a portal crushed stays there, in front of it, flattened, so you can see what happened
   for (const c of f.copies) if (c.dead && !c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
-    const o = { hue: hueOf(ageOf(c)), show: chest(c), crushed: true }, x = (c.pos % L.w) * s, y = Math.floor(c.pos / L.w) * s;
-    if (L.tiles[c.pos] === "portal") crushedPortal(ctx, x, y, s, o, irisAt(c.pos, false, false, true)); else robot(ctx, x, y, s, o);
+    robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
   }
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {

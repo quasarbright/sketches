@@ -1,14 +1,14 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798076061";
-import { rings } from "./rings.js?v=1798076061";
-import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798076061";
-import { melt } from "./goo.js?v=1798076061";
-import { K, STAND } from "./look.js?v=1798076061";
-import { crumbleArt } from "./crumble.js?v=1798076061";
-import { digitsOf } from "./turns.js?v=1798076061";
-import { exitBack } from "./exit.js?v=1798076061";
+import { lockerArt, lateLabel } from "./locker.js?v=1798076363";
+import { rings } from "./rings.js?v=1798076363";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798076363";
+import { melt } from "./goo.js?v=1798076363";
+import { K, STAND } from "./look.js?v=1798076363";
+import { crumbleArt } from "./crumble.js?v=1798076363";
+import { digitsOf } from "./turns.js?v=1798076363";
+import { exitBack } from "./exit.js?v=1798076363";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -327,11 +327,6 @@ export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (
   const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
 });
 export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));
-// Someone a powered portal shut on: the blades have them by both sides and can't close any further
-export const JAM = .55;
-export const crushedPortal = (ctx, x, y, s, o, on) => unit(ctx, x, y, s, (c) => {
-  c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); portalHole(c, performance.now() / 1000); c.translate(0, -.06); robot(c, 0, 0, 1, o); c.restore(); aperture(c, on, PR + .03, K.portal.hatch);
-});
 // Someone going into a portal that closes behind them: over the whole of it, they drop down the hole at the end of the step
 // (k: how much of it has gone by), so they're gone before it melts or burns out. (dx, dy): where they are, in tiles from its middle
 export const intoPortal = (ctx, x, y, s, dx, dy, k, o) => unit(ctx, x, y, s, (c) => {
