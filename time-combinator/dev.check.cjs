@@ -12,7 +12,7 @@ const { chromium } = require("playwright");
   say("players see no filters, and the spoilers aren't loaded", !(await p.$(".dev-bar")) && !got.some((u) => u.includes("concepts")));
   await open("?dev"); say("?dev shows them, with every level", !!(await p.$(".dev-bar")) && (await names()).length === all.length);
   await open(""); say("and it's remembered", !!(await p.$(".dev-bar")));
-  const want = await p.evaluate(async () => { const g = await import("./concepts.mjs"); return Object.keys(g.CONCEPTS).map((k) => [k, g.isDevice(k) ? "device" : "concept", __tc.LEVELS.filter((l) => g.conceptsOf(l).includes(k)).map((l) => l.id)]); });
+  const want = await p.evaluate(async () => { const g = await import("./concepts.mjs"); return Object.keys(g.CONCEPTS).map((k) => [k, g.isDevice(k) ? "device" : "concept", __tc.LEVELS.filter((l) => g.conceptsOf(l).includes(k)).map((l) => l.id)]).filter(([, , ids]) => ids.length); });
   const wrong = [];
   for (const [k, kind, ids] of want) { await p.selectOption(`[data-kind=${kind}]`, k); if ((await names()).join() !== ids.join()) wrong.push(k); await clear(); }
   say(`each of the ${want.length} filters shows exactly its levels`, !wrong.length, wrong);

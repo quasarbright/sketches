@@ -128,7 +128,7 @@ export function without(L, { i, what }) {
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const { LEVELS } = await import("../levels.js");
+  const LEVELS = [...(await import("../levels.js")).LEVELS, ...(await import("../doubles.js")).DOUBLES];
   const args = process.argv.slice(2);
   const id = args[0], opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? Number(args[i + 1]) : d; };
   const lv = LEVELS.find((l) => l.id === id);
