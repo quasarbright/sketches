@@ -15,23 +15,25 @@ const { chromium } = require("playwright");
     for (const k of Object.keys(sfx)) sfx[k] = (arg) => log?.push([S.viewTurn ?? "play", k, k === "step" ? arg.length : 1].join(" "));
     const tick = (ms) => { clk += ms; const due = timers.filter((t) => t.at <= clk); timers = timers.filter((t) => t.at > clk); due.forEach((t) => t.f()); frame?.(clk); };
     // the sounds a turn should have, from the timeline alone
-    const wants = (L, F, t, N) => {
-      const f = F[t], w = F[t - 1], w0 = [], has = (test) => f.copies.some((c, i) => test(c, w.copies[i] ?? {}, i));
+    // (a turn with a belt that carries someone is two: what its push does, then everyone's own step)
+    const wants = (L, F, t, N) => { const m = F[t].mid; return m?.pushes.some((r) => r.ok) ? [...between(L, F[t - 1], m, F[t], t, N, true), ...between(L, m, F[t], F[t], t, N, false, true)] : between(L, F[t - 1], F[t], F[t], t, N); };
+    const between = (L, w, f, end, t, N, belt, own) => {
+      const w0 = [], has = (test) => f.copies.some((c, i) => test(c, w.copies[i] ?? {}, i));
       if (!w) return f.copies.some((c, i) => i >= N && c.here) ? ["back"] : [];
-      const step = new Set(f.copies.filter((c, i) => w.copies[i]?.here && w.copies[i].pos !== c.pos).map((c) => Math.floor(c.k / N))).size; if (step) w0.push("step" + step);
-      if (has((c) => c.failed || c.clash)) w0.push("bump"); if (has((c) => c.refused)) w0.push("bump");
+      const step = new Set(f.copies.filter((c, i) => w.copies[i]?.here && w.copies[i].pos !== c.pos).map((c) => Math.floor(c.k / N))).size; if (step && !belt) w0.push("step" + step);
+      if (belt ? f.pushes.some((r) => r.clash) : has((c) => c.failed || (c.clash && !own))) w0.push("bump"); if (has((c, o) => c.refused && !(own && o.refused))) w0.push("bump");
       if (has((c, o) => o.waiting && c.here)) w0.push("back");
-      if (has((c) => c.nudged) || f.crates.some((c, i) => c !== w.crates[i])) w0.push("push");
+      if (belt || has((c) => c.nudged) || f.crates.some((c, i) => c !== w.crates[i])) w0.push("push");
       const on = (q) => L.tiles.map((t, i) => (t === "plate" && (q.crates.includes(i) || q.copies.some((c) => c.here && c.pos === i)) ? i : -1)).filter((i) => i >= 0), A = on(w), B = on(f);
       if (B.some((i) => !A.includes(i))) w0.push("plateDown"); else if (A.some((i) => !B.includes(i))) w0.push("plateUp");
       if (has((c, o) => c.batts > o.batts)) w0.push("key");
       if (f.power.some((v, i) => L.tiles[i] === "socket" && v > 0 && !w.power[i])) w0.push("battery");
       if (has((c, o) => L.tiles[c.pos] === "locker" && c.batts > o.batts)) w0.push("back"); if (f.locker?.some((v, i) => v && !w.locker[i])) w0.push("key", "portal");
       if (f.open.some((o, i) => o && !w.open[i])) w0.push("open"); else if (f.open.some((o, i) => !o && w.open[i])) w0.push("close");
-      if (L.gateT.some((n, i) => L.tiles[i] !== "socket" && n === t)) w0.push("gate");
+      if (!belt && L.gateT.some((n, i) => L.tiles[i] !== "socket" && n === t)) w0.push("gate");
       if (f.broken.some((b, i) => b && !w.broken[i])) w0.push("crumble");
       if (has((c, o) => c.fell && !o.fell) || f.sunk.some((q, i) => q >= 0 && !(w.sunk[i] >= 0))) w0.push("fall");
-      if (has((c, o) => c.gone && !o.gone)) w0.push("portal"); if (has((c, o) => c.done && !o.done)) w0.push("goal"); if (has((c, o) => c.dead && !c.fell && !o.dead)) w0.push("crush");
+      if (has((c, o, i) => c.gone && end.copies[i].gone && !o.gone)) w0.push("portal"); if (has((c, o) => c.done && !o.done)) w0.push("goal"); if (has((c, o) => c.dead && !c.fell && !o.dead)) w0.push("crush");
       return w0;
     };
     const wrong = [], heard = {}; let laps = 0;

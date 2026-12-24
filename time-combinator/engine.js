@@ -208,7 +208,7 @@ export class World {
     w.L = this.L; w.sides = this.sides; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.broken = this.broken.slice(); w.sunk = this.sunk.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.film = this.film; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.broken = this.broken.slice(); w.sunk = this.sunk.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -306,6 +306,7 @@ export class World {
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
     for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed", "broken", "sunk"]) this[k].splice(0, this[k].length, ...w[k]);
+    this.mid = w.mid ?? null;
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
@@ -342,6 +343,8 @@ export class World {
     const floor = L.tiles.includes("crumble"), stood = floor ? this.loads() : [];
     this.belts(t, on);
     if (floor) { this.drop(t); stood.push(...this.loads()); }
+    // the moment between the belts' push and everyone's own step, for the page to show: what the push alone did
+    if (this.film && this.pushes) this.mid = { ...this.frame(t), open: on.slice(), pushes: this.pushes };
     let pending = [];
     for (const c of copies) {
       if (!this.present(c)) continue;
@@ -420,7 +423,7 @@ export class World {
   // A rider stops if the way is blocked or someone not on a belt is there; it can follow a rider
   // who's leaving, so a line on a belt moves together; two riders headed for one square both stop
   belts(t, on = this.open) {
-    const L = this.L;
+    const L = this.L; this.pushes = null;
     if (!L.belt || !L.belt.some(Boolean)) return;
     const riders = [];
     // a powered belt runs on turns that start with its color on
@@ -434,7 +437,7 @@ export class World {
     let pending = riders.slice();
     const claims = new Map();
     for (const r of pending) { const d = dest(r); if (d >= 0) claims.set(d, [...(claims.get(d) || []), r]); }
-    for (const rs of claims.values()) if (rs.length > 1) for (const r of rs) { if (r.c) r.c.clash = true; pending = pending.filter((o) => o !== r); }
+    for (const rs of claims.values()) if (rs.length > 1) for (const r of rs) { r.clash = true; if (r.c) r.c.clash = true; pending = pending.filter((o) => o !== r); }
     const riderAt = (i) => pending.find((r) => r.pos === i);
     while (pending.length) {
       let progress = false;
@@ -450,12 +453,15 @@ export class World {
         if (ok) {
           if (r.c) { r.c.pos = to; r.c.belted = true; this.enter(r.c, t); }
           else this.crates[r.box] = to;
+          r.ok = true;
         }
         pending = pending.filter((o) => o !== r);
         progress = true;
       }
       if (!progress) break;
     }
+    // who was on a running belt, which way it went, and whether it got them anywhere
+    if (riders.length) this.pushes = riders.map((r) => ({ k: r.c?.k, box: r.box, dir: r.dir, ok: !!r.ok, clash: !!r.clash }));
   }
   // once every lock of a color holds a key at the same time, its doors open for good
   latch() {
@@ -488,7 +494,7 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), broken: this.broken.slice(), sunk: this.sunk.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
+      ...(this.mid && { mid: this.mid }), t, open: this.open.slice(), crates: this.crates.slice(), broken: this.broken.slice(), sunk: this.sunk.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, life: c.life, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0, fell: c.fell,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
@@ -508,6 +514,7 @@ export function simulate(L, tapes, arrivals, { live = -1, credit = true } = {}) 
   const lent = {};
   if (tapes.length > 1 && L.tiles.includes("locker")) for (let n = 1; n < tapes.length; n++) for (const o of simulate(L, tapes.slice(0, n), arrivals.slice(0, (n - 1) * sidesOf(L))).opens) if (o.owed) lent[o.i] ??= o.k;
   const W = new World(L, arrivals, tapes.length, credit, lent), copies = W.copies;
+  W.film = true;
   const frames = [];
   let stuck = false;
   for (let t = 0; t <= MAX_TURNS; t++) {

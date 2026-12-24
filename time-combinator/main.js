@@ -504,12 +504,33 @@ function bumpReach(c, b, before, after) {
   }
   return .3;
 }
+// A turn with a belt in it has two parts, like in the engine: the belt's super quick push, then everyone's own step (Mike).
+// Whoever isn't on a belt just steps, over the whole turn, so walking past one stays as smooth as anywhere.
+const PUSH = .36, pushMs = (dur) => Math.max(48, Math.min(90, dur * PUSH));
+// where something is, part `k` of the way through its turn: { x, y, rest (the squares it still has to cross), q (how far
+// along it is with the part of the turn it moves in) }
+function travel(m, k) {
+  const w = S.L.w, xy = (i) => [i % w, Math.floor(i / w)], rolling = S.anim?.rolling, soft = (q) => (rolling ? q : 1 - (1 - q) * (1 - q));
+  const first = m.p != null && k < m.p, q = m.p == null ? k : first ? k / m.p : (k - m.p) / (1 - m.p);
+  // stepping through a door that is opening right now: wait a beat, then roll in under it
+  const e = m.late && !first ? Math.pow(q, rolling ? 3 : 2.2) : soft(q);
+  let [x, y, rest] = along(m.p == null ? m.path ?? [xy(m.from), xy(m.to)] : first ? m.path : [xy(m.mid), xy(m.to)], e);
+  if (first) rest = [...rest, xy(m.to)];
+  const knock = first ? m.knock : m.bump, reach = (first ? m.jolt : m.reach) * Math.sin(Math.PI * q);
+  if (knock) x += knock[0] * reach, y += knock[1] * reach;
+  return { x, y, rest, q: m.arrive && m.p != null ? Math.min(1, k / m.p) : first ? 0 : q };
+}
 function showStep(before, after, sim) {
   if (!before || !after) { S.anim = null; return; }
   const now = performance.now(), L = S.L;
   // a jump back to t=0 (the replay wrapping, or you stepping into a portal); undo passes no sim
   const lap = !!sim && after.t < before.t, rise = !sim && after.t > before.t, wrap = lap || rise; if (wrap) dropHeld();
   // undoing a trip through a portal: you walk back out of it the way you went in, and everyone else cuts
+  // what the belts' push alone did, and to whom. Undone, it runs backwards: your step first, then the push
+  const back = !sim && !wrap && after.t < before.t; let mid = wrap ? null : (back ? before.mid : after.t === before.t + 1 && after.mid) || null;
+  // (nobody it pushed took a step of their own: there's only the push to take back, right away)
+  if (back && mid && mid.pushes.every((r) => !r.ok || (r.box == null ? mid.copies[r.k].pos === before.copies[r.k].pos : crateAt(mid, r.box) === crateAt(before, r.box)))) mid = null;
+  const pushOf = (k, box) => mid?.pushes.find((r) => (box == null ? r.k === k : r.box === box)) ?? null, pushed = !!mid?.pushes.some((r) => r.ok);
   const moves = [];
   const handedOff = new Set();
   if (lap) sim.copies.forEach((c) => {
@@ -518,7 +539,7 @@ function showStep(before, after, sim) {
     const b = before.copies[c.k];
     if (c.gone !== before.t + 1 || !b?.here) return;
     const next = after.copies[c.k + sides()];
-    if (next?.here) handedOff.add(c.k + sides()), moves.push({ c: next, from: b.pos, to: next.pos, trip: b });
+    if (next?.here) handedOff.add(c.k + sides()), moves.push({ c: next, from: b.pos, to: next.pos, trip: b, via: (derived().expected ?? sim).frames[before.t + 1]?.mid?.copies[c.k]?.pos });
     else moves.push({ c: b, from: b.pos, to: L.pins[c.via] ?? b.pos, leaving: true, into: true });
   });
   after.copies.forEach((c) => {
@@ -531,7 +552,11 @@ function showStep(before, after, sim) {
       // a move that's blocked (a wall, a shut door, a crate with no room, someone in the way)
       // nudges toward what stopped it and springs back; two heading for the same square go far enough
       // in to meet in the middle. Walking against a belt gets a bit further, then it carries you back
-      else if (b?.here) moves.push({ c, from: b.pos, to: c.pos, bump: (c.failed || c.strain) && b.pos === c.pos && DIRS[c.act] ? DIRS[c.act] : null, reach: c.strain ? .34 : bumpReach(c, b, before, after) });
+      else if (b?.here) {
+        const on = !back && pushOf(c.k)?.ok ? mid : before, o = on.copies[c.k]; // its own step starts where the belt put it
+        const stuck = !(back && pushOf(c.k)?.ok) && (c.failed || (c.strain && on === before)) && o.pos === c.pos && DIRS[c.act];
+        moves.push({ c, from: b.pos, to: c.pos, bump: stuck ? DIRS[c.act] : null, reach: c.strain ? .34 : bumpReach(c, o, on, after) });
+      }
       // undone: back out of the portal, the exit or the door that got them
       else if (!sim && (b?.gone || b?.done || b?.dead) && b.pos >= 0) moves.push({ c, from: b.pos, to: c.pos, out: !!b.gone });
       else moves.push({ c, from: c.pos, to: c.pos, fadeIn: true });
@@ -542,25 +567,45 @@ function showStep(before, after, sim) {
   });
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
-  if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
+  if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && !(mid && mid.copies[m.c.k]?.pos === m.to) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
   const crates = (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: wrap }));
   const trip = moves.some((m) => m.trip);
   // pressing faster than a step takes: each step is as long as the gap between presses, so it keeps up
   const gap = now - lastAct, rolling = !!S.replay || gap < HOLD_MS * 1.3, dur = trip ? TRIP_MS : S.replay ? REPLAY_TURN : rolling ? Math.max(90, Math.min(HOLD_MS, gap * 1.15)) : 210;
+  // the two parts, for whoever the belt had hold of, and for whatever they go on to push or run into
+  const P = pushMs(dur) / dur, xy = (i) => [i % L.w, Math.floor(i / L.w)], far = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const parts = (m, r, midPos, waits) => {
+    if (!mid || !(r || waits) || (back && r?.ok && midPos === m.from)) return;
+    m.p = back ? 1 - P : P; m.mid = r?.ok ? midPos : back ? m.to : m.from;
+    if (r && !r.ok && !back) m.knock = DIRS[r.dir], m.jolt = r.clash ? .3 : .1; // it pushes, and they don't budge
+    m.path = [xy(m.from), xy(m.mid)];
+  };
+  const behind = new Set(moves.filter((m) => pushOf(m.c.k)).map((m) => m.to)), jam = moves.some((m) => m.c.clash && m.c.failed && pushOf(m.c.k));
+  for (const m of moves) if (!m.trip) {
+    const c = m.c, r = pushOf(c.k), at = mid?.copies[c.k]; parts(m, r, at?.pos, (c.nudged && behind.has(m.from)) || (jam && c.clash));
+    m.arrive = !!r?.ok && !back && m.leaving && !at.here && at.pos === m.to; // the push alone took them off the board
+  } else if (m.via != null && m.via !== m.from && m.via !== m.to) m.path = [xy(m.from), xy(m.via), xy(m.to)];
+  crates.forEach((m, i) => { const r = pushOf(null, i); parts(m, r, mid && crateAt(mid, i), behind.has(m.from)); m.arrive = !!r?.ok && !back && mid.crates[i] < 0; });
   // everyone carries on from where they are on screen, along the squares they still have to cross
-  for (const m of moves) {
-    const p = poses.get(m.trip?.k ?? m.c.k); if (!p || p.L !== L || m.fadeIn || (wrap && !m.trip && !m.leaving) || m.out) continue;
+  for (const m of [...moves, ...crates]) {
+    const p = m.c ? poses.get(m.trip?.k ?? m.c.k) : poses.get("crate" + crates.indexOf(m)); if (!p || p.L !== L || m.fadeIn || (wrap && !m.trip && !m.leaving) || m.out) continue;
     m.age0 = p.age;
     if (!S.anim || now >= S.anim.t0 + S.anim.dur) continue;
-    const xy = (i) => [i % L.w, Math.floor(i / L.w)], A = xy(m.from), B = xy(m.to), at = [p.x, p.y], D = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const back = Math.abs(D(at, A) + D(at, B) - D(A, B)) < .02; // already between the two: straight there
-    m.path = back ? [at, B] : [at, ...p.rest, A, B].filter((q, i, l) => !i || D(q, l[i - 1]) > .001);
+    const legs = m.path ?? [xy(m.from), xy(m.to)], [A, B] = legs, at = [p.x, p.y];
+    const between = Math.abs(far(at, A) + far(at, B) - far(A, B)) < .02; // already between the two: straight there
+    m.path = (between && !(m.p != null && far(A, B) < .02) ? [at, ...legs.slice(1)] : [at, ...p.rest, ...legs]).filter((q, i, l) => !i || far(q, l[i - 1]) > .001);
+    // pressing very fast there's more to catch up on than fits in the push, so the two share the turn by how far each goes
+    const long = (l) => l.reduce((n, q, i) => (i ? n + far(q, l[i - 1]) : 0), 0);
+    if (m.p != null) { const one = long(m.path), two = far(xy(m.mid), xy(m.to)); if (one / (m.p * dur) > .028) m.p = Math.min(.85, one / (one + two)); if (m.path.length < 2) m.path = [at, xy(m.mid)]; }
   }
   if (!S.replay) lastAct = now;
-  S.anim = { moves, crates, t0: now, dur, rolling, trip, lap, before: wrap ? null : before };
+  S.anim = { moves, crates, t0: now, dur, rolling, trip, lap, before: wrap ? null : before, mid: pushed ? mid : null, midOn: now + dur * (back ? 1 - P : P) * .75, p: P };
+  // the arrows of every belt that runs this turn lurch along with the push
+  if (!wrap || trip) S.lurch = { t0: now + (back && mid ? dur * (1 - P) : 0), len: dur * P * 1.3, way: back ? -1 : 1, open: (back ? after : before).open };
   // the light starts as the wheel touches the edge of the plate, and the door is up before the next step
   const c0 = wrap ? 0 : rolling ? .5 : .38; S.beat = { on: now + dur * c0, fill: dur * (rolling ? .14 : .2), open: dur * (rolling ? .2 : .3), end: now + dur * .88 };
-  if (sim) stepSounds(before, after, lap);
+  if (pushed) { S.beat.on = now + dur * (back ? 1 - P * .7 : P + (1 - P) * c0); S.beat.fill *= 1 - P; S.beat.open *= 1 - P; }
+  if (sim) stepSounds(before, after, lap, pushed ? mid : null, dur * P);
   // the crush lands when the slide does. Portals and the exit don't flash (Mike)
   const at = now + dur;
   after.copies.forEach((c, i) => {
@@ -573,21 +618,27 @@ function showStep(before, after, sim) {
 // at t=0, a portal's sound if someone comes out of one
 const cameOut = (f) => { if (!S.screen && f?.copies.some((c, i) => i >= sides() && c.here)) sfx.back(); };
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
-function stepSounds(before, after, wrap) {
+function stepSounds(before, after, wrap, mid, push) {
   if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
   // a lap of the replay: heard only if someone really comes out of a portal at t=0
   if (wrap) return cameOut(after);
-  const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
+  // a belt's push is heard as it happens, with whatever it does, and then everyone's own step
+  if (mid) { hear(before, mid, after, 0, push * .8); hear(mid, after, after, push, push + STEP_MS * .8 * (1 - PUSH)); } else hear(before, after, after, 0, STEP_MS * .8);
+}
+// what's heard between two moments, `end` being how the turn ends: moving after `start` ms, and what that sets off after `landed` ms
+function hear(before, after, end, start, landed) {
+  const L = S.L, belt = after !== end, late = (f, ms) => (ms ? setTimeout(() => { if (!S.screen) f(); }, ms) : f()), land = (f) => late(f, landed);
   const live = after.copies.find((c) => isYou(c.k) && c.failed);
   const walkers = after.copies.filter((c) => c.pos !== before.copies[c.k]?.pos && before.copies[c.k]?.here).map((c) => life(c.k)).filter((k, i, all) => all.indexOf(k) === i); // two rooms: both of you step as one
-  if (walkers.length) sfx.step(walkers.sort((a, b) => (b === S.game.live) - (a === S.game.live) || a - b)); // everyone's is heard, yours first (Mike)
+  if (belt) { if (after.pushes.some((r) => r.clash)) sfx.bump(); if (after.pushes.some((r) => r.ok)) sfx.push(); }
+  else if (walkers.length) late(() => sfx.step(walkers.sort((a, b) => (b === S.game.live) - (a === S.game.live) || a - b)), start); // everyone's is heard, yours first (Mike)
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
   // In a paradox's replay everyone's bumps are heard: it sounds like what the robots drawn at full strength do, never like the
   // dim one that shows where someone should have gone (Mike)
   const paradox = S.mode === "paradox" && S.replay != null;
-  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash || (paradox && c.failed))) sfx.bump();
-  if ((paradox || S.replay == null) && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
-  if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
+  if (!belt && ((live?.failed && S.replay == null) || after.copies.some((c) => (c.clash && (c.failed || !before.pushes)) || (paradox && c.failed)))) late(sfx.bump, start);
+  if ((paradox || S.replay == null) && after.copies.some((c) => c.refused && !(before.pushes && before.copies[c.k].refused))) land(sfx.bump); // too late for a locker
+  if (!belt && (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i]))) late(sfx.push, start);
   // plates: something landing on one clicks it down, the last thing leaving lets it up
   const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
   const was = onPlate(before), now = onPlate(after);
@@ -603,8 +654,8 @@ function stepSounds(before, after, wrap) {
   }
   if (after.open.some((o, c) => o && !before.open[c])) land(sfx.open);
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
-  if (L.gateT?.some((n, i) => n === after.t && L.tiles[i] !== "socket")) land(sfx.gate); // (a socket's number is the charge it starts with, not a turn)
-  if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
+  if (!belt && L.gateT?.some((n, i) => n === after.t && L.tiles[i] !== "socket")) land(sfx.gate); // (a socket's number is the charge it starts with, not a turn)
+  if (after.copies.some((c, i) => c.gone && end.copies[i].gone && !before.copies[i]?.gone)) land(sfx.portal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
   if (after.copies.some((c, i) => c.dead && !c.fell && !before.copies[i]?.dead)) land(sfx.crush);
   if (after.broken?.some((b, i) => b && !before.broken?.[i])) land(sfx.crumble);
@@ -890,7 +941,7 @@ function lockerLook(i, f, sim) {
 // after that (was: a turn ago it had already shut), so there it's goo at once
 const MELT_MS = 520, tables = new Map();
 function melting(i, closed, table, was) {
-  const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > .5;
+  const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > (S.anim.mid ? S.anim.p * .7 : .5);
   if (was && (tables.get(i) !== table || !(glides.get(id)?.v > 0))) glides.set(id, { v: 1, at: performance.now() });
   tables.set(i, table);
   return glide(id, closed && go ? 1 : 0, MELT_MS);
@@ -968,6 +1019,8 @@ function ghostAt(L, turn) {
   const at = (t) => b.ref.frames[Math.max(0, Math.min(t, b.ref.frames.length - 1))]?.copies[b.copy], was = at(turn), from = at(turn - 1);
   if (!was || was.pos < 0) return null;
   const k = S.anim?.before ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1, p = from?.pos >= 0 ? from.pos : was.pos;
+  const ref = S.anim?.before ? b.ref.frames[turn]?.mid : null, on = ref?.pushes.find((r) => r.k === b.copy && r.ok);
+  if (on) { const at = travel({ from: p, mid: ref.copies[b.copy].pos, to: was.pos, p: S.anim.p, path: [p, ref.copies[b.copy].pos].map((i) => [i % L.w, Math.floor(i / L.w)]) }, k); return { x: at.x, y: at.y, k, was }; }
   const go = k * (b.blocker != null && turn === b.turn ? .5 : 1), x = p % L.w, y = Math.floor(p / L.w);
   return { x: x + (was.pos % L.w - x) * go, y: y + (Math.floor(was.pos / L.w) - y) * go, k, was };
 }
@@ -1100,17 +1153,22 @@ function render() {
     ctx.stroke(); ctx.globalAlpha = .4; ctx.strokeRect(.5, .5, L.w * s - 1, L.h * s - 1); ctx.globalAlpha = 1;
   }
   // until the step lands, plates, sockets and hands are as they were
-  const g = S.anim?.before && performance.now() < S.beat.on ? S.anim.before : f;
+  const g = S.anim?.before && performance.now() < S.beat.on ? (S.anim.mid && performance.now() >= S.anim.midOn ? S.anim.mid : S.anim.before) : f;
   // how far along the step is
   const k = S.anim ? Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur) : 1;
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
+  // whoever the push alone took into a portal, the exit or a pit is there once it's over; the rest of the turn goes on without them
+  if (S.anim) S.anim.moves = S.anim.moves.flatMap((m) => (!m.arrive || k < m.p ? [m] : m.c.done ? [{ c: m.c, from: m.to, to: m.to, leaving: true }] : []));
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
   // the aperture opens for whoever is on their way through it
   const passing = (i) => !!S.anim?.moves.some((m) => ((m.into || m.trip) && m.to === i) || (m.out && m.from === i));
   const caught = (i) => !!f?.copies.some((c) => c.dead && c.pos === i); // crushed in it
-  const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
-  const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
+  // a belt that's running creeps along, and lurches with every push
+  const spin = (S.spin ??= { at: 0, r: [0, 0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now(); spin.r[3] += dt / 1000 * .5;
+  const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * .5 * v; return v; });
+  const lurch = S.lurch, lq = lurch ? Math.max(0, Math.min(1, (performance.now() - lurch.t0) / lurch.len)) : 1, jerk = lurch ? lurch.way * (1 - (1 - lq) ** 2) : 0;
+  const rollOf = (col) => (col >= 0 ? spin.r[col] + (lurch?.open?.[col] ? jerk : 0) : spin.r[3] + jerk);
   // a socket is full or empty, nothing between; a lock lights up
   const swapTile = (i, t, x, y, o) => {
     o.stood = glide("stood" + i, onTile.has(i) ? 1 : 0, 170);
@@ -1128,7 +1186,7 @@ function render() {
   snapped.clear();
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i), caught(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i), caught(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" ? rollOf(L.color?.[i] ?? -1) : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) && !caught(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", shut: t === "portal" && !caught(i) ? portalShut(i, f, sim) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1149,9 +1207,11 @@ function render() {
       const bad = knockedAt(c.k, turn), off = (t) => (t >= bad ? 1 : 0), pts = [], p = c.here && c.pos === was.pos && S.anim && poses.get(c.k);
       if (p?.L === L) for (const [a, b] of [[p.x, p.y], ...p.rest]) pts.push([...middle(a, b), p.age, off(turn)]);
       for (let t = turn; t < F.length; t++) {
-        const fc = F[t].copies[c.k], q = pts[pts.length - 1];
+        const fc = F[t].copies[c.k];
         if (!fc || !(fc.here || fc.gone || fc.done)) break;
-        let [X, Y] = middle(fc.pos % L.w, Math.floor(fc.pos / L.w));
+        const via = t > turn && F[t].mid?.pushes.some((r) => r.k === c.k && r.ok) ? F[t].mid.copies[c.k].pos : -1; // first where a belt puts it
+        if (via >= 0 && via !== fc.pos && pts.length) pts.push([...middle(via % L.w, Math.floor(via / L.w)), ageOf({ ...fc, k: c.k }), off(t)]);
+        let [X, Y] = middle(fc.pos % L.w, Math.floor(fc.pos / L.w)); const q = pts[pts.length - 1];
         if (!fc.here && q) { X = q[0] + (X - q[0]) * .45; Y = q[1] + (Y - q[1]) * .45; } // up to the edge of the portal
         if (!q || q[0] !== X || q[1] !== Y) pts.push([X, Y, ageOf({ ...fc, k: c.k }), off(t)]);
         if (!fc.here) break;
@@ -1180,22 +1240,22 @@ function render() {
   // copies, tweened from the last frame shown
   if (k >= 1) S.anim = null;
   // crates, sliding with the same step as the copies
-  const crateK = S.anim?.crates ? ease : 1;
   // everything that stands up is drawn from the back of the room to the front: a door's box over whoever is
   // still behind it, a crate over whoever is behind the crate, a robot over whoever is behind the robot
   const stands = [];
   // whoever and whatever fell lies at the bottom of the pit, under everything else. They go down once they're over it
   const sink = (id, i, down, draw) => { const k = glide(id, down ? 1 : 0, 320); if (down) sinking(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, k, () => draw(k)); };
-  (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !(S.anim?.crates?.[ci] && S.anim.crates[ci].from !== S.anim.crates[ci].to), () => drawTile(ctx, "crate", 0, 0, s)));
+  const sliding = (ci) => { const m = S.anim?.crates?.[ci]; return !!m && m.from !== m.to && !(m.arrive && k >= m.p); };
+  (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !sliding(ci), () => drawTile(ctx, "crate", 0, 0, s)));
   for (const c of f.copies) sink("fell" + c.k, c.pos, c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k), (k) => robot(ctx, 0, 0, s, { hue: hueNow(c, ageOf(c)), show: chest(c), face: c.face, batts: c.batts, keys: c.keys, max: Math.max(battCap(L), c.batts || 0), out: k >= 1 }));
   (f.crates || []).forEach((p, ci) => {
-    const pos = crateAt(f, ci); if (p < 0 && !(S.anim?.crates?.[ci] && S.anim.crates[ci].from !== S.anim.crates[ci].to)) return;
+    const pos = crateAt(f, ci); if (p < 0 && !sliding(ci)) return;
     const from = S.anim?.crates?.[ci]?.from ?? pos, to = S.anim?.crates?.[ci]?.to ?? pos;
     if (S.anim?.crates?.[ci]?.swap && from !== to) {
       for (const [i, a] of [[from, 1 - ease], [to, ease]]) stands.push([Math.floor(i / L.w) + .95, () => { ctx.save(); ctx.globalAlpha = a; drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s); ctx.restore(); }]);
       return;
     }
-    const x = from % L.w + (to % L.w - from % L.w) * crateK, y = Math.floor(from / L.w) + (Math.floor(to / L.w) - Math.floor(from / L.w)) * crateK;
+    const { x, y, rest } = S.anim?.crates?.[ci] ? travel(S.anim.crates[ci], k) : { x: pos % L.w, y: Math.floor(pos / L.w), rest: [] }; poses.set("crate" + ci, { L, x, y, rest });
     stands.push([y + .95, () => drawTile(ctx, "crate", x * s, y * s, s)]);
   });
   L.tiles.forEach((t, i) => {
@@ -1217,14 +1277,12 @@ function render() {
   // over whoever is in there, but behind someone rolling in while they open
   const exitDoorsOver = () => L.tiles.forEach((t, i) => { if (t === "goal") exitFront(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, shut); });
   if (coming) exitDoorsOver();
-  const rowOf = (m) => Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease;
+  const rowOf = (m) => (m.trip ? Math.floor(m.from / L.w) + (Math.floor(m.to / L.w) - Math.floor(m.from / L.w)) * ease : travel(m, k).y);
   for (const m of [...shown].sort((a, b) => rowOf(a) - rowOf(b))) {
     if (m.leaving && m.c.done && m.from === m.to && (shut >= 1 || coming || !lastOut.has(m.c.k))) continue; // gone, behind the doors
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     const age1 = ageOf(m.c), age0 = m.age0 ?? age1, age = age0 + (age1 - age0) * (m.trip ? k : ease);
-    // stepping through a door that is opening right now: wait a beat, then roll in under it
-    const e = m.late ? Math.pow(k, S.anim?.rolling ? 3 : 2.2) : ease;
-    let [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], e);
+    let { x, y, rest, q } = travel(m, k); const e = S.anim?.rolling ? q : 1 - (1 - q) * (1 - q);
     const live = !m.leaving && isYou(c.k) && S.mode !== "paradox" && S.mode !== "solved";
     // through a portal and back: the first half is who went in, the second who came out, standing on it
     if (m.trip) {
@@ -1234,11 +1292,10 @@ function render() {
       if (going) robot(ctx, x * s, y * s, s, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
       continue;
     }
-    if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
-    if (m.into && !jumpsWith(c.k, sim)) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, k, { ...looks(c, x * s, y * s, s, age), live });
+    if (m.into && !jumpsWith(c.k, sim)) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, q, { ...looks(c, x * s, y * s, s, age), live });
     else if (m.into || m.out) robot(ctx, x * s, y * s, s, { ...looks(c, x * s, y * s, s, age), live }); // over the whole portal, its rim too (Mike)
     else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;

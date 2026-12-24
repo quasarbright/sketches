@@ -237,7 +237,7 @@ function piece(c, type, o) {
   }
   if (type === "belt" && o.col >= 0) {
     // a powered belt: dim and still while it's off, bright with a small bloom while it runs
-    const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : ((o.roll ?? 0) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
+    const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : (((o.roll ?? 0) % 1 + 1) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
     const rails = (w, f) => { c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.506, s * .405 - w / 2, 1.012, w); };
     faded(c, .22 * k, () => rails(.2, S.on)); rails(.09, mix(S.railOff, S.main, k)); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
     c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip();
@@ -245,7 +245,7 @@ function piece(c, type, o) {
     return;
   }
   if (type === "belt") {
-    const at = o.icon ? 0 : (t * 1.2 % 1) * .333;
+    const at = o.icon ? 0 : (((o.roll ?? t * .5) % 1 + 1) % 1) * .333;
     c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = K.belt.edge; for (const y of [-.45, .35]) c.fillRect(-.506, y, 1.012, .1); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
     c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + at; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, K.belt.arrow); } return;
   }
