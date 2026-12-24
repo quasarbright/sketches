@@ -830,7 +830,10 @@ function wiresOf(L) {
     // shortest path first; the small extra on floor only breaks ties toward the walls
     const big = (i) => !["wall", "floor", "cell", "plate"].includes(L.tiles[i]);
     const clockAt = new Set(clockOf(L)?.tiles ?? []);
-    const cost = (i) => (clockAt.has(i) ? 9 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    // where the way out of the start tile is up, past a wall beside it, a cable along that wall would run on across
+    // the opening and look like a bar shutting you in, so it goes round
+    const isWall = (i) => L.tiles[i] === "wall", barred = (i) => L.starts?.includes(i) && !isWall(i - L.w) && [i - 1, i + 1].some((j) => isWall(j) && !isWall(j - L.w));
+    const cost = (i) => (clockAt.has(i) ? 9 : barred(i) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     // a battery that's always on only runs the portal nearest to it, so those don't join up
     const alone = col === 3, trees = alone ? nodes.filter(isSink).map((i) => [i, ...nodes.filter(isSource)]) : [nodes];
     for (const [first, ...rest] of trees) for (const inTree = new Set([first]), left = new Set(rest); left.size;) {
