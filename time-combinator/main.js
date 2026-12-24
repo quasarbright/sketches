@@ -1,14 +1,15 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798071852";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798071852";
-import { LEVELS } from "./levels.js?v=1798071852";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798071852";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798071852";
-import { sinking } from "./crumble.js?v=1798071852";
-import { cables } from "./cables.js?v=1798071852";
-import { hueOf } from "./turns.js?v=1798071852";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798071852";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798071852";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798071852";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072194";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798072194";
+import { LEVELS } from "./levels.js?v=1798072194";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798072194";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072194";
+import { sinking } from "./crumble.js?v=1798072194";
+import { cables } from "./cables.js?v=1798072194";
+import { hueOf } from "./turns.js?v=1798072194";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072194";
+import { DEV, levelFilters } from "./dev.js?v=1798072194";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072194";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072194";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -90,7 +91,7 @@ function levelNumber(id) {
 // every level is open to everyone for now (Mike 12-21). To go back to unlocking one at a time, set
 // this to false; ?all still opens everything then
 const ALL_OPEN = true;
-const UNLOCK_ALL = ALL_OPEN || new URLSearchParams(location.search).has("all");
+const UNLOCK_ALL = ALL_OPEN || DEV || new URLSearchParams(location.search).has("all");
 // a level opens once the one before it is solved
 const isOpen = (i) => UNLOCK_ALL || i === 0 || S.solved.has(LEVELS[i - 1].id) || S.solved.has(LEVELS[i].id);
 const firstUnsolved = () => LEVELS.find((l) => !S.solved.has(l.id)) || LEVELS[LEVELS.length - 1];
@@ -245,7 +246,7 @@ function renderLevelSelect() {
       const open = isOpen(i), solved = S.solved.has(lv.id);
       const best = solved || isEdited(lv.id) ? bestOf(lv.id, parseLevel(mapOf(lv))) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
-      b.disabled = !open;
+      b.disabled = !open; b.dataset.id = lv.id;
       b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n) : ""}</span>`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
@@ -253,6 +254,7 @@ function renderLevelSelect() {
     });
     box.appendChild(sec);
   });
+  if (DEV) levelFilters(LEVELS.map((l) => ({ ...l, map: mapOf(l), number: levelNumber(l.id) })));
   $("progress").textContent = `${LEVELS.filter((l) => S.solved.has(l.id)).length} / ${LEVELS.length}`;
 }
 // a level's map, small, for its card
@@ -295,7 +297,7 @@ async function unpackLevel(code) {
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
 }
-const COPY = /[?&]copy/.test(location.search); // until Pam has seen the button
+const COPY = DEV || /[?&]copy/.test(location.search); // until Pam has seen the button
 const packed = { text: null, z: null }; // ready before it's asked for: a phone only lets you copy in the tap itself
 function packNow() {
   const text = levelToText(S.L); if (packed.text === text) return;

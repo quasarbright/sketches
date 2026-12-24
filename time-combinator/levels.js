@@ -211,26 +211,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "blink",
-    chapter: "Helpers",
-    name: "Blink",
-    map: `
-##########
-#S.c.q..s#
-#........#
-##v####E##
-##P.DG#b##
-##########
-@ 1`,
-    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
-    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
-    // one way, so you can't come back up to hold it yourself)
-    solution: [
-      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
-      ["right", ...rep("wait", 11), "right", "right"],
-    ],
-  },
-  {
     id: "low-tide",
     chapter: "Helpers",
     name: "Low Tide",
@@ -261,6 +241,26 @@ export const LEVELS = [
     // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
     solution: [
       ["right", "right", "left", "left", "down", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "blink",
+    chapter: "Currents",
+    name: "Blink",
+    map: `
+##########
+#S.c.q..s#
+#........#
+##v####E##
+##P.DG#b##
+##########
+@ 1`,
+    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
+    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
+    // one way, so you can't come back up to hold it yourself)
+    solution: [
+      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
+      ["right", ...rep("wait", 11), "right", "right"],
     ],
   },
   {
@@ -801,6 +801,26 @@ export const LEVELS = [
       [...rep("right", 6), ...rep("left", 3), "down"],
       ["down", "right", ...rep("wait", 9), "right", "right"],
       ["left", ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "muscle-memory",
+    chapter: "Paradoxes",
+    name: "Muscle Memory",
+    map: `
+#########
+##q######
+##^#.DEG#
+#Sc.p####
+##..T####
+#########`,
+    // Mike's idea (from playing Patience): your past self can only push the crate onto the teal plate, and one more push does nothing.
+    // Later you need that crate on the blue plate, so you take it away first, and the same push puts your past self on the teal plate
+    // instead. The belt is there so nobody can hold the blue plate and still get back. A complete search found no way
+    // without your past self on the teal plate, whether or not a used portal blocks the way
+    solution: [
+      ["wait", "wait", "wait", ...rep("right", 4), "down", "right"],
+      ["left", "left", "up", "right", "right", "up", "right", "right", "right"],
     ],
   },
   {

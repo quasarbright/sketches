@@ -1,5 +1,5 @@
 // What each level teaches and what it needs you to know already, so the order never asks for something it hasn't taught.
-// Internal: the game never loads this file. SPOILERS: the tricks give solutions away, so don't paste them where Mike sees them.
+// Internal: only the ?dev level filters (dev.js) load this file, players never do. SPOILERS: the tricks give solutions away, so don't paste them where Mike sees them.
 //
 //   node time-combinator/tools/check-concepts.mjs           checks the order (engine.test.mjs runs the same check)
 //   node time-combinator/tools/check-concepts.mjs --graph   also prints every level with the levels it needs
@@ -33,27 +33,28 @@ export const CONCEPTS = {
   "three selves": { taught: "two-plates", on: ({ lives }) => lives > 2 },
 
   // tricks: listed per level in USES
-  "a past self holds a plate": { taught: "one-plate" },
+  "wait for your future self": { taught: "one-plate" }, // Mike: hold something until the older you is through
   "stay out of your own way": { taught: "threshold" },
   "a past self powers the door": { taught: "battery" },
-  "one self does two jobs in a row": { taught: "relay" },
+  "plan a sequence ahead": { taught: "relay" }, // Mike: one self does two or more jobs, in order, that a later self counts on
   "a past self has a deadline too": { taught: "last-call" },
   "come back out behind a door": { taught: "airlock" },
   "go through on the turn it opens": { taught: "blink" },
   "a belt makes you faster": { taught: "walkway" },
-  "jam a belt": { taught: "logjam" },
-  "be the jam yourself": { taught: "brake" },
+  "brake a belt": { taught: "logjam" },
+  "brake a belt with yourself": { taught: "brake" },
   "carry a battery back": { taught: "keepsake-battery" },
   "take a battery back out": { taught: "loan-battery" },
-  "one battery in two sockets": { taught: "loan-battery" },
+  "duplicate a battery": { taught: "loan-battery" }, // Mike's "jinn" trick: the same battery in two sockets at once
   "a past self does something odd for later": { taught: "overcast" },
   "open something for your past self": { taught: "hold-the-door-battery" },
-  "stay and wait so your past self can go do something": { taught: "hold-the-door-battery" }, // Mike, 2026-12-24
+  "wait for your past self": { taught: "hold-the-door-battery" }, // Mike: the older you holds something while the younger one goes to do a job
   "take over from what your past self set up": { taught: "step-aside" },
   "a battery powers the portal it goes into": { taught: "jump-start" },
   "leave the crumbling floor for a past self": { taught: "after-you" },
   "pay the locker back": { taught: "borrow" },
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
+  "a past self takes the crate's place": { taught: "muscle-memory" },
   "get the two rooms out of step": { taught: "double-vision" },
 };
 
@@ -62,51 +63,52 @@ export const USES = {
   "head-start": [],
   "closing-time": [],
   "paperweight": [],
-  "one-plate": ["a past self holds a plate"],
-  "stand-in": ["a past self holds a plate"],
-  "two-plates": ["a past self holds a plate"],
-  "threshold": ["a past self holds a plate", "stay out of your own way"],
+  "one-plate": ["wait for your future self"],
+  "stand-in": ["wait for your future self"],
+  "two-plates": ["wait for your future self"],
+  "threshold": ["wait for your future self", "stay out of your own way"],
   "battery": ["a past self powers the door"],
-  "relay": ["a past self holds a plate", "one self does two jobs in a row"],
-  "last-call": ["a past self holds a plate", "a past self has a deadline too"],
-  "airlock": ["a past self holds a plate", "come back out behind a door"],
-  "blink": ["a past self powers the door", "go through on the turn it opens"],
-  "low-tide": ["a past self holds a plate", "one self does two jobs in a row", "come back out behind a door"],
+  "relay": ["wait for your future self", "plan a sequence ahead"],
+  "last-call": ["wait for your future self", "a past self has a deadline too"],
+  "airlock": ["wait for your future self", "come back out behind a door"],
+  "low-tide": ["wait for your future self", "plan a sequence ahead", "come back out behind a door"],
   "parcel": [],
+  "blink": ["a past self powers the door", "go through on the turn it opens"],
   "walkway": ["a belt makes you faster"],
-  "logjam": ["jam a belt"],
-  "brake": ["jam a belt", "be the jam yourself"],
-  "valve": ["a past self holds a plate"],
-  "pileup": ["jam a belt", "be the jam yourself"],
+  "logjam": ["brake a belt"],
+  "brake": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
+  "valve": ["wait for your future self", "plan a sequence ahead"],
+  "pileup": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
   "keepsake-battery": ["carry a battery back"],
-  "loan-battery": ["carry a battery back", "take a battery back out", "one battery in two sockets"],
-  "handoff": ["a past self powers the door", "one self does two jobs in a row", "take a battery back out"],
-  "spare": ["carry a battery back", "take a battery back out", "one battery in two sockets"],
-  "jinn-battery": ["carry a battery back", "one battery in two sockets"],
+  "loan-battery": ["carry a battery back", "take a battery back out", "duplicate a battery", "wait for your future self"],
+  "handoff": ["a past self powers the door", "plan a sequence ahead", "take a battery back out", "wait for your future self"],
+  "spare": ["carry a battery back", "take a battery back out", "duplicate a battery"],
+  "jinn-battery": ["carry a battery back", "duplicate a battery"],
   "overcast": ["a past self has a deadline too", "a past self does something odd for later"],
-  "hold-the-door-battery": ["a past self powers the door", "come back out behind a door", "a past self does something odd for later", "open something for your past self", "stay and wait so your past self can go do something"],
-  "ballast": ["jam a belt", "be the jam yourself", "carry a battery back"],
+  "hold-the-door-battery": ["a past self powers the door", "come back out behind a door", "a past self does something odd for later", "open something for your past self", "wait for your past self"],
+  "ballast": ["brake a belt", "brake a belt with yourself", "carry a battery back", "wait for your future self", "plan a sequence ahead"],
   "plug-in": [],
-  "step-aside": ["open something for your past self", "stay and wait so your past self can go do something", "take over from what your past self set up"],
+  "step-aside": ["open something for your past self", "wait for your past self", "take over from what your past self set up"],
   "jump-start": ["carry a battery back", "open something for your past self", "take over from what your past self set up", "a battery powers the portal it goes into"],
-  "hand-me-down": ["jam a belt", "be the jam yourself", "carry a battery back", "take a battery back out", "open something for your past self", "take over from what your past self set up", "a battery powers the portal it goes into"],
+  "hand-me-down": ["brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "open something for your past self", "take over from what your past self set up", "a battery powers the portal it goes into", "plan a sequence ahead"],
   "no-way-back": [],
   "after-you": ["leave the crumbling floor for a past self"],
-  "load-limit": ["a past self holds a plate", "one self does two jobs in a row", "leave the crumbling floor for a past self"],
-  "burned-bridges": ["carry a battery back", "take a battery back out", "one battery in two sockets", "leave the crumbling floor for a past self"],
-  "leap-of-faith": ["a past self holds a plate", "a past self does something odd for later", "open something for your past self", "stay and wait so your past self can go do something", "leave the crumbling floor for a past self"],
-  "twin-locks-battery": ["carry a battery back", "one battery in two sockets"],
-  "ouroboros-battery": ["carry a battery back", "one battery in two sockets"],
+  "load-limit": ["wait for your future self", "plan a sequence ahead", "leave the crumbling floor for a past self"],
+  "burned-bridges": ["carry a battery back", "take a battery back out", "duplicate a battery", "leave the crumbling floor for a past self"],
+  "leap-of-faith": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "leave the crumbling floor for a past self"],
+  "twin-locks-battery": ["carry a battery back", "duplicate a battery"],
+  "ouroboros-battery": ["carry a battery back", "duplicate a battery"],
   "borrow": ["carry a battery back", "take a battery back out", "pay the locker back"],
-  "both-ways": ["take a battery back out", "carry a battery back", "pay the locker back"],
-  "all-hands": ["jam a belt", "be the jam yourself", "carry a battery back", "one battery in two sockets"],
-  "daisy-chain": ["a past self holds a plate", "a past self does something odd for later", "open something for your past self", "stay and wait so your past self can go do something", "a middle self helps the first one, who helps you"],
-  "courier-battery": ["a past self holds a plate", "come back out behind a door", "carry a battery back"],
-  "all-hands-locker": ["jam a belt", "be the jam yourself", "carry a battery back", "take a battery back out", "one battery in two sockets", "pay the locker back"],
+  "both-ways": ["take a battery back out", "carry a battery back", "pay the locker back", "plan a sequence ahead"],
+  "all-hands": ["brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
+  "daisy-chain": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "a middle self helps the first one, who helps you"],
+  "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
+  "courier-battery": ["wait for your future self", "come back out behind a door", "carry a battery back"],
+  "all-hands-locker": ["brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "duplicate a battery", "pay the locker back", "wait for your future self", "plan a sequence ahead"],
   "double-vision": ["get the two rooms out of step"],
   "next-door": ["get the two rooms out of step"],
-  "second-pair": ["a past self holds a plate", "get the two rooms out of step"],
-  "crossed-wires": ["a past self holds a plate", "get the two rooms out of step"],
+  "second-pair": ["wait for your future self", "get the two rooms out of step"],
+  "crossed-wires": ["wait for your future self", "get the two rooms out of step"],
 };
 
 // a level that has to follow one particular level, and why
@@ -115,14 +117,13 @@ export const AFTER = {
   "two-plates": { "stand-in": "the same room without the crate" },
   "brake": { "logjam": "the same belt with one crate too few" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
+  "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },
   "all-hands": { "ballast": "the same loop of belt and battery, with one more self" },
   "all-hands-locker": { "all-hands": "Mike: the harder one, well after it" },
 };
 
 // breaks in today's order that wait on Mike: level, concept. The check fails again once one is fixed, so take it out then
-export const OPEN = [
-  ["blink", "belt"], // Mike has been asked about moving Blink to right after Parcel (2026-12-24)
-];
+export const OPEN = [];
 
 // every problem with an order of levels, as sentences. An empty list is good
 export function problems(levels, { concepts = CONCEPTS, uses = USES, after = AFTER, open = OPEN } = {}) {
@@ -149,6 +150,9 @@ export function problems(levels, { concepts = CONCEPTS, uses = USES, after = AFT
   for (const [id, c] of open) if (!hit.has(id + c)) out.push(`OPEN lists "${id}" needing "${c}" too early, but that's fixed: take it out`);
   return out;
 }
+
+// a device is a thing in the room; the rest are about how you think
+export const isDevice = (c) => !!CONCEPTS[c]?.on && c !== "three selves" && c !== "two colors";
 
 export function conceptsOf(l, { concepts = CONCEPTS, uses = USES } = {}) {
   const rows = l.map.split("\n"), look = { map: rows.filter((r) => !r.startsWith("@")).join("\n"), meta: rows.filter((r) => r.startsWith("@")).join(" "), lives: l.solution?.length ?? 1 };
