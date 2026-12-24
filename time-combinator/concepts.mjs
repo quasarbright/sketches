@@ -53,6 +53,7 @@ export const CONCEPTS = {
   "a battery powers the portal it goes into": { taught: "jump-start" },
   "leave the crumbling floor for a past self": { taught: "after-you" },
   "pay the locker back": { taught: "borrow" },
+  "pay the locker back with a different battery": { taught: "changeling" }, // Mike: "you have to return the regular battery for the locker"
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
   "a past self takes the crate's place": { taught: "muscle-memory" },
   "get the two rooms out of step": { taught: "double-vision" },
@@ -100,6 +101,8 @@ export const USES = {
   "ouroboros-battery": ["carry a battery back", "duplicate a battery"],
   "borrow": ["carry a battery back", "take a battery back out", "pay the locker back"],
   "both-ways": ["take a battery back out", "carry a battery back", "pay the locker back", "plan a sequence ahead"],
+  "changeling": ["carry a battery back", "take a battery back out", "pay the locker back", "pay the locker back with a different battery"],
+  "jinn-twins": ["carry a battery back", "take a battery back out", "pay the locker back", "pay the locker back with a different battery", "wait for your future self", "plan a sequence ahead"],
   "all-hands": ["brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
   "daisy-chain": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "a middle self helps the first one, who helps you"],
   "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
@@ -118,6 +121,8 @@ export const AFTER = {
   "brake": { "logjam": "the same belt with one crate too few" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
   "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },
+  "changeling": { "both-ways": "Mike: lockers come first, then paying one back with another battery" },
+  "jinn-twins": { "changeling": "Mike: the easier one, with one locker, first" },
   "all-hands": { "ballast": "the same loop of belt and battery, with one more self" },
   "all-hands-locker": { "all-hands": "Mike: the harder one, well after it" },
 };
