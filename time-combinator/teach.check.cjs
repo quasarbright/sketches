@@ -18,6 +18,8 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
       return [L.tiles.flatMap((t, i) => (["goal", "portal", "plate", "door"].includes(t) && at(i) ? [t] : [])), __tc.frame().copies.filter((c) => c.here && at(c.pos)).map((c) => "robot " + c.k), [...document.querySelectorAll("#stage .btn")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && (__tc.S.mode === "play" || !e.closest(".tc-pad, .tc-keys")) /* (a dead one may be covered) */ && getComputedStyle(e).visibility !== "hidden" && hit(q.left, q.top, q.right, q.bottom); }).length, B.left >= 0 && B.right <= innerWidth]; });
     const CLEAR = [[], [], 0, true];
     await open("head-start"); await q.waitForTimeout(200); await is("the first level says the goal", await say(), "Get to the exit"); await is("clear of everything", await clear(), CLEAR);
+    await open("closing-time"); await play(Array(6).fill("right")); await q.waitForTimeout(1500); await is("the portal is yours to find", await say(), ""); await q.waitForTimeout(5200); await is("but not forever", await say(), "You can walk into the portal"); await is("clear of everything", await clear(), CLEAR);
+    await q.keyboard.press("r"); await q.waitForTimeout(300); await is("starting over keeps that", await say(), "You can walk into the portal");
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await play(["up", "up"]);
     await q.waitForTimeout(750); await is("the first trip back explains itself", /^You went back to the beginning of time \(t=0\)\./.test(await say())); await is("clear of everything", await clear(), CLEAR);
     await is("and nothing you hammered got through", await n(), 10);

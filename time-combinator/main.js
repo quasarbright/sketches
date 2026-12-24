@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798089718";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798089718";
-import { LEVELS as OURS } from "./levels.js?v=1798089718";
-import { SCREENS, slugOf } from "./pages.js?v=1798089718";
-import { DOUBLES } from "./doubles.js?v=1798089718";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798089718";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798089718";
-import { sinking, sunkCrate } from "./crumble.js?v=1798089718";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798089718";
-import { cables, plug } from "./cables.js?v=1798089718";
-import { hueOf } from "./turns.js?v=1798089718";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798089718";
-import { DEV, levelFilters } from "./dev.js?v=1798089718";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798089718";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798089718";
-import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798089718";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798089906";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798089906";
+import { LEVELS as OURS } from "./levels.js?v=1798089906";
+import { SCREENS, slugOf } from "./pages.js?v=1798089906";
+import { DOUBLES } from "./doubles.js?v=1798089906";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798089906";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798089906";
+import { sinking, sunkCrate } from "./crumble.js?v=1798089906";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798089906";
+import { cables, plug } from "./cables.js?v=1798089906";
+import { hueOf } from "./turns.js?v=1798089906";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798089906";
+import { DEV, levelFilters } from "./dev.js?v=1798089906";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798089906";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798089906";
+import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798089906";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -870,9 +870,19 @@ function words() {
   const shove = shoved();
   if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to reach its portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
+  if (overlooked()) return { key: "portal", html: "You can walk into the portal", ...on(S.L.tiles.indexOf("portal")) };
   const step = onePlate();
   if (step) return { key: "plate-" + step.key, html: step.html, ...on(step.pos), point: on(step.pos), x: (S.L.tiles.indexOf("door") % S.L.w + S.L.w) / 2, y: 2.5, home: true }; // always in the empty half of the room
   return null;
+}
+// The first portal: some people take it for decoration and never find out. If the door has shut on you and you still haven't
+// gone in a while later, a sign says that you can, and stays through undo and restart until you do
+const PORTAL_AFTER = 6000; let shutOn = null;
+function overlooked() {
+  if (S.levelId !== "closing-time" || S.editing) { shutOn = null; return false; }
+  if (TAUGHT.trip || beat("closing-time") || S.game.live) return false;
+  if (S.game.tapes[0].length >= Math.max(...S.L.gateT)) shutOn ??= performance.now();
+  return shutOn != null && performance.now() - shutOn > PORTAL_AFTER;
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when
 // you get there, until you've solved it (Mike: "we need more handholding and explanation on one plate"). You still make every move
