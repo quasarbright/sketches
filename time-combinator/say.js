@@ -48,7 +48,7 @@ let shown = null;
 // `say`: null, or { key, html, x, y (the middle of what it's about), red, shake (it says no to what you just did), point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
-  callThem(say?.names ?? [], where.s);
+  callThem(say?.names ?? [], where.s); if (!say?.html) say = null; // names alone
   const key = say && say.key + "|" + where.key; if (key === shown) { if (say && say.html !== box.said) box.innerHTML = box.said = say.html; if (say && spot) { drawLine(say); peep(where); } return; }
   spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
@@ -71,7 +71,7 @@ export function sign(say, where) {
   // as wide as it likes, or narrower where that fits better
   let best = { cost: Infinity }; box.style.width = "";
   if (say.home) { // one place and one width, whatever it says
-    const { x, y, w } = say.home; box.style.width = Math.max(w, 10 * size) + "px"; box.style.maxWidth = "none"; box.style.left = x + "px"; box.style.top = y + "px";
+    const { x, y, w } = say.home; box.style.width = Math.max(w, Math.min(10 * size, innerWidth - 8 - x)) + "px"; box.style.maxWidth = "none"; box.style.left = x + "px"; box.style.top = y + "px";
     spot = { r: at(Math.min(x, innerWidth - 8 - box.offsetWidth), y, box.offsetWidth, box.offsetHeight), s, lit: "" }; box.style.left = spot.r.left + "px"; drawLine(say); peep(where); return;
   }
   for (const em of [30, 19, 14, 10.5]) {

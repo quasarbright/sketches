@@ -16,7 +16,7 @@ const has = (chars) => ({ map }) => [...chars].some((c) => map.includes(c));
 
 export const CONCEPTS = {
   // machines: found in the map
-  "timed door": { taught: "head-start", on: has("u") },
+  "timed door": { taught: "closing-time", on: has("u") },
   "portal": { taught: "closing-time", on: has("PTUVW") },
   "crate": { taught: "paperweight", on: has("cC") },
   "plate": { taught: "paperweight", on: has("pqC") },
