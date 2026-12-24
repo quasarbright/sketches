@@ -804,6 +804,26 @@ export const LEVELS = [
     ],
   },
   {
+    id: "muscle-memory",
+    chapter: "Paradoxes",
+    name: "Muscle Memory",
+    map: `
+#########
+##q######
+##^#.DEG#
+#Sc.p####
+##..T####
+#########`,
+    // Mike's idea (from playing Patience): your past self can only push the crate onto the teal plate, and one more push does nothing.
+    // Later you need that crate on the blue plate, so you take it away first, and the same push puts your past self on the teal plate
+    // instead. The belt is there so nobody can hold the blue plate and still get back. A complete search found no way
+    // without your past self on the teal plate, whether or not a used portal blocks the way
+    solution: [
+      ["wait", "wait", "wait", ...rep("right", 4), "down", "right"],
+      ["left", "left", "up", "right", "right", "up", "right", "right", "right"],
+    ],
+  },
+  {
     id: "courier-battery",
     chapter: "Paradoxes",
     name: "Courier",
