@@ -929,7 +929,8 @@ function words() {
   if (step) return { key: "plate-" + step.key, html: step.html, shake: step.shake, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.18, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.3 } }; // always in the empty half of the room
   return null;
 }
-const whosWho = (f, on) => f.copies.filter((c) => c.here).map((c) => ({ ...on(c.pos), text: isYou(c.k) ? "you" : "your past self", up: !isYou(c.k) }));
+const whosWho = (f, on) => f.copies.filter((c) => c.here).sort((a, b) => isYou(b.k) - isYou(a.k)).map((c) => ({ ...on(c.pos), text: isYou(c.k) ? "you" : "your past self", up: !isYou(c.k) }));
+// (you first, so your tag stays yours when your past self goes into the portal)
 // Back in time on the first portal level, new players look for themselves at the start of the room, where the past self is, or
 // sit and watch. So the two keep their names, and the sign points at you
 function backInTime(checking) {
