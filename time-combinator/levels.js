@@ -2,6 +2,7 @@
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
 //   T/U/V portal that needs teal/blue/green power to go in
 //   b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
+//   x crumbling floor (holds one self or crate, once)
 //   p/q plate  D/E door  s/t socket (teal/blue: each opens only doors of its own color)
 // Keys and locks (k, 1, 2) are out of the game (Mike, 2026-12-23: batteries that never run out do the same), but the engine
 // still plays them, for levels people saved or shared before. Those seven levels were the versions before the ones with
@@ -607,6 +608,102 @@ export const LEVELS = [
     ],
   },
   {
+    id: "no-way-back",
+    chapter: "Cracks",
+    name: "No Way Back",
+    map: `
+#########
+#S..x...#
+#...#.b.#
+#...x...#
+#.s.#####
+##D######
+##G######
+@ ∞`,
+    // the crumbling floor by itself, no portal: it holds you once, so go over by one and come back by the other
+    solution: [
+      [...rep("right", 4), "down", "right", "down", ...rep("left", 3), "down", "left", "down", "down"],
+    ],
+  },
+  {
+    id: "after-you",
+    chapter: "Cracks",
+    name: "After You",
+    map: `
+############
+#..........#
+#.########.#
+#S.....x.P.#
+######F#####
+######Gu####
+@ 5`,
+    // the door shuts a turn before you can walk there, and the portal is just past the crumbling floor. But you need that
+    // floor on the way back, and you're on it first, so your past self has to take the long way round
+    solution: [
+      ["up", "up", ...rep("right", 9), "down", "down", "left"],
+      ["left", "left", "left", "down", "down"],
+    ],
+  },
+  {
+    id: "load-limit",
+    chapter: "Cracks",
+    name: "Load Limit",
+    map: `
+#########
+#S......#
+#p###...#
+#####..q#
+#P..D...#
+#...x...#
+######E##
+######G##`,
+    // the crumbling floor by the portal is your past self's way back, so you can't take it. They hold the teal door for you
+    // first, then go round and hold the blue one
+    solution: [
+      "down wait wait wait wait up right right right right right right down down wait wait wait down down left left left left left left up".split(" "),
+      "right right right right right wait wait wait wait wait wait wait wait down down down".split(" "),
+    ],
+  },
+  {
+    id: "burned-bridges",
+    chapter: "Cracks",
+    name: "Burned Bridges",
+    map: `
+#######
+###DG##
+#.b.###
+#SPxxs#
+#...#x#
+###..s#
+#######
+@ ∞`,
+    // both sockets need a battery at once. You can put yours in the lower one but not leave it there: the way out goes over
+    // the upper one, and it only holds one crossing, so your past self must stay off it
+    solution: [
+      "up up up right left down down right right down right right left right left left up left up".split(" "),
+      "down right down right right left right up up left left up up right".split(" "),
+    ],
+  },
+  {
+    id: "leap-of-faith",
+    chapter: "Cracks",
+    name: "Leap of Faith",
+    map: `
+########
+#S..x.q#
+#...#..#
+#p..D..#
+#P..#..#
+##E#####
+##G#####`,
+    // there's one crumbling floor, and your past self has to come back over it, so they can't go in that way: they walk into
+    // the shut door, which you hold open for them later
+    solution: [
+      "down right down right right right right up up wait wait wait left left left left left down down down".split(" "),
+      "up wait wait wait wait wait wait wait wait right down down down".split(" "),
+    ],
+  },
+  {
     id: "twin-locks-battery",
     chapter: "Paradoxes",
     name: "Twin Locks",
@@ -810,16 +907,16 @@ export const LEVELS = [
     name: "Second Pair",
     map: `
 ############
-#....##....#
-#.#S.##.#S.#
-#.pPD###qPE#
 #..#G##..#G#
+#...D##..#E#
+#P..S##P.#S#
+#p#..##q...#
 ############`,
-    // a portal in each room, and it's the same rule: both of you or neither. On the right the only way to the plate is
-    // over the portal, so the other one has to be somewhere else as you cross it. One wall is different
+    // a portal in each room, and it's the same rule: both of you or neither. On the left the only way to the plate is
+    // over the portal, so the other one has to be somewhere else as you cross it. Both stretches need you out of step
     solution: [
-      ["up", "left", "left", "down", "down", "up", "right", "right", "up", "down", "down", "left", "right", "right"],
-      ["up", "up", "up", "up", "up", "up", "up", "up", "up", "down", "right", "down", "down", "down"],
+      ["down", "left", "up", "left", "left", "up", "down", "down", "down", "up"],
+      ["up", "right", "right", "down", "down", "right", "right", "up", "up", "up"],
     ],
   },
   {
@@ -828,15 +925,15 @@ export const LEVELS = [
     name: "Crossed Wires",
     map: `
 ############
-#.S.P##.S.P#
-#..#p##..#q#
-#...###...##
-#..EG###.DG#
+#G#..##G##.#
+#E...##D...#
+#p#..##q#..#
+#P.S.##P.S.#
 ############`,
-    // each room's plate opens the other room's door
+    // each room's plate opens the other room's door, and both stretches need you out of step
     solution: [
-      ["down", "down", "down", "left", "up", "up", "up", "right", "right", "down", "right", "down", "up"],
-      ["left", "left", "down", "down", "right", "up", "up", "up", "up", "up", "up", "down", "right"],
+      ["up", "up", "up", "down", "down", "left", "left", "up", "left", "left", "down", "down"],
+      ["up", "left", "left", "left", "left", "left", "left", "left", "up", "up"],
     ],
   },
 ];

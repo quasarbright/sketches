@@ -17,7 +17,7 @@ export function melt(c, edge, colors, k = 1, seed = 0, under, high = true) {
   const path = (r, dy, back) => { for (let i = 0; i <= 72; i++) { const a = (back ? 72 - i : i) / 72 * TAU, q = r(a); c[i ? "lineTo" : "moveTo"](.5 + Math.cos(a) * q, .5 + dy + Math.sin(a) * q); } c.closePath(); };
   const dot = (x, y, rx, ry, turn, f) => { if (rx <= 0) return; c.fillStyle = f; c.beginPath(); c.ellipse(.5 + x, .5 + y, rx, ry, turn, 0, TAU); c.fill(); };
   if (k <= 0) return under?.(c);
-  if (shut < 1 && under) { const gone = ramp(k, 0, .3); c.save(); c.beginPath(); path((a) => Math.max(out(a) * .97, edge(a) * (1.4 - .5 * gone)), 0); c.clip(); under(c); c.restore(); }
+  if (shut < 1 && under) { const gone = ramp(k, 0, .3); c.save(); c.beginPath(); path((a) => Math.max(out(a) * .97, edge(a) * 1.4 * (1 - gone)), 0); c.clip(); under(c); c.restore(); }
   c.save();
   // drops that run off it
   for (let n = 0; n < 3; n++) { const go = ramp(k, .3 + n * .08, .75 + n * .08), a = p[0] + n * 2.1 + rnd(seed + n) * .8, d = edge(a) * (.8 + .34 * go), r = (.034 + .022 * rnd(seed * 3 + n)) * go, x = Math.cos(a) * d, y = Math.sin(a) * d; if (high) dot(x, y + .018, r, r, 0, colors.side); dot(x, y, r, r * .9, 0, colors.top); }

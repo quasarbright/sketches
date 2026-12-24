@@ -96,7 +96,7 @@ test("if older fills only one lock, the door never opens", () => {
   assert.ok(!g.solved);
 });
 
-test("a past self's portal is open until it's used: going into it first is a paradox, and after that it's a wall of goo", () => {
+test("a past self's portal is open until it's used: going into it first is a paradox, and after that it's goo you walk over", () => {
   const two = parseLevel(`
 ########
 #S.P...#
@@ -111,12 +111,13 @@ test("a past self's portal is open until it's used: going into it first is a par
   const r = press(two, g, "left");
   assert.equal(r.event.type, "loop");
   assert.equal(r.event.settle.ok, false);
-  // once your past self has gone in you bump into the goo, whoever you are
+  // once your past self has gone in you can walk over the goo, and nothing happens
   for (const a of ["wait", "wait", "wait"]) g = press(two, g, a).game;
   g = press(two, g, "left").game;
   const f = liveSim(two, g).frames.at(-1), me = f.copies[1];
-  assert.ok(f.sealed[0] && f.copies[0].gone && me.failed && me.pos % two.w === 4);
+  assert.ok(f.sealed[0] && f.copies[0].gone && me.here && !me.failed && me.pos === two.pins[0]);
   // and the other one still works
+  g = press(two, g, "right").game;
   assert.equal(press(two, g, "down").event.settle.ok, true);
 });
 
@@ -180,7 +181,7 @@ test("every starter level with a solution solves", () => {
 });
 
 
-test("portals are single use: after your past self goes in, you bump into it", () => {
+test("portals are single use: after your past self goes in, you walk over it, or bump into it if it needed power", () => {
   const L = parseLevel(`
 #######
 #S.P..#
@@ -189,8 +190,13 @@ test("portals are single use: after your past self goes in, you bump into it", (
   const sim = simulate(L, [["right", "right"], ["right", "wait", "wait", "left"]], [0]);
   assert.equal(sim.copies[0].gone, 2);
   assert.equal(sim.copies[1].gone, -1);
-  assert.ok(sim.frames.at(-1).copies[1].failed);
+  assert.equal(sim.frames.at(-1).copies[1].pos, L.pins[0]);
   assert.ok(sim.frames.at(-1).sealed[0]);
+  const M = parseLevel("########\n#S.T..A#\n########\n@ ∞"), burnt = simulate(M, [["right", "right"], ["right", "wait", "wait", "left"]], [0]).frames.at(-1);
+  assert.ok(burnt.sealed[0] && burnt.copies[1].failed && burnt.copies[1].pos === M.pins[0] + 1);
+  // a crate slides over the goo too
+  const C = parseLevel("########\n#S.P.c.#\n#......#\n########");
+  assert.deepEqual(simulate(C, [["right", "right"], ["down", "right", "right", "right", "up", "left", "left"]], [0]).frames.at(-1).crates, C.pins);
 });
 
 test("each portal sends you back to t=0 on its own tile", () => {
@@ -820,8 +826,8 @@ test("a powered portal works like a door: only while its color is on, and it rea
     if (plate) assert.equal(play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0]?.settle.ok, true, "straight off the plate, it was on as the turn began");
   }
 });
-test("you come back out of a powered portal while it's off, and it's a wall to you from then on", () => {
-  const L = parseLevel("########\n#.Sbs.T#\n########\n@ ∞"), { g: game } = play(L, [rep("right", 4)]), s = liveSim(L, game), me = s.copies[1];
+test("you come back out of a powered portal while it's off, and it's a wall to you while it has no power", () => {
+  const L = parseLevel("########\n#S.bs.T#\n########\n@ ∞"), { g: game } = play(L, [rep("right", 5)]), s = liveSim(L, game), me = s.copies[1];
   assert.equal(me.emerged, 0); assert.equal(s.frames[0].open[0], false);
   let g = press(L, game, "left").game; g = press(L, g, "right").game;
   assert.equal(liveSim(L, g).frames.at(-1).copies[1].pos, L.pins[0] - 1);
@@ -849,4 +855,28 @@ test("two rooms: the levels need both rooms, no trip back to spare, and can't be
     if (lv.solution.length > 1) { const r = solve(L, { copies: lv.solution.length - 1, secs: 20 }); assert.ok(!r.found && !r.timedOut, lv.name); }
     const w = L.w / 2, F = g.solved.sim.frames; assert.ok(F.some((f) => f.copies.some((c, k) => k % 2 === 0 && c.here && f.copies[k + 1].pos !== c.pos + w)), lv.name);
   }
+});
+
+// crumbling floor
+const walk = (map, acts) => { const L = parseLevel(map); let g = newGame(L), ev = null; for (const a of go(acts)) { const r = press(L, g, a); g = r.game; ev = r.event; if (ev) break; } return { L, g, ev, f: ev?.sim ? ev.sim.frames.at(-1) : liveSim(L, g).frames.at(-1) }; };
+test("crumbling floor: it holds while you stand on it, and falls away as you leave", () => {
+  const map = "#######\n#Sx..G#\n#######", i = 9;
+  assert.equal(walk(map, "right wait wait wait").f.broken[i], false);
+  assert.equal(walk(map, "right wait right").f.broken[i], true);
+  const back = walk(map, "right right left"); assert.equal(back.ev.type, "dead"); assert.equal(back.ev.sim.copies[0].fell, true);
+  assert.equal(walk(map, "right up left").f.broken[i], true, "a blocked move stays on it, leaving breaks it");
+  assert.equal(levelToText(parseLevel(map)), map);
+});
+test("crumbling floor: a crate counts, falls into the pit, and whoever pushes it off goes down", () => {
+  const map = "########\n#Scx..G#\n########";
+  let q = walk(map, "right"); assert.deepEqual([q.f.crates[0], q.f.broken[11]], [11, false]);
+  q = walk(map, "right right"); assert.equal(q.ev.type, "dead"); assert.equal(q.f.crates[0], 12);
+  q = walk("#######\n#S.cx.#\n#.....#\n#####G#", "down right right right up down left left up right"); assert.equal(q.ev, null); assert.deepEqual([q.f.crates[0], q.f.sunk[0], q.f.copies[0].pos], [-1, 11, 10]);
+});
+test("crumbling floor: crossing before your past self drops them, a paradox", () => {
+  const map = "##G#####\n#S.x.P.#\n########", L = parseLevel(map);
+  let g = newGame(L); for (const a of go("wait wait wait right right right right")) g = press(L, g, a).game; assert.equal(g.live, 1);
+  let last; for (const a of go("left left left up")) { const r = press(L, g, a); g = r.game; last = r.event ?? last; }
+  assert.equal(last?.type, "goal"); assert.equal(last.settle.ok, false); assert.equal(last.settle.reason, "cycle");
+  assert.ok(liveSim(L, g).copies[0].fell === false);
 });

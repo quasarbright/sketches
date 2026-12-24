@@ -24,12 +24,13 @@ const BRIGHT = {
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
   door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
   exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc"], floor: "#f3cf7c", sign: "#ffffff", lamp: "#6df59a", steel: { face: "#aebaca", edge: "#7c8ba1", light: "#cfd8e3" } },
-  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], goo: { side: "#43168c", top: "#7a35dc", light: "#8e4bec", shine: "#e2ccff" }, hatch: { lid: "#776c93", lite: "#aca2c8", glint: "#dcd4f0", seam: "#443a5e", rim: "#4b4166", text: "#ffffff" }, wreck: { soot: "rgba(24,22,28,.3)", frame: "#4a4a52", ring: "#6a6176", frameLight: "#77767f", crack: "#1c1a1f", pit: "#0d0b10", side: "#0f0d12", blade: "#3a363f", bladeLight: "#7b747f", edge: "#15131a" } }, // hatch: over one that has no power
+  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], goo: { side: "#5322a0", top: "#6b31bd" }, hatch: { lid: "#776c93", lite: "#aca2c8", glint: "#dcd4f0", seam: "#443a5e", rim: "#4b4166", text: "#ffffff" }, wreck: { soot: "rgba(24,22,28,.3)", frame: "#4a4a52", ring: "#6a6176", frameLight: "#77767f", crack: "#1c1a1f", pit: "#0d0b10", side: "#0f0d12", blade: "#3a363f", bladeLight: "#7b747f", edge: "#15131a" } }, // hatch: over one that has no power
   locker: { hole: "#0d2a14", text: "#e6ffdc", rim: ["#33b01c", "#6fdc4b", "#e0ffd4"], goo: ["#3f8f34", "#2f7a26"], late: "#ff5c72", tray: "#16291b", groove: "#274330", still: "#4d7f50" }, // a portal for batteries: the green of their charge, not of the doors (Mike)
   battery: { case: "#ffffff", body: "#121a26", nub: "#b9c6d8", charge: "#6fdc4b", shine: "rgba(255,255,255,.35)", text: "#ffffff", textEdge: "#0b1a08" },
   slot: "#0e1624",
   key: { edge: "#7a5210", face: "#ffcf4d", shine: "#ffe69a" },
   crate: { side: "#c4601a", rim: "#ffa54a", top: "#f0872a", grip: "#7c380a", rib: "#a94e12" },
+  crumble: { hole: "#1a1613", wall: "#6d6255", wallEdge: "#3a332c", side: "#8d7f6a", slab: ["#cdbfa6", "#c2b399", "#d6c9b2"] },
   belt: { edge: "#66758a", bed: "#39445a", arrow: "#c5cfdb" },
   cell: { frame: "#1d2736", empty: "#46566c" },
   start: "#93a1b4",
@@ -64,6 +65,7 @@ const DARK = {
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
   door: { ...BRIGHT.door, sill: "#171e2b", way: "#2a3547" },
   exit: { ...BRIGHT.exit, frame: "#3d4b63", steel: { face: "#8292ab", edge: "#55647d", light: "#a6b4c9" } },
+  crumble: { hole: "#07080b", wall: "#3b352f", wallEdge: "#1c1916", side: "#4d453b", slab: ["#8f8371", "#847866", "#998d7b"] },
   locker: { ...BRIGHT.locker, goo: ["#245c22", "#1b4a1b"] },
   belt: { ...BRIGHT.belt, edge: "#5b6a83", bed: "#121925" },
   start: "#7384a0",

@@ -3,9 +3,10 @@ import { sfx, isMuted, setMuted } from "./sound.js?v=1798071214";
 import { LEVELS } from "./levels.js?v=1798071214";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798071214";
 import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798071214";
+import { sinking } from "./crumble.js?v=1798071214";
 import { cables } from "./cables.js?v=1798071214";
 import { hueOf } from "./turns.js?v=1798071214";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798071214";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798071214";
 import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798071214";
 import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798071214";
 
@@ -61,8 +62,10 @@ function knockedAt(k, turn) {
   if (!A || !S.game.tapes[S.game.live].length) return Infinity;
   const me = B[turn]?.copies[youBy(k)], passing = me?.act !== "wait" && !me?.failed; // walking along its way isn't standing in it
   return (w[k + "," + turn] ??= (() => {
-    for (let t = turn; t < Math.min(A.length, B.length); t++) { const a = A[t].copies[k], b = B[t].copies[k]; if (["pos", "here", "gone", "done", "dead", "batts", "keys"].some((n) => a?.[n] !== b?.[n])) return t > turn + 1 && passing && B[t - 1].copies[youBy(k)]?.pos === a?.pos ? Infinity : t; if (a?.gone || a?.done) break; }
-    return Infinity;
+    for (let t = turn; t < Math.min(A.length, B.length); t++) { const a = A[t].copies[k], b = B[t].copies[k]; if (["pos", "here", "gone", "done", "dead", "batts", "keys"].some((n) => a?.[n] !== b?.[n])) return t > turn + 1 && passing && B[t - 1].copies[youBy(k)]?.pos === a?.pos ? Infinity : t; if (a?.gone || a?.done) return Infinity; }
+    // you went into the portal it was on its way to, so its run ends where yours does
+    const end = B.length - 1, you = B[end]?.copies[youBy(k)], on = A.at(-1).copies[k];
+    return end > turn && you?.gone && on?.gone && you.via === on.via && !(passing && end > turn + 1) ? end : Infinity;
   })());
 }
 // What the timeline shows before a run is settled: each past self's whole recorded life, up to its portal, whatever
@@ -337,7 +340,7 @@ function act(a) {
     S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
     showStep(before, shownFrame(), r.event.sim);
     const me = r.event.sim.frames.at(-1)?.copies.find((c) => isYou(c.k) && c.dead), what = me && S.L.tiles[me.pos] === "gate" ? "gate" : "door";
-    S.settle.why = `the ${what} closed on you`;
+    S.settle.why = me?.fell ? "the floor was gone" : `the ${what} closed on you`; S.settle.word = me?.fell ? "Fell" : "Crushed";
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
@@ -426,6 +429,8 @@ function shownFrame() {
   const sim = shownSim();
   return sim.frames[shownTurn(sim)] || null;
 }
+// where crate i is, also once it lies in a pit
+const crateAt = (f, i) => (f?.crates?.[i] >= 0 ? f.crates[i] : f?.sunk?.[i]);
 // a jump to another moment. Robots cut, they never fade (Mike); only the room's own things may
 function cutTo(before) {
   const after = shownFrame(); S.anim = null; if (!before || !after) return;
@@ -433,7 +438,7 @@ function cutTo(before) {
   S.drawn = after.copies.filter((c) => c.here).map((c) => ({ k: c.k, x: c.pos % S.L.w, y: Math.floor(c.pos / S.L.w) })); // so a portal's label is right from the first picture
   const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
-  S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: true })), t0: performance.now(), dur: 180, before: null };
+  S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: true })), t0: performance.now(), dur: 180, before: null };
 }
 // where each robot was last drawn: { x, y, rest (the squares it still has to cross), age }
 const poses = new Map();
@@ -500,7 +505,7 @@ function showStep(before, after, sim) {
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
   if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
-  const crates = (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: wrap }));
+  const crates = (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: wrap }));
   const trip = moves.some((m) => m.trip);
   // pressing faster than a step takes: each step is as long as the gap between presses, so it keeps up
   const gap = now - lastAct, rolling = !!S.replay || gap < HOLD_MS * 1.3, dur = trip ? TRIP_MS : S.replay ? REPLAY_TURN : rolling ? Math.max(90, Math.min(HOLD_MS, gap * 1.15)) : 210;
@@ -523,7 +528,7 @@ function showStep(before, after, sim) {
   after.copies.forEach((c, i) => {
     const b = before.copies[i];
     // a door closing on someone: a red ring, and it's flattened
-    if (c.dead && !b?.dead) S.flashes.push({ at, pos: c.pos });
+    if (c.dead && !c.fell && !b?.dead) S.flashes.push({ at, pos: c.pos });
   });
 }
 
@@ -558,7 +563,9 @@ function stepSounds(before, after, wrap) {
   if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
   if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
-  if (after.copies.some((c, i) => c.dead && !before.copies[i]?.dead)) land(sfx.crush);
+  if (after.copies.some((c, i) => c.dead && !c.fell && !before.copies[i]?.dead)) land(sfx.crush);
+  if (after.broken?.some((b, i) => b && !before.broken?.[i])) land(sfx.crumble);
+  if (after.copies.some((c, i) => c.fell && !before.copies[i]?.fell) || after.sunk?.some((p, i) => p >= 0 && !(before.sunk?.[i] >= 0))) land(sfx.fall);
 }
 
 // ---------- how it ends ----------
@@ -598,6 +605,7 @@ function showFailure(s, attempted, before) {
   const me = sim.frames[end].copies[k], who = lifeName(k), many = life(k) >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
   const why = s.reason === "empty" ? `${who} ${many ? "find" : "finds"} no battery${many ? " there" : ""}`
     : s.reason === "nogoal" ? "next time, you don't reach the exit"
+    : me?.fell ? `${who} ${many ? "fall" : "falls"}`
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
     : !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]] ? `${who} ${many ? "find" : "finds"} the portal off`
@@ -703,7 +711,7 @@ function hintText() {
   if (!S.playable) { const m = checkLevel(S.L); return `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; }
   if (S.mode === "solved") return S.settle.said ?? "&nbsp;";
   if (S.mode === "paradox") return endWords("Paradox", S.settle.why);
-  if (S.mode === "fail") return endWords("Crushed", S.settle.why);
+  if (S.mode === "fail") return endWords(S.settle.word, S.settle.why);
   const g = S.game, theft = stolenPortal();
   if (theft) return endWords("Paradox", theft);
   if (S.shifted === g) return SHIFT_HINT;
@@ -847,13 +855,13 @@ let raised = [];
 function knock(i, f, when) {
   const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
   if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
-  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) < 1.35 ? 1 : 0, 130);
+  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 && knocked(i) < 1.35 ? 1 : 0, 130);
   // it goes below them if someone's in the square above
   if (k > 0) raised.push({ i, k, when, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
   return k > 0;
 }
 function drawRaised(ctx, L, s) {
-  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * soften(k)) * s, s, when, k); }
+  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, when, k); }
   raised = [];
 }
 // one tile's art; also used for the editor's tool icons
@@ -885,12 +893,13 @@ const ageOf = (c) => lifeOffset(c.k) + (c.local ?? 0);
 const faceTo = (from, to, w) => (to === from + 1 ? "right" : to === from - 1 ? "left" : to < from ? "up" : "down");
 // in a paradox, whoever goes the wrong way turns red as they do
 const wrong = (k) => { const b = S.mode === "paradox" && S.viewTurn != null ? theBreak() : null; return k === "ghost" ? 0 : glide("wrong" + k, b && k === b.copy && S.viewTurn >= b.turn ? 1 : 0, 250); };
+const hueNow = (c, age) => hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k);
 const looks = (c, px, py, s, age = ageOf(c)) => {
   // `slot`: the one frozen in a portal is also out walking, so the two can't share a number
   const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });
@@ -915,7 +924,8 @@ function ghostAt(L, turn) {
 function drawBreak(ctx, L, s, f, turn) {
   const b = theBreak(), g = ghostAt(L, turn), c = f.copies[b.copy];
   ctx.save();
-  if (g) {
+  // someone who fell lies right where it had to be, so there's no ghost over them
+  if (g && !(c?.fell && Math.hypot(g.x - c.pos % L.w, g.y - Math.floor(c.pos / L.w)) < .8)) {
     const age = ageOf({ k: b.copy, local: g.was.local });
     ghost(ctx, g.x * s, g.y * s, s, { ...looks({ ...g.was, k: "ghost", local: 0 }, g.x * s, g.y * s, s, age), show: age, alpha: 1 });
   }
@@ -933,7 +943,7 @@ function drawBreak(ctx, L, s, f, turn) {
 // How far each used portal has melted, as { k, who, seed }, or null while it's open. It melts once whoever went in has slid all
 // the way in, and only when time goes on after that: when the view jumps straight back to t=0 with them (your own trip, or
 // one on a replay's last turn) it's the same open portal they come back out of, so they stay in sight until the jump (Mike)
-let shuts = { L: null, at: {} };
+const PORTAL_MELT_MS = 520; let shuts = { L: null, at: {} };
 function portalShut(i, f, sim) {
   if (shuts.L !== S.L) shuts = { L: S.L, at: {} };
   const p = S.L.pairOf[i], sliding = !!S.anim?.moves.some((m) => m.into && m.to === i), now = performance.now(), at = shuts.at;
@@ -942,7 +952,7 @@ function portalShut(i, f, sim) {
   const jumps = settled ? sim.copies[who.k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(who.k);
   if (jumps) return { k: 0, ms: 0, who, seed: i };
   if (at[i] === "sliding") at[i] = now; // seen going in just now; otherwise it melted a while ago
-  const k = at[i] == null ? 1 : Math.min(1, (now - at[i]) / MELT_MS);
+  const k = at[i] == null ? 1 : Math.min(1, (now - at[i]) / PORTAL_MELT_MS);
   if (at[i] == null || now > at[i]) if (S.L.color[i] >= 0) snapped.set(i, at[i] == null ? Infinity : now - at[i]);
   return { k, ms: at[i] == null ? Infinity : Math.max(1, now - at[i]), who: k < 1 ? who : null, seed: i };
 }
@@ -1065,7 +1075,7 @@ function render() {
   snapped.clear();
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, f?.open?.[L.color[i]] || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, f?.open?.[L.color[i]] || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", shut: t === "portal" ? portalShut(i, f, sim) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1121,7 +1131,12 @@ function render() {
   // everything that stands up is drawn from the back of the room to the front: a door's box over whoever is
   // still behind it, a crate over whoever is behind the crate, a robot over whoever is behind the robot
   const stands = [];
-  (f.crates || []).forEach((pos, ci) => {
+  // whoever and whatever fell lies at the bottom of the pit, under everything else. They go down once they're over it
+  const sink = (id, i, down, draw) => { const k = glide(id, down ? 1 : 0, 320); if (down) sinking(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, k, () => draw(k)); };
+  (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !(S.anim?.crates?.[ci] && S.anim.crates[ci].from !== S.anim.crates[ci].to), () => drawTile(ctx, "crate", 0, 0, s)));
+  for (const c of f.copies) sink("fell" + c.k, c.pos, c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k), (k) => robot(ctx, 0, 0, s, { hue: hueNow(c, ageOf(c)), show: chest(c), face: c.face, batts: c.batts, keys: c.keys, max: Math.max(battCap(L), c.batts || 0), out: k >= 1 }));
+  (f.crates || []).forEach((p, ci) => {
+    const pos = crateAt(f, ci); if (p < 0 && !(S.anim?.crates?.[ci] && S.anim.crates[ci].from !== S.anim.crates[ci].to)) return;
     const from = S.anim?.crates?.[ci]?.from ?? pos, to = S.anim?.crates?.[ci]?.to ?? pos;
     if (S.anim?.crates?.[ci]?.swap && from !== to) {
       for (const [i, a] of [[from, 1 - ease], [to, ease]]) stands.push([Math.floor(i / L.w) + .95, () => { ctx.save(); ctx.globalAlpha = a; drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s); ctx.restore(); }]);
@@ -1175,7 +1190,7 @@ function render() {
   upTo(Infinity);
   if (!coming) exitDoorsOver();
   // whoever a door crushed stays there, flattened, so you can see what happened
-  for (const c of f.copies) if (c.dead && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
+  for (const c of f.copies) if (c.dead && !c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
     robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
   }
   // copies still waiting inside the portal for the exit to clear
@@ -1185,6 +1200,11 @@ function render() {
     const x = exit % L.w, y = Math.floor(exit / L.w);
     ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
+  }
+  if (sides() > 1) {
+    const free = (i) => !f.sealed?.[L.pairOf[i]], there = (kind) => [0, 1].map((n) => glide(kind + "light" + n, g.copies.some((c) => c.k % 2 === n && L.tiles[c.pos] === kind && (kind === "goal" ? c.here || c.done : c.here && free(c.pos))) ? 1 : 0));
+    const goalOn = there("goal"), portalOn = there("portal");
+    L.tiles.forEach((t, i) => { if (t === "goal" || (t === "portal" && free(i))) pairLights(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, t, t === "goal" ? goalOn : portalOn); });
   }
   // a red ring round someone who was just crushed
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
@@ -1368,7 +1388,7 @@ function drawTimeline(sim, turn, nowT) {
       ctx.globalAlpha = K.later; ctx.fillRect(xm, y - th, x1 - xm + th, th * 2);
       ctx.restore();
     }
-    // crushed by a door
+    // crushed by a door, or fell
     if (c.dead >= 0 && c.dead <= end) { const dx = X(c.dead); ctx.strokeStyle = C.danger; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(dx - 4, y - 4); ctx.lineTo(dx + 4, y + 4); ctx.moveTo(dx + 4, y - 4); ctx.lineTo(dx - 4, y + 4); ctx.stroke(); }
   }
   // dragging back over a timeline you haven't finished: the turns after now are only a forecast
@@ -1469,6 +1489,7 @@ const TOOLS = [
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
+  ["crumble", "Crumbling floor: holds one robot or crate, once. Whoever comes next falls in"],
   ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it melts"],
 ];
 // what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain
@@ -1565,7 +1586,7 @@ function openEditor(text) {
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
 const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", portalT: "T", portalB: "U", portalC: "V", goal: "G", cell: "u", doorC: "F", belt: ">",
-  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r", locker: "J" };
+  plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r", locker: "J", crumble: "x" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
 const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with
@@ -1997,4 +2018,4 @@ else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { derived, knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => playLevel(lv, true), openLevel: playLevel, bestOf, BEST, showScreen };
