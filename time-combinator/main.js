@@ -1,4 +1,4 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798095738";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798095738";
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798095738";
 import { LEVELS as OURS } from "./levels.js?v=1798095738";
 import { SCREENS, slugOf } from "./pages.js?v=1798095738";
@@ -13,7 +13,7 @@ import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=179809573
 import { DEV, levelFilters } from "./dev.js?v=1798095738";
 import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798095738";
 import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798095738";
-import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798095738";
+import { sign, caption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798095738";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -377,6 +377,7 @@ function act(a) {
   S.tried = a;
   if (!r.event) {
     S.hist.push(S.game); S.game = r.game;
+    if (bumped()) { const s = settle(S.L, S.game.tapes, S.game.arrivals, { upTo: S.game.live }); if (!s.ok) { const g = S.game; S.game = S.hist.pop(); showFailure(s, g, before); return updateHint(); } }
     showStep(before, shownFrame(), shownSim()); tooLate();
   } else if (r.event.type === "dead") {
     // a door closed on you, you fell or you turned 100: the run is over, undo to try again
@@ -397,12 +398,11 @@ function act(a) {
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
       // an edited level might be easier, so solving it doesn't tick the real one
-      const firstLoop = S.levelId === "closing-time" && !TAUGHT.loop && !beat(S.levelId) && builtIn();
       if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       saveSolve();
       const was = keepSolve();
       enterSolved(was); showStep(before, shownFrame(), s.sim);
-      if (firstLoop) S.freeze = { kind: "loop", from: performance.now() + STEP_MS + 450 }; else celebrate(); // (once the exit has shut)
+      celebrate();
     } else showFailure(s, r.game, before);
   }
   updateHint();
@@ -708,28 +708,45 @@ function showFailure(s, attempted, before) {
   if (s.owed) { turn = Math.min(last, s.owed.t); const off = sim.frames.findIndex((f, t) => t > turn && f.copies[k]?.pos !== s.owed.i); end = off < 0 ? last : off; }
   // on course right up to the portal, but someone already used it
   const blocker = turn === there && !sim.frames[turn].copies[k]?.gone ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c?.gone && c.via === ref.frames[there].copies[k].via) : -1;
-  // the words say what the picture shows, short enough for one line on a folded phone
+  // What you did, then what now never happens, "which is a paradox" (Mike's pattern), about what the picture shows
   const me = sim.frames[end].copies[k], who = lifeName(k), many = life(k) >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
-  const why = s.reason === "empty" ? `${who} ${many ? "find" : "finds"} no battery${many ? " there" : ""}`
-    : s.reason === "nogoal" ? "next time, you don't reach the exit"
-    : me?.fell ? `${who} ${many ? "fall" : "falls"}`
-    : me?.boom ? `${who} ${many ? "explode" : "explodes"}`
-    : me?.dead ? `a ${L.tiles[me.pos] === "portal" ? "portal" : "door"} closes on ${who}`
-    : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
-    : !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]] ? `${who} ${many ? "find" : "finds"} the portal off`
-    : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
-    : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
-    : `${who} ${many ? "get" : "gets"} to the portal another way`;
-  // and the first time, why that can't be: the timeline has to be consistent, said for what went wrong here
-  const because = s.reason === "empty" ? "It was only there because a later you puts it back, and nobody did."
-    : many || s.reason === "nogoal" ? "Time runs again from t=0 with you in it, and it has to end the same way."
-    : me?.gone && was && (me.keys !== was.keys || me.batts !== was.batts) ? "You're the one who went in, so your past self has to go in with what you had."
-    : me?.gone ? "You're the one who went in, so your past self has to do what you did."
-    : "You're only here because you went in, so your past self has to go in too.";
+  const own = (i) => (life(i) >= S.game.live ? "your" : lifeName(i) + "'s"), Now = (what) => `Now ${what}, which is a paradox.`;
+  const does = (one, more) => `${who} ${many ? more : one}`, inway = s.owed ? null : inTheWay(L, sim, turn, k), other = me?.gone && was && (me.keys !== was.keys || me.batts !== was.batts);
+  const offThen = !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]];
+  const why = s.reason === "empty" ? "nobody put a battery in the locker"
+    : me?.fell ? does("falls", "fall")
+    : me?.boom ? does("explodes", "explode")
+    : me?.dead ? `${does("gets", "get")} crushed by a ${L.tiles[me.pos] === "portal" ? "portal" : "door"}`
+    : blocker >= 0 ? `${lifeName(blocker)} already used ${own(k)} portal`
+    : inway?.pushed ? `${lifeName(inway.who)} pushed ${lifeName(k)} off course`
+    : inway?.who != null ? `${lifeName(inway.who)} got in ${life(inway.who) === life(k) ? "your own" : own(k)} way`
+    : inway?.crate ? `there's a crate in ${own(k)} way`
+    : inway?.door ? `the door is closed when ${does("gets", "get")} there`
+    : offThen ? `the portal is off when ${does("gets", "get")} there`
+    : other ? `${does("goes", "go")} into the portal ${me.keys || me.batts ? "carrying something different" : "empty-handed"}`
+    : (sim.frames[turn].copies[k]?.batts ?? 0) < (ref.frames[turn]?.copies[k]?.batts ?? 0) ? `there's no battery for ${who}`
+    : turn > 0 && ref.frames[turn]?.copies[k]?.failed && !sim.frames[turn].copies[k]?.failed ? `nothing stopped ${who} this time`
+    : `${who} got off track`;
+  const because = s.reason === "empty" ? Now(`${who} never ${many ? "find" : "finds"} one there`)
+    : s.reason === "nogoal" ? Now("you never make it to the exit")
+    : other ? Now("you never come out with what you had")
+    : me?.gone ? Now(`${who} never ${many ? "do" : "does"} what you did`)
+    : Now(`${who} never ${many ? "go" : "goes"} through ${blocker >= 0 ? "it" : "the portal"}`);
   S.mode = "paradox"; S.settle = { ...s, sim, why, because, tried: a, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle; endWord("Paradox", "bad", STEP_MS);
   setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); cameOut(shownFrame()); updateHint(); } }, STEP_MS + WORD_MS + Math.max(0, WORD_FADE - turn * REPLAY_TURN)); // as the letters go, and never at the break before they're gone
+}
+// what stopped copy k on turn t: { who } (another self, `pushed` if they shoved it), { crate }, { door }, or null when nothing did
+function inTheWay(L, sim, t, k) {
+  const c = sim.frames[t]?.copies[k], from = sim.frames[t - 1];
+  if (c?.nudged) { const by = sim.frames[t].copies.findIndex((o, i) => i !== k && o?.here && o.pos === from?.copies[k]?.pos); if (by >= 0) return { who: by, pushed: true }; }
+  if (!c?.failed || !DIRS[c.act]) return null;
+  const to = c.pos + DIRS[c.act][0] + DIRS[c.act][1] * L.w, who = [from, sim.frames[t]].map((f) => f.copies.findIndex((o, i) => i !== k && o?.here && o.pos === to)).find((i) => i >= 0);
+  if (who != null) return { who };
+  // two heading for the same square stop each other
+  const rival = sim.frames[t].copies.findIndex((o, i) => i !== k && o?.here && o.failed && DIRS[o.act] && (o.clash || o.pos + DIRS[o.act][0] + DIRS[o.act][1] * L.w === to)); if (c.clash && rival >= 0) return { who: rival };
+  return from.crates.includes(to) ? { crate: true } : ["door", "gate"].includes(L.tiles[to]) ? { door: true } : null;
 }
 // the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
 function firstDifference(sim, ref, k) {
@@ -746,9 +763,9 @@ function enterSolved(was = null) {
   S.wonAt = performance.now();
   const n = loopTurns(S.settle.sim), best = bestOf()?.n ?? n;
   const builtin = LEVELS.some((l) => l.id === S.levelId);
-  const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} under the ${S.par} to beat` : n === S.par ? ", the same as its maker" : `, ${S.par} to beat`)
-    : best < n ? `, your best is ${best}` : was != null && n < was ? ", your best yet" : "";
-  S.settle.said = `<b class="tc-end tc-good">Solved</b> <span class="tc-why">with ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". That's every level!" : ""}</span>`;
+  const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} shorter than the creator's` : n === S.par ? ", tied with the creator" : `, the creator's best is ${S.par}`)
+    : best < n ? `, your best is ${best}` : was != null && n < was ? ", your new best" : "";
+  S.settle.said = `<b class="tc-end tc-good">Solved</b> <span class="tc-why">${loops(S.L) ? "with" : "in"} ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". You solved every level!" : ""}</span>`;
   $("next-label").textContent = onward().label;
 }
 // where you go from a solved level: the button beside undo, and Space
@@ -794,10 +811,10 @@ function updateHint() {
 }
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
-const SHIFT_HINT = `<b>The timeline shifted</b> to one that holds together.`;
+const SHIFT_HINT = `<b>The timeline changed</b>, but it still works.`;
 const touch = () => document.body.classList.contains("touch");
 // at the start of a level you've beaten before, or someone's level with a time to beat
-const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `${aLoop(S.par).replace("a", "A")} to beat` : b ? `Your best is ${aLoop(b.n)}` : "&nbsp;"; };
+const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `Can you beat ${aLoop(S.par)}?` : b ? `Your best is ${aLoop(b.n)}` : "&nbsp;"; };
 function setHintText() {
   if (!S.L) return;
   const h = $("hint"), text = hintText();
@@ -809,18 +826,18 @@ function stolenPortal() {
   const d = derived(), f = d.live.frames.at(-1); if (!d.expected) return null;
   for (const c of f.copies) if (c.gone && !isYou(c.k)) {
     const of = d.expected.copies.findIndex((e) => e.gone >= 0 && e.via === c.via);
-    if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return { why: `${lifeName(c.k)} used up ${lifeName(of)}'s portal`, pos: c.pos };
+    if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return { why: `${lifeName(c.k)} already used ${lifeName(of)}'s portal`, pos: c.pos };
   }
   return null;
 }
 function hintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
-    const how = document.body.classList.contains("touch") ? "Paint with a tool. Use the arrow to select, move, or set a battery's charge." : "Click a tool and paint. Right click erases, Shift-drag fills a box, Alt-click picks a piece. Scroll over a battery to set its charge.";
+    const how = document.body.classList.contains("touch") ? "Pick a tool, then tap or drag to draw. Use the arrow to select, move, or change a battery's charge." : "Pick a tool, then click or drag to draw. Right-click to erase, Shift-drag to fill a box, Alt-click to pick up a piece's tool. Scroll over a battery to change its charge.";
     return S.note ? `<b class="tc-warn">${S.note}</b>`
-      : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.slice(2)).join(" or ")}.</b> Add ${missing.join(" and ")} so it can be played.` : `${how} Press <b>play</b> to try it.`;
+      : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.slice(2)).join(" or ")}.</b> Add ${missing.join(" and ")} to play it.` : `${how} Press <b>play</b> to try it.`;
   }
-  if (!S.playable) { const m = checkLevel(S.L); return `This level still needs ${m.join(", ")}. Press the pencil to add ${m.length > 1 ? "them" : "it"}.`; }
+  if (!S.playable) { const m = checkLevel(S.L); return `This level still needs ${m.join(", ")}. ${touch() ? "Tap" : "Click"} the pencil to add ${m.length > 1 ? "them" : "it"}.`; }
   if (S.mode === "solved") return S.freeze ? "&nbsp;" : S.settle.said ?? "&nbsp;"; // (first why your past self goes in too)
   if (S.mode === "paradox" || S.mode === "fail") return "&nbsp;"; // said on the level (words)
   const g = S.game;
@@ -850,6 +867,13 @@ function meetYourself() {
 // and whoever has been through a portal before never sees any of this
 const portalToCome = () => S.levelId === "closing-time" && !S.editing && !S.game.live && !TAUGHT.portal && !TAUGHT.trip && !beat("closing-time");
 function tooLate() { if (portalToCome() && S.game.tapes[0].length >= Math.max(...S.L.gateT)) S.freeze = { kind: "shut", from: performance.now() + STEP_MS + 450 }; }
+// Right of Way is there to show what a paradox is (Mike: "force the player into a paradox after 1-2", "a simple paradox"), so until
+// it's solved, getting in your past self's way ends it on the spot, where other levels wait for a portal or the exit
+function bumped() {
+  if (S.levelId !== "right-of-way" || beat(S.levelId) || !S.game.live) return false;
+  const d = derived(), t = S.game.tapes[S.game.live].length, was = d.expected.frames[t]?.copies[0], c = d.live.frames[t]?.copies[0];
+  return !!was && !!c && (was.here !== c.here || was.pos !== c.pos) && !d.forecast.frames.at(-1).copies[0].gone;
+}
 const APPEAR_MS = 420; let appear = null;
 function appeared() { // how far open the portal is
   if (portalToCome()) return 0;
@@ -859,8 +883,8 @@ function appeared() { // how far open the portal is
 function goOn() {
   if (!S.freeze) return; const now = performance.now(), F = S.freeze, since = Math.max(F.from, F.press ?? 0); F.press = now; if (now < since + 500) return;
   if (F.kind === "trip" && !F.seen) { F.seen = true; F.from = now - 200; F.press = null; return; } // two things to read, one after the other
-  S.freeze = null; learned({ shut: "portal", trip: "trip", loop: "loop" }[F.kind]);
-  if (F.kind === "shut") { appear = { L: S.L, t0: now }; sfx.back(); } else if (F.kind === "loop") { celebrate(); updateHint(); }
+  S.freeze = null; learned({ shut: "portal", trip: "trip" }[F.kind]);
+  if (F.kind === "shut") { appear = { L: S.L, t0: now }; sfx.back(); }
 }
 function words() {
   if (S.editing || S.screen || !S.playable) return null;
@@ -868,9 +892,8 @@ function words() {
   if (S.freeze) {
     if (performance.now() < S.freeze.from) return null;
     const next = `<p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to continue</p>`;
-    if (S.freeze.kind === "shut") return { key: "shut", html: `Too late! The door shut before you got there.${next}`, ...on(S.L.tiles.indexOf("door")), go: goOn };
-    const me = f.copies.find((c) => isYou(c.k)), past = f.copies.find((c) => !isYou(c.k) && c.here), clock = clockOf(S.L), { kind } = S.freeze; if (!past) { S.freeze = null; if (kind === "loop") { celebrate(); updateHint(); } return null; }
-    if (kind === "loop") return { key: "loop", html: `You made it! Your past self still has to go into the portal.<p>Otherwise the timeline doesn't add up.</p>${next}`, ...on(past.pos), go: goOn };
+    if (S.freeze.kind === "shut") return { key: "shut", html: `Too late! The door closed before you got there.${next}`, ...on(S.L.tiles.indexOf("door")), point: ((d) => ({ x: d.x - .5, y: d.y }))(on(S.L.tiles.indexOf("door"))), near: .1, go: goOn };
+    const me = f.copies.find((c) => isYou(c.k)), past = f.copies.find((c) => !isYou(c.k) && c.here), clock = clockOf(S.L); if (!past) { S.freeze = null; return null; }
     // Mike's words, one after the other
     if (!S.freeze.seen) return { key: "trip", html: `You just went back to the beginning of time.${next}`, ...(clock ? { x: clock.x, y: clock.y, near: .75 } : on(me.pos)), go: goOn };
     const door = S.L.tiles.findIndex((t, i) => (t === "gate" || t === "door") && f.open?.[Math.max(0, S.L.color[i])]); // say it's open only if it is
@@ -879,7 +902,7 @@ function words() {
   if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at) };
   if (S.mode === "paradox") {
     if (justBroke() || wordUp()) return null; // the letters first
-    const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH, F = S.settle.sim.frames;
+    const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH || S.levelId === "right-of-way" && !beat(S.levelId), F = S.settle.sim.frames;
     // it counts as told once it's been there long enough to read
     if (law) readFor(S.settle, "paradox");
     // beside where it goes wrong at the end, with a line to the red ring while that's there (drawBreak). For a portal that's used up, to the portal
@@ -890,29 +913,31 @@ function words() {
   // the first level's replay, once, for as long as you watch it (Mike)
   if (S.mode === "solved" && S.replay && S.levelId === LEVELS[0].id && (TEACH || !S.quiet && S.solved.size < 2)) {
     if (wordUp() || !(S.settle.replays ??= !TAUGHT.replay || TEACH)) return null; readFor(S.settle, "replay");
-    return { key: "replay", html: "This is a replay of your solution. You get one after every level.<p>They get more interesting soon.</p>", x: S.L.starts[0] % S.L.w + .5, y: S.L.h + .4, point: null };
+    return { key: "replay", html: "This is a replay of your solution. You'll see one after every level.<p>They'll get more interesting soon.</p>", x: S.L.starts[0] % S.L.w + .5, y: S.L.h + .4, point: null };
   }
   if (S.mode !== "play") return null;
   const theft = stolenPortal();
   if (theft) return { key: "theft", red: true, html: `<b>Paradox:</b> ${theft.why}`, ...on(theft.pos) };
   const shove = shoved();
-  if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to reach its portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
+  if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to get to the portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
-  if (S.levelId === "closing-time" && !S.game.live && TAUGHT.portal && !TAUGHT.trip && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door is open.<p>Walk into it.</p>", ...on(S.L.tiles.indexOf("portal")) };
+  if (S.levelId === "closing-time" && !S.game.live && TAUGHT.portal && !TAUGHT.trip && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
-  if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), names: f.copies.filter((c) => c.here).map((c) => ({ ...on(c.pos), text: isYou(c.k) ? "you" : "your past self", up: !isYou(c.k) })) };
+  if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), ...(dash.line === false ? { point: null } : {}), names: whosWho(f, on) };
+  if (S.levelId === "right-of-way" && S.game.live && !beat(S.levelId)) return { key: "who", names: whosWho(f, on) }; // new players weren't sure which one they were
   const step = onePlate();
   if (step) return { key: "plate-" + step.key, html: step.html, shake: step.shake, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.18, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.3 } }; // always in the empty half of the room
   return null;
 }
+const whosWho = (f, on) => f.copies.filter((c) => c.here).map((c) => ({ ...on(c.pos), text: isYou(c.k) ? "you" : "your past self", up: !isYou(c.k) }));
 // Back in time on the first portal level, new players look for themselves at the start of the room, where the past self is, or
 // sit and watch. So the two keep their names, and the sign points at you
 function backInTime(checking) {
   if (S.levelId !== "closing-time" || S.mode !== "play" || S.editing || !S.game.live || !checking && beat("closing-time")) return null;
   const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, me = d.live.frames[now].copies[k].pos, door = L.tiles.indexOf("door"), far = (i) => Math.abs(i % L.w - door % L.w) + Math.abs(Math.floor(i / L.w) - Math.floor(door / L.w));
   if (me % L.w > door % L.w) return null;
-  if (now + far(me) < Math.max(...L.gateT)) return { key: "go", me: L.tiles.indexOf("portal"), html: "You came out here, close to the door.<p>Get out before it shuts.</p>" };
-  return { key: "late", me, html: `Too late again: the door shuts before you get there.<p>${touch() ? "<b>Undo</b>" : "<kbd>Z</kbd> Undo"} back to the portal, then go straight to the door.</p>` };
+  if (now + far(me) < Math.max(...L.gateT)) return now ? { key: "out", me, line: false, html: "Get out before the door closes." } : { key: "go", me: L.tiles.indexOf("portal"), html: "You came out here, close to the door.<p>Get out before it closes.</p>" };
+  return { key: "late", me, html: `Too late again! The door will close before you get there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you're back at the portal, then go straight to the door.</p>` };
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when
 // you get there, until you've solved it (Mike: "we need more handholding and explanation on one plate"). You still make every move
@@ -934,20 +959,20 @@ function onePlate(checking) {
   if (S.levelId !== "one-plate" || S.mode !== "play" || S.editing || !checking && beat("one-plate")) return null;
   const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, plate = L.tiles.indexOf("plate"), door = L.tiles.indexOf("door"), portal = L.tiles.indexOf("portal");
   const steps = (i) => stepsTo(L, i, door);
-  const me = d.live.frames[now].copies[k].pos, held = (F, c) => F.flatMap((f, t) => (f.copies[c]?.here && f.copies[c].pos === plate ? [t] : [])), undo = touch() ? "<b>Undo</b>" : "<kbd>Z</kbd> Undo";
+  const me = d.live.frames[now].copies[k].pos, held = (F, c) => F.flatMap((f, t) => (f.copies[c]?.here && f.copies[c].pos === plate ? [t] : [])), undo = touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo";
   if (!k) {
     const mine = held(d.live.frames, 0), last = mine.at(-1);
-    if (last == null) return { key: "door", pos: plate, html: "The door is only open while someone stands on this plate." };
+    if (last == null) return { key: "door", pos: plate, html: "The door only stays open while someone is standing on this plate." };
     const left = heldFor(), stuck = refused?.game === S.game, turns = `${left}${mine.length > 1 ? " more" : ""} turn${left > 1 ? "s" : ""}`;
     const press = (n) => (touch() ? `Tap <b>wait</b>${n ? ` ${n} more time${n > 1 ? "s" : ""}` : ""}.` : `Press <kbd>Space</kbd> to wait${n ? ` ${n} more turn${n > 1 ? "s" : ""}` : ""}.`);
-    if (left) return { key: stuck ? "held" + refused.n : "hold", pos: plate, wait: true, shake: stuck, html: stuck ? `You can't leave yet.<p>${press(left)}</p>` : `Wait here for ${turns}.<p>${press()}</p><p>After you go back in time, your past self will wait here just as long, holding the door open for you.</p>` };
-    return { key: "back", pos: portal, html: "That's long enough.<p>Now go back in time. Your past self will hold the door open for you.</p>" };
+    if (left) return { key: stuck ? "held" + refused.n : "hold", pos: plate, wait: true, shake: stuck, html: stuck ? `You can't leave yet.<p>${press(left)}</p>` : `Wait here for ${turns}.<p>${press()}</p><p>After you go back in time, your past self will wait here for the same number of turns and hold the door open for you.</p>` };
+    return { key: "back", pos: portal, html: "That's long enough.<p>Now go into the portal. Your past self will hold the door open for you.</p>" };
   }
   const past = held(d.forecast.frames, 0), inTime = past.some((t) => t >= now + steps(me));
   if (Math.floor(me / L.w) > Math.floor(door / L.w)) return null;
-  if (inTime) return { key: "go", pos: door, html: "Your past self is about to hold the door open.<p>Get through while it stands on the plate.</p>" };
-  if (!past.length) return { key: "never", pos: plate, html: `Your past self never stands on the plate.<p>${undo} and stand there first.</p>` };
-  return { key: "late", pos: door, html: `Too late: the door will shut before you get there.<p>${undo} and go sooner.</p>` };
+  if (inTime) return { key: "go", pos: door, html: "Your past self is going to hold the door open.<p>Go through while it's standing on the plate.</p>" };
+  if (!past.length) return { key: "never", pos: plate, html: `Your past self never stood on the plate.<p>${undo} and stand on it first.</p>` };
+  return { key: "late", pos: door, html: `Too late! The door will close before you get there.<p>${undo} and get there faster.</p>` };
 }
 // The first time you really knock a past self off course (not just stand where it's going to be), what that means: people
 // keep bumping into themselves without knowing it matters. A fact, not a warning, since it can still turn out fine
@@ -973,17 +998,27 @@ function whatsWhere() {
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.guide ? (i % L.w > L.tiles.indexOf("door") % L.w ? .3 : 14) : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = atRest(el), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
   return out;
+}
+// Which timeline is playing (Mike): on every paradox's replay, and after the first portal level and the one about paradoxes
+function timelineTold() {
+  if (S.editing || S.screen || !S.playable || wordUp() || !S.replay && S.viewTurn == null) return null;
+  if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `This is a replay of the <b class="bad">inconsistent timeline</b>.` : `<b class="bad">Inconsistent timeline</b>`;
+  if (S.mode !== "solved" || S.quiet && !TEACH || !builtIn()) return null;
+  const rest = { "closing-time": "You're watching it loop.", "right-of-way": "You stayed out of your past self's way." }[S.levelId];
+  return rest ? `This is a <b class="good">consistent timeline</b>. ${rest}` : null;
 }
 function saySigns() {
   S.guide = onePlate();
   document.body.classList.toggle("teach-wait", !!S.guide?.wait && !S.screen);
   document.body.classList.toggle("teach-move", S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && !beat(S.levelId) && !S.game.tapes.flat().length);
-  const w = words(), r = board.getBoundingClientRect(), s = geo.s;
+  const w = words(), r = board.getBoundingClientRect(), s = geo.s, told = timelineTold();
+  const at = [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join();
+  const strip = caption(told, { key: at, s, room: roomRect, avoid: whatsWhere });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(), s, avoid: whatsWhere, room: roomRect });
+  sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(), [strip, 60]] : whatsWhere()), room: roomRect });
 }
 
 // ---------- drawing ----------
@@ -1795,17 +1830,17 @@ tl.addEventListener("lostpointercapture", () => { grip = null; });
 const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
   ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
-  ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
-  ["portalT", "Powered portal: you can only go in while its color is on. Coming back out takes no power"], ["portalB", "Powered portal, blue"], ["portalC", "Powered portal, green"],
-  ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
-  ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
-  ["doorC", "Battery door: open while a battery cell has charge"],
-  ["belt", "Conveyor: carries whoever or whatever crate is on it one tile each turn, before anyone steps. Click it again to turn it; after a full turn it becomes a teal-powered belt, then a blue one, which only run while their color is on"],
-  ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
+  ["portal", "Portal: takes you back to t=0 on the same tile. Each portal works once"],
+  ["portalT", "Powered portal: you can only go in while its color has power. You don't need power to come out"], ["portalB", "Powered portal, blue"], ["portalC", "Powered portal, green"],
+  ["battery", "Battery: walk over it to pick it up. The number is how many turns it lasts. Scroll over it to change the number (above 20, it never runs out)"], ["crate", "Crate: walk into it to push it. It can hold down a plate"],
+  ["cell", "Wall battery: keeps battery doors open until it runs out. The number is how many turns it lasts. Scroll over it to change the number"],
+  ["doorC", "Battery door: stays open until the wall battery runs out"],
+  ["belt", "Conveyor belt: moves robots and crates one tile per turn, before anyone walks. Click it again to rotate it. After a full turn it becomes a teal powered belt, then a blue one. Powered belts only run while their color has power"],
+  ["plate", "Plate: opens doors of its color while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
-  ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
-  ["crumble", "Crumbling floor: holds one robot or crate, once. Whoever comes next falls in"],
-  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it melts"],
+  ["socket", "Socket: walk over it with a battery to put it in. Doors of its color stay open until the battery runs out. Walk over it empty-handed to take the battery back"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
+  ["crumble", "Crumbling floor: collapses after one robot or crate has been on it. The next one falls in"],
+  ["locker", "Locker: has a battery in it that you haven't put there yet. After you take it, you have to go back in time and put one in"],
 ];
 // what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain
 const baseOf = (id) => id.replace(/[BCT]$/, "");
@@ -2175,7 +2210,7 @@ function shrink(T, w, h, cols) {
   const plain = (k) => /^[#.]+$/.test(line(k));
   let k = plain(last) ? last : -1;
   for (let j = last; k < 0 && j > 1; j--) if (plain(j) && plain(j - 1) && line(j) === line(j - 1)) k = j;
-  if (k < 0) { note(`There's no spare ${cols ? "column" : "row"} to take out. Move or delete something first.`); return false; }
+  if (k < 0) { note(`There's no empty ${cols ? "column" : "row"} to remove. Move or delete something first.`); return false; }
   if (cols) T.grid.forEach((r) => r.splice(k, 1)); else T.grid.splice(k, 1);
   return true;
 }
@@ -2299,7 +2334,7 @@ const root = document.documentElement;
 const lookLabel = () => {
   const bright = root.dataset.look === "bright";
   $("look").innerHTML = `<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true">${bright ? `<path d="M16.5 12.4A7 7 0 0 1 7.6 3.5a7 7 0 1 0 8.9 8.9z" fill="currentColor"/>` : `<circle cx="10" cy="10" r="3.6" fill="currentColor"/><g stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M10 1.8v2M10 16.2v2M1.8 10h2M16.2 10h2M4.2 4.2l1.4 1.4M14.4 14.4l1.4 1.4M4.2 15.8l1.4-1.4M14.4 5.6l1.4-1.4"/></g>`}</svg>`;
-  $("look").dataset.tooltip = bright ? "Lights off" : "Lights on"; $("look").setAttribute("aria-label", $("look").dataset.tooltip);
+  $("look").dataset.tooltip = bright ? "Switch to dark mode" : "Switch to light mode"; $("look").setAttribute("aria-label", $("look").dataset.tooltip);
   document.querySelector("meta[name=theme-color]").content = C.bg;
 };
 $("look").onclick = () => {
@@ -2334,7 +2369,7 @@ function movesForChat() {
   // a press that ended in a paradox or under a door isn't part of the game you'd go back to, but you did press it
   const ended = S.mode === "paradox" || S.mode === "fail", tapes = S.game.tapes.map((t, k) => (ended && k === S.game.live ? [...t, S.tried] : t)).map((t) => t.map((a) => LETTER[a]).join(""));
   while (tapes.length > 1 && !tapes.at(-1) && S.game.solved) tapes.pop();
-  const n = tapes.join("").length, now = S.game.solved ? `solved with ${aLoop(loopTurns(S.game.solved.sim))}` : S.mode === "paradox" ? "ended in a paradox" : S.mode === "fail" ? `${S.settle.word.toLowerCase()}: ${S.settle.why}` : `still playing, at t=${liveTurn()}`;
+  const n = tapes.join("").length, now = S.game.solved ? `solved ${loops(S.L) ? "with" : "in"} ${aLoop(loopTurns(S.game.solved.sim))}` : S.mode === "paradox" ? "ended in a paradox" : S.mode === "fail" ? `${S.settle.word.toLowerCase()}: ${S.settle.why}` : `still playing, at t=${liveTurn()}`;
   const name = builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId}${isEdited() ? ", edited" : ""})` : S.name;
   return { n, text: `Time Combinator: ${name}\n\`\`\`\n${packed.text}\n\`\`\`\nMy moves (${n}, W is a wait, a new line after each portal), ${now}:\n\`\`\`\n${tapes.map((t, i) => `${i + 1}: ${t}`).join("\n")}\n\`\`\`${packed.z ? `\n${location.origin}${BASE}#z=${packed.z}&moves=${tapes.join("-")}` : ""}` };
 }
@@ -2368,7 +2403,7 @@ if (fromHash) {
   const moves = location.hash.match(/moves=([UDLRW-]+)/)?.[1], known = moves && LEVELS.find((l) => levelToText(parseLevel(l.map)) === fromHash);
   const mine = !moves && fromHash === localStorage.getItem("tc:custom"), playing = history.state?.text != null && !history.state.edit;
   const edit = go === "editor" || (mine && !playing);
-  openText({ text: fromHash, name: mine ? MINE : known?.name ?? "Their level", par: Number(location.hash.match(/turns=(\d+)/)?.[1]) || null, edit });
+  openText({ text: fromHash, name: mine ? MINE : known?.name ?? "Shared level", par: Number(location.hash.match(/turns=(\d+)/)?.[1]) || null, edit });
   if (!edit) { hashSeq++; history.replaceState(history.state, "", link); } // the link stays as it came
   if (moves && !edit) playMoves(moves);
 }

@@ -30,7 +30,7 @@ export const GROUPS = [
     { id: "portal-battery", name: "Through a portal with a battery", map: "########\n#S.b.P.#\n########\n@ ∞", moves: "RRRR-RWWWW" },
     { id: "goo", name: "A used portal melts into goo", note: "It melts once your past self has gone in", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
     { id: "goo-walk", name: "Walking over the goo", note: "It's flat, so it never blocks you", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
-    { id: "goo-blocker", name: "Using your past self's portal", note: "You get there first, so there's nothing left for it to go into", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox: you used up your past self's portal" },
+    { id: "goo-blocker", name: "Using your past self's portal", note: "You get there first, so there's nothing left for it to go into", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox: you already used your past self's portal" },
     { id: "shift", name: "The timeline shifts", note: "You take the battery your past self was going to carry, and it still holds together", map: "##############\n#S.......b.P##\n#########.#sP#\n#########...##\n##############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDRRUR-WWW", every: 260 },
   ] },
   { name: "Powered portal", scenes: [
@@ -86,7 +86,7 @@ export const GROUPS = [
     { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
     { id: "locker-owed", name: "Taken before you've put it back", note: "With a portal still to go you can put it back later, so the portal it came from opens on the table again", map: "##########\n#S...J.P.#\n####....P#\n##########", moves: "RRRRRR-RWWWWWWW" },
     { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
-    { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: you find no battery there" },
+    { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: nobody put a battery in the locker" },
   ] },
   { name: "Undo and redo", scenes: [
     { id: "undo", name: "Undoing and redoing steps", note: "The clock and the color go back with you", map: "#####\n#S..#\n#...#\n#####", moves: "RRDL.ZZZZ.YYYY" },
@@ -102,12 +102,12 @@ export const GROUPS = [
     { id: "exit-loop", name: "Solved with a past self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [
-    { id: "paradox-miss", name: "Past self misses the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LLLDRRUR", ends: "Paradox: your past self misses the portal" },
-    { id: "paradox-off", name: "Past self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: your past self finds the portal off" },
-    { id: "paradox-door", name: "A door closes on your past self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: a door closes on your past self" },
-    { id: "paradox-portal", name: "A portal closes on your past self", map: "############\n#S....T.AG##\n############\n@ ∞", moves: "RRRRR-RWWWRR", ends: "Paradox: a portal closes on your past self" },
-    { id: "paradox-empty", name: "Past self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your past self comes back empty-handed" },
-    { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: next time, you don't reach the exit" },
+    { id: "paradox-miss", name: "Past self never makes it to the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LLLDRRUR", ends: "Paradox: you got in your past self's way" },
+    { id: "paradox-off", name: "Past self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: the portal is off when your past self gets there" },
+    { id: "paradox-door", name: "A door closes on your past self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: your past self gets crushed by a door" },
+    { id: "paradox-portal", name: "A portal closes on your past self", map: "############\n#S....T.AG##\n############\n@ ∞", moves: "RRRRR-RWWWRR", ends: "Paradox: your past self gets crushed by a portal" },
+    { id: "paradox-empty", name: "Past self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your past self goes into the portal empty-handed" },
+    { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: there's no battery for you" },
   ] },
 ];
 export const SCENES = GROUPS.flatMap((g) => g.scenes.map((s) => ({ ...s, group: g.name })));

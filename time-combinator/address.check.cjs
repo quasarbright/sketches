@@ -50,8 +50,8 @@ const { chromium } = require("playwright");
   // somebody else's
   const q = await fresh(); await q.addInitScript(() => location.protocol !== "about:" && (localStorage.getItem("tc:custom") ?? localStorage.setItem("tc:custom", "#####\n#S.G#\n#####")));
   const shared = url + "#" + link.split("#")[1] + "&turns=7", own = () => q.evaluate(() => localStorage.getItem("tc:custom"));
-  await q.goto(shared); await ready(q); await is(q, "a shared level", "#z&turns=7 play custom"); say("with its loop to beat, by its own name", await q.evaluate(() => __tc.S.par === 7 && __tc.S.name === "Their level")); say("yours is untouched", (await own()).length === 17);
-  await q.click("#edit-level"); await is(q, "looking at it in the editor", "editor#z&turns=7 edit custom"); await q.reload(); await ready(q); say("still untouched after a refresh", (await own()).length === 17 && await q.evaluate(() => __tc.S.editing && __tc.S.name === "Their level"));
+  await q.goto(shared); await ready(q); await is(q, "a shared level", "#z&turns=7 play custom"); say("with its loop to beat, by its own name", await q.evaluate(() => __tc.S.par === 7 && __tc.S.name === "Shared level")); say("yours is untouched", (await own()).length === 17);
+  await q.click("#edit-level"); await is(q, "looking at it in the editor", "editor#z&turns=7 edit custom"); await q.reload(); await ready(q); say("still untouched after a refresh", (await own()).length === 17 && await q.evaluate(() => __tc.S.editing && __tc.S.name === "Shared level"));
   await move(q, "back"); await is(q, "and back", "#z&turns=7 play custom"); say("it's theirs again", await q.evaluate((m) => __tc.levelForChat().includes(m), mine));
   await q.goto("about:blank"); await q.goto(link); await ready(q); say("a link to somebody's editor leaves yours alone", (await own()).length === 17);
   await open(q, "borrow?dev"); await is(q, "?dev stays", "borrow?dev play borrow"); await q.keyboard.press("ArrowRight"); await q.click("#copy-moves"); await q.waitForTimeout(200);

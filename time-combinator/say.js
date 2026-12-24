@@ -4,8 +4,8 @@
 // covers the least: beside the room if there's space, else over floor nobody walks on.
 // Neither can be clicked through to, nor stops anything, except a sign with `go`, which waits for you.
 const layer = document.body.appendChild(Object.assign(document.createElement("div"), { id: "say" }));
-layer.innerHTML = `<svg aria-hidden="true"></svg><div class="tc-tags" aria-hidden="true"></div><div class="tc-says" role="status" hidden></div><div class="tc-tags tc-names" aria-hidden="true"></div>`;
-const [lines, tags, box, names] = layer.children;
+layer.innerHTML = `<svg aria-hidden="true"></svg><div class="tc-tags" aria-hidden="true"></div><div class="tc-says" role="status" hidden></div><div class="tc-tags tc-names" aria-hidden="true"></div><div class="tc-says tc-tale" role="status" hidden></div>`;
+const [lines, tags, box, names, tale] = layer.children;
 // the letters go in with the board, so the buttons stay in front of them
 const word = document.getElementById("stage").appendChild(Object.assign(document.createElement("div"), { className: "tc-word", hidden: true })); word.setAttribute("aria-hidden", "true");
 let goOn = null; layer.addEventListener("click", () => goOn?.()); // the whole tap is over by then, so none of it lands on a button underneath
@@ -83,6 +83,17 @@ export function sign(say, where) {
   Object.assign(box.style, { maxWidth: Math.min(best.em * size, innerWidth - 16) + "px", left: r.left + "px", top: r.top + "px" });
   spot = { r, s, lit: say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * (t.r ?? .72)}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "" };
   drawLine(say); peep(where);
+}
+// which timeline is playing: one line under the room, or over it where there's no space below. Returns where it is
+let strip = null;
+export function caption(html, where) {
+  const key = html && html + "|" + where.key; if (key === (strip?.key ?? null)) return strip?.r ?? null;
+  tale.hidden = !html; strip = null; if (!html) return null;
+  tale.innerHTML = html; tale.style.fontSize = Math.max(document.body.classList.contains("touch") ? 14.5 : 17, Math.min(where.s * .24, 40)) + "px"; tale.style.left = tale.style.top = "0";
+  const room = where.room(), avoid = where.avoid(), w = tale.offsetWidth, h = tale.offsetHeight, left = Math.max(8, Math.min(innerWidth - 8 - w, room.left + room.width / 2 - w / 2));
+  const spots = [room.bottom + 8, room.top - h - 8, room.bottom - h * .5].map((top) => at(left, Math.max(4, Math.min(innerHeight - h - 4, top)), w, h)), cost = (r) => avoid.reduce((n, [q, bad]) => n + over(r, q) * bad, 0);
+  const r = spots.reduce((a, b) => (cost(b) < cost(a) - 1 ? b : a)); tale.style.left = r.left + "px"; tale.style.top = r.top + "px";
+  strip = { key, r }; return r;
 }
 // names that go along with the robots, past selves' above them and yours below
 function callThem(list, s) {

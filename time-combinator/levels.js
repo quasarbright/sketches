@@ -47,6 +47,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "right-of-way",
+    chapter: "Echoes",
+    name: "Right of Way",
+    map: `
+##############
+#####....#####
+#S.b.......sP#
+##D###########
+##G###########
+@ 7`,
+    // what a paradox is (Mike): you and your past self come at each other down one hall, and going straight for the door walks
+    // you into it, so it never gets to the portal. Go round it where the hall is wide. The battery is by the portal and the
+    // door is at the other end, too far for whoever plugs it in
+    solution: [
+      [...rep("right", 11)],
+      [...rep("left", 4), "up", ...rep("left", 3), "down", ...rep("left", 3), "down", "down"],
+    ],
+  },
+  {
     id: "paperweight",
     chapter: "Echoes",
     name: "Paperweight",

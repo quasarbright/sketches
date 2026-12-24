@@ -36,7 +36,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
   await q.waitForTimeout(600); await q.keyboard.down(" "); for (let i = 0; i < 30; i++) { await q.waitForTimeout(33); await q.keyboard.down(" "); } await q.keyboard.up(" ");
   const on = await st(); ok("a new press goes on, once, and holding it doesn't wait there", [on.id !== "paperweight", on.mode, on.n], [true, "play", 0]);
   await solve("paperweight"); const fast = await q.evaluate(() => document.getElementById("hint").textContent); console.log("    ", slow, "|", fast);
-  ok("a shorter solve is your best yet", /your best yet/.test(fast));
+  ok("a shorter solve is your best yet", /your new best/.test(fast));
   await solve("paperweight", 2); ok("a longer one says your best", /your best is/.test(await q.evaluate(() => document.getElementById("hint").textContent)));
   const best = await q.evaluate(() => __tc.bestOf().n); ok("which is the shorter one", fast.includes(`${best} turns`));
   await q.reload(); await q.waitForFunction(() => window.__tc); await q.evaluate(() => __tc.showScreen("levels")); await q.waitForTimeout(300);
