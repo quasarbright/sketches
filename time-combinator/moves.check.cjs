@@ -5,7 +5,7 @@ const { chromium } = require("playwright"), { execFileSync } = require("child_pr
   const url = process.argv[2] || "http://localhost:8765/time-combinator/", b = await chromium.launch(), ctx = await b.newContext({ viewport: { width: 1100, height: 760 }, permissions: ["clipboard-read", "clipboard-write"] }), p = await ctx.newPage();
   let bad = 0; const say = (what, ok, more = "") => { if (!ok) bad++; console.log(ok ? "ok  " : "BAD ", what, ok ? "" : more); };
   p.on("pageerror", (e) => { bad++; console.log(e.stack); });
-  await p.goto(url + (url.includes("?") ? "&" : "?") + "copy"); await p.waitForFunction(() => window.__tc); await p.waitForTimeout(400);
+  await p.goto(url + (url.includes("?") ? "&" : "?") + "dev"); await p.waitForFunction(() => window.__tc); await p.waitForTimeout(400);
   const copy = async (how) => { await p.evaluate(() => navigator.clipboard.writeText("nothing")); how ? await p.keyboard.press(how) : await p.click("#copy-moves"); await p.waitForTimeout(80); return p.evaluate(() => navigator.clipboard.readText()); };
   const state = (q) => q.evaluate(() => { const S = __tc.S; return { mode: S.mode, tapes: S.game.tapes, live: S.game.live, map: S.L.tiles.join() }; });
   const again = async (what, text) => {

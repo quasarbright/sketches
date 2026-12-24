@@ -297,7 +297,7 @@ async function unpackLevel(code) {
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
 }
-const COPY = DEV || /[?&]copy/.test(location.search); // until Pam has seen the button
+const COPY = DEV; // the copy button, a dev tool: goes when dev.js does
 const packed = { text: null, z: null }; // ready before it's asked for: a phone only lets you copy in the tap itself
 function packNow() {
   const text = levelToText(S.L); if (packed.text === text) return;
