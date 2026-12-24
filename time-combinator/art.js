@@ -73,13 +73,15 @@ function paintRoom(c, L, b) {
   const top = BRICK + CAP;
   around(CAP + .02, top, CAP + .14, CAP + .34, M.drop); around(CAP + .03, top + .03, CAP + .03, CAP + .25, M.capEdge); around(CAP, top, CAP, CAP + .22, M.capSide); around(CAP + .03, top + .03, CAP + .03, CAP + .03, M.capEdge); around(CAP, top, CAP, CAP, M.cap);
   c.fillStyle = M.cap; for (const [x, y] of fill) c.fillRect(x - .01, y - .01, 1.02, 1.02);
-  // brick, wherever there's floor below
+  // brick, wherever there's floor below: each stretch in one go, so no hairline shows between its tiles
+  const bricked = (x, y) => !isOpen(x, y) && isOpen(x, y + 1);
   eachTile(L, { x0: 0, y0: 0, x1: L.w, y1: L.h }, (x, y) => {
-    if (isOpen(x, y) || !isOpen(x, y + 1)) return;
-    const y0 = y + 1 - BRICK, h = (BRICK - .08) / 4; c.fillStyle = M.mortar; c.fillRect(x - .002, y0, 1.004, BRICK);
-    c.save(); c.beginPath(); c.rect(x, y0, 1, BRICK); c.clip();
-    for (let k = 0; k < 4; k++) for (let i = -1; i < 3; i++) { const X = x + i * .5 + (k % 2 ? .25 : 0), v = rnd(Math.round(X * 4), y, k); c.fillStyle = M.bricks[v < .3 ? 0 : v < .6 ? 1 : 2]; c.fillRect(X + .012, y0 + k * h + .012, .476, h - .024); }
-    c.restore(); c.fillStyle = M.foot; c.fillRect(x - .002, y + .92, 1.004, .08); c.fillStyle = M.brickShade; c.fillRect(x - .002, y0, 1.004, .05);
+    if (!bricked(x, y) || bricked(x - 1, y)) return;
+    let n = 1; while (bricked(x + n, y)) n++;
+    const y0 = y + 1 - BRICK, h = (BRICK - .08) / 4; c.fillStyle = M.mortar; c.fillRect(x - .002, y0, n + .004, BRICK);
+    c.save(); c.beginPath(); c.rect(x, y0, n, BRICK); c.clip();
+    for (let k = 0; k < 4; k++) for (let i = -1; i < n * 2 + 1; i++) { const X = x + i * .5 + (k % 2 ? .25 : 0), v = rnd(Math.round(X * 4), y, k); c.fillStyle = M.bricks[v < .3 ? 0 : v < .6 ? 1 : 2]; c.fillRect(X + .012, y0 + k * h + .012, .476, h - .024); }
+    c.restore(); c.fillStyle = M.foot; c.fillRect(x - .002, y + .92, n + .004, .08); c.fillStyle = M.brickShade; c.fillRect(x - .002, y0, n + .004, .05);
   });
   for (const [x, y] of open) { c.fillStyle = (x + y) % 2 ? M.floor : M.floorAlt; c.fillRect(x, y, 1.003, 1.003); c.fillStyle = M.seam; c.fillRect(x, y + .985, 1, .015); c.fillRect(x + .985, y, .015, 1); }
   for (const [x, y] of open) { c.fillStyle = M.wallShade; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
@@ -233,16 +235,16 @@ function piece(c, type, o) {
   if (type === "belt" && o.col >= 0) {
     // a powered belt: dim and still while it's off, bright with a small bloom while it runs
     const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : ((o.roll ?? 0) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
-    const rails = (w, f) => { c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.5, s * .405 - w / 2, 1.003, w); };
-    faded(c, .22 * k, () => rails(.2, S.on)); rails(.09, mix(S.railOff, S.main, k)); c.fillStyle = K.belt.bed; c.fillRect(-.5, -.36, 1.003, .72);
-    c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip();
+    const rails = (w, f) => { c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.506, s * .405 - w / 2, 1.012, w); };
+    faded(c, .22 * k, () => rails(.2, S.on)); rails(.09, mix(S.railOff, S.main, k)); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
+    c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip();
     for (let i = -2; i < 3; i++) { const x = i * .333 + at, pts = [[x - .07, -.2], [x + .07, 0], [x - .07, .2]]; for (const [w, a] of [[.24, .16], [.15, .3]]) faded(c, a * k, () => line(c, pts, w, S.on)); line(c, pts, .075, mix(S.arrow, S.on, k)); }
     return;
   }
   if (type === "belt") {
     const at = o.icon ? 0 : (t * 1.2 % 1) * .333;
-    c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = K.belt.edge; c.fillRect(-.5, -.45, 1.003, .9); c.fillStyle = K.belt.bed; c.fillRect(-.5, -.36, 1.003, .72);
-    c.beginPath(); c.rect(-.5, -.36, 1.003, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + at; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, K.belt.arrow); } return;
+    c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = K.belt.edge; for (const y of [-.45, .35]) c.fillRect(-.506, y, 1.012, .1); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
+    c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + at; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, K.belt.arrow); } return;
   }
   if (type === "battery") { const y = .5 + Math.sin(t * 2.2) * .02; O(c, .5, .78, .32, .06, K.shadow); battery(c, .485, y, .7, o.power, o.max || o.power); return; }
   if (type === "key") { O(c, .5, .86, .2, .05, K.shadow); key(c, .5, .47, 1); return; }
