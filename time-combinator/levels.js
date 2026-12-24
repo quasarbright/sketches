@@ -530,7 +530,7 @@ export const LEVELS = [
   {
     id: "step-aside",
     chapter: "Live Wires",
-    name: "Step Aside",
+    name: "Patience",
     map: `
 #######
 ##.####
