@@ -19,23 +19,28 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     const CLEAR = [[], [], 0, true];
     await open("head-start"); await q.waitForTimeout(200); await is("the first level says the goal", await say(), "Get to the exit"); await is("clear of everything", await clear(), CLEAR);
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await play(["up", "up"]);
-    await q.waitForTimeout(750); await is("the first trip back explains itself", /^You went back to t=0\./.test(await say())); await is("clear of everything", await clear(), CLEAR);
+    await q.waitForTimeout(750); await is("the first trip back explains itself", /^You went back to the beginning of time \(t=0\)\./.test(await say())); await is("clear of everything", await clear(), CLEAR);
     await is("and nothing you hammered got through", await n(), 10);
     await q.keyboard.press("ArrowUp"); await is("moving does nothing meanwhile", await n(), 10); await q.waitForTimeout(600);
     if (touch) await q.touchscreen.tap(width / 2, height - 60); else await q.keyboard.press(" "); await q.waitForTimeout(120);
     await is("going on isn't a wait too", [await say(), await n()], ["", 10]); await play(["up"]); await is("then you move", await n(), 11);
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await q.waitForTimeout(800); await is("it never stops you again", [await say(), await q.evaluate(() => !!__tc.S.freeze)], ["", false]);
-    await open("one-plate"); await q.waitForTimeout(150); await is("One Plate says you can wait", /wait/.test(await say())); await is("clear of everything", await clear(), CLEAR);
-    await play(["right", "right", "wait", "wait"]); await is("still, after two waits", /wait/.test(await say())); await play(["wait"]); await q.waitForTimeout(60); await is("not after three", await say(), "");
-    await open("threshold"); const R = (a, n) => Array(n).fill(a);
+    // One Plate, a step at a time, and what it says when you go wrong
+    const R = (a, n) => Array(n).fill(a), PLATE = R("right", 2), BACK = ["down", "down", "left", "left"], step = async (what, tape, want) => { await open("one-plate"); await play(tape); await q.waitForTimeout(tape.length > 5 ? 700 : 250); await is("One Plate, " + what, want.test(await say()), true); await is("clear of everything", await clear(), CLEAR); };
+    await step("at first", [], /^The door is only open while someone/); await step("on the plate", PLATE, /waits? one turn/); await step("having waited", [...PLATE, "wait"], /stand here again/);
+    await step("off it too soon", [...PLATE, "wait", "down"], /^That's too short/); await step("long enough", [...PLATE, ...R("wait", 3)], /^That's long enough/); await step("on the way back", [...PLATE, ...R("wait", 3), "down", "down"], /^That's long enough/);
+    await step("back in time", [...PLATE, ...R("wait", 3), ...BACK], /about to hold the door open/); await step("back too soon", [...PLATE, ...BACK], /leaves the plate too soon/); await step("back without it", ["down", "down"], /never stands on the plate/); await step("too late", [...PLATE, ...R("wait", 3), ...BACK, ...R("wait", 3)], /^Too late/);
+    await open("threshold");
     await play(["right", "down", ...R("wait", 4), "up", ...R("left", 6), "down"]); await q.waitForTimeout(600); await play(["up", ...R("right", 5)]); await is("walking up to yourself says nothing", await say(), "");
     await play(["right"]); await q.waitForTimeout(150); await is("getting in its way does", await say(), "You got in your past self's way.It still has to reach its portal."); await is("clear of everything", await clear(), CLEAR);
     await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes that away", await say(), ""); await play(["right"]); await q.waitForTimeout(150); await is("it's said once", await say(), "");
     await open("one-plate"); await play(PARADOX); await q.waitForTimeout(500); await is("big letters", await q.evaluate(() => { const w = document.querySelector(".tc-word"); return !w.hidden && w.textContent; }), "Paradox");
     await q.waitForTimeout(1700); await is("then why", await say(), "Paradox: your past self misses the portalYou're only here because you went in, so your past self has to go in too."); await is("clear of everything", await clear(), CLEAR);
-    await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes it away", await say(), "");
+    await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes it away", /Paradox/.test(await say()), false);
     await play(["down"]); await q.waitForTimeout(100); await q.keyboard.press("z"); await q.waitForTimeout(60); await is("and the letters at once", await q.evaluate(() => document.querySelector(".tc-word").hidden));
     await play(["down"]); await q.waitForTimeout(2300); await is("the next one is short", await say(), "Paradox: your past self misses the portal");
+    // what it says about the time you have is true, whatever you do
+    await is("One Plate never lies", await q.evaluate(() => { const l = __tc.LEVELS.find((l) => l.id === "one-plate"), wrong = [], says = () => document.querySelector(".tc-says").textContent; for (let n = 0; n < 7; n++) for (let late = 0; late < 5; late++) { __tc.playLevel(l); for (const a of ["right", "right", ...Array(n).fill("wait"), "down", "down", "left", "left", ...Array(late).fill("wait")]) __tc.act(a); const g = __tc.onePlate(true)?.key; for (const a of ["right", "right", "right", "down", "down"]) __tc.act(a); if ((g === "go") !== (__tc.S.mode === "solved")) wrong.push([n, late, g, __tc.S.mode]); } return wrong; }), []);
     await cx.close();
   }));
   await b.close(); console.log(bad ? `${bad} failed` : "OK"); process.exit(bad ? 1 : 0);

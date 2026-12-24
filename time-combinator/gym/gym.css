@@ -5,7 +5,7 @@ body.open { overflow: hidden; }
 #wall { max-width: 1500px; margin: 0 auto; padding: 16px 20px 60px; box-sizing: border-box; }
 .top { display: flex; align-items: center; gap: 12px; }
 .top h1 { margin: 0 auto 0 4px; font: 700 1.5rem/1 var(--font-ui); }
-body :is(a.btn, button.btn) { height: 42px; box-sizing: border-box; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 600 1rem var(--font-ui); white-space: nowrap; flex: none; cursor: pointer; text-decoration: none; }
+body :is(a.btn, button.btn) { height: 42px; box-sizing: border-box; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: 700 1rem var(--font-ui); white-space: nowrap; flex: none; cursor: pointer; text-decoration: none; }
 a.btn { --lift: 3px; background: var(--cap); color: var(--text); border: 1px solid var(--cap-line); border-radius: 8px; box-shadow: 0 var(--lift) 0 var(--side); margin-bottom: var(--lift); }
 a.btn:hover { background: var(--cap-hi); color: var(--text); }
 body button.btn.square { width: 42px; padding: 0; }

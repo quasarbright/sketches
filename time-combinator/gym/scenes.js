@@ -9,6 +9,7 @@
 //          + after undoing back out of one
 //   ends   how it ends, if it does: "solved", or the red words, "Crushed: ..." or "Paradox: ..."
 //   every  ms between two presses (320); hold: ms it stays on the last one (1700)
+//   skip   how many of the moves are already made when it starts
 //   next   for something that isn't in the live game yet: the folder in next/ with that version of it (snapshot.sh makes it).
 //          Once it's live, take `next` off, and the folder away with its last scene
 // Then run  node time-combinator/gym.check.cjs <url> --write  which plays them all and lists their sounds in sounds.js. It fails when a device, a sound or something that can happen to a
@@ -17,7 +18,7 @@ export const GROUPS = [
   { name: "Robot", scenes: [
     { id: "walk", name: "Walking", note: "The wheel, the face turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
     { id: "rainbow", name: "Ninety-nine turns", note: "The color goes almost once round the rainbow. One more turn and you explode", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17).slice(0, 99), every: 110 },
-    { id: "explode", name: "Turning 100", note: "You blow up on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", every: 60, ends: "Exploded: you turned 100", hold: 2600 },
+    { id: "explode", name: "Turning 100", note: "You blow up on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", skip: 90, ends: "Exploded: you turned 100", hold: 2600 },
     { id: "wait", name: "Waiting", note: "The eyes turn into Zs, and so do its turns on the timeline", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
     { id: "bump", name: "Bumping into a wall", map: "#####\n#S..#\n#####", moves: "LLWU" },
     { id: "clash", name: "Two going for the same square", note: "They meet in the middle and both bounce back", map: "########\n#.P.S..#\n########", moves: "LL-RWW" },

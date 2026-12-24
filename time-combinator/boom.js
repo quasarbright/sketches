@@ -4,7 +4,7 @@
 //   hue     the robot's color
 //   seed    which way the pieces fly
 //   free(dx, dy)  whether the square that many away is open floor. A piece doesn't end up in a wall: it drops short of it
-import { K } from "./look.js?v=1798086787";
+import { K } from "./look.js?v=1798088437";
 const TAU = Math.PI * 2, rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const clamp = (v) => Math.max(0, Math.min(1, v)), out = (q) => 1 - (1 - q) ** 3;
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -27,7 +27,8 @@ function pieces(c, o, flying, shade) {
   list.forEach((p, n) => {
     const T = flight(n), q = clamp(o.ms / T); if ((q < 1) !== flying) return;
     const a = (n * .382 + rnd(o.seed + .5) + .06 * rnd(o.seed + n)) * TAU; const near = .42 - p.w; let dx = Math.cos(a) * p.far, dy = Math.sin(a) * p.far;
-    if (!o.free(Math.round(dx), 0)) dx = Math.sign(dx) * near; if (!o.free(0, Math.round(dy))) dy = dy > 0 ? .1 : -.3; if (!o.free(Math.round(dx), Math.round(dy))) dx = Math.sign(dx) * near;
+    const to = (v) => Math.round(v + Math.sign(v) * p.w); // the square its far edge is in
+    if (!o.free(to(dx), 0)) dx = Math.sign(dx) * near; if (!o.free(0, to(dy))) dy = dy > 0 ? .1 : -.3; if (!o.free(to(dx), to(dy))) dx = Math.sign(dx) * near;
     // up and down, then one small bounce
     const e = 1 - (1 - q) ** 1.8, hop = q < .72 ? Math.sin(Math.PI * q / .72) * (.55 + .5 * rnd(n + 5)) : Math.sin(Math.PI * (q - .72) / .28) * .1, X = .5 + dx * e, Y = .56 + dy * e;
     if (shade || !flying) O(c, X, Y + .05, p.w * (1 - .35 * Math.min(1, hop)), "rgba(0,0,0,.26)", p.w * .5);
@@ -44,15 +45,17 @@ export function boomFloor(c, o) {
 // over everything: the blast, and the pieces in the air
 export function boomAir(c, o) {
   const ms = o.ms; if (ms >= BOOM_MS) return;
-  const puff = (n, from, len, far, size, color, a) => { const q = (ms - from) / len; if (q <= 0 || q >= 1) return; const t = n * 2.4 + o.seed, d = BIG * far * out(q) * (.7 + .5 * rnd(n)); c.globalAlpha = a * Math.min(1, (1 - q) * 1.6); O(c, .5 + Math.cos(t) * d, .5 + Math.sin(t) * d * .85 - .28 * q * (SMOKE.includes(color) ? 1 : 0), BIG * size * (.55 + .45 * out(q)) * (.8 + .4 * rnd(n + 9)), color); c.globalAlpha = 1; };
-  for (let n = 0; n < 11; n++) puff(n, 110 + n * 14, 1000, .62, .27, SMOKE[n % 2], .62);
-  for (let n = 0; n < 12; n++) puff(n + 20, n * 5, 420, .6, .27, FIRE[0], .95);
-  for (let n = 0; n < 10; n++) puff(n + 40, n * 4, 330, .45, .23, FIRE[1], 1);
-  for (let n = 0; n < 7; n++) puff(n + 60, 0, 240, .26, .2, FIRE[2], 1);
+  // solid puffs that swell and then shrink away: nothing in the game goes see-through (Pam)
+  const puff = (n, from, len, far, size, color) => { const q = (ms - from) / len; if (q <= 0 || q >= 1) return; const t = n * 2.4 + o.seed, d = BIG * far * out(q) * (.7 + .5 * rnd(n)); O(c, .5 + Math.cos(t) * d, .5 + Math.sin(t) * d * .85 - .2 * q * (SMOKE.includes(color) ? 1 : 0), BIG * size * out(Math.min(1, q * 2.2 + .35)) * (1 - q ** 2.2) * (.8 + .4 * rnd(n + 9)), color); };
+  for (let n = 0; n < 11; n++) puff(n, 110 + n * 14, 1000, .62, .27, SMOKE[n % 2]);
+  for (let n = 0; n < 12; n++) puff(n + 20, n * 5, 420, .6, .27, FIRE[0]);
+  for (let n = 0; n < 10; n++) puff(n + 40, n * 4, 330, .45, .23, FIRE[1]);
+  for (let n = 0; n < 7; n++) puff(n + 60, 0, 240, .26, .2, FIRE[2]);
   pieces(c, o, true);
   // sparks, straight out
-  c.lineCap = "round"; for (let n = 0; n < 14; n++) { const q = ms / (260 + 160 * rnd(n)); if (q >= 1) continue; const a = n / 14 * TAU + rnd(n + o.seed) * .4, d = out(q) * (1 + .7 * rnd(n + 3)), b = d - .22 * (1 - q); c.strokeStyle = FIRE[n % 2 ? 1 : 2]; c.lineWidth = .045 * (1 - q); c.beginPath(); c.moveTo(.5 + Math.cos(a) * b, .5 + Math.sin(a) * b); c.lineTo(.5 + Math.cos(a) * d, .5 + Math.sin(a) * d); c.stroke(); }
-  const ring = ms / 380; if (ring < 1) { c.globalAlpha = 1 - ring; c.strokeStyle = "#fff3cf"; c.lineWidth = .13 * (1 - ring); c.beginPath(); c.arc(.5, .5, .25 + 1.35 * out(ring), 0, TAU); c.stroke(); c.globalAlpha = 1; }
+  c.lineCap = "round"; for (let n = 0; n < 14; n++) { const q = ms / (260 + 160 * rnd(n)); if (q >= 1) continue; const a = n / 14 * TAU + rnd(n + o.seed) * .4, d = out(q) * (1 + .4 * rnd(n + 3)), b = d - .22 * (1 - q); c.strokeStyle = FIRE[n % 2 ? 1 : 2]; c.lineWidth = .045 * (1 - q); c.beginPath(); c.moveTo(.5 + Math.cos(a) * b, .5 + Math.sin(a) * b); c.lineTo(.5 + Math.cos(a) * d, .5 + Math.sin(a) * d); c.stroke(); }
+  // it stays within a square and a half, which is as far as the board goes round a corner of the room
+  const ring = ms / 380; if (ring < 1) { c.globalAlpha = 1 - ring; c.strokeStyle = "#fff3cf"; c.lineWidth = .13 * (1 - ring); c.beginPath(); c.arc(.5, .5, .25 + 1.15 * out(ring), 0, TAU); c.stroke(); c.globalAlpha = 1; }
   const hot = 1 - ms / 200; if (hot > 0) { const r = 1.5, g = c.createRadialGradient(.5, .5, 0, .5, .5, r); g.addColorStop(0, `rgba(255,255,255,${hot})`); g.addColorStop(.35, `rgba(255,240,190,${hot * .85})`); g.addColorStop(1, "rgba(255,190,80,0)"); c.fillStyle = g; c.fillRect(.5 - r, .5 - r, r * 2, r * 2); }
 }
 const FIRE = ["#ff6a1a", "#ffb52b", "#fff1b8"], SMOKE = ["#4a4d58", "#2f323c"];

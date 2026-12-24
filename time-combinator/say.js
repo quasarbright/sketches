@@ -34,10 +34,10 @@ const at = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, 
 const away = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 // the cheapest place for something w by h: what it would cover, then how far it is from (x, y). `avoid`: [rectangle, how bad
 // it is to cover a whole square of it]
-function bestSpot(w, h, x, y, s, avoid, pull, room) {
+function bestSpot(w, h, x, y, s, avoid, pull, room, mid) {
   const M = 8, step = Math.max(4, s / 10); let best = { cost: Infinity };
   const spot = (left, top) => {
-    const r = at(left, top, w, h); let cost = away(r, x, y) / s * pull + Math.abs(left + w / 2 - x) / s * .02 + (room ? 4 * (1 - over(r, room) / (w * h)) : 0);
+    const r = at(left, top, w, h); let cost = (mid ? Math.hypot(left + w / 2 - x, top + h / 2 - y) : away(r, x, y)) / s * pull + Math.abs(left + w / 2 - x) / s * .02 + (room ? 9 * (1 - over(r, room) / (w * h)) : 0);
     for (const [q, bad] of avoid) { if (cost >= best.cost) return; const a = over(r, q); if (a > 0) cost += a / (s * s) * bad + (bad >= 14 ? 8 : .1); } // touching a piece at all is bad
     if (cost < best.cost) best = { cost, r };
   };
@@ -45,7 +45,7 @@ function bestSpot(w, h, x, y, s, avoid, pull, room) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), plain (no line to it), inside (better on the floor, close by, than beside the room), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home (x, y is where the sign itself had better be, on the floor), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
   box.classList.toggle("thin", !!say && !say.go && where.robots.some((q) => shown && away(box.getBoundingClientRect(), q.x, q.y) < where.s * .4));
@@ -65,14 +65,14 @@ export function sign(say, where) {
   for (const t of say.tags ?? []) {
     const el = tags.appendChild(Object.assign(document.createElement("b"), { textContent: t.text }));
     const { r } = bestSpot(el.offsetWidth, el.offsetHeight, t.x, t.y, s, avoid, 4);
-    el.style.left = r.left + "px"; el.style.top = r.top + "px"; avoid.push([r, 60]);
+    el.style.left = r.left + "px"; el.style.top = r.top + "px"; avoid.push([at(r.left - s * .45, r.top - s * .45, r.w + s * .9, r.h + s * .9), 60]);
   }
-  avoid.push([at(x - s * .55, y - s * .55, s * 1.1, s * 1.1), 60]);
+  if (!say.home) avoid.push([at(x - s * .55, y - s * .55, s * 1.1, s * 1.1), 60]);
   // as wide as it likes, or narrower where that fits better
   let best = { cost: Infinity };
   for (const em of [30, 19, 14, 10.5]) {
     box.style.maxWidth = Math.min(em * size, innerWidth - 16) + "px"; box.style.left = box.style.top = "0";
-    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, say.inside ? 1.6 : .35, say.inside && where.room()); q.em = em; q.cost += (30 - em) * .012;
+    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, say.home ? 4 : .35, say.home && where.room(), !!say.home); q.em = em; q.cost += (30 - em) * .012;
     if (q.cost < best.cost) best = q;
   }
   const r = best.r; if (!r) return;
@@ -83,7 +83,7 @@ export function sign(say, where) {
 // the line, from the sign's edge to just short of the thing. In a paradox it goes to the red ring, and only while that's there
 let spot = null, lined = null;
 function drawLine(say) {
-  const to = say.tags || say.plain ? null : "point" in say ? say.point : say, key = to && [to.x, to.y].map(Math.round).join(); if (lined?.spot === spot && lined.key === key) return;
+  const to = say.tags ? null : "point" in say ? say.point : say, key = to && [to.x, to.y].map(Math.round).join(); if (lined?.spot === spot && lined.key === key) return;
   lined = { spot, key }; const { r, s, lit } = spot; let art = lit;
   if (to) {
     const { x, y } = to, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pad = 16, x0 = clamp(x, r.left + pad, r.right - pad), y0 = clamp(y, r.top + pad, r.bottom - pad);

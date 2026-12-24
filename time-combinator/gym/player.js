@@ -59,6 +59,8 @@ export class Player {
     for (const k of Object.keys(tc.BEST)) delete tc.BEST[k]; // each time round is the first
     tc.loadLevel("gym", s.map, s.name); tc.S.playable = true; this.w.dispatchEvent(new this.w.Event("resize"));
     this.moves = [...s.moves.replace(/[-+]/g, "")]; this.at = 0; this.next = gym.now() + 500; this.end = Infinity;
+    while (this.at < (s.skip ?? 0)) tc.act(PRESS[this.moves[this.at++]]);
+    tc.S.anim = null;
     this.frame.classList.add("on");
   }
   // once a frame of the game
