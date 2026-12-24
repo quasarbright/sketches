@@ -1,13 +1,13 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798070785";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798070785";
-import { LEVELS } from "./levels.js?v=1798070785";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798070785";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798070785";
-import { cables } from "./cables.js?v=1798070785";
-import { hueOf } from "./turns.js?v=1798070785";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798070785";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798070785";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798070785";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798071056";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798071056";
+import { LEVELS } from "./levels.js?v=1798071056";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798071056";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798071056";
+import { cables } from "./cables.js?v=1798071056";
+import { hueOf } from "./turns.js?v=1798071056";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798071056";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798071056";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798071056";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -945,6 +945,18 @@ function startReplay() {
 }
 
 // how far up each door is, sliding toward open or shut (the same in play and in the replay). A move is timed
+// how far open the aperture on each powered portal is. It takes its time, so you can follow the blades (Mike), whatever
+// the turns do meanwhile. Someone on their way through it makes it hurry
+const IRIS_MS = 850; let irises = { L: null, v: [] };
+function irisAt(i, open, hurry) {
+  if (irises.L !== S.L) irises = { L: S.L, v: [] };
+  const now = performance.now(), want = open ? 1 : 0, d = (irises.v[i] ??= { q: want, at: now });
+  // it waits until the light has come down the cable
+  const wait = want && d.q === 0 && now < S.beat.on + S.beat.fill && !hurry, step = wait ? 0 : Math.min(60, now - d.at) / (hurry ? IRIS_MS / 3 : IRIS_MS); d.at = now;
+  d.q = want ? Math.min(1, d.q + step) : Math.max(0, d.q - step);
+  return d.q * d.q * (3 - 2 * d.q);
+}
+
 // when it starts and always ends within the turn it started in, whatever the next turn does
 let lifts = { L: null, v: [] };
 function doorLift(i, open) {
@@ -1011,7 +1023,7 @@ function render() {
   // on your way in for the first time: you're not in there yet
   // (in the replay they've been in there since t=0, so they just become the one inside)
   const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
-  // a portal's hatch waits for whoever is on their way through it
+  // the aperture opens for whoever is on their way through it
   const passing = (i) => !!S.anim?.moves.some((m) => ((m.into || m.trip) && m.to === i) || (m.out && m.from === i));
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
@@ -1032,7 +1044,7 @@ function render() {
   const crateOn = new Set(g ? g.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" || (t === "portal" && L.color[i] >= 0) ? doorLift(i, f?.open?.[Math.max(0, L.color[i])] || (t === "portal" && passing(i))) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, f?.open?.[L.color[i]] || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1181,7 +1193,7 @@ function render() {
     else {
       const base = baseOf(id), col = colOf(id);
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
-      drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
+      drawTile(ctx, base, x, y, s, { n: 1, open: base === "portal", col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
     ctx.restore();
   }
