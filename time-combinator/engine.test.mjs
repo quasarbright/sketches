@@ -878,7 +878,8 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(move("all-hands-locker", "all-hands").some((p) => p.includes("has to follow Most Hands")));
   assert.deepEqual(problems([...LEVELS, { ...LEVELS[0], id: "new", name: "New" }]), ['New ("new") has no entry in USES']);
   assert.ok(problems(LEVELS.filter((l) => l.id !== "courier-battery")).some((p) => p.includes('"courier-battery" has an entry')));
-  assert.ok(move("blink", "walkway").some((p) => p.startsWith('OPEN lists "blink"')));
+  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Parcel teaches it later']);
+  assert.ok(problems(LEVELS, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = LEVELS.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
 });
