@@ -8,6 +8,7 @@ import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
 import { problems, graph } from "./concepts.mjs";
+import { pageProblems } from "./tools/pages.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -888,4 +889,11 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
+});
+
+test("every level and screen has the page behind its address, and no two share one", () => {
+  assert.deepEqual(pageProblems(), []);
+  const named = (name) => pageProblems({ levels: [...LEVELS, { id: "new", name }] }).join();
+  for (const name of ["Levels", "Editor", "Gym", "borrow", "Sounds", "!"]) assert.match(named(name), /can't be at|no letters/, name);
+  assert.match(named("Brand New Name"), /has no page/);
 });
