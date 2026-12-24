@@ -546,25 +546,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "buzzer",
-    chapter: "Live Wires",
-    name: "Buzzer",
-    map: `
-#########
-#S.p..q.#
-#P......#
-#####T###
-#G..E.###
-#########`,
-    // a portal is a wall to everyone but the one going in, so the only way past this one is through it. Your past self holds the
-    // plate for that, then the other one for the door
-    solution: [
-      "wait wait wait wait wait wait right right down left left".split(" "),
-      "right up right right right right down left down".split(" "),
-      "down wait wait wait wait left left wait wait left left".split(" "),
-    ],
-  },
-  {
     id: "jump-start",
     chapter: "Live Wires",
     name: "Jump Start",
