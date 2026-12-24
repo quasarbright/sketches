@@ -335,9 +335,9 @@ test("colors: a plate only opens doors of its own color", () => {
 #G#G###`);
   // standing on the B plate opens the B door (E) and not the A door (D)
   const s = simulate(L, [["right"]], []);
-  assert.deepEqual(s.frames[1].open, [false, true, false]);
+  assert.deepEqual(s.frames[1].open, [false, true, false, false]);
   const s2 = simulate(L, [["right", "right", "right"]], []);
-  assert.deepEqual(s2.frames[3].open, [true, false, false]);
+  assert.deepEqual(s2.frames[3].open, [true, false, false, false]);
 });
 
 test("colors: locks latch per color", () => {
@@ -347,7 +347,7 @@ test("colors: locks latch per color", () => {
 #D#E##
 #G#G##`);
   const s = simulate(L, [["right", "right"]], []);
-  assert.deepEqual(s.frames[2].open, [true, false, false]);
+  assert.deepEqual(s.frames[2].open, [true, false, false, false]);
   assert.deepEqual(s.frames[2].latched.filter(Boolean).length, 1);
 });
 
@@ -383,7 +383,7 @@ test("crates: pushed one tile, hold plates down, never onto doors, portals, gate
 ######G#`);
   const s = simulate(L, [["right", "right"]], []);
   assert.equal(s.frames[2].crates[0], L.tiles.indexOf("plate"));
-  assert.deepEqual(s.frames[2].open, [true, false, false]);
+  assert.deepEqual(s.frames[2].open, [true, false, false, false]);
   // can't push it into a wall
   const L2 = parseLevel("#Sc#P.G#");
   const s2 = simulate(L2, [["right"]], []);
@@ -418,7 +418,7 @@ test("a lock can start with a key: its door is open from t=0, and the key comes 
   const L = parseLevel(txt);
   assert.equal(levelToText(L), txt);
   const s = simulate(L, [["right", "right", "right", "down"]], []);
-  assert.deepEqual(s.frames[0].open, [true, false, false]);
+  assert.deepEqual(s.frames[0].open, [true, false, false, false]);
   assert.equal(s.frames[1].copies[0].keys, 1); // took it out
   assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
   assert.ok(s.copies[0].goal >= 0); // the door stays latched open
@@ -458,7 +458,7 @@ test("a lock can start with a key: its door is open from t=0, and the key comes 
   const L = parseLevel(txt);
   assert.equal(levelToText(L), txt);
   const s = simulate(L, [["right", "right", "right", "down"]], []);
-  assert.deepEqual(s.frames[0].open, [true, false, false]);
+  assert.deepEqual(s.frames[0].open, [true, false, false, false]);
   assert.equal(s.frames[1].copies[0].keys, 1); // took it out
   assert.equal(s.frames[1].keys[L.tiles.indexOf("lock")], 0);
   assert.ok(s.copies[0].goal >= 0); // the door stays latched open
@@ -913,4 +913,20 @@ test("a past self a powered portal closes on is a paradox, and coming out of one
   const held = (n) => play(L, [first, [...rep("wait", 2), "up", ...rep("wait", n), "right"]]).events.at(-1).settle;
   assert.equal(held(4).ok, true); const early = held(3); assert.equal(early.ok, false);
   assert.ok(early.rounds.length > 1);
+});
+
+test("a portal that ran on power burns out once someone has gone in, and blocks the way for good; a plain one you can walk over", () => {
+  // the first self goes in from the left. The next one comes out, waits for it on the right, and tries to walk back over
+  const walk = (p) => {
+    const L = parseLevel(`####w###\n#S..${p}..G#\n########`.replace("####w###", "####w####").replace("########", "#########"));
+    const { g } = play(L, [rep("right", 3), ["right", "wait", "wait", "wait", "left", "left"]]).game;
+    return liveSim(L, g).frames.at(-1).copies[1].pos % L.w;
+  };
+  assert.equal(walk("W"), 5, "burnt out: a wall"); assert.equal(walk("P"), 3, "goo: you walk over it");
+});
+
+test("a wall battery that never runs out keeps its portal on, and reads back as itself", () => {
+  const text = "####w##\n#S..WG#\n#######", L = parseLevel(text);
+  assert.equal(levelToText(L), text);
+  assert.equal(play(L, [[...rep("wait", 60), ...rep("right", 3)]]).events[0]?.settle.ok, true, "still on after 60 turns");
 });
