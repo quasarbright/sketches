@@ -392,6 +392,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "short-fuse",
+    chapter: "Currents",
+    name: "Short Fuse",
+    map: `
+############
+#####b##.q##
+#PS.#v...###
+###.s.>.DEG#
+############`,
+    // the second of a pair with Battery: the door is 4 steps from the socket again, where whoever powers it gets crushed. Here
+    // your past self can't do it for you: they're busy jamming the belt while you climb it to the battery, then holding the blue
+    // door. So you power it yourself, and the one tile of belt makes up the missing step. Complete search
+    // (tools/play-search.cpp, POWER=never): no other way, and none without the belt tile
+    solution: [
+      "right down right right right up left left wait right up right up right wait wait left down left left left left left up left left".split(" "),
+      "right right down right right right up left left up down left right right right right right".split(" "),
+    ],
+  },
+  {
     id: "keepsake-battery",
     chapter: "Heirlooms",
     name: "Keepsake",

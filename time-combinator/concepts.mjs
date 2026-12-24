@@ -44,6 +44,7 @@ export const CONCEPTS = {
   "brake a belt": { taught: "logjam" },
   "brake a belt with yourself": { taught: "brake" },
   "step off a plate as your past self steps onto it": { taught: "jailbreak" }, // Mike's trick list: on the same turn, so it stays held and its door stays open
+  "power your own door": { taught: "short-fuse" }, // the one who puts the battery in is also the one who goes through, which Battery rules out
   "carry a battery back": { taught: "keepsake-battery" },
   "take a battery back out": { taught: "loan-battery" },
   "duplicate a battery": { taught: "loan-battery" }, // Mike's "jinn" trick: the same battery in two sockets at once
@@ -84,6 +85,7 @@ export const USES = {
   "day-pass": ["wait for your future self", "plan a sequence ahead"],
   "jailbreak": ["wait for your future self", "plan a sequence ahead", "step off a plate as your past self steps onto it"],
   "pileup": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
+  "short-fuse": ["brake a belt", "brake a belt with yourself", "a belt makes you faster", "wait for your future self", "plan a sequence ahead", "power your own door"],
   "keepsake-battery": ["carry a battery back"],
   "loan-battery": ["carry a battery back", "take a battery back out", "duplicate a battery", "wait for your future self"],
   "handoff": ["a past self powers the door", "plan a sequence ahead", "take a battery back out", "wait for your future self"],
@@ -125,6 +127,7 @@ export const AFTER = {
   "two-plates": { "stand-in": "the same room without the crate" },
   "brake": { "logjam": "the same belt with one crate too few" },
   "jailbreak": { "day-pass": "the same room with the plate moved: what fails there is what works here" },
+  "short-fuse": { "battery": "the door is as far from the socket, and what fails there is what works here" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
   "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },
   "changeling": { "both-ways": "Mike: lockers come first, then paying one back with another battery" },

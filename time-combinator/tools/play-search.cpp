@@ -3,6 +3,7 @@
 // any charge, wall batteries, crates, portals and powered portals. No lockers, no two-room levels.
 // HOLD=must only counts timelines where somebody walks through a door that has stayed open since they stood on its plate
 // themselves; HOLD=never throws those out. "none" with must proves that can't be done, "none" with never that it's needed.
+// POWER=must and POWER=never do the same for the last of you walking through a door on the battery you put in its socket yourself.
 //   g++ -O3 -march=native -std=c++17 -pthread -o /tmp/play tools/play-search.cpp && /tmp/play 3 < map.txt     (most selves)
 // SUPER=1 looks at the finished timeline only: far quicker with three selves, and "none" is still a proof, but what it
 // finds may not be playable. FROM=3 skips fewer selves. GOO tries other rules for used portals, see below.
@@ -28,6 +29,7 @@ bool parse(const vector<string>&R,Lv&L){L=Lv();vector<int>nums;vector<string>G;f
  if(L.sock.size()>5||L.nc>4||L.st<0||L.goal<0){L.err="bad";return 0;}
  int dx[]={0,0,-1,1},dy[]={-1,1,0,0};for(int i=0;i<L.n;i++)for(int d=0;d<4;d++){int x=i%L.w+dx[d],y=i/L.w+dy[d];L.NB[i][d]=x<0||y<0||x>=L.w||y>=L.h?-1:y*L.w+x;}return 1;}
 const string HOLD=getenv("HOLD")?getenv("HOLD"):""; const bool MUST=HOLD=="must",NEVER=HOLD=="never";
+const string POWER=getenv("POWER")?getenv("POWER"):""; const bool PMUST=POWER=="must",PNEVER=POWER=="never";
 int GOO=getenv("GOO")?atoi(getenv("GOO")):3; // 3: the game's rules: open to anyone until used, then a plain one can be walked over and a powered one blocks; 2: every one can be walked over; 1: every one blocks; 0: a past self's portal is a wall from t=0
 struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,own+6,-1);}
  bool here(const W&a,int k)const{return !a.s[k]&&!(a.dead>>k&1);}
@@ -37,7 +39,10 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
  int doors(const W&a,int t)const{int o=8;for(int c=0;c<3;c++){int n=0,g=0;for(size_t j=0;j<L.sock.size();j++)if(L.col[L.sock[j]]==c){n++;g+=a.pw[j]>0;}if(c==2)for(int q:L.cell){n++;g+=q>t;}
    int m=0,q=0;for(int i:L.plate)if(L.col[i]==c){m++;q+=crat(a,i)>=0||occ(a,i)>=0;}if((n&&n==g)||(m&&m==q))o|=1<<c;}return o;}
  bool blocked(const W&a,int i,int who)const{int k=L.kind[i];return k==WA||k==CE||(k==DO&&!(a.open>>L.col[i]&1))||(k==PO&&((a.sealed>>L.id[i]&1)?GOO<2||(GOO==3&&L.col[i]>=0):((!GOO&&own[L.id[i]]>=0&&own[L.id[i]]!=who)||(L.col[i]>=0&&!(a.open>>L.col[i]&1)))));}
- void enter(W&a,int k)const{int p=a.pos[k];if(!a.b[k]){int j=fbat(a,p);if(j>=0){a.b[k]=L.fbq[j];a.fl&=~(1<<j);}}
+ void enter(W&a,int k)const{int p=a.pos[k];
+  if(PMUST||PNEVER){int c=L.col[p]+1;if(L.kind[p]==DO&&k==N-1&&(a.held>>2*k&3)==c)a.held|=64;
+   if(L.kind[p]==SO&&!a.pw[L.id[p]]&&a.b[k]){for(int z=0;z<N;z++)if((a.held>>2*z&3)==c)a.held&=~(3<<2*z);a.held|=c<<2*k;}}
+  if(!a.b[k]){int j=fbat(a,p);if(j>=0){a.b[k]=L.fbq[j];a.fl&=~(1<<j);}}
   if(L.kind[p]==SO){int j=L.id[p];if(!a.pw[j]&&a.b[k]){a.pw[j]=a.b[k];a.b[k]=0;}else if(a.pw[j]&&!a.b[k]){a.b[k]=a.pw[j];a.pw[j]=0;}}
   if(L.kind[p]==PO){int q=L.id[p];if(!(a.sealed>>q&1)&&(GOO||own[q]<0||own[q]==k)){a.s[k]=1;a.via[k]=q;a.sealed|=1<<q;}}else if(L.kind[p]==GO)a.s[k]=2;}
  bool fits(const W&a,int i,bool rider)const{int k=L.kind[i];if(!(k==FL||k==BE||k==PL||(k==PO&&(a.sealed>>L.id[i]&1)&&(GOO==2||(GOO==3&&L.col[i]<0))))||i==L.st||fbat(a,i)>=0)return 0;return rider||(crat(a,i)<0&&occ(a,i)<0);}
@@ -61,7 +66,8 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
   while(pd[0]||pd[1]||pd[2]){bool pr=0;bool was[3]={pd[0],pd[1],pd[2]};for(int k=0;k<N;k++)if(was[k]&&pd[k]){if(tr(k)==2)continue;pd[k]=0;pr=1;}if(!pr)break;}}
  void turn(W&a,const i8*act,int t)const{W base=a;step(a,act);int op=doors(a,t+1)&~base.open;
   while(op){W b=base;b.open|=op;step(b,act);int e=doors(b,t+1);if((e&op)==op){a=b;break;}op&=e;}
-  a.open=doors(a,t+1);if(MUST||NEVER)for(int k=0;k<N;k++){int q=a.pos[k],h=a.held>>2*k&3;auto set=[&](int x){a.held=(a.held&~(3<<2*k))|(x<<2*k);};
+  a.open=doors(a,t+1);if(PMUST||PNEVER)for(int k=0;k<N;k++){int h=a.held>>2*k&3;if(h&&!(a.open>>(h-1)&1))a.held&=~(3<<2*k);if(PNEVER&&(a.held&64))a.dead|=1;}
+  if(MUST||NEVER)for(int k=0;k<N;k++){int q=a.pos[k],h=a.held>>2*k&3;auto set=[&](int x){a.held=(a.held&~(3<<2*k))|(x<<2*k);};
    if(h&&!(a.open>>(h-1)&1))set(h=0);
    if(here(base,k)&&L.kind[q]==DO&&q!=base.pos[k]&&h==L.col[q]+1){if(NEVER)a.dead|=1<<k;else a.held|=64;}
    if(here(a,k)&&L.kind[q]==PL)set(L.col[q]+1);}
@@ -77,6 +83,8 @@ int THREADS=1; bool SUPER=0; // SUPER: only the last world, so also timelines yo
 struct Res{bool ok=0,found=0,capped=0;int turns=0;size_t states=0;vector<string>tape;vector<int>o,bm;};
 // does it work when you play it, one stretch after the other?
 bool playable(const Lv&L,const Res&r){const char*D="UDLRW";int N=r.tape.size();for(int n=1;n<N;n++){Sim s(L,n);for(int k=0;k<n-1;k++)s.own[r.o[k]]=k;W a=s.init(r.o,r.bm);for(int t=0;t<r.turns+5;t++){bool all=1;for(int k=0;k<n;k++)all&=a.s[k]!=0;if(all)break;i8 A[3]={4,4,4};for(int k=0;k<n;k++)if(t<(int)r.tape[k].size())A[k]=strchr(D,r.tape[k][t])-D;s.turn(a,A,t);if(a.dead)return 0;}
+ // and going in has to end its tape: anything it pressed after that would have been the next self's
+ {int need=r.tape[n-1].size(),t=0;W c=s.init(r.o,r.bm);for(;t<need&&!c.s[n-1];t++){i8 A[3]={4,4,4};for(int k=0;k<n;k++)if(t<(int)r.tape[k].size())A[k]=strchr(D,r.tape[k][t])-D;s.turn(c,A,t);}if(!c.s[n-1]||t!=need)return 0;}
  for(int k=0;k<n;k++)if(a.s[k]!=1||a.via[k]!=r.o[k]||a.b[k]!=r.bm[k])return 0;}return 1;}
 const char AN[]="UDLRW";
 // playable timelines: worlds 1..N run side by side, self j pressing the same in all of them
@@ -93,7 +101,7 @@ Res play(const Lv&L,int N,size_t cap,int maxTurns=60){Res R;vector<int>vals{0};{
      // world n only depends on what selves 0..n press, so each is worked out once
      auto one=[&](St&s,int n,const i8*A,bool&done){if(SUPER&&n<N-1)return true;W&w=s.w[n];bool all=1;for(int k=0;k<=n;k++)all&=w.s[k]!=0;if(all)return true;sm[n].turn(w,A,t);if(w.dead)return false;
       for(int k=0;k<=n;k++){if(k==n&&n==N-1){if(w.s[k]==1)return false;if(!w.s[k])done=0;}else if(w.s[k]==2)return false;else if(w.s[k]==1){if(w.via[k]!=oo[k]||w.b[k]!=bb[k])return false;}else done=0;}
-      if(MUST&&n==N-1){bool fin=1;for(int k=0;k<=n;k++)fin&=w.s[k]!=0;if(fin&&!(w.held&64))return false;}sm[n].tidy(w);return true;};
+      if((MUST||PMUST)&&n==N-1){bool fin=1;for(int k=0;k<=n;k++)fin&=w.s[k]!=0;if(fin&&!(w.held&64))return false;}sm[n].tidy(w);return true;};
      for(int a0=0;a0<na[0];a0++){i8 A[3]={i8(na[0]==1?4:a0),4,4};St s=s0;bool d0=1;if(!one(s,0,A,d0))continue;
       if(N==1){s.par=q;s.ac=A[0]+5*4+25*4;out.push_back({H(s,t+1),s});dn.push_back(d0);continue;}
       for(int a1=0;a1<na[1];a1++){A[1]=na[1]==1?4:a1;St s1=s;bool d1=d0;s1.w[1]=s0.w[1];if(!one(s1,1,A,d1))continue;
