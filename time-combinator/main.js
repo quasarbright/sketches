@@ -1,14 +1,14 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798070785";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798070785";
-import { LEVELS } from "./levels.js?v=1798070785";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798070785";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798070785";
-import { sinking } from "./crumble.js?v=1798070785";
-import { cables } from "./cables.js?v=1798070785";
-import { hueOf } from "./turns.js?v=1798070785";
-import { exitDoors, exitFront, SHUT_MS } from "./exit.js?v=1798070785";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798070785";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798070785";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798070913";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798070913";
+import { LEVELS } from "./levels.js?v=1798070913";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798070913";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798070913";
+import { sinking } from "./crumble.js?v=1798070913";
+import { cables } from "./cables.js?v=1798070913";
+import { hueOf } from "./turns.js?v=1798070913";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798070913";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798070913";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798070913";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -838,13 +838,13 @@ let raised = [];
 function knock(i, f, when) {
   const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
   if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
-  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) < 1.35 ? 1 : 0, 130);
+  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 && knocked(i) < 1.35 ? 1 : 0, 130);
   // it goes below them if someone's in the square above
   if (k > 0) raised.push({ i, k, when, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
   return k > 0;
 }
 function drawRaised(ctx, L, s) {
-  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * soften(k)) * s, s, when, k); }
+  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, when, k); }
   raised = [];
 }
 // one tile's art; also used for the editor's tool icons
@@ -1165,6 +1165,11 @@ function render() {
     ctx.fillStyle = C.portal; ctx.font = `700 ${Math.round(s * .22)}px "JetBrains Mono"`; ctx.textAlign = "left";
     ctx.fillText(`+${waiting}`, x * s + s * .06, y * s + s * .26);
   }
+  if (sides() > 1) {
+    const free = (i) => f.owner?.[L.pairOf[i]] == null, there = (kind) => [0, 1].map((n) => glide(kind + "light" + n, g.copies.some((c) => c.k % 2 === n && L.tiles[c.pos] === kind && (kind === "goal" ? c.here || c.done : c.here && free(c.pos))) ? 1 : 0));
+    const goalOn = there("goal"), portalOn = there("portal");
+    L.tiles.forEach((t, i) => { if (t === "goal" || (t === "portal" && free(i))) pairLights(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, t, t === "goal" ? goalOn : portalOn); });
+  }
   // a red ring round someone who was just crushed
   S.flashes = S.flashes.filter((fl) => performance.now() - fl.at < 900);
   for (const fl of S.flashes) {
@@ -1448,7 +1453,7 @@ const TOOLS = [
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
-  ["crumble", "Crumbling floor: holds one robot or crate, once. When they leave it falls away, and whoever comes next falls in"],
+  ["crumble", "Crumbling floor: holds one robot or crate, once. Whoever comes next falls in"],
   ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it melts"],
 ];
 // what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain

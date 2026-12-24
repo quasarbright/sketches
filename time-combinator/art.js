@@ -1,12 +1,12 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798070785";
-import { rings } from "./rings.js?v=1798070785";
-import { K, STAND } from "./look.js?v=1798070785";
-import { crumbleArt } from "./crumble.js?v=1798070785";
-import { digitsOf } from "./turns.js?v=1798070785";
-import { exitBack } from "./exit.js?v=1798070785";
+import { lockerArt, lateLabel } from "./locker.js?v=1798070913";
+import { rings } from "./rings.js?v=1798070913";
+import { K, STAND } from "./look.js?v=1798070913";
+import { crumbleArt } from "./crumble.js?v=1798070913";
+import { digitsOf } from "./turns.js?v=1798070913";
+import { exitBack } from "./exit.js?v=1798070913";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -83,7 +83,7 @@ function paintRoom(c, L, b) {
   for (const [x, y] of open) { c.fillStyle = M.wallShade; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
   // a light edge along the top of the walls, so the cap reads as higher than the floor
   c.fillStyle = M.capLight;
-  for (const [x, y] of open) { if (!isOpen(x - 1, y)) c.fillRect(x - .05, y - (isOpen(x - 1, y - 1) ? 0 : isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
+  for (const [x, y] of open) { if (!isOpen(x - 1, y)) { const up = isOpen(x - 1, y - 1) || isOpen(x, y - 1) ? 0 : BRICK; c.fillRect(x - .05, y - up, .05, 1 + up); } if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
 }
 // how far the walls reach, in tiles, so the whole building fits on screen
 const extents = new WeakMap();
