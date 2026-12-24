@@ -373,6 +373,7 @@ body:is(.on-title, .on-levels, .editing) #say { display: none; }
   font: 700 var(--say)/1.28 var(--font-ui); color: var(--words); background: var(--glass); border: 3px solid var(--frame); border-radius: 10px; box-shadow: var(--shadow);
   animation: tc-after .2s;
 }
+.tc-says { transition: opacity .15s; } .tc-says.thin { opacity: .3; }
 .tc-says.red { border-color: var(--danger); } .tc-says.red > b { color: var(--bad); }
 .tc-says p { margin: .25em 0 0; font-size: .82em; font-weight: 500; text-wrap: balance; }
 .tc-says kbd { font-size: .86em; margin: 0 .15em 2px; background: #3d4b66; color: #e8edf5; border-color: #5b6a83; box-shadow: 0 2px 0 #26314a; }

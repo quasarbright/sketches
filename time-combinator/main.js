@@ -170,7 +170,8 @@ function playLevel(lv, fresh = false) {
 const BEST = JSON.parse(localStorage.getItem("tc:best") || "{}");
 const bestKey = (id = S.levelId) => (isEdited(id) ? id + ":edited" : id);
 const loopTurns = (sim) => sim.frames.length - 1; // the turn the timeline runs to, the one its handle reaches
-const loopOf = (n) => `${n}-turn loop`, aLoop = (n) => `${/^(8|1[18]$)/.test(n) ? "an" : "a"} ${loopOf(n)}`;
+// (a level without a portal has no loop, only turns)
+const loops = (L) => L.pins.length > 0, loopOf = (n, L = S.L) => (loops(L) ? `${n}-turn loop` : `${n} turns`), aLoop = (n) => (loops(S.L) ? `${/^(8|1[18]$)/.test(n) ? "an" : "a"} ` : "") + loopOf(n);
 // play a solve's presses: the game it ends in and every one before it (for undo), or null if it doesn't get there.
 // Without `hist`, only the last press of each stretch is checked, which is all it takes to know if it works
 function playBack(L, tapes, withHist = true) {
@@ -278,10 +279,10 @@ function renderLevelSelect() {
       if (lv.chapter !== ch) return;
       const b = document.createElement("button");
       const open = isOpen(i), solved = S.solved.has(lv.id);
-      const best = solved || isEdited(lv.id) ? bestOf(lv.id, parseLevel(mapOf(lv))) : null;
+      const L = parseLevel(mapOf(lv)), best = solved || isEdited(lv.id) ? bestOf(lv.id, L) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open; b.dataset.id = lv.id;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n) : ""}</span>`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n, L) : ""}</span>`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
       requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
@@ -833,6 +834,7 @@ const TEACH = new URLSearchParams(location.search).has("teach");
 const TAUGHT = TEACH ? {} : JSON.parse(localStorage.getItem("tc:taught") || "{}");
 function learned(what) { if (what === "waits" && TAUGHT.waits >= WAITS) return; TAUGHT[what] = (TAUGHT[what] ?? 0) + 1; if (!TEACH) try { localStorage.setItem("tc:taught", JSON.stringify(TAUGHT)); } catch {} }
 const beat = (id) => !TEACH && (S.quiet || S.solved.has(id)) /* (quiet: a check is playing, and knows it all) */, WAITS = 3; // waited this often, you know you can
+const readFor = (on, what) => { if (on.told) return; on.seen ??= performance.now(); if (performance.now() - on.seen > 4000) { on.told = true; learned(what); } };
 const endWord = (word, kind, delay) => bigWord(word, kind, roomRect, delay);
 // your first trip back: everything stops once you're out of the portal, until you've read what happened (Mike)
 function meetYourself() {
@@ -853,16 +855,32 @@ function words() {
     if (justBroke()) return null; // the letters first
     const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH, F = S.settle.sim.frames;
     // it counts as told once it's been there long enough to read
-    if (law && !S.settle.told) { S.settle.seen ??= performance.now(); if (performance.now() - S.settle.seen > 4000) { S.settle.told = true; learned("paradox"); } }
+    if (law) readFor(S.settle, "paradox");
     const c = [b.end, b.turn].map((t) => F[t].copies[b.copy]).find((c) => c?.pos >= 0), pos = b.locker ?? c?.pos ?? S.L.starts[0]; // where the ring ends up
     return { key: "paradox" + b.turn + S.settle.why, red: true, html: `<b>Paradox:</b> ${S.settle.why}${law ? `<p>${S.settle.because}</p>` : ""}`, ...on(pos), near: .66 };
   }
   if (S.mode !== "play") return null;
   const theft = stolenPortal();
   if (theft) return { key: "theft", red: true, html: `<b>Paradox:</b> ${theft.why}`, ...on(theft.pos) };
+  const shove = shoved();
+  if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to reach its portal.</p>`, ...on(shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
-  if (S.teachWait) return { key: "wait", html: touch() ? "Time only passes when you move, or tap <b>wait</b>." : "Time only passes when you move or wait. <kbd>Space</kbd> waits one turn.", ...on(S.L.tiles.indexOf("plate")), plain: true };
+  if (S.teachWait) return { key: "wait", html: touch() ? "Time only passes when you move, or tap <b>wait</b>." : "Time only passes when you move or wait. <kbd>Space</kbd> waits one turn.", ...on(S.L.tiles.indexOf("plate")), plain: true, inside: true };
   return null;
+}
+// The first time you really knock a past self off course (not just stand where it's going to be), what that means: people
+// keep bumping into themselves without knowing it matters. A fact, not a warning, since it can still turn out fine
+let shoving = null;
+function shoved() {
+  const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1) return null;
+  if (shoving?.game !== S.game) {
+    const was = shoving?.hit, A = d.expected.frames, B = d.live.frames; let hit = null;
+    for (let t = 1; t < Math.min(A.length, B.length) && !hit; t++) { const c = B[t].copies.find((c, k) => life(k) < S.game.live && c?.here && A[t].copies[k]?.here && A[t].copies[k].pos !== c.pos); if (c) hit = { t, pos: c.pos }; }
+    // once it's been said it stays for as long as it's off course, and isn't said again
+    shoving = { game: S.game, hit: !hit ? null : was?.t === hit.t ? was : TAUGHT.shove && !TEACH ? null : hit };
+  }
+  if (shoving.hit) readFor(shoving.hit, "shove");
+  return shoving.hit;
 }
 // the room's walls on screen, and what a sign had better not cover
 const roomRect = () => { const r = board.getBoundingClientRect(), s = geo.s, E = extentOf(S.L); return new DOMRect(r.left + E.x0 * s, r.top + E.y0 * s, (E.x1 - E.x0) * s, (E.y1 - E.y0) * s); };
@@ -871,7 +889,7 @@ function whatsWhere() {
   // where anybody goes, in what's playing or has been played
   const walked = new Set([shownSim(), S.mode === "paradox" ? theBreak().ref : derived().forecast].flatMap((q) => q.frames.flatMap((f) => f.copies.filter((c) => c?.here).map((c) => c.pos))));
   const out = [[roomRect(), .25]];
-  L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode === "play" ? 4 : 1]); if (t === "cell") out.push([sq(i), 14]); });
+  L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.teachWait ? .3 : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = atRest(el); if (q.width) out.push([q, 40]); }
   return out;
@@ -883,7 +901,8 @@ function saySigns() {
   document.body.classList.toggle("teach-move", S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && !beat(S.levelId) && !S.game.tapes.flat().length);
   const w = words(), r = board.getBoundingClientRect(), s = geo.s;
   if (w) for (const p of [w, ...(w.tags ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; }
-  sign(w, { key: [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(), s, avoid: whatsWhere });
+  // a robot that walks under a sign shows through it
+  sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(), s, avoid: whatsWhere, room: roomRect });
 }
 
 // ---------- drawing ----------
@@ -1230,7 +1249,7 @@ function render() {
   const sim = shownSim(), turn = shownTurn(sim), f = sim.frames[turn];
   ctx.clearRect(0, 0, L.w * s, L.h * s);
   drawWorld(L, s);
-  if (S.scene) { showSplit(L, s); sign(null); return drawScene(L, s, ctx); }
+  if (S.scene) { showSplit(L, s); sign(null, { robots: [] }); return drawScene(L, s, ctx); }
   // the editor's grid: every square you can paint, inside the walls and out
   if (S.editing) {
     ctx.strokeStyle = C.text; ctx.globalAlpha = .16; ctx.lineWidth = 1; ctx.beginPath();

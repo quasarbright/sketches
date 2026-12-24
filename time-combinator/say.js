@@ -32,10 +32,10 @@ const at = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, 
 const away = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 // the cheapest place for something w by h: what it would cover, then how far it is from (x, y). `avoid`: [rectangle, how bad
 // it is to cover a whole square of it]
-function bestSpot(w, h, x, y, s, avoid, pull) {
+function bestSpot(w, h, x, y, s, avoid, pull, room) {
   const M = 8, step = Math.max(4, s / 10); let best = { cost: Infinity };
   const spot = (left, top) => {
-    const r = at(left, top, w, h); let cost = away(r, x, y) / s * pull + Math.abs(left + w / 2 - x) / s * .02;
+    const r = at(left, top, w, h); let cost = away(r, x, y) / s * pull + Math.abs(left + w / 2 - x) / s * .02 + (room ? 4 * (1 - over(r, room) / (w * h)) : 0);
     for (const [q, bad] of avoid) { if (cost >= best.cost) return; const a = over(r, q); if (a > 0) cost += a / (s * s) * bad + (bad >= 14 ? 8 : .1); } // touching a piece at all is bad
     if (cost < best.cost) best = { cost, r };
   };
@@ -43,9 +43,10 @@ function bestSpot(w, h, x, y, s, avoid, pull) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, plain (no line to it), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
-// { key, s (a square's size), avoid }. Called every frame; it only does anything when one of the two has changed
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, plain (no line to it), inside (better on the floor, close by, than beside the room), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
+// { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
+  box.classList.toggle("thin", !!say && !say.go && where.robots.some((q) => shown && away(box.getBoundingClientRect(), q.x, q.y) < where.s * .4));
   const key = say && say.key + "|" + where.key; if (key === shown) return;
   const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
@@ -69,7 +70,7 @@ export function sign(say, where) {
   let best = { cost: Infinity };
   for (const em of [30, 19, 14, 10.5]) {
     box.style.maxWidth = Math.min(em * size, innerWidth - 16) + "px"; box.style.left = box.style.top = "0";
-    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, .35); q.em = em; q.cost += (30 - em) * .012;
+    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, say.inside ? 1.6 : .35, say.inside && where.room()); q.em = em; q.cost += (30 - em) * .012;
     if (q.cost < best.cost) best = q;
   }
   const r = best.r; if (!r) return;
