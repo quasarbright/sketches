@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798076520";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798076520";
-import { LEVELS as OURS } from "./levels.js?v=1798076520";
-import { SCREENS, slugOf } from "./pages.js?v=1798076520";
-import { DOUBLES } from "./doubles.js?v=1798076520";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798076520";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798076520";
-import { sinking } from "./crumble.js?v=1798076520";
-import { cables, plug } from "./cables.js?v=1798076520";
-import { hueOf } from "./turns.js?v=1798076520";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798076520";
-import { DEV, levelFilters } from "./dev.js?v=1798076520";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798076520";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798076520";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798077004";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798077004";
+import { LEVELS as OURS } from "./levels.js?v=1798077004";
+import { SCREENS, slugOf } from "./pages.js?v=1798077004";
+import { DOUBLES } from "./doubles.js?v=1798077004";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798077004";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798077004";
+import { sinking } from "./crumble.js?v=1798077004";
+import { cables, plug } from "./cables.js?v=1798077004";
+import { hueOf } from "./turns.js?v=1798077004";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798077004";
+import { DEV, levelFilters } from "./dev.js?v=1798077004";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798077004";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798077004";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -444,7 +444,10 @@ function undo() {
 }
 
 // ---------- what's on screen ----------
+// a paradox, before its replay starts: your last step plays out, and then it stays there for the moment that's left
+const justBroke = () => S.mode === "paradox" && !S.replay && S.viewTurn == null && !!S.settle?.tried;
 function shownSim() {
+  if (justBroke()) return S.settle.tried;
   if ((S.mode === "fail" || S.mode === "solved" || (S.mode === "paradox" && (S.replay || S.viewTurn != null))) && S.settle) return S.settle.sim;
   if (S.viewTurn != null && S.mode === "play") return derived().forecast;
   return derived().live;
@@ -452,7 +455,7 @@ function shownSim() {
 function crushedRows(sim) { return (S.settle.rows ??= rowsOf(sim, sim, derived().expected, S.game.live)); }
 function shownTurn(sim) {
   if (S.viewTurn != null) return Math.min(S.viewTurn, sim.frames.length - 1);
-  if (S.mode === "play") return sim.frames.length - 1;
+  if (S.mode === "play" || justBroke()) return sim.frames.length - 1;
   return liveEndTurn(sim);
 }
 // in a settled timeline, the turn you'd reached when it was checked
@@ -706,7 +709,7 @@ function showFailure(s, attempted, before) {
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
     : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
     : `${who} ${many ? "get" : "gets"} to the portal another way`;
-  S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
+  S.mode = "paradox"; S.settle = { ...s, sim, why, tried: a, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
   setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); cameOut(shownFrame()); updateHint(); } }, STEP_MS + 350);
@@ -878,7 +881,10 @@ function wiresOf(L) {
     // shortest path first; the small extra on floor only breaks ties toward the walls
     const big = (i) => !["wall", "floor", "cell", "plate"].includes(L.tiles[i]);
     const clockAt = new Set(clockOf(L)?.tiles ?? []);
-    const cost = (i) => (clockAt.has(i) ? 9 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    // where the way out of the start tile is up, past a wall beside it, a cable along that wall would run on across
+    // the opening and look like a bar shutting you in, so it goes round
+    const isWall = (i) => L.tiles[i] === "wall", barred = (i) => L.starts?.includes(i) && !isWall(i - L.w) && [i - 1, i + 1].some((j) => isWall(j) && !isWall(j - L.w));
+    const cost = (i) => (clockAt.has(i) ? 9 : barred(i) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     // a battery that's always on only runs the portal nearest to it, so those don't join up
     const alone = col === 3, trees = alone ? nodes.filter(isSink).map((i) => [i, ...nodes.filter(isSource)]) : [nodes];
     for (const [first, ...rest] of trees) for (const inTree = new Set([first]), left = new Set(rest); left.size;) {
@@ -1014,7 +1020,7 @@ const theBreak = () => S.settle?.break;
 // k from 0 to 1 through the step. When someone else is already in the portal it only gets halfway in, so you see
 // who is in the way
 function ghostAt(L, turn) {
-  const b = S.mode === "paradox" ? theBreak() : null;
+  const b = S.mode === "paradox" && !justBroke() ? theBreak() : null;
   if (!b || turn < b.turn || b.locker != null) return null;
   const at = (t) => b.ref.frames[Math.max(0, Math.min(t, b.ref.frames.length - 1))]?.copies[b.copy], was = at(turn), from = at(turn - 1);
   if (!was || was.pos < 0) return null;
@@ -1328,9 +1334,9 @@ function render() {
     ctx.strokeStyle = C.danger; ctx.lineWidth = s * .08; ctx.beginPath(); ctx.arc(x, y, s * (.3 + t * .9), 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
   }
   document.body.classList.toggle("paradox", S.mode === "paradox");
-  document.body.classList.toggle("broken", S.mode === "paradox" && turn >= theBreak().turn);
+  document.body.classList.toggle("broken", S.mode === "paradox" && !justBroke() && turn >= theBreak().turn);
   drawRaised(ctx, L, s);
-  if (S.mode === "paradox") drawBreak(ctx, L, s, f, turn);
+  if (S.mode === "paradox" && !justBroke()) drawBreak(ctx, L, s, f, turn);
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
     const x = (S.hover % L.w) * s, y = Math.floor(S.hover / L.w) * s, id = S.dragTool || (S.tool === "move" ? "" : S.tool), idle = !id && (S.sel || S.marq);
