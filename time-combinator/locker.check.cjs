@@ -27,10 +27,10 @@ const { chromium } = require("playwright");
     let undid = null;
     for (const a of tape.slice(0, -1)) {
       await act(a); if (undid != null || !(await look()).shut) continue;
-      await p.keyboard.press("z"); undid = 1; await p.clock.runFor(240); for (let k = 0; k < 12; k++) { await p.clock.runFor(33); const q = await look(); if (q.offer && !q.stood) undid = Math.min(undid, q.bright); }
+      await p.keyboard.press("z"); undid = []; await p.clock.runFor(240); for (let k = 0; k < 12; k++) { await p.clock.runFor(33); const q = await look(); if (q.offer && !q.stood) undid.push(q.bright); }
       await p.keyboard.press("Shift+z"); await p.clock.runFor(700);
     }
-    ok(`${id}: undoing the pickup puts the portal straight back, never a battery on goo`, undid > .2, `${(undid * 100).toFixed(1)}% bright`);
+    ok(`${id}: undoing the pickup puts the portal straight back, never a battery on goo`, undid?.length > 5 && Math.max(...undid) - Math.min(...undid) < .04, `it changes: ${undid?.map((q) => (q * 100).toFixed(0)).join(" ")}% bright`);
     await act(tape.at(-1), 0);
     let worst = 0, at = "", n = 0, opened = null; const see = async () => { const q = await look(); if (q.live !== 1 || q.stood || q.full || q.shut) return false; if (q.due) { opened = Math.max(opened ?? 0, q.bright); return true; } n++; if (q.bright > worst) { worst = q.bright; at = `t=${q.t}`; } return true; };
     for (let k = 0; k < 40; k++) { await p.clock.runFor(33); await see(); }
