@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Gym · Time Combinator</title>
+  <script>document.documentElement.dataset.look = (() => { try { return localStorage.getItem("tc:look"); } catch {} })() === "bright" ? "bright" : "dark";</script>
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" />
+  <link rel="stylesheet" href="../../shared/cohesion.css" />
+  <script type="module" src="../../shared/cohesion.js"></script>
+  <link rel="stylesheet" href="../style.css" />
+  <link rel="stylesheet" href="gym.css" />
+</head>
+<body>
+  <main id="wall">
+    <header class="top">
+      <a class="btn" href="../" data-tooltip="Back to the game">&#8592; game</a>
+      <h1>Gym</h1>
+      <input id="find" type="search" placeholder="Search scenes" aria-label="Search scenes" autocomplete="off" spellcheck="false" />
+      <button class="btn square" id="g-look"></button>
+    </header>
+    <nav id="jump" aria-label="Groups"></nav>
+    <div id="groups"></div>
+    <p id="none" hidden>No scenes match</p>
+  </main>
+  <!-- always laid out, only out of sight, so the game in it is ready before the first click and can make sound from it -->
+  <section id="big" role="dialog" aria-modal="true" aria-labelledby="b-name" inert>
+    <header class="top">
+      <button class="btn" id="b-close" data-tooltip="All scenes (Esc)">&#8592; all</button>
+      <div class="said"><h2 id="b-name"></h2><p id="b-note"></p></div>
+      <button class="btn square" id="b-mute"></button>
+      <button class="btn square" id="b-look"></button>
+    </header>
+    <div id="view"></div>
+    <div class="sounds"><span>sounds</span><div id="b-sounds"></div></div>
+    <div class="controls">
+      <button class="btn" id="b-prev" data-tooltip="Previous scene (&larr;)" aria-label="Previous scene">&#9664;</button>
+      <button class="btn" id="b-again" data-tooltip="From the start (R)" aria-label="From the start"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><g fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.500v13" fill="none"/><path d="M12.600 6.800v10.400L7.600 12zM20.400 6.800v10.400L15.400 12z" stroke-width="2"/></g></svg></button>
+      <button class="btn btn-primary" id="b-pause"></button>
+      <button class="btn" id="b-step" data-tooltip="One frame on (.)" aria-label="One frame on"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M5 5l11 7-11 7zM17.500 5h2.600v14h-2.600z"/></svg></button>
+      <div class="speeds" id="b-speeds" role="group" aria-label="Speed"></div>
+      <button class="btn" id="b-next" data-tooltip="Next scene (&rarr;)" aria-label="Next scene">&#9654;</button>
+    </div>
+  </section>
+  <mike-footer></mike-footer>
+  <script type="module" src="gym.js"></script>
+</body>
+</html>
