@@ -919,7 +919,7 @@ test("a portal that ran on power burns out once someone has gone in, and blocks 
   // the first self goes in from the left. The next one comes out, waits for it on the right, and tries to walk back over
   const walk = (p) => {
     const L = parseLevel(`####w###\n#S..${p}..G#\n########`.replace("####w###", "####w####").replace("########", "#########"));
-    const { g } = play(L, [rep("right", 3), ["right", "wait", "wait", "wait", "left", "left"]]).game;
+    const { g } = play(L, [rep("right", 3), ["right", "wait", "wait", "wait", "left", "left"]]);
     return liveSim(L, g).frames.at(-1).copies[1].pos % L.w;
   };
   assert.equal(walk("W"), 5, "burnt out: a wall"); assert.equal(walk("P"), 3, "goo: you walk over it");
