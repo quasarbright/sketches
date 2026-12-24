@@ -11,6 +11,7 @@ const KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "Arrow
 (async () => {
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 900, height: 700 } });
+  await p.addInitScript(() => localStorage.setItem("tc:taught", "{\"trip\":1}")); // (teach.check.cjs covers the freeze)
   let bad = 0;
   p.on("pageerror", (e) => { bad++; console.log("page error:", e.message); });
   for (const [id, portal] of Object.entries(LEVELS)) {

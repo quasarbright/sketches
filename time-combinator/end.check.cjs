@@ -1,5 +1,5 @@
-// How a level ends (Mike, 2026-12-23): no popups. Solved, Paradox and Crushed are a colored word under the level's
-// name, on one line on every screen. Space goes on once you've won, but never by holding it or hammering it. A beaten
+// How a level ends (Mike, 2026-12-23): no popups. Big letters over the level say it, then go. Solved
+// stays as a green word under the level's name; why a run failed is on a sign on the level, clear of every button. Space goes on once you've won, but never by holding it or hammering it. A beaten
 // level opens on your shortest solve, with undo and restart.   node end.check.cjs <url> [folder for screenshots]
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/", dir = process.argv[3];
@@ -14,9 +14,12 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     await q.goto(url); await q.waitForFunction(() => window.__tc);
     for (const [kind, id, tape] of [["Solved", "one-plate"], ["Paradox", "one-plate", PARADOX], ["Crushed", "head-start", CRUSH]]) {
       await q.evaluate(([id, tape]) => { const l = __tc.LEVELS.find((l) => l.id === id); __tc.playLevel(l); for (const a of tape || l.solution.flat()) __tc.act(a); }, [id, tape]);
-      await q.waitForTimeout(1500);
-      const s = await q.evaluate(() => { const h = document.getElementById("hint"), r = document.createRange(); r.selectNodeContents(h); const w = h.querySelector(".tc-end"); return { text: h.textContent, word: w?.textContent.replace(":", ""), lines: new Set([...r.getClientRects()].map((q) => Math.round(q.bottom / 8))).size, over: h.scrollWidth > h.clientWidth, color: w && getComputedStyle(w).color, next: getComputedStyle(document.querySelector(".tc-next")).display !== "none", replay: !!__tc.S.replay }; });
-      ok(`${look} ${name}: ${s.text}`, [s.word, s.lines <= 2 && !s.over, s.next, s.replay], [kind, true, kind === "Solved", kind !== "Crushed"]);
+      await q.waitForTimeout(300);
+      ok(`${look} ${name}: big letters`, await q.evaluate(() => { const w = document.querySelector(".tc-word"), r = w.getBoundingClientRect(); return [w.hidden, w.textContent, r.left >= 0 && r.right <= innerWidth, getComputedStyle(w).pointerEvents]; }), [false, kind, true, "none"]);
+      await q.waitForTimeout(2000); ok("which are gone", await q.evaluate(() => document.querySelector(".tc-word").hidden));
+      const s = await q.evaluate(() => { const solved = __tc.S.mode === "solved", h = solved ? document.getElementById("hint") : document.querySelector(".tc-says"), r = document.createRange(); r.selectNodeContents(h); const w = h.querySelector(".tc-end, b"); const R = h.getBoundingClientRect(), hits = [...document.querySelectorAll("#stage .btn")].filter((b) => { const q = b.getBoundingClientRect(); return q.width && getComputedStyle(b).visibility !== "hidden" && Math.min(q.right, R.right) - Math.max(q.left, R.left) > 1 && Math.min(q.bottom, R.bottom) - Math.max(q.top, R.top) > 1; }).length, off = R.left < 0 || R.right > innerWidth || R.top < 0 || R.bottom > innerHeight;
+        return { hits, off, solved, text: h.textContent, word: w?.textContent.replace(":", ""), lines: new Set([...r.getClientRects()].map((q) => Math.round(q.bottom / 8))).size, over: h.scrollWidth > h.clientWidth, color: w && getComputedStyle(w).color, next: getComputedStyle(document.querySelector(".tc-next")).display !== "none", replay: !!__tc.S.replay }; });
+      ok(`${look} ${name}: ${s.text}`, [s.word, (s.lines <= 2 || !s.solved) && !s.over && !s.off && !s.hits, s.next, s.replay], [kind, true, kind === "Solved", kind !== "Crushed"]);
       if (dir) await q.screenshot({ path: `${dir}/${look}-${name}-${kind}.png` });
     }
     await cx.close();

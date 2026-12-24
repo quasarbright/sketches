@@ -20,7 +20,7 @@ const { chromium } = require("playwright"), fs = require("fs"), path = require("
       P.log = { sounds: new Set() }; P.play(s); let word = "", stuck = 0, n = 0;
       while (P.laps < 1 && n++ < 6000) {
         P.w.gym.tick(16); const S = tc.S, f = tc.frame(); if (P.laps) break;
-        word = S.mode === "solved" ? "solved" : S.mode === "play" ? "" : P.w.document.getElementById("hint").textContent;
+        word = S.mode === "solved" ? "solved" : S.mode === "play" ? "" : P.w.document.querySelector(".tc-says").textContent;
         if (P.at === P.moves.length && S.mode === "play") stuck = S.game.live - (s.moves.split("-").length - s.moves.split("+").length);
         if (live) for (const [part, list] of [[f, seen.happens]]) {
           for (const c of part.copies) for (const [k, v] of Object.entries(c)) { if (typeof v === "boolean") { all.happens.add(k); if (v) list.add(k); } else if (k === "keys" || k === "batts") { all.happens.add(k); if (v) list.add(k); } }
