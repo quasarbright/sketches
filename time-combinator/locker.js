@@ -9,9 +9,9 @@
 //   plain  in a replay: a still, open tray in the same frame, with a battery in it or not
 // offer and full are 0 or 1 (a picture of one, with nothing said, shows offer): a battery is in it or it isn't, never
 // fading (Mike).
-import { K } from "./look.js?v=1798070646";
-import { rings } from "./rings.js?v=1798070646";
-import { melt } from "./goo.js?v=1798070646";
+import { K } from "./look.js?v=1798070785";
+import { rings } from "./rings.js?v=1798070785";
+import { melt } from "./goo.js?v=1798070785";
 const HALF = .365; // from the middle to a side
 // round the square, with soft corners: how far out the edge is at angle a
 const edge = (a) => HALF / Math.pow(Math.pow(Math.abs(Math.cos(a)), 6) + Math.pow(Math.abs(Math.sin(a)), 6), 1 / 6);
