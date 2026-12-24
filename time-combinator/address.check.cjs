@@ -48,7 +48,7 @@ const { chromium } = require("playwright");
   const mine = await p.evaluate(() => localStorage.getItem("tc:custom")), link = await p.evaluate(async () => { document.getElementById("share").click(); await new Promise((r) => setTimeout(r, 200)); return location.href; });
 
   // somebody else's
-  const q = await fresh(); await q.addInitScript(() => localStorage.getItem("tc:custom") ?? localStorage.setItem("tc:custom", "#####\n#S.G#\n#####"));
+  const q = await fresh(); await q.addInitScript(() => location.protocol !== "about:" && (localStorage.getItem("tc:custom") ?? localStorage.setItem("tc:custom", "#####\n#S.G#\n#####")));
   const shared = url + "#" + link.split("#")[1] + "&turns=7", own = () => q.evaluate(() => localStorage.getItem("tc:custom"));
   await q.goto(shared); await ready(q); await is(q, "a shared level", "#z&turns=7 play custom"); say("with its loop to beat, by its own name", await q.evaluate(() => __tc.S.par === 7 && __tc.S.name === "Their level")); say("yours is untouched", (await own()).length === 17);
   await q.click("#edit-level"); await is(q, "looking at it in the editor", "editor#z&turns=7 edit custom"); await q.reload(); await ready(q); say("still untouched after a refresh", (await own()).length === 17 && await q.evaluate(() => __tc.S.editing && __tc.S.name === "Their level"));

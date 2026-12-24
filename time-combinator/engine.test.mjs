@@ -1,4 +1,4 @@
-// node --test time-combinator/engine.test.mjs
+// node --test time-combinator/engine.test.mjs time-combinator/rules.test.mjs   (rules.test.mjs: the rules that have to hold)
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
