@@ -160,7 +160,9 @@ function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
     const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
-    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > 0 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (o.col >= 0) { c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } // it stays inside its ring
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > .3 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (o.col >= 0) c.restore();
     if (o.col >= 0) aperture(c, on, PR + .03, K.portal.hatch); return;
   }
   if (type === "goal") return exitBack(c);
@@ -304,7 +306,7 @@ const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0,
 // (`seat`: { col, on } for one that needs power, with its hatch shut over whoever is inside while it has none)
 export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (c) => {
   const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
-  if (on > 0) { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); } if (seat) aperture(c, on, PR + .03, K.portal.hatch);
+  if (on > 0) { c.save(); if (seat) { c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); c.restore(); } if (seat) aperture(c, on, PR + .03, K.portal.hatch);
 });
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
