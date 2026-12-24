@@ -7,7 +7,7 @@ export const DEV = asked != null ? asked !== "0" : kept();
 
 // The level list: a search bar, and filters for devices (read from the maps) and concepts (concepts.mjs, which gives
 // solutions away, so it's only loaded here)
-const graph = DEV ? await import("./concepts.mjs?v=1798075433") : null;
+const graph = DEV ? await import("./concepts.mjs?v=1798076520") : null;
 const on = { text: "", device: new Set(), concept: new Set() };
 const KINDS = [["device", "Device"], ["concept", "Concept"]];
 let bar = null, rows = [];
