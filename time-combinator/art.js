@@ -303,7 +303,7 @@ export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c)
 // One that ran on power doesn't melt: its aperture slams shut on it and burns out, and what's left blocks the way for good (Mike)
 const WRECK = +(new URLSearchParams(location.search).get("wreck") ?? 1);
 export const burntPortal = (ctx, x, y, s, ms, seed, col, o) => unit(ctx, x, y, s, (c) => {
-  if (ms >= SLAM_MS) return wreck(c, ms, seed, K.portal.wreck, PR + .03, WRECK);
+  if (ms >= SLAM_MS) return wreck(c, ms, 25, K.portal.wreck, PR + .03, WRECK);
   const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
 });
 export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));

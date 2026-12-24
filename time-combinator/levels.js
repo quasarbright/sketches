@@ -531,17 +531,17 @@ export const LEVELS = [
     chapter: "Live Wires",
     name: "Short Circuit",
     map: `
-####w#######
-#.....######
-#S....W.rFG#
-#.b...######
-############
+#####w#######
+#....S.W.rFG#
+#.###########
+#b###########
+#############
 @ ∞`,
-    // the portal is the only way through, and it burns out behind your past self. Come out without the battery, go back for it,
-    // and the wreck is in your way. So your past self brings it
+    // the portal is right there and it's the only way through, and it burns out behind your past self. Go in without the
+    // battery and the wreck stands between you and it. So your past self has to fetch it first
     solution: [
-      "down right up right right right right".split(" "),
-      "wait right right right right".split(" "),
+      "left left left left down down up up right right right right right right".split(" "),
+      "right right right right".split(" "),
     ],
   },
   {
