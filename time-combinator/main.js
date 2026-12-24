@@ -65,7 +65,7 @@ function knockedAt(k, turn) {
     for (let t = turn; t < Math.min(A.length, B.length); t++) { const a = A[t].copies[k], b = B[t].copies[k]; if (["pos", "here", "gone", "done", "dead", "batts", "keys"].some((n) => a?.[n] !== b?.[n])) return t > turn + 1 && passing && B[t - 1].copies[youBy(k)]?.pos === a?.pos ? Infinity : t; if (a?.gone || a?.done) return Infinity; }
     // you went into the portal it was on its way to, so its run ends where yours does
     const end = B.length - 1, you = B[end]?.copies[youBy(k)], on = A.at(-1).copies[k];
-    return end > turn && you?.gone && on?.gone && you.via === on.via ? end : Infinity;
+    return end > turn && you?.gone && on?.gone && you.via === on.via && !(passing && end > turn + 1) ? end : Infinity;
   })());
 }
 // What the timeline shows before a run is settled: each past self's whole recorded life, up to its portal, whatever
