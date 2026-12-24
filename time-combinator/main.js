@@ -884,7 +884,11 @@ function lockerLook(i, f, sim) {
   // where a replay shows them finding nothing, the empty table stays
   const closed = !!f && !(replay && !paid) && f.closed[i], was = !!closed && !!sim?.frames[f.t - 1]?.closed[i];
   const shut = melting(i, closed, table, was);
-  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, table, over, shut, lifted: knock(i, f, sim, when) || !!f?.closed[i] && !shut };
+  // a past self comes for a battery nobody has put back yet, with a portal still to go: the portal it came out of the first
+  // time opens on the table, so it doesn't come from nothing (Mike). Two turns ahead, so it's open before they cover it
+  const debt = !replay && table && past?.opens.find((o) => o.i === i && o.owed), due = !!debt && f.t >= debt.t - 2 && !f.locker[i] && !paid && S.game.live * sidesOf(S.L) < S.L.pins.length;
+  const gate = S.mode === "fail" ? glides.get("gate" + i)?.v ?? 0 : glide("gate" + i, due ? 1 : 0, 180);
+  return { gate: soften(gate), offer: !f || f.offer[i] || (gate > 0 && !f.closed[i] && !f.locker[i]) ? 1 : 0, full: f?.locker[i] ? 1 : 0, when: gate > 0 && !f?.closed[i] ? null : when, table, over, shut, lifted: knock(i, f, sim, when) || !!f?.closed[i] && !shut };
 }
 // it starts to melt as whoever takes the battery steps on it, not while they're still on their way. Undoing a trip lands
 // after that (was: a turn ago it had already shut), so there it's goo at once
