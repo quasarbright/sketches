@@ -451,7 +451,7 @@ export class World {
     for (let k = 0; k < this.copies.length; k += this.sides) {
       const pair = this.copies.slice(k, k + this.sides);
       if (!pair.every((c) => this.present(c))) continue;
-      const ps = pair.map((c) => this.portalUnder(c));
+      const ps = pair.map((c) => (this.dark?.(c.pos) ? -1 : this.portalUnder(c)));
       if (ps.every((p) => p >= 0)) pair.forEach((c, i) => this.goIn(c, ps[i], t));
       else if (pair.every((c) => this.L.tiles[c.pos] === "goal")) for (const c of pair) c.goal = t + 1;
     }
