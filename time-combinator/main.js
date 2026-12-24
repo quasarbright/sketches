@@ -1,16 +1,16 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072956";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798072956";
-import { LEVELS as OURS } from "./levels.js?v=1798072956";
-import { DOUBLES } from "./doubles.js?v=1798072956";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798072956";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072956";
-import { sinking } from "./crumble.js?v=1798072956";
-import { cables } from "./cables.js?v=1798072956";
-import { hueOf } from "./turns.js?v=1798072956";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072956";
-import { DEV, levelFilters } from "./dev.js?v=1798072956";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072956";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072956";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798073285";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798073285";
+import { LEVELS as OURS } from "./levels.js?v=1798073285";
+import { DOUBLES } from "./doubles.js?v=1798073285";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798073285";
+import { room, tile, late, robot, usedPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798073285";
+import { sinking } from "./crumble.js?v=1798073285";
+import { cables } from "./cables.js?v=1798073285";
+import { hueOf } from "./turns.js?v=1798073285";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798073285";
+import { DEV, levelFilters } from "./dev.js?v=1798073285";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798073285";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798073285";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1167,15 +1167,14 @@ function render() {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
       poses.set(c.k, { L, x, y, rest, age });
       S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: false }); upTo(y + STAND.at);
-      if (going) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
+      if (going) robot(ctx, x * s, y * s, s, { ...looks({ ...m.trip, trip: true, face: faceTo(m.from, m.to, L.w) }, x * s, y * s, s, age), live }); else drawCopy(ctx, c, x * s, y * s, s, { live, age });
       continue;
     }
     if (m.bump) { const p = Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur), k = m.reach * Math.sin(Math.PI * p); x += m.bump[0] * k; y += m.bump[1] * k; }
     S.drawn.push({ k: c.k, x, y, age: lifeOffset(c.k) + c.local, leaving: !!m.leaving });
     if (!m.leaving || c.done) poses.set(c.k, { L, x, y, rest, age });
     upTo(y + STAND.at);
-    if (m.into) intoPortal(ctx, tx * s, ty * s, s, x - tx, y - ty, { ...looks(c, x * s, y * s, s, age), live });
-    else if (m.out) intoPortal(ctx, fx * s, fy * s, s, x - fx, y - fy, { ...looks(c, x * s, y * s, s, age), live });
+    if (m.into || m.out) robot(ctx, x * s, y * s, s, { ...looks(c, x * s, y * s, s, age), live }); // over the whole portal, its rim too (Mike)
     else drawCopy(ctx, c, x * s, y * s, s, { live, age, ...(m.leaving && c.done && { tuck: intoExit(m) ? Math.max(0, e * 2 - 1) : 1 }) }); // what it holds is pulled in, so the doors can shut on all of it
     if (m.leaving) continue;
   }
