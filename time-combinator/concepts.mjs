@@ -43,6 +43,7 @@ export const CONCEPTS = {
   "a belt makes you faster": { taught: "walkway" },
   "brake a belt": { taught: "logjam" },
   "brake a belt with yourself": { taught: "brake" },
+  "step off a plate as your past self steps onto it": { taught: "jailbreak" }, // Mike's trick list: on the same turn, so it stays held and its door stays open
   "carry a battery back": { taught: "keepsake-battery" },
   "take a battery back out": { taught: "loan-battery" },
   "duplicate a battery": { taught: "loan-battery" }, // Mike's "jinn" trick: the same battery in two sockets at once
@@ -57,7 +58,6 @@ export const CONCEPTS = {
   "pay the locker back with a different battery": { taught: "changeling" }, // Mike: "you have to return the regular battery for the locker"
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
   "a past self takes the crate's place": { taught: "muscle-memory" },
-  "take over a plate as someone steps off it": { taught: "jailbreak" }, // the one on it can then walk straight into its door
   "get the two rooms out of step": { taught: "double-vision" },
 };
 
@@ -82,6 +82,7 @@ export const USES = {
   "brake": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
   "valve": ["wait for your future self", "plan a sequence ahead"],
   "day-pass": ["wait for your future self", "plan a sequence ahead"],
+  "jailbreak": ["wait for your future self", "plan a sequence ahead", "step off a plate as your past self steps onto it"],
   "pileup": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
   "keepsake-battery": ["carry a battery back"],
   "loan-battery": ["carry a battery back", "take a battery back out", "duplicate a battery", "wait for your future self"],
@@ -110,7 +111,6 @@ export const USES = {
   "all-hands": ["a burnt-out portal blocks the way", "brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
   "daisy-chain": ["a burnt-out portal blocks the way", "wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "a middle self helps the first one, who helps you"],
   "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
-  "jailbreak": ["wait for your future self", "wait for your past self", "plan a sequence ahead", "take over a plate as someone steps off it"],
   "courier-battery": ["wait for your future self", "come back out behind a door", "carry a battery back"],
   "all-hands-locker": ["a burnt-out portal blocks the way", "brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "duplicate a battery", "pay the locker back", "wait for your future self", "plan a sequence ahead"],
   "double-vision": ["get the two rooms out of step"],
