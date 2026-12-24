@@ -756,8 +756,8 @@ test("a battery marked ∞ never runs out, in a socket or carried through a port
   assert.equal(s.frames.at(-1).power.find((p) => p > 0), FOREVER);
 });
 
-test("turns are always shown two digits wide and roll over at 100, and so do the colors, with no jump", () => {
-  assert.deepEqual([0, 7, 9, 10, 99, 100, 109, 110, 200].map(digitsOf), [" 0", " 7", " 9", "10", "99", " 0", " 9", "10", " 0"]);
+test("turns are shown two digits wide, 100 with three, and the colors go round once in 100, with no jump", () => {
+  assert.deepEqual([0, 7, 9, 10, 99, 100].map(digitsOf), [" 0", " 7", " 9", "10", "99", "100"]);
   assert.equal(hueOf(100), hueOf(0));
   for (let t = 0; t < 250; t++) { const d = Math.abs(hueOf(t + 1) - hueOf(t)); assert.ok(Math.abs(Math.min(d, 360 - d) - 3.6) < 1e-9); }
 });

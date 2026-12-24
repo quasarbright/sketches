@@ -45,7 +45,7 @@
   </main>
   <mike-footer></mike-footer>
   <script type="module">
-    import { sfx, steps, walk, STEP, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798086665";
+    import { sfx, steps, walk, STEP, themes, THEME_NAMES, getTheme, setTheme, setMuted } from "./sound.js?v=1798086787";
     setMuted(false);
     const ABOUT = {
       pop: "Soft and toylike: little pops for moves and plucked notes, like a cozy rule-pushing puzzle game.",
@@ -56,7 +56,7 @@
       mixed: "What the game had before the themes, for comparison.",
     };
     // a plain name for each sound and when it plays in the game (gate is left out: no level has one)
-    const NAME = { bump: "bump", push: "push", key: "pick up", battery: "battery in", plateDown: "plate pressed", plateUp: "plate released", open: "door opens", close: "door closes", portal: "into the portal", back: "back to t=0", goal: "goal", solved: "solved", crush: "crushed", paradox: "paradox" };
+    const NAME = { bump: "bump", push: "push", key: "pick up", battery: "battery in", plateDown: "plate pressed", plateUp: "plate released", open: "door opens", close: "door closes", portal: "into the portal", back: "back to t=0", goal: "goal", solved: "solved", crush: "crushed", boom: "explode", paradox: "paradox" };
     const WHEN = {
       step: "anyone moves a tile",
       bump: "a move is blocked, or two things hit",
@@ -73,6 +73,7 @@
       goal: "reaching the goal",
       solved: "solving the level",
       crush: "a door closes on someone",
+      boom: "you turn 100",
       paradox: "the timeline can't settle: a past self can't do what it did",
     };
     const tbar = document.getElementById("themes"), about = document.getElementById("about");

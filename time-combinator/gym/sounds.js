@@ -2,6 +2,7 @@
 export const SOUNDS = {
   "walk": "step",
   "rainbow": "step",
+  "explode": "step back boom",
   "wait": "step",
   "bump": "bump",
   "clash": "step back bump",
