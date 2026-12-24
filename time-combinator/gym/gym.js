@@ -1,9 +1,9 @@
 // The gym (Mike: "a gallery of everything"): every device and effect in the game, playing. The scenes are in scenes.js and each
 // one plays in the real game (player.js). A tool for Mike, linked from the level list behind ?dev: to remove it, delete this folder,
 // gym.check.cjs and the link in dev.js.
-import { GROUPS, SCENES } from "./scenes.js?v=1798078345";
-import { SOUNDS } from "./sounds.js?v=1798078345";
-import { Player } from "./player.js?v=1798078345";
+import { GROUPS, SCENES } from "./scenes.js?v=1798079747";
+import { SOUNDS } from "./sounds.js?v=1798079747";
+import { Player } from "./player.js?v=1798079747";
 const $ = (id) => document.getElementById(id), root = document.documentElement;
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} }, kept = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 let look = root.dataset.look, muted = kept("tc:muted") === "1", open = null;
