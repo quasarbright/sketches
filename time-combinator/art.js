@@ -269,7 +269,7 @@ const press = (ctx, x, y, on) => {
   if (!q || t - q.t > 400) { presses.set(id, { k: to, t }); return to; }
   const d = (t - q.t) / 85; q.k = to > q.k ? Math.min(to, q.k + d) : Math.max(to, q.k - d); q.t = t; return q.k;
 };
-export const late = (ctx, x, y, s, when, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, when, k));
+export const late = (ctx, x, y, s, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, k));
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 // ---------- the robot ----------
 // A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and
