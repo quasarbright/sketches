@@ -3,7 +3,7 @@
 // node teach.check.cjs <url>
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/", KEY = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", wait: " " };
-const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" ");
+const PARADOX = "right right wait wait wait wait wait down down left left wait up up right right right down right right down down down".split(" ");
 (async () => {
   const b = await chromium.launch(); let bad = 0;
   const ok = (what, got, want = true) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) { bad++; console.log(`BAD ${what}: got ${g}, wanted ${w}`); } else console.log("ok  " + what); };
@@ -29,9 +29,12 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await q.waitForTimeout(800); await is("it never stops you again", await q.evaluate(() => !!__tc.S.freeze), false);
     // One Plate, a step at a time, and what it says when you go wrong
     const R = (a, n) => Array(n).fill(a), PLATE = R("right", 2), BACK = ["down", "down", "left", "left"], step = async (what, tape, want) => { await open("one-plate"); await play(tape); await q.waitForTimeout(tape.length > 5 ? 700 : 250); await is("One Plate, " + what, want.test(await say()), true); await is("clear of everything", await clear(), CLEAR); };
-    await step("at first", [], /^The door is only open while someone/); await step("on the plate", PLATE, /waits? one turn/); await step("having waited", [...PLATE, "wait"], /stand here again/);
-    await step("off it too soon", [...PLATE, "wait", "down"], /^That's too short/); await step("long enough", [...PLATE, ...R("wait", 3)], /^That's long enough/); await step("on the way back", [...PLATE, ...R("wait", 3), "down", "down"], /^That's long enough/);
-    await step("back in time", [...PLATE, ...R("wait", 3), ...BACK], /about to hold the door open/); await step("back too soon", [...PLATE, ...BACK], /leaves the plate too soon/); await step("back without it", ["down", "down"], /never stands on the plate/); await step("too late", [...PLATE, ...R("wait", 3), ...BACK, ...R("wait", 3)], /^Too late/);
+    await step("at first", [], /^The door is only open while someone/); await step("on the plate", PLATE, /^Wait here for 5 turns\..*this long/); await step("having waited", [...PLATE, "wait"], /^Wait here for 4 more turns/);
+    // you can't step off too soon: a press moves nobody, no turn passes, and the sign says so
+    const where = () => q.evaluate(() => [__tc.S.game.tapes[0].length, __tc.frame().copies[0].pos % __tc.S.L.w]), cant = async (what, tape, left, turn) => { await step(what, tape, new RegExp(`^You can't leave for ${left} turn`)); await is(what + ", nothing happens", await where(), [turn, 3]); };
+    await cant("leaving at once", [...PLATE, "down"], "5", 2); await cant("leaving too soon", [...PLATE, "wait", "right", "up", "left", "down"], "4 more", 3); await cant("leaving a turn too soon", [...PLATE, ...R("wait", 4), "down"], "1 more", 6);
+    await step("waiting after that", [...PLATE, "down", "wait"], /^Wait here for 4 more turns/); await step("long enough", [...PLATE, ...R("wait", 5)], /^That's long enough/); await step("on the way back", [...PLATE, ...R("wait", 5), "down", "down"], /^That's long enough/);
+    await step("back in time", [...PLATE, ...R("wait", 5), ...BACK], /about to hold the door open/); await step("with turns to spare", [...PLATE, ...R("wait", 5), ...BACK, ...R("wait", 3)], /about to hold the door open/); await step("too late", [...PLATE, ...R("wait", 5), ...BACK, ...R("wait", 4)], /^Too late/); await step("back without it", ["down", "down"], /never stands on the plate/);
     await open("threshold");
     await play(["right", "down", ...R("wait", 4), "up", ...R("left", 6), "down"]); await q.waitForTimeout(600); await play(["up", ...R("right", 5)]); await is("walking up to yourself says nothing", await say(), "");
     await play(["right"]); await q.waitForTimeout(150); await is("getting in its way does", await say(), "You got in your past self's way.It still has to reach its portal."); await is("clear of everything", await clear(), CLEAR);
@@ -41,6 +44,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes it away", /Paradox/.test(await say()), false);
     await play(["down"]); await q.waitForTimeout(100); await q.keyboard.press("z"); await q.waitForTimeout(60); await is("and the letters at once", await q.evaluate(() => document.querySelector(".tc-word").hidden));
     await play(["down"]); await q.waitForTimeout(2300); await is("the next one is short", await say(), "Paradox: your past self misses the portal");
+    await q.evaluate(() => { __tc.playLevel(__tc.LEVELS.find((l) => l.id === "one-plate")); }); await play([...PLATE, "down"]); await is("someone who has solved it can leave", await where(), [3, 3]);
     // what it says about the time you have is true, whatever you do
     await is("One Plate never lies", await q.evaluate(() => { const l = __tc.LEVELS.find((l) => l.id === "one-plate"), wrong = [], says = () => document.querySelector(".tc-says").textContent; for (let n = 0; n < 7; n++) for (let late = 0; late < 5; late++) { __tc.playLevel(l); for (const a of ["right", "right", ...Array(n).fill("wait"), "down", "down", "left", "left", ...Array(late).fill("wait")]) __tc.act(a); const g = __tc.onePlate(true)?.key; for (const a of ["right", "right", "right", "down", "down"]) __tc.act(a); if ((g === "go") !== (__tc.S.mode === "solved")) wrong.push([n, late, g, __tc.S.mode]); } return wrong; }), []);
     await is("nor does Closing Time", await q.evaluate(() => { const l = __tc.LEVELS.find((l) => l.id === "closing-time"), wrong = []; for (let late = 0; late < 5; late++) { __tc.playLevel(l); for (const a of [...Array(8).fill("right"), "down", "down", ...Array(late).fill("wait")]) __tc.act(a); const g = __tc.backInTime(true)?.key; for (const a of ["up", "up", "right", "right", "right"]) __tc.act(a); if ((g === "go") !== (__tc.S.mode === "solved")) wrong.push([late, g, __tc.S.mode]); } return wrong; }), []);

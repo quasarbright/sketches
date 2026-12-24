@@ -45,19 +45,19 @@ function bestSpot(w, h, x, y, s, avoid, pull) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, shake (it says no to what you just did), point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
   callThem(say?.names ?? [], where.s);
-  const key = say && say.key + "|" + where.key; if (key === shown) { if (say && spot) { drawLine(say); peep(where); } return; }
+  const key = say && say.key + "|" + where.key; if (key === shown) { if (say && say.html !== box.said) box.innerHTML = box.said = say.html; if (say && spot) { drawLine(say); peep(where); } return; }
   spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
   if (!say) { box.replaceChildren(); return; }
   const { s } = where, avoid = where.avoid();
   const { x, y } = say, size = Math.max(document.body.classList.contains("touch") ? 15.5 : 18, Math.min(s * .27, 46)); layer.style.setProperty("--say", size + "px");
   if (fresh) {
-    box.innerHTML = say.html; box.className = "tc-says" + (say.red ? " red" : "");
-    box.style.animation = "none"; box.offsetWidth; box.style.animation = "";
+    box.innerHTML = box.said = say.html; box.className = "tc-says" + (say.red ? " red" : "");
+    box.style.animation = "none"; box.offsetWidth; box.style.animation = say.shake ? "tc-shake .32s" : "";
   }
   // who's who, in the light
   const lights = (say.tags ?? []).map((t) => ({ left: t.x - s * ((t.r ?? .72) + .08), top: t.y - s * ((t.r ?? .72) + .08), right: t.x + s * ((t.r ?? .72) + .08), bottom: t.y + s * ((t.r ?? .72) + .08) }));

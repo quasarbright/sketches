@@ -372,6 +372,7 @@ function act(a) {
   if (S.mode !== "play") return; // it has ended: undo first
   S.viewTurn = null; S.replay = null;
   const before = shownFrame();
+  if (a !== "wait" && heldFor()) return cantLeave(a, before);
   const r = press(S.L, S.game, a);
   S.tried = a;
   if (!r.event) {
@@ -875,7 +876,7 @@ function words() {
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), names: f.copies.filter((c) => c.here).map((c) => ({ ...on(c.pos), text: isYou(c.k) ? "you" : "your past self", up: !isYou(c.k) })) };
   const step = onePlate();
-  if (step) return { key: "plate-" + step.key, html: step.html, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.12, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.24 } }; // always in the empty half of the room
+  if (step) return { key: "plate-" + step.key, html: step.html, shake: step.shake, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.12, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.24 } }; // always in the empty half of the room
   return null;
 }
 // The first portal: some people take it for decoration and never find out. If the door has shut on you and you still haven't
@@ -898,24 +899,36 @@ function backInTime(checking) {
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when
 // you get there, until you've solved it (Mike: "we need more handholding and explanation on one plate"). You still make every move
+// Mike: "in one plate, force the player to wait long enough to get through the door with some room to spare". While it's
+// being taught, the first self can't step off the plate until then: a press only budges it, no turn passes, and the sign says why
+const SPARE = 3; // turns to spare
+const stepsTo = (L, from, to) => Math.abs(from % L.w - to % L.w) + Math.abs(Math.floor(from / L.w) - Math.floor(to / L.w)); // One Plate is open floor
+function heldFor() { // how many more turns
+  if (S.levelId !== "one-plate" || S.mode !== "play" || S.editing || beat("one-plate") || S.game.live) return 0;
+  const L = S.L, now = S.game.tapes[0].length; if (derived().live.frames[now].copies[0].pos !== L.tiles.indexOf("plate")) return 0;
+  return Math.max(0, stepsTo(L, L.tiles.indexOf("portal"), L.tiles.indexOf("door")) + SPARE - now);
+}
+let refused = null; // the game as it was when you last tried to leave, and how often you've tried
+function cantLeave(a, f) {
+  refused = { game: S.game, n: refused?.game === S.game ? refused.n + 1 : 1 };
+  showStep(f, { ...f, copies: f.copies.map((c) => (isYou(c.k) ? { ...c, act: a, failed: true } : c)) }, derived().live);
+}
 function onePlate(checking) {
   if (S.levelId !== "one-plate" || S.mode !== "play" || S.editing || !checking && beat("one-plate")) return null;
   const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, plate = L.tiles.indexOf("plate"), door = L.tiles.indexOf("door"), portal = L.tiles.indexOf("portal");
-  const steps = (i) => Math.abs(i % L.w - door % L.w) + Math.abs(Math.floor(i / L.w) - Math.floor(door / L.w)), walk = steps(portal); // the room is open floor
-  const me = d.live.frames[now].copies[k].pos, held = (F, c) => F.flatMap((f, t) => (f.copies[c]?.here && f.copies[c].pos === plate ? [t] : [])), wait = touch() ? "Tap <b>wait</b> to wait one turn." : "<kbd>Space</kbd> waits one turn.", undo = touch() ? "<b>Undo</b>" : "<kbd>Z</kbd> Undo";
+  const steps = (i) => stepsTo(L, i, door);
+  const me = d.live.frames[now].copies[k].pos, held = (F, c) => F.flatMap((f, t) => (f.copies[c]?.here && f.copies[c].pos === plate ? [t] : [])), undo = touch() ? "<b>Undo</b>" : "<kbd>Z</kbd> Undo";
   if (!k) {
     const mine = held(d.live.frames, 0), last = mine.at(-1);
     if (last == null) return { key: "door", pos: plate, html: "The door is only open while someone stands on this plate." };
-    if (me === plate && last === mine[0]) return { key: "wait", pos: plate, wait: true, html: `${wait}<p>Time only passes when you move or wait.</p>` };
-    if (me === plate && last <= walk) return { key: "stay", pos: plate, wait: true, html: "When you go back in time, your past self will stand here again.<p>Wait long enough to get from the portal to the door.</p>" }; // one turn to spare
-    if (last < walk) return { key: "soon", pos: plate, html: `That's too short.<p>When you go back in time, the door will shut before you get there. ${undo} and stay on the plate longer.</p>` };
+    const left = heldFor(), stuck = refused?.game === S.game, turns = `${left}${mine.length > 1 ? " more" : ""} turn${left > 1 ? "s" : ""}`;
+    if (left) return { key: stuck ? "held" + refused.n : "hold", pos: plate, wait: true, shake: stuck, html: `${stuck ? "You can't leave for" : "Wait here for"} ${turns}. ${touch() ? "Tap <b>wait</b>." : "<kbd>Space</kbd>"}<p>Once you go back in time, your past self will stand here this long, so you can reach the door.</p>` };
     return { key: "back", pos: portal, html: "That's long enough.<p>Now go back in time. Your past self will hold the door open for you.</p>" };
   }
   const past = held(d.forecast.frames, 0), inTime = past.some((t) => t >= now + steps(me));
   if (Math.floor(me / L.w) > Math.floor(door / L.w)) return null;
   if (inTime) return { key: "go", pos: door, html: "Your past self is about to hold the door open.<p>Get through while it stands on the plate.</p>" };
   if (!past.length) return { key: "never", pos: plate, html: `Your past self never stands on the plate.<p>${undo} and stand there first.</p>` };
-  if (past.at(-1) < walk) return { key: "short", pos: plate, html: `Your past self leaves the plate too soon.<p>${undo} and stay on it longer.</p>` };
   return { key: "late", pos: door, html: `Too late: the door will shut before you get there.<p>${undo} and go sooner.</p>` };
 }
 // The first time you really knock a past self off course (not just stand where it's going to be), what that means: people
