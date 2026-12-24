@@ -1,0 +1,106 @@
+// Every device and effect in Time Combinator, each in a small room of its own. The gym (index.html here) plays these in the
+// real game, so nothing in it is drawn twice. Rooms only show how things behave: no level's solution belongs here.
+//
+// Adding one: put it in its group.
+//   id     goes in the address, gym/#id, so you can link to it
+//   name   what you see happen, in a few words; note: one line on what to look for
+//   map    as in levels.js (engine.js parseLevel lists every character). It needs no exit
+//   moves  U D L R, W waits, and a - after each time through a portal
+//   ends   how it ends, if it does: "solved", or the red words, "Crushed: ..." or "Paradox: ..."
+//   every  ms between two presses (320); hold: ms it stays on the last one (1700)
+//   next   for something that isn't in the live game yet: the folder in next/ with that version of it (snapshot.sh makes it).
+//          Once it's live, take `next` off, and the folder away with its last scene
+// node time-combinator/gym.check.cjs <url> plays them all. It fails when a device, a sound or something that can happen to a
+// robot has no scene.
+export const GROUPS = [
+  { name: "Robot", scenes: [
+    { id: "walk", name: "Walking", note: "The wheel, the face turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
+    { id: "rainbow", name: "A hundred turns", note: "The color goes once round the rainbow, and the number starts over after 99", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17), every: 110 },
+    { id: "wait", name: "Waiting", note: "The eyes turn into Zs, and so do its turns on the timeline", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
+    { id: "bump", name: "Bumping into a wall", map: "#####\n#S..#\n#####", moves: "LLWU" },
+    { id: "clash", name: "Two going for the same square", note: "They meet in the middle and both bounce back", map: "########\n#.P.S..#\n########", moves: "LL-RWW" },
+    { id: "shove", name: "Pushing your past self", note: "Its trail turns red from where you knock it off course", map: "########\n#P.S...#\n########", moves: "WWWWLL-RRWWW" },
+    { id: "crowd", name: "Three of you walking", note: "Each one has its own pitch", map: "########\n#P....P#\n#..S...#\n########", moves: "RRUR-LLLLL-DRRRLL" },
+  ] },
+  { name: "Portal", scenes: [
+    { id: "portal", name: "Through a portal", note: "In, back to t=0, and your past self goes in after you", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWW" },
+    { id: "portal-battery", name: "Through a portal with a battery", map: "########\n#S.b.P.#\n########\n@ ∞", moves: "RRRR-RWWWW" },
+    { id: "portal-taken", name: "Your past self's portal", note: "It's taken from t=0 on, so you bump into it", map: "#######\n#S..P.#\n#######", moves: "RRR-RLWWWLW" },
+    { id: "shift", name: "The timeline shifts", note: "You take the battery your past self was going to carry, and it still holds together", map: "##############\n#S.......b.P##\n#########.#sP#\n#########...##\n##############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDRRUR-WWW", every: 260 },
+  ] },
+  { name: "Powered portal", scenes: [
+    { id: "aperture", name: "Power on and off", note: "The light runs down the cable, then the blades turn", map: "#########\n#S.p...T#\n#########", moves: "RRWWWWRWWWW" },
+    { id: "powered-in", name: "Through a powered portal", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWW" },
+    { id: "powered-off", name: "Bumping into one that's off", map: "#######\n#pS..T#\n#######", moves: "RRRR" },
+    { id: "powered-blue", name: "A blue one", map: "#########\n#S.q...U#\n#########", moves: "RRWWWWRWWW" },
+    { id: "powered-green", name: "A green one, running out", map: "###u####\n#S....V#\n########\n@ 5", moves: "WWWWWWWWW" },
+  ] },
+  { name: "Doors and plates", scenes: [
+    { id: "plate", name: "On and off a plate", map: "########\n#S.p..D#\n########", moves: "RRWRWLWR" },
+    { id: "plate-blue", name: "A blue plate and door", map: "########\n#S.q..E#\n########", moves: "RRWRWLWR" },
+    { id: "plates-both", name: "Every plate at once", note: "The crate holds one, and the door waits for the other", map: "#########\n#C..S.pD#\n#########", moves: "RRWLR" },
+    { id: "door-through", name: "Through as it opens", note: "Your past self steps on the plate on the same turn", map: "########\n#S..p.P#\n#####.D#\n######.#\n########", moves: "RRRWWRR-WWDDW" },
+    { id: "timed", name: "A door on a timer", map: "###u####\n#S..F..#\n########\n@ 5", moves: "WRRRRW" },
+    { id: "crushed", name: "Crushed by a door", map: "##u####\n#S.F..#\n#######\n@ 3", moves: "RRW", ends: "Crushed: the door closed on you", hold: 2400 },
+  ] },
+  { name: "Batteries", scenes: [
+    { id: "battery-in", name: "In a socket, till it runs out", map: "#########\n#S.b.s.D#\n#########\n@ 4", moves: "RRRRWWWWW" },
+    { id: "battery-endless", name: "One that never runs out", map: "#########\n#S.b.t.E#\n#########\n@ ∞", moves: "RRRRWWWW" },
+    { id: "battery-out", name: "Taking it back out", map: "########\n#S.A..D#\n########\n@ 9", moves: "RRRWW" },
+    { id: "battery-out-blue", name: "Taking a blue one out", map: "########\n#S.B..E#\n########\n@ ∞", moves: "RRRWW" },
+    { id: "battery-green", name: "A green socket", map: "#########\n#S.b.r.F#\n#########\n@ 5", moves: "RRRRWWWWWW" },
+  ] },
+  { name: "Crates", scenes: [
+    { id: "crate", name: "Pushing a crate", note: "Until it won't go any further", map: "#######\n#S.c..#\n#######", moves: "RRRR" },
+    { id: "crate-plate", name: "A crate onto a plate", map: "########\n#S.c.pD#\n########", moves: "RRRWW" },
+  ] },
+  { name: "Belts", scenes: [
+    { id: "belt", name: "Round on a belt", map: "#####\n#>>v#\n#^Sv#\n#^<<#\n#####", moves: "UWWWWWWWW" },
+    { id: "belt-crate", name: "A crate on a belt", map: "#########\n#Sc>>>..#\n#########", moves: "RWWWW" },
+    { id: "belt-with", name: "Walking along with it", note: "Two squares a turn", map: "#########\n#S>>>>>.#\n#########", moves: "RRRW" },
+    { id: "belt-against", name: "Walking against it", map: "#######\n#S.<<<#\n#######", moves: "RRRRRW" },
+    { id: "belt-held", name: "Held against a wall", note: "It won't let you walk off the other way", map: "######\n#S>>>#\n######", moves: "RWWLLW" },
+    { id: "belt-powered", name: "A belt starting and stopping", map: "##########\n#Sb.s→→→.#\n##########\n@ 3", moves: "RRRRWWWW" },
+    { id: "belt-teal", name: "Round on teal belts", map: "#######\n#→→↓#A#\n#↑S↓###\n#↑←←###\n#######\n@ 14", moves: "WUWWWWWWWWWWWWWW" },
+    { id: "belt-blue", name: "Round on blue belts", map: "#######\n#⇒⇒⇓#B#\n#⇑S⇓###\n#⇑⇐⇐###\n#######\n@ 14", moves: "WUWWWWWWWWWWWWWW" },
+  ] },
+  { name: "Crumbling floor", scenes: [
+    { id: "crumble", name: "Leaving it", note: "It sags while you stand on it, and drops as you go", map: "#######\n#S.x..#\n#######", moves: "RRWRR" },
+    { id: "crumble-fall", name: "Falling in", map: "#######\n#S.x..#\n#######", moves: "RRRLW", ends: "Fell: the floor was gone", hold: 2400 },
+    { id: "crumble-crate", name: "A crate falling in", map: "#######\n#Sc.x.#\n#.....#\n#######", moves: "DRRRULDLLURRW", every: 260 },
+    { id: "crumble-past", name: "Your past self falling", map: "###########\n#S...x.P.G#\n######...##\n###########", moves: "RRRRRR-LLRDRRUR", ends: "Paradox: your past self falls" },
+  ] },
+  { name: "Locker", scenes: [
+    { id: "locker", name: "Taking a battery from the future", note: "The spot it came from melts behind you", map: "##########\n#S.J.s.D.#\n##########", moves: "RRRRWWW" },
+    { id: "locker-paid", name: "Putting it back in time", note: "It's a plain table now, and it melts once your past self has come for it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-LLDRRWW" },
+    { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
+    { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
+    { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: you find no battery there" },
+  ] },
+  { name: "Endings", scenes: [
+    { id: "exit", name: "The exit", map: "#######\n#S...G#\n#######", moves: "RRRR", ends: "solved" },
+    { id: "exit-battery", name: "The exit, holding a battery", map: "#######\n#S.b.G#\n#######\n@ ∞", moves: "RRRR", ends: "solved" },
+    { id: "exit-loop", name: "Solved with a past self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
+  ] },
+  { name: "Paradoxes", scenes: [
+    { id: "paradox-miss", name: "Past self misses the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LWWDRRUR", ends: "Paradox: your past self misses the portal" },
+    { id: "paradox-off", name: "Past self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: your past self finds the portal off" },
+    { id: "paradox-door", name: "A door closes on your past self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: a door closes on your past self" },
+    { id: "paradox-empty", name: "Past self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your past self comes back empty-handed" },
+    { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: next time, you don't reach the exit" },
+  ] },
+  { name: "Not in the game yet", scenes: [
+    { id: "goo", next: "goo", name: "A used portal melts into goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWW" },
+    { id: "goo-walk", next: "goo", name: "Walking over the goo", map: "#######\n#S..P.#\n#######", moves: "RRR-RWWWWLLL" },
+    { id: "goo-blocker", next: "goo", name: "Using your past self's portal", map: "########\n#S...P.#\n########", moves: "RRRR-RL", ends: "Paradox" },
+    { id: "burnout", next: "burnout", name: "A powered portal burns out", note: "The blades wreck, the cable snaps, and it blocks for good", map: "###########\n#S.b.s..T.#\n###########\n@ ∞", moves: "RRRRRRR-RWWWWWWWLL" },
+    { id: "wall-battery", next: "burnout", name: "A battery in the wall that never runs out", map: "###w#####\n#S....W.#\n#########", moves: "RRRRR-RWWWWWLL" },
+  ] },
+];
+export const SCENES = GROUPS.flatMap((g) => g.scenes.map((s) => ({ ...s, group: g.name })));
+// what the check doesn't ask a scene for, and why
+export const LEFT_OUT = {
+  devices: { k: "keys are out of the game", L: "keys are out of the game", M: "keys are out of the game", 1: "keys are out of the game", 2: "keys are out of the game", 3: "keys are out of the game", 4: "keys are out of the game", 5: "keys are out of the game", 6: "keys are out of the game", 7: "keys are out of the game", 8: "keys are out of the game", 9: "keys are out of the game", g: "gates are out of the game" },
+  sounds: { lock: "keys are out of the game" },
+  happens: { waiting: "nobody can stand in a portal's way out at t=0 any more", keys: "keys are out of the game", latched: "keys are out of the game" },
+};

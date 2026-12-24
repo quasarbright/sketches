@@ -1,5 +1,5 @@
 // Tools for Mike only, to be removed later. Opening the page with ?dev turns them on and this browser remembers it; ?dev=0
-// turns them off. To remove: delete this file and dev.check.cjs, and everything in main.js that says DEV or levelFilters
+// turns them off. To remove: delete this file and dev.check.cjs, the gym folder with gym.check.cjs, and everything in main.js that says DEV or levelFilters
 const asked = new URLSearchParams(location.search).get("dev"), KEY = "tc:dev";
 if (asked != null) try { asked === "0" ? localStorage.removeItem(KEY) : localStorage.setItem(KEY, "1"); } catch {}
 const kept = () => { try { return localStorage.getItem(KEY) === "1"; } catch { return false; } };
@@ -7,7 +7,7 @@ export const DEV = asked != null ? asked !== "0" : kept();
 
 // The level list: a search bar, and filters for devices (read from the maps) and concepts (concepts.mjs, which gives
 // solutions away, so it's only loaded here)
-const graph = DEV ? await import("./concepts.mjs?v=1798074470") : null;
+const graph = DEV ? await import("./concepts.mjs?v=1798074516") : null;
 const on = { text: "", device: new Set(), concept: new Set() };
 const KINDS = [["device", "Device"], ["concept", "Concept"]];
 let bar = null, rows = [];
@@ -29,8 +29,9 @@ function build() {
   const css = document.createElement("style");
   css.textContent = `
     .dev-bar { display: grid; gap: 10px; margin: 0 0 22px; }
-    .dev-row { display: grid; grid-template-columns: 1fr 190px 190px; gap: 10px; }
+    .dev-row { display: grid; grid-template-columns: 1fr 190px 190px auto; gap: 10px; }
     .dev-row > * { box-sizing: border-box; width: 100%; min-width: 0; height: 40px; margin: 0; padding: 0 12px; font: 500 1rem var(--font-ui); color: var(--text); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; }
+    .dev-row a { display: grid; place-items: center; font-weight: 600; text-decoration: none; background: var(--cap); } .dev-row a:hover { background: var(--cap-hi); }
     .dev-row > ::placeholder { color: var(--muted); opacity: 1; }
     .dev-row > :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .dev-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 35px; color: var(--muted); font-size: .95rem; }
@@ -41,10 +42,10 @@ function build() {
     /* what's found sits together, without the chapters (the numbers say which) */
     #chapters.found { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 18px; }
     .found .tc-chapter:not([hidden]), .found .tc-grid { display: contents; } .found h3 { display: none; }
-    @media (max-width: 700px) { #chapters.found { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; } .dev-row { grid-template-columns: 1fr 1fr; } .dev-row input { grid-column: 1 / -1; } }`;
+    @media (max-width: 700px) { #chapters.found { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; } .dev-row { grid-template-columns: 1fr 1fr; } .dev-row a { grid-row: 1; grid-column: 2; } }`;
   document.head.append(css);
   bar = document.createElement("div"); bar.className = "dev-bar";
-  bar.innerHTML = `<div class="dev-row"><input type="search" placeholder="Search levels" aria-label="Search levels" autocomplete="off" spellcheck="false">${KINDS.map(([k, name]) => `<select data-kind="${k}" aria-label="${name}"></select>`).join("")}</div><div class="dev-on" aria-live="polite"></div>`;
+  bar.innerHTML = `<div class="dev-row"><input type="search" placeholder="Search levels" aria-label="Search levels" autocomplete="off" spellcheck="false">${KINDS.map(([k, name]) => `<select data-kind="${k}" aria-label="${name}"></select>`).join("")}<a href="${new URL("gym/", import.meta.url).href}">Gym</a></div><div class="dev-on" aria-live="polite"></div>`;
   document.getElementById("chapters").before(bar);
   const input = bar.querySelector("input");
   input.oninput = () => { on.text = input.value.trim(); apply(); };

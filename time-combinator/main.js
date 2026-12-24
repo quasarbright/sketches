@@ -601,7 +601,7 @@ function stepSounds(before, after, wrap) {
   }
   if (after.open.some((o, c) => o && !before.open[c])) land(sfx.open);
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
-  if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
+  if (L.gateT?.some((n, i) => n === after.t && L.tiles[i] !== "socket")) land(sfx.gate); // (a socket's number is the charge it starts with, not a turn)
   if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
   if (after.copies.some((c, i) => c.dead && !c.fell && !before.copies[i]?.dead)) land(sfx.crush);
@@ -1322,7 +1322,7 @@ function drawDeeds(ctx, sim, nowT, head, { X, laneTop, barAt, rowH, th, lab, W, 
       signs.push({ x0: x, x1: x + w, y0: laneTop + n * rowH, y1: laneTop + (n + 1) * rowH, text: deedText(d, upTo) });
     });
     // where you waited there's a Z in the line, in the middle of every turn, and nothing else (Mike). When turns are thin, they skip some
-    const turnW = X(1) - X(0), zw = Math.max(3.5, Math.min(th - 4, turnW - 2.5)), skip = Math.ceil((zw + 1) / turnW);
+    const turnW = X(1) - X(0), zw = Math.max(3.5, Math.min(th - 4, turnW - 2.5)), skip = Math.max(1, Math.ceil((zw + 1) / turnW));
     for (const d of all[c.k].waits) {
       const to = Math.min(d.to, upTo); if (d.t > to) continue;
       for (let t = d.t; t <= to; t += skip) { const past = t - .5 <= head; ctx.globalAlpha = past ? 1 : .7; mark(ctx, X(t - .5) - zw / 2, y - zw / 2, zw, "wait"); }
