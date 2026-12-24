@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798090183";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798090183";
-import { LEVELS as OURS } from "./levels.js?v=1798090183";
-import { SCREENS, slugOf } from "./pages.js?v=1798090183";
-import { DOUBLES } from "./doubles.js?v=1798090183";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798090183";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798090183";
-import { sinking, sunkCrate } from "./crumble.js?v=1798090183";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798090183";
-import { cables, plug } from "./cables.js?v=1798090183";
-import { hueOf } from "./turns.js?v=1798090183";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798090183";
-import { DEV, levelFilters } from "./dev.js?v=1798090183";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798090183";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798090183";
-import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798090183";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798090785";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798090785";
+import { LEVELS as OURS } from "./levels.js?v=1798090785";
+import { SCREENS, slugOf } from "./pages.js?v=1798090785";
+import { DOUBLES } from "./doubles.js?v=1798090785";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798090785";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798090785";
+import { sinking, sunkCrate } from "./crumble.js?v=1798090785";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798090785";
+import { cables, plug } from "./cables.js?v=1798090785";
+import { hueOf } from "./turns.js?v=1798090785";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798090785";
+import { DEV, levelFilters } from "./dev.js?v=1798090785";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798090785";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798090785";
+import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798090785";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -851,7 +851,8 @@ function words() {
   if (S.freeze) {
     if (performance.now() < S.freeze.from) return null;
     const me = f.copies.find((c) => isYou(c.k)), past = f.copies.find((c) => !isYou(c.k) && c.here); if (!past) { S.freeze = null; return null; }
-    return { key: "trip", html: `You went back to the beginning of time (t=0).<p>Your past self is about to do everything you just did.</p><p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to go on</p>`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your past self" }] };
+    const door = S.L.tiles.findIndex((t) => t === "gate" || t === "door"); // the room went back too, which is why it was worth it
+    return { key: "trip", html: `You went back to the beginning of time (t=0).<p>Your past self is about to do everything you just did.</p><p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to go on</p>`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your past self" }, ...(door >= 0 ? [{ ...on(door), y: on(door).y - .4, r: 1.15, text: "the door is open again" }] : [])] };
   }
   if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at) };
   if (S.mode === "paradox") {
@@ -870,9 +871,11 @@ function words() {
   const shove = shoved();
   if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to reach its portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
-  if (overlooked()) return { key: "portal", html: "You can walk into the portal", ...on(S.L.tiles.indexOf("portal")) };
+  if (overlooked()) return { key: "portal", html: "The door shut, but you can still walk into the portal", ...on(S.L.tiles.indexOf("portal")) };
+  const dash = backInTime();
+  if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(S.L.tiles.indexOf("door")) };
   const step = onePlate();
-  if (step) return { key: "plate-" + step.key, html: step.html, ...on(step.pos), point: on(step.pos), x: (S.L.tiles.indexOf("door") % S.L.w + S.L.w) / 2, y: 2.5, home: true }; // always in the empty half of the room
+  if (step) return { key: "plate-" + step.key, html: step.html, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.12, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.24 } }; // always in the empty half of the room
   return null;
 }
 // The first portal: some people take it for decoration and never find out. If the door has shut on you and you still haven't
@@ -883,6 +886,14 @@ function overlooked() {
   if (TAUGHT.trip || beat("closing-time") || S.game.live) return false;
   if (S.game.tapes[0].length >= Math.max(...S.L.gateT)) shutOn ??= performance.now();
   return shutOn != null && performance.now() - shutOn > PORTAL_AFTER;
+}
+// Back in time on the first portal level, new players tend to sit and watch. The door won't wait
+function backInTime(checking) {
+  if (S.levelId !== "closing-time" || S.mode !== "play" || S.editing || !S.game.live || !checking && beat("closing-time")) return null;
+  const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, me = d.live.frames[now].copies[k].pos, door = L.tiles.indexOf("door"), far = (i) => Math.abs(i % L.w - door % L.w) + Math.abs(Math.floor(i / L.w) - Math.floor(door / L.w));
+  if (me % L.w > door % L.w) return null;
+  if (now + far(me) < Math.max(...L.gateT)) return { key: "go", html: "Go through the door before it shuts" };
+  return { key: "late", html: `Too late: the door shuts before you get there.<p>${touch() ? "<b>Undo</b>" : "<kbd>Z</kbd> Undo"} and go sooner.</p>` };
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when
 // you get there, until you've solved it (Mike: "we need more handholding and explanation on one plate"). You still make every move
@@ -896,7 +907,7 @@ function onePlate(checking) {
     if (last == null) return { key: "door", pos: plate, html: "The door is only open while someone stands on this plate." };
     if (me === plate && last === mine[0]) return { key: "wait", pos: plate, wait: true, html: `${wait}<p>Time only passes when you move or wait.</p>` };
     if (me === plate && last <= walk) return { key: "stay", pos: plate, wait: true, html: "When you go back in time, your past self will stand here again.<p>Wait long enough to get from the portal to the door.</p>" }; // one turn to spare
-    if (last < walk) return { key: "soon", pos: plate, html: "That's too short.<p>When you go back in time, the door will shut before you get there. Stand here longer.</p>" };
+    if (last < walk) return { key: "soon", pos: plate, html: `That's too short.<p>When you go back in time, the door will shut before you get there. ${undo} and stay on the plate longer.</p>` };
     return { key: "back", pos: portal, html: "That's long enough.<p>Now go back in time. Your past self will hold the door open for you.</p>" };
   }
   const past = held(d.forecast.frames, 0), inTime = past.some((t) => t >= now + steps(me));
@@ -938,8 +949,8 @@ function saySigns() {
   document.body.classList.toggle("teach-wait", !!S.guide?.wait && !S.screen);
   document.body.classList.toggle("teach-move", S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && !beat(S.levelId) && !S.game.tapes.flat().length);
   const w = words(), r = board.getBoundingClientRect(), s = geo.s;
-  if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; }
-  // a robot that walks under a sign shows through it
+  if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
+  // a robot that walks under a sign shows through a hole in it
   sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(), s, avoid: whatsWhere, room: roomRect });
 }
 
@@ -2334,4 +2345,4 @@ else showScreen("title");
 arriving = false;
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { onePlate, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { onePlate, backInTime, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };

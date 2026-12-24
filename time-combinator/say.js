@@ -34,10 +34,10 @@ const at = (left, top, w, h) => ({ left, top, right: left + w, bottom: top + h, 
 const away = (r, x, y) => Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom));
 // the cheapest place for something w by h: what it would cover, then how far it is from (x, y). `avoid`: [rectangle, how bad
 // it is to cover a whole square of it]
-function bestSpot(w, h, x, y, s, avoid, pull, room, mid) {
+function bestSpot(w, h, x, y, s, avoid, pull) {
   const M = 8, step = Math.max(4, s / 10); let best = { cost: Infinity };
   const spot = (left, top) => {
-    const r = at(left, top, w, h); let cost = (mid ? Math.hypot(left + w / 2 - x, top + h / 2 - y) : away(r, x, y)) / s * pull + Math.abs(left + w / 2 - x) / s * .02 + (room ? 9 * (1 - over(r, room) / (w * h)) : 0);
+    const r = at(left, top, w, h); let cost = away(r, x, y) / s * pull + Math.abs(left + w / 2 - x) / s * .02;
     for (const [q, bad] of avoid) { if (cost >= best.cost) return; const a = over(r, q); if (a > 0) cost += a / (s * s) * bad + (bad >= 14 ? 8 : .1); } // touching a piece at all is bad
     if (cost < best.cost) best = { cost, r };
   };
@@ -45,11 +45,10 @@ function bestSpot(w, h, x, y, s, avoid, pull, room, mid) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home (x, y is where the sign itself had better be, on the floor), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
-  box.classList.toggle("thin", !!say && !say.go && where.robots.some((q) => shown && away(box.getBoundingClientRect(), q.x, q.y) < where.s * .4));
-  const key = say && say.key + "|" + where.key; if (key === shown) { if (say && spot) drawLine(say); return; }
+  const key = say && say.key + "|" + where.key; if (key === shown) { if (say && spot) { drawLine(say); peep(where); } return; }
   spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
   if (!say) { box.replaceChildren(); return; }
@@ -60,25 +59,34 @@ export function sign(say, where) {
     box.style.animation = "none"; box.offsetWidth; box.style.animation = "";
   }
   // who's who, in the light
-  const lights = (say.tags ?? []).map((t) => ({ left: t.x - s * .8, top: t.y - s * .8, right: t.x + s * .8, bottom: t.y + s * .8 }));
+  const lights = (say.tags ?? []).map((t) => ({ left: t.x - s * ((t.r ?? .72) + .08), top: t.y - s * ((t.r ?? .72) + .08), right: t.x + s * ((t.r ?? .72) + .08), bottom: t.y + s * ((t.r ?? .72) + .08) }));
   for (const r of lights) avoid.push([r, 60]);
   for (const t of say.tags ?? []) {
     const el = tags.appendChild(Object.assign(document.createElement("b"), { textContent: t.text }));
     const { r } = bestSpot(el.offsetWidth, el.offsetHeight, t.x, t.y, s, avoid, 4);
     el.style.left = r.left + "px"; el.style.top = r.top + "px"; avoid.push([at(r.left - s * .45, r.top - s * .45, r.w + s * .9, r.h + s * .9), 60]);
   }
-  if (!say.home) avoid.push([at(x - s * .55, y - s * .55, s * 1.1, s * 1.1), 60]);
+  avoid.push([at(x - s * .55, y - s * .55, s * 1.1, s * 1.1), 60]);
   // as wide as it likes, or narrower where that fits better
-  let best = { cost: Infinity };
+  let best = { cost: Infinity }; box.style.width = "";
+  if (say.home) { // one place and one width, whatever it says
+    const { x, y, w } = say.home; box.style.width = Math.max(w, 10 * size) + "px"; box.style.maxWidth = "none"; box.style.left = x + "px"; box.style.top = y + "px";
+    spot = { r: at(Math.min(x, innerWidth - 8 - box.offsetWidth), y, box.offsetWidth, box.offsetHeight), s, lit: "" }; box.style.left = spot.r.left + "px"; drawLine(say); peep(where); return;
+  }
   for (const em of [30, 19, 14, 10.5]) {
     box.style.maxWidth = Math.min(em * size, innerWidth - 16) + "px"; box.style.left = box.style.top = "0";
-    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, say.home ? 4 : .35, say.home && where.room(), !!say.home); q.em = em; q.cost += (30 - em) * .012;
+    const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, .35); q.em = em; q.cost += (30 - em) * .012;
     if (q.cost < best.cost) best = q;
   }
   const r = best.r; if (!r) return;
   Object.assign(box.style, { maxWidth: Math.min(best.em * size, innerWidth - 16) + "px", left: r.left + "px", top: r.top + "px" });
-  spot = { r, s, lit: say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * .72}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "" };
-  drawLine(say);
+  spot = { r, s, lit: say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * (t.r ?? .72)}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "" };
+  drawLine(say); peep(where);
+}
+// a robot under the sign stays in sight, through a hole just big enough for it
+function peep({ robots, s }) {
+  const { r } = spot, holes = r ? robots.filter((q) => away(r, q.x, q.y) < s * .4).map((q) => `radial-gradient(circle at ${q.x - r.left}px ${q.y - r.top}px, #0000 ${s * .46}px, #000 ${s * .46 + 1}px)`).join() : "";
+  if (peep.was !== holes) { peep.was = holes; box.style.maskImage = holes || "none"; }
 }
 // the line, from the sign's edge to just short of the thing. In a paradox it goes to the red ring, and only while that's there
 let spot = null, lined = null;
