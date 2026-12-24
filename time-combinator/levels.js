@@ -159,7 +159,7 @@ export const LEVELS = [
   {
     id: "back-room",
     chapter: "Echoes",
-    name: "Back Room",
+    name: "Corner Office",
     map: `
 ########
 ##S#...#
