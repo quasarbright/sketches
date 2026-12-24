@@ -6,6 +6,7 @@ import { LEVELS } from "./levels.js";
 import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
+import { problems } from "./concepts.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -866,4 +867,18 @@ test("crumbling floor: crossing before your past self drops them, a paradox", ()
   let last; for (const a of go("left left left up")) { const r = press(L, g, a); g = r.game; last = r.event ?? last; }
   assert.equal(last?.type, "goal"); assert.equal(last.settle.ok, false); assert.equal(last.settle.reason, "cycle");
   assert.ok(liveSim(L, g).copies[0].fell === false);
+});
+
+// the order of the levels (concepts.mjs)
+test("concepts: every level has an entry and comes after the levels that teach what it needs", () => assert.deepEqual(problems(LEVELS), []));
+test("concepts: a level moved too early, a new one without an entry and a stale one are all caught", () => {
+  const move = (id, before) => { const l = LEVELS.filter((x) => x.id !== id); l.splice(l.findIndex((x) => x.id === before), 0, LEVELS.find((x) => x.id === id)); return problems(l); };
+  assert.ok(move("both-ways", "borrow").some((p) => p.startsWith('Both Ways needs "locker"')));
+  assert.ok(move("leap-of-faith", "hold-the-door-battery").some((p) => p.includes('"open something for your past self"')));
+  assert.ok(move("all-hands-locker", "all-hands").some((p) => p.includes("has to follow Most Hands")));
+  assert.deepEqual(problems([...LEVELS, { ...LEVELS[0], id: "new", name: "New" }]), ['New ("new") has no entry in USES']);
+  assert.ok(problems(LEVELS.filter((l) => l.id !== "courier-battery")).some((p) => p.includes('"courier-battery" has an entry')));
+  assert.ok(move("blink", "walkway").some((p) => p.startsWith('OPEN lists "blink"')));
+  const early = LEVELS.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
+  assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
 });
