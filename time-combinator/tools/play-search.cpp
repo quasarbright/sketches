@@ -59,7 +59,9 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
   while(pd[0]||pd[1]||pd[2]){bool pr=0;bool was[3]={pd[0],pd[1],pd[2]};for(int k=0;k<N;k++)if(was[k]&&pd[k]){if(tr(k)==2)continue;pd[k]=0;pr=1;}if(!pr)break;}}
  void turn(W&a,const i8*act,int t)const{W base=a;step(a,act);int op=doors(a,t+1)&~base.open;
   while(op){W b=base;b.open|=op;step(b,act);int e=doors(b,t+1);if((e&op)==op){a=b;break;}op&=e;}
-  a.open=doors(a,t+1);for(int k=0;k<N;k++)if(here(a,k)){int p=a.pos[k];if(L.kind[p]==DO&&!(a.open>>L.col[p]&1))a.dead|=1<<k;}}
+  a.open=doors(a,t+1);for(int k=0;k<N;k++)if(here(a,k)){int p=a.pos[k];if(L.kind[p]==DO&&!(a.open>>L.col[p]&1))a.dead|=1<<k;}
+  // a powered portal that closes crushes whoever is just going in: they never went
+  for(int k=0;k<N;k++)if(!(a.dead>>k&1)&&(!a.s[k]||(a.s[k]==1&&!base.s[k]))){int p=a.pos[k];if(L.kind[p]==PO&&L.col[p]>=0&&(base.open>>L.col[p]&1)&&!(a.open>>L.col[p]&1)){if(a.s[k]){a.s[k]=0;a.sealed&=~(1<<a.via[k]);a.via[k]=0;}a.dead|=1<<k;}}}
  // tidy: forget what no longer matters, so equal situations look equal
  void tidy(W&a)const{for(int k=0;k<N;k++)if(a.s[k]){a.pos[k]=0;}sort(a.cr,a.cr+L.nc);}
  W init(const vector<int>&o,const vector<int>&bm)const{W a;memset(&a,0,sizeof a);a.fl=(1<<L.fb.size())-1;a.pos[0]=L.st;for(int k=1;k<N;k++){a.pos[k]=L.P[o[k-1]];a.b[k]=bm[k-1];}for(int c=0;c<L.nc;c++)a.cr[c]=L.cr[c];for(size_t j=0;j<L.sock.size();j++)a.pw[j]=L.sq[j];a.open=doors(a,0);return a;}

@@ -321,6 +321,11 @@ export const burntPortal = (ctx, x, y, s, ms, seed, col, o) => unit(ctx, x, y, s
   const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
 });
 export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));
+// Someone a powered portal shut on: the blades have them by both sides and can't close any further
+export const JAM = .55;
+export const crushedPortal = (ctx, x, y, s, o, on) => unit(ctx, x, y, s, (c) => {
+  c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); portalHole(c, performance.now() / 1000); c.translate(0, -.06); robot(c, 0, 0, 1, o); c.restore(); aperture(c, on, PR + .03, K.portal.hatch);
+});
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike)
 export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });

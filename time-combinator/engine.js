@@ -309,6 +309,14 @@ export class World {
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
     for (const c of this.copies) if (this.present(c) && ((this.L.tiles[c.pos] === "door" && !this.open[colorOf(c.pos)]) || this.shut(c.pos, t + 1))) c.dead = t + 1;
+    // a portal that needs power is a door too (Mike): losing it on the very turn you go in crushes you, and you never went.
+    // Only its closing does that, so coming out of one that has no power is fine
+    const closing = (c) => { const col = this.L.tiles[c.pos] === "portal" ? this.L.color?.[c.pos] ?? -1 : -1; return col >= 0 && before[col] && !this.open[col]; };
+    for (const c of this.copies) if ((this.present(c) || c.gone === t + 1) && closing(c)) {
+      // (two rooms: then the other one of you hasn't left either)
+      for (const o of this.copies) if (o.life === c.life && o.gone === t + 1) { this.sealed[o.via] = false; o.gone = -1; o.via = -1; o.goneKeys = o.goneBatts = 0; }
+      c.dead = t + 1;
+    }
   }
   // what stands on crumbling floor right now: [tile, self or crate number]
   loads() {
