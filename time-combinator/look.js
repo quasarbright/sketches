@@ -23,8 +23,8 @@ const BRIGHT = {
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
   door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
   exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc"], floor: "#f3cf7c", sign: "#ffffff", lamp: "#6df59a", steel: { face: "#aebaca", edge: "#7c8ba1", light: "#cfd8e3" } },
-  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"] },
-  locker: { hole: "#0d2a14", text: "#e6ffdc", rim: ["#33b01c", "#6fdc4b", "#e0ffd4"], lid: "#34563a", tray: "#16291b", groove: "#274330", still: "#4d7f50", shut: "#d3e8cd" }, // a portal for batteries: the green of their charge, not of the doors (Mike)
+  portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], hatch: { lid: "#7d7396", seam: "#5a5173", rim: "#4b4166", text: "#e9e2f8" } }, // hatch: over one that has no power
+  locker: { hole: "#0d2a14", text: "#e6ffdc", rim: ["#33b01c", "#6fdc4b", "#e0ffd4"], goo: ["#3f8f34", "#2f7a26"], late: "#ff5c72", tray: "#16291b", groove: "#274330", still: "#4d7f50" }, // a portal for batteries: the green of their charge, not of the doors (Mike)
   battery: { case: "#ffffff", body: "#121a26", nub: "#b9c6d8", charge: "#6fdc4b", shine: "rgba(255,255,255,.35)", text: "#ffffff", textEdge: "#0b1a08" },
   slot: "#0e1624",
   key: { edge: "#7a5210", face: "#ffcf4d", shine: "#ffe69a" },
@@ -58,11 +58,13 @@ const DARK = {
     mortar: "#1b2331", bricks: ["#36435b", "#3f4d68", "#3a4862"], foot: "#111824", brickShade: "rgba(20,30,46,.28)",
   },
   future: { soft: .2, line: .8, core: .35, off: "#ff3b4e" },
+  portal: { ...BRIGHT.portal, hatch: { lid: "#3b3452", seam: "#272139", rim: "#5a4f7a", text: "#a99fc4" } },
   shadow: "rgba(0,0,0,.4)",
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
   door: { ...BRIGHT.door, sill: "#171e2b", way: "#2a3547" },
   exit: { ...BRIGHT.exit, frame: "#3d4b63", steel: { face: "#8292ab", edge: "#55647d", light: "#a6b4c9" } },
   crumble: { hole: "#07080b", wall: "#3b352f", wallEdge: "#1c1916", side: "#4d453b", slab: ["#8f8371", "#847866", "#998d7b"] },
+  locker: { ...BRIGHT.locker, goo: ["#245c22", "#1b4a1b"] },
   belt: { ...BRIGHT.belt, edge: "#5b6a83", bed: "#121925" },
   start: "#7384a0",
   screen: { ...BRIGHT.screen, frame: "#a9b7cc" },

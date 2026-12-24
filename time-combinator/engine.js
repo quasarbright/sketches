@@ -29,6 +29,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
 //   P  portal: back to turn 0, on the same tile      k  key        b  battery
+//   T / U / V  powered portal (teal / blue / green): you can only go in while its color is on, the way you can only go
+//          through a door while it's open (the turn it comes on counts). Coming back out of it at t=0 takes no power
 //   Things that open doors come in two colors, A and B, and only open doors of their own color:
 //   p / q  plate (A / B): that color's doors open while every plate of that color is stood on
 //   D / E  door (A / B)
@@ -69,7 +71,7 @@ export function parseLevel(text, meta = {}) {
   let gi = 0;
   const starts = [], goals = [];
   const pins = [], pouts = [];
-  const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], 1: ["lock", 0], 2: ["lock", 1] };
+  const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], T: ["portal", 0], U: ["portal", 1], V: ["portal", 2], 1: ["lock", 0], 2: ["lock", 1] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x] ?? "#", i = y * w + x;
     keys[i] = 0; lockN[i] = 0; batts[i] = 0; color[i] = -1; gateT[i] = -1; belt[i] = null;
@@ -89,7 +91,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "A" || c === "B") { t = "socket"; color[i] = c === "A" ? 0 : 1; gateT[i] = meta.gates?.[gi++] ?? FOREVER; }
     else if (c === "u") { t = "cell"; color[i] = 2; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "L" || c === "M") { t = "lock"; lockN[i] = 1; color[i] = c === "L" ? 0 : 1; keys[i] = 1; } // a lock that starts with a key in it
-    else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; }
+    else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; if (t === "portal") pins.push(i); }
     else if (c >= "3" && c <= "9") { t = "lock"; lockN[i] = 1; color[i] = 0; }
     tiles[i] = t;
   }
@@ -115,7 +117,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "P" : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "PTUV"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -259,10 +261,12 @@ export class World {
   shut(i, t) { return this.L.tiles[i] === "gate" && infoOf(this.L).gateT[i] <= t; }
   // a portal that `c` can't go into: used, or a past self's to use
   taken(p, c) { return this.sealed[p] || (this.owner[p] != null && this.owner[p] !== c?.k); }
+  // a portal of a color works only while that color is on
+  dark(i) { const col = this.L.tiles[i] === "portal" ? this.L.color?.[i] ?? -1 : -1; return col >= 0 && !this.open[col]; }
   // is square i closed to c?
   blocked(i, t, c) {
     const L = this.L, tl = L.tiles[i];
-    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && this.taken(L.pairOf[i], c)) || this.shut(i, t);
+    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && (this.taken(L.pairOf[i], c) || this.dark(i))) || this.shut(i, t);
   }
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
