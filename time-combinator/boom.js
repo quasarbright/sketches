@@ -4,7 +4,7 @@
 //   hue     the robot's color
 //   seed    which way the pieces fly
 //   free(dx, dy)  whether the square that many away is open floor. A piece doesn't end up in a wall: it drops short of it
-import { K } from "./look.js?v=1798086787";
+import { K } from "./look.js?v=1798087110";
 const TAU = Math.PI * 2, rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const clamp = (v) => Math.max(0, Math.min(1, v)), out = (q) => 1 - (1 - q) ** 3;
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -27,7 +27,8 @@ function pieces(c, o, flying, shade) {
   list.forEach((p, n) => {
     const T = flight(n), q = clamp(o.ms / T); if ((q < 1) !== flying) return;
     const a = (n * .382 + rnd(o.seed + .5) + .06 * rnd(o.seed + n)) * TAU; const near = .42 - p.w; let dx = Math.cos(a) * p.far, dy = Math.sin(a) * p.far;
-    if (!o.free(Math.round(dx), 0)) dx = Math.sign(dx) * near; if (!o.free(0, Math.round(dy))) dy = dy > 0 ? .1 : -.3; if (!o.free(Math.round(dx), Math.round(dy))) dx = Math.sign(dx) * near;
+    const to = (v) => Math.round(v + Math.sign(v) * p.w); // the square its far edge is in
+    if (!o.free(to(dx), 0)) dx = Math.sign(dx) * near; if (!o.free(0, to(dy))) dy = dy > 0 ? .1 : -.3; if (!o.free(to(dx), to(dy))) dx = Math.sign(dx) * near;
     // up and down, then one small bounce
     const e = 1 - (1 - q) ** 1.8, hop = q < .72 ? Math.sin(Math.PI * q / .72) * (.55 + .5 * rnd(n + 5)) : Math.sin(Math.PI * (q - .72) / .28) * .1, X = .5 + dx * e, Y = .56 + dy * e;
     if (shade || !flying) O(c, X, Y + .05, p.w * (1 - .35 * Math.min(1, hop)), "rgba(0,0,0,.26)", p.w * .5);
