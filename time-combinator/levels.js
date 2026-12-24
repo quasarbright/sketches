@@ -333,6 +333,26 @@ export const LEVELS = [
     ],
   },
   {
+    id: "day-pass",
+    chapter: "Currents",
+    name: "Day Pass",
+    map: `
+##########
+##.#...###
+##...#..p#
+#DS####D##
+#.v####G##
+#P########
+##########`,
+    // the first of a pair with Jailbreak: one plate opens your cell and the exit. Here the plate is in a nook past the exit, so your past
+    // self can stand on it while you walk by, and whoever steps off it to leave is too late for the door. A complete search
+    // (tools/play-search.cpp, HOLD=must) found no way for the one on the plate to get out
+    solution: [
+      "up right right up right right down right right wait wait wait wait wait wait wait wait wait wait left left up left left down left left down down left down".split(" "),
+      "up wait wait wait wait wait wait wait up right up right right up right right down right down down".split(" "),
+    ],
+  },
+  {
     id: "pileup",
     chapter: "Currents",
     name: "Pileup",
@@ -882,6 +902,27 @@ export const LEVELS = [
     solution: [
       [...rep("wait", 5), ...rep("right", 3), "down", "down", "right"],
       ["left", "left", "up", "up", "right", "right", "up", "right", "right"],
+    ],
+  },
+  {
+    id: "jailbreak",
+    chapter: "Paradoxes",
+    name: "Jailbreak",
+    map: `
+##########
+##.#...###
+##...#.p##
+#DS####D##
+#.v####G##
+#P########
+##########`,
+    // Day Pass with the plate one tile over, on the only way out, so nobody can hold it while you walk past. What Day Pass ruled out
+    // is now the only way: you step off the plate into the door yourself, and your past self, right behind you, steps
+    // onto it that same turn. Complete search (tools/play-search.cpp, HOLD=never): no other way. The side room by the start is
+    // where you change places
+    solution: [
+      "up right right up right right down right left up left left down left left down up right right up right right down right left up left left down left left down down left down".split(" "),
+      "up wait wait wait wait wait wait up right up up wait wait wait wait down right right up right right down right down down".split(" "),
     ],
   },
   {
