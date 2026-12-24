@@ -101,12 +101,8 @@ export const USES = {
   "borrow": ["carry a battery back", "take a battery back out", "pay the locker back"],
   "both-ways": ["take a battery back out", "carry a battery back", "pay the locker back", "plan a sequence ahead"],
   "all-hands": ["brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
-<<<<<<< HEAD
   "daisy-chain": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "a middle self helps the first one, who helps you"],
-=======
-  "daisy-chain": ["wait for your future self", "a past self does something odd for later", "open something for your past self", "stay and wait so your past self can go do something", "a middle self helps the first one, who helps you"],
   "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
->>>>>>> origin/master
   "courier-battery": ["wait for your future self", "come back out behind a door", "carry a battery back"],
   "all-hands-locker": ["brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "duplicate a battery", "pay the locker back", "wait for your future self", "plan a sequence ahead"],
   "double-vision": ["get the two rooms out of step"],
