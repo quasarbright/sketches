@@ -17,7 +17,7 @@ const { chromium } = require("playwright");
         rows.copies.forEach((c, k) => {
           if (c.dead >= 0 && !(real.copies[k].dead >= 0)) problems.add(`${what}: an X for ${k}, who isn't crushed`);
           if (k >= S.game.live) return;
-          const end = rows.frames.at(-1).copies[k], life = JSON.stringify([c.emerged, c.gone, c.via, rows.frames.map((f) => f.copies[k] && f.copies[k].pos).slice(0, c.gone + 1)]), key = S.game.live + "," + k;
+          const end = rows.frames.at(-1).copies[k], life = JSON.stringify([c.emerged, c.gone, c.via, rows.frames.map((f) => f.copies[k] && f.copies[k].pos).slice(0, c.gone + 1)]), key = JSON.stringify([S.game.tapes.slice(0, S.game.live), k]); // by what they pressed: standing still can carry you into the portal too, on a belt
           if (c.gone < 0 || !end.gone) problems.add(`${what}: past self ${k}'s row doesn't reach its portal`);
           if (!whole.has(key)) whole.set(key, life); else if (whole.get(key) !== life) problems.add(`${what}: past self ${k}'s row changed`);
         });

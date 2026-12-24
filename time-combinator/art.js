@@ -237,7 +237,7 @@ function piece(c, type, o) {
   }
   if (type === "belt" && o.col >= 0) {
     // a powered belt: dim and still while it's off, bright with a small bloom while it runs
-    const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : ((o.roll ?? 0) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
+    const k = o.run ?? (o.open ? 1 : 0), at = o.icon ? 0 : (((o.roll ?? 0) % 1 + 1) % 1) * .333; c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]);
     const rails = (w, f) => { c.fillStyle = f; for (const s of [-1, 1]) c.fillRect(-.506, s * .405 - w / 2, 1.012, w); };
     faded(c, .22 * k, () => rails(.2, S.on)); rails(.09, mix(S.railOff, S.main, k)); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
     c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip();
@@ -245,7 +245,7 @@ function piece(c, type, o) {
     return;
   }
   if (type === "belt") {
-    const at = o.icon ? 0 : (t * 1.2 % 1) * .333;
+    const at = o.icon ? 0 : (((o.roll ?? t * .5) % 1 + 1) % 1) * .333;
     c.translate(.5, .5); c.rotate(ANG[o.dir || "right"]); c.fillStyle = K.belt.edge; for (const y of [-.45, .35]) c.fillRect(-.506, y, 1.012, .1); c.fillStyle = K.belt.bed; c.fillRect(-.506, -.36, 1.012, .72);
     c.beginPath(); c.rect(-.506, -.36, 1.012, .72); c.clip(); for (let i = -2; i < 3; i++) { const x = i * .333 + at; line(c, [[x - .07, -.2], [x + .07, 0], [x - .07, .2]], .075, K.belt.arrow); } return;
   }
@@ -318,8 +318,8 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
 // slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
 // gone in, it melts into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: whoever still stands on it
 // because time jumps straight back to t=0 with them. They're over all of it, its rim too (Mike)
-export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => {
-  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false); if (o) robot(c, 0, 0, 1, o);
+export const closedPortal = (ctx, x, y, s, k, seed, o, drops = 1) => unit(ctx, x, y, s, (c) => {
+  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false, drops); if (o) robot(c, 0, 0, 1, o);
 });
 // One that ran on power doesn't melt: its aperture slams shut and burns out, and what's left blocks the way for good (Mike)
 export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (c) => {
@@ -327,11 +327,6 @@ export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (
   const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
 });
 export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));
-// Someone a powered portal shut on: the blades have them by both sides and can't close any further
-export const JAM = .55;
-export const crushedPortal = (ctx, x, y, s, o, on) => unit(ctx, x, y, s, (c) => {
-  c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); portalHole(c, performance.now() / 1000); c.translate(0, -.06); robot(c, 0, 0, 1, o); c.restore(); aperture(c, on, PR + .03, K.portal.hatch);
-});
 // Someone going into a portal that closes behind them: over the whole of it, they drop down the hole at the end of the step
 // (k: how much of it has gone by), so they're gone before it melts or burns out. (dx, dy): where they are, in tiles from its middle
 export const intoPortal = (ctx, x, y, s, dx, dy, k, o) => unit(ctx, x, y, s, (c) => {
