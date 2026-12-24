@@ -17,14 +17,13 @@ export const LEVELS = [
     chapter: "Echoes",
     name: "Head Start",
     map: `
-###########u##
-#......S...FG#
-#########.####
-#########.####
 ##############
-@ 6`,
-    // Closing Time without the portal, starting halfway (Mike): close enough to walk out before the
-    // gate shuts. The empty side branch is where the portal goes in the next level
+#......S....G#
+#########.####
+#########.####
+##############`,
+    // just a walk to the exit (Mike): Closing Time's room, starting halfway, with no door yet. The empty side branch is where
+    // the portal goes in the next level
     solution: [
       [...rep("right", 5)],
     ],

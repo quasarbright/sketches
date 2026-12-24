@@ -3,7 +3,7 @@
 // level opens on your shortest solve, with undo and restart.   node end.check.cjs <url> [folder for screenshots]
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/", dir = process.argv[3];
-const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "), CRUSH = "left right right right right right".split(" ");
+const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "), CRUSH = "right right right right right right right right down down up up right right wait wait".split(" ");
 (async () => {
   const b = await chromium.launch(); let bad = 0;
   const ok = (what, got, want = true) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) { bad++; console.log(`BAD ${what}: got ${g}, wanted ${w}`); } else console.log("ok  " + what); };
@@ -12,7 +12,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     q.on("pageerror", (e) => { bad++; console.log("page error:", e.message); });
     await q.addInitScript((l) => localStorage.setItem("tc:look", l), look);
     await q.goto(url); await q.waitForFunction(() => window.__tc);
-    for (const [kind, id, tape] of [["Solved", "one-plate"], ["Paradox", "one-plate", PARADOX], ["Crushed", "head-start", CRUSH], ["Exploded", "one-plate", Array(100).fill("wait")]]) {
+    for (const [kind, id, tape] of [["Solved", "one-plate"], ["Paradox", "one-plate", PARADOX], ["Crushed", "closing-time", CRUSH], ["Exploded", "one-plate", Array(100).fill("wait")]]) {
       await q.evaluate(([id, tape]) => { const l = __tc.LEVELS.find((l) => l.id === id); __tc.playLevel(l); for (const a of tape || l.solution.flat()) __tc.act(a); }, [id, tape]);
       await q.waitForTimeout(kind === "Exploded" ? 950 : 300); // the blast is seen first
       ok(`${look} ${name}: big letters`, await q.evaluate(() => { const w = document.querySelector(".tc-word"), r = w.getBoundingClientRect(); return [w.hidden, w.textContent, r.left >= 0 && r.right <= innerWidth, getComputedStyle(w).pointerEvents]; }), [false, kind, true, "none"]);
