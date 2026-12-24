@@ -2,7 +2,7 @@ import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press,
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798070646";
 import { LEVELS } from "./levels.js?v=1798070646";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798070646";
-import { room, tile, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798070646";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798070646";
 import { cables } from "./cables.js?v=1798070646";
 import { hueOf } from "./turns.js?v=1798070646";
 import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798070646";
@@ -499,7 +499,7 @@ function showStep(before, after, sim) {
   });
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
-  if (!wrap) for (const m of moves) if (m.from !== m.to && L.tiles[m.to] === "door" && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
+  if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
   const crates = (after.crates || []).map((to, i) => ({ from: before.crates?.[i] ?? to, to, swap: wrap }));
   const trip = moves.some((m) => m.trip);
   // pressing faster than a step takes: each step is as long as the gap between presses, so it keeps up
@@ -538,7 +538,7 @@ function stepSounds(before, after, wrap) {
   if (walkers.length) sfx.step(walkers.sort((a, b) => (b === S.game.live) - (a === S.game.live) || a - b)); // everyone's is heard, yours first (Mike)
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
   if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
-  if (S.replay == null && after.copies.some((c) => c.refused)) land(sfx.bump); // a shut locker
+  if (S.replay == null && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
   // plates: something landing on one clicks it down, the last thing leaving lets it up
   const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
@@ -600,6 +600,7 @@ function showFailure(s, attempted, before) {
     : s.reason === "nogoal" ? "next time, you don't reach the exit"
     : me?.dead ? `a door closes on ${who}`
     : blocker >= 0 ? `${lifeName(blocker)} used up ${many ? "your" : who + "'s"} portal`
+    : !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]] ? `${who} ${many ? "find" : "finds"} the portal off`
     : !me?.gone ? `${who} ${many ? "miss" : "misses"} the portal`
     : was && (me.keys !== was.keys || me.batts !== was.batts) ? `${who} ${many ? "come back" : "comes back"} ${me.keys || me.batts ? "with something else" : "empty-handed"}`
     : `${who} ${many ? "get" : "gets"} to the portal another way`;
@@ -756,9 +757,9 @@ function wiresOf(L) {
   if (wireCache.has(L)) return wireCache.get(L);
   const out = [], usedBy = new Map(); // tile → the color whose wire runs over it
   const isSource = (i) => ["plate", "lock", "socket", "cell"].includes(L.tiles[i]);
-  const isSink = (i) => L.tiles[i] === "door" || (L.tiles[i] === "belt" && L.color[i] >= 0);
+  const isSink = (i) => L.tiles[i] === "door" || (["belt", "portal"].includes(L.tiles[i]) && L.color[i] >= 0);
   for (const col of [0, 1, 2]) {
-    const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (L.tiles[i] !== "belt" || L.color[i] === col));
+    const nodes = L.tiles.map((_, i) => i).filter((i) => (isSource(i) || isSink(i)) && Math.max(0, L.color[i]) === col && (!["belt", "portal"].includes(L.tiles[i]) || L.color[i] === col));
     if (nodes.length < 2 || !nodes.some(isSource) || !nodes.some(isSink)) continue;
     // over walls and bare floor; around other pieces, so a wire never hides what it's wired to
     // shortest path first; the small extra on floor only breaks ties toward the walls
@@ -810,25 +811,41 @@ function drawWires(ctx, L, s, f) {
 function lockerLook(i, f, sim) {
   const plain = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
-  // the deadline is only there while it means something: not on a lid that shut because the battery was put back in time
+  // the deadline is only there while it means something: not on one that melted because the battery was put back in time
   // (Pam), nor on a locker that's still open after it, because your past self was held up on the way
-  const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t - 1 : null;
-  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut: soften(glide("shut" + i, f?.closed[i] ? 1 : 0, 170)), rattle: plain ? 0 : rattle(i, f) };
+  const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t - 1 : null, shut = melting(i, f);
+  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut, lifted: knock(i, f, plain ? null : when) || !!f?.closed[i] && !shut };
+}
+// it starts to melt as whoever takes the battery steps on it, not while they're still on their way
+const MELT_MS = 520;
+function melting(i, f) {
+  const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > .5;
+  return glide(id, f?.closed[i] && go ? 1 : 0, MELT_MS);
 }
 const soften = (k) => k * k * (3 - 2 * k);
-// a shut locker rattles when someone comes with a battery it won't take
-const knocks = new Map();
-function rattle(i, f) {
-  const hit = f?.copies.some((c) => c.refused && c.pos === i) ? f.t : null, was = knocks.get(i), now = performance.now();
-  if (hit == null) { knocks.delete(i); return 0; }
-  if (was?.t !== hit) knocks.set(i, { t: hit, at: now });
-  const p = (now - knocks.get(i).at - STEP_MS * .6) / 260; return p > 0 && p < 1 ? .05 * (1 - p) * Math.sin(p * Math.PI * 5) : 0;
+// someone brings a battery to a locker that's melted: the battery dips to the floor and springs back, and the deadline,
+// which they're standing on, jumps up over them in red for a moment
+const knocks = new Map(), KNOCK = 420;
+const knocked = (i) => (knocks.has(i) ? (performance.now() - knocks.get(i).at - STEP_MS * .75) / KNOCK : -1);
+const dip = (c) => { const p = c.refused ? knocked(c.pos) : -1; return p > 0 && p < 1 ? Math.sin(Math.PI * p) : 0; };
+let raised = [];
+function knock(i, f, when) {
+  const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
+  if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
+  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 && knocked(i) < 1.35 ? 1 : 0, 130);
+  // it goes below them if someone's in the square above
+  if (k > 0) raised.push({ i, k, when, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
+  return k > 0;
+}
+function drawRaised(ctx, L, s) {
+  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, when, k); }
+  raised = [];
 }
 // one tile's art; also used for the editor's tool icons
 function drawTile(ctx, type, x, y, s, o = {}) {
   if (type === "floor") return;
   if (type === "start" && o.icon) drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
-  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s));
+  else if (type === "portal" && o.who) usedPortal(ctx, x, y, s, looks({ ...o.who, slot: "in" + o.who.k }, x, y, s), o.col >= 0 ? { col: o.col, on: o.lift } : null);
   else tile(ctx, type, x, y, s, o);
 }
 // the most charge any battery in the level starts with, which is what a full meter means
@@ -860,7 +877,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueOf(age) + (((355 - hueOf(age) + 540) % 360) - 180) * wrong(c.k), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
-  robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }) });
+  robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });
 }
 
 // where the paradox on screen breaks
@@ -994,6 +1011,8 @@ function render() {
   // on your way in for the first time: you're not in there yet
   // (in the replay they've been in there since t=0, so they just become the one inside)
   const tripTo = (i) => k < .5 && !!S.anim?.moves.some((m) => m.trip && m.to === i);
+  // a portal's hatch waits for whoever is on their way through it
+  const passing = (i) => !!S.anim?.moves.some((m) => ((m.into || m.trip) && m.to === i) || (m.out && m.from === i));
   const going = (i) => !!S.anim?.moves.some((m) => m.into && m.to === i);
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -1013,9 +1032,9 @@ function render() {
   const crateOn = new Set(g ? g.crates : L.crates || []);
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ lift: t === "door" || (t === "portal" && L.color[i] >= 0) ? doorLift(i, f?.open?.[Math.max(0, L.color[i])] || (t === "portal" && passing(i))) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" && L.color?.[i] >= 0 ? spin.r[L.color[i]] : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
-      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim), stood: glide("stood" + i, onTile.has(i) ? 1 : 0, 170) }) });
+      tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", who: t === "portal" ? inPortal(f, L.pairOf[i]) ?? (tripTo(i) ? null : ownerOf(f, L.pairOf[i])) : null, sealed: t === "portal" && f?.sealed?.[L.pairOf[i]] && !going(i), power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
   }
   const ahead = S.mode === "play" && !S.editing;
@@ -1147,6 +1166,7 @@ function render() {
   }
   document.body.classList.toggle("paradox", S.mode === "paradox");
   document.body.classList.toggle("broken", S.mode === "paradox" && turn >= theBreak().turn);
+  drawRaised(ctx, L, s);
   if (S.mode === "paradox") drawBreak(ctx, L, s, f, turn);
   // the editor: a see-through ghost of the tool under the pointer (erasing shows a dashed outline)
   if (S.editing && S.hover >= 0 && S.hover < L.w * L.h) {
@@ -1159,7 +1179,7 @@ function render() {
     else if (id === "battery") drawTile(ctx, id, x, y, s, { power: POWER });
     else if (id === "start") drawCopy(ctx, { k: 0, local: 0, face: "down", keys: 0, batts: 0 }, x, y, s, { alpha: 1, fresh: true });
     else {
-      const base = id.replace(/[BC]$/, ""), col = id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : base === "belt" ? -1 : 0;
+      const base = baseOf(id), col = colOf(id);
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
       drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
@@ -1412,6 +1432,7 @@ const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
   ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
   ["portal", "Portal: takes you back to t=0 on the same tile, once. Add more for more trips back"],
+  ["portalT", "Powered portal: you can only go in while its color is on. Coming back out takes no power"], ["portalB", "Powered portal, blue"], ["portalC", "Powered portal, green"],
   ["battery", "Battery: walk onto it to pick it up. Its number is its charge in turns: scroll over it to change it (past 20 it never runs out)"], ["crate", "Crate: walk into it to push it. Holds plates down"],
   ["cell", "Battery cell: a battery built into a wall. Battery doors stay open while it has charge, one turn per number. Scroll over it to change its charge"],
   ["doorC", "Battery door: open while a battery cell has charge"],
@@ -1419,8 +1440,11 @@ const TOOLS = [
   ["plate", "Plate: doors of its color open while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["socket", "Socket: step on it holding a battery to put it in; doors of its color stay open while it has charge. Step on it with empty hands to take the battery back out"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
-  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it shuts"],
+  ["locker", "Locker: take a battery out of it that nobody has put there yet. Later, an older you has to put one there first, before it melts"],
 ];
+// what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain
+const baseOf = (id) => id.replace(/[BCT]$/, "");
+const colOf = (id) => id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : id === "belt" || id === "portal" ? -1 : 0;
 function buildTools() {
   const box = $("tools"); box.replaceChildren();
   for (const [id, label] of TOOLS) {
@@ -1432,13 +1456,13 @@ function buildTools() {
     const c = cv.getContext("2d");
     if (id !== "wall") { c.fillStyle = K.room.floor; rr(c, 2, 2, 44, 44, 8); c.fill(); }
     if (id === "floor") { c.strokeStyle = C.muted; c.lineWidth = 2; c.setLineDash([5, 4]); rr(c, 3, 3, 42, 42, 8); c.stroke(); }
-    const base = id.replace(/[BC]$/, "");
+    const base = baseOf(id);
     if (id === "move") {
       // four arrows out from the middle
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
     } else if (id === "start") robot(c, 1, 1, 46, { hue: hueOf(0), small: true });
-    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, col: id.endsWith("B") ? 1 : id.endsWith("C") || id === "cell" ? 2 : 0, power: id === "battery" ? POWER : 6, max: 6 });
+    else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, col: colOf(id), power: id === "battery" ? POWER : 6, max: 6 });
     if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);
     const pick = () => pickTool(id);
@@ -1511,7 +1535,7 @@ function openEditor(text) {
   setEditing(true);
 }
 // the editor paints by editing the level's text, one char per tile (engine.js parseLevel)
-const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", goal: "G", cell: "u", doorC: "F", belt: ">",
+const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", start: "S", portal: "P", portalT: "T", portalB: "U", portalC: "V", goal: "G", cell: "u", doorC: "F", belt: ">",
   plate: "p", plateB: "q", door: "D", doorB: "E", lock: "1", lockB: "2", socket: "s", socketB: "t", socketC: "r", locker: "J" };
 // The level's text split into a grid and its "@" numbers (gate turns, battery cell and battery
 // charges, in reading order), so a tile can be changed and its number kept in step
@@ -1719,7 +1743,7 @@ board.addEventListener("pointerdown", (e) => {
   if (e.shiftKey && (erasing || !SINGLE.includes(S.tool))) { rect = { from: i, base: cellsOf(levelToText(S.L)) }; fillRect(i); }
   else paint(i, erasing);
 });
-const SINGLE = ["start", "portal", "goal"]; // placed one at a time, never painted in a stroke
+const SINGLE = ["start", "portal", "portalT", "portalB", "portalC", "goal"]; // placed one at a time, never painted in a stroke
 let rect = null, drag = null;
 function fillRect(to) {
   const w = S.L.w, b = boxOf(rect.from, to, w), cells = copyCells(rect.base), ch = erasing ? "." : TOOL_CHAR[S.tool];

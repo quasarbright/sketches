@@ -16,7 +16,7 @@ function plan(L, segs) {
     const next = new Map(), add = (a, b) => next.set(a, [...(next.get(a) || []), b]);
     for (const [c, a, b] of segs) if (c === col) { add(a, b); add(b, a); }
     if (!next.size) continue;
-    const isSource = (i) => SOURCE.includes(L.tiles[i]) && colOf(i) === col, isSink = (i) => (L.tiles[i] === "door" || L.tiles[i] === "belt") && L.color[i] === col || (L.tiles[i] === "door" && colOf(i) === col);
+    const isSource = (i) => SOURCE.includes(L.tiles[i]) && colOf(i) === col, isSink = (i) => ["door", "belt", "portal"].includes(L.tiles[i]) && L.color[i] === col || (L.tiles[i] === "door" && colOf(i) === col);
     const all = [...next.keys()].filter(isSource), end = (i) => isPiece(i) || next.get(i).length !== 2;
     // everything on b's side of the step a → b
     const side = (a, b) => { const seen = new Set([a, b]), q = [b], out = [b]; while (q.length) for (const n of next.get(q.pop())) if (!seen.has(n)) { seen.add(n); q.push(n); out.push(n); } return out; };

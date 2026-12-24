@@ -5,32 +5,37 @@
 //   full   a battery somebody did put there, as solid as any other
 //   when   once it's taken: the last turn you can still put one there, as t≤5. A portal's t=0 is where you go, this is a
 //          deadline (Mike), and the locker is open for just as long as it's true
-//   shut   after that turn nothing you put there could reach them, so it closes and everything in it stops
+//   shut   after that turn nothing you put there could reach them, so it melts into a stain on the floor
 //   plain  in a replay: a still, open tray in the same frame, with a battery in it or not
 // offer and full are 0 or 1 (a picture of one, with nothing said, shows offer): a battery is in it or it isn't, never
-// fading (Mike). stood is how far someone covers it, for the words.
+// fading (Mike).
 import { K } from "./look.js?v=1798070646";
 import { rings } from "./rings.js?v=1798070646";
+import { melt } from "./goo.js?v=1798070646";
 const HALF = .365; // from the middle to a side
 // round the square, with soft corners: how far out the edge is at angle a
 const edge = (a) => HALF / Math.pow(Math.pow(Math.abs(Math.cos(a)), 6) + Math.pow(Math.abs(Math.sin(a)), 6), 1 / 6);
 const loop = (c, r) => { c.beginPath(); for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, q = r(a); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); };
+const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
+const grown = (c, k, fn) => { c.save(); c.translate(.5, .5); c.scale(k, k); c.translate(-.5, -.5); fn(); c.restore(); };
 export function lockerArt(c, o, { battery, T, faded, px }) {
-  const P = K.locker, t = (o.now ?? 0) % 10000, full = o.full ?? 0, offer = (o.offer ?? 1) * (1 - (o.plain ?? 0)), clear = 1 - (o.stood ?? 0);
-  // shut goes from 0 to 1: the hole closes in from its edge, and what's left is a still, flat lid with a plain frame
-  const plain = o.plain ?? 0, s = Math.max(o.shut ?? 0, plain), live = 1 - s;
-  c.save(); if (o.rattle) c.translate(o.rattle, 0);
-  c.save(); c.shadowColor = P.rim[1]; c.shadowBlur = px(c) * .16 * live; loop(c, edge); c.fillStyle = P.hole; c.fill(); c.restore();
-  faded(c, live, () => rings(c, t, edge, P.rim[0]));
-  if (s > 0) {
-    c.beginPath(); for (const k of s < 1 ? [1, live] : [1]) { for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, q = edge(a) * k; c[i ? "lineTo" : "moveTo"](.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); }
-    c.fillStyle = P.lid; c.fill("evenodd"); faded(c, plain, () => { loop(c, edge); c.fillStyle = P.tray; c.fill(); }); c.strokeStyle = P.groove; c.lineWidth = .022; loop(c, (a) => edge(a) * Math.max(.8, live)); c.stroke();
-    loop(c, edge); c.strokeStyle = P.still; c.lineWidth = .07; c.stroke();
+  const P = K.locker, t = (o.now ?? 0) % 10000, full = o.full ?? 0, offer = (o.offer ?? 1) * (1 - (o.plain ?? 0));
+  // shut goes from 0 to 1: it melts into goo on the floor (goo.js), which is only something to walk over
+  const plain = o.plain ?? 0, s = o.shut ?? 0, live = 1 - s;
+  c.save();
+  const open = (c) => {
+    c.save(); c.shadowColor = P.rim[1]; c.shadowBlur = px(c) * .16 * live; loop(c, edge); c.fillStyle = P.hole; c.fill(); c.restore();
+    rings(c, t, edge, P.rim[0]);
+    // the edge, slowly wavering like a portal's
+    const lick = (off, amp, w, col, k, sp) => { loop(c, (a) => edge(a) + off + amp * (Math.sin(a * k + t * .4 * sp) * .6 + Math.sin(a * (k + 4) - t * .56 * sp) * .4)); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
+    lick(.012, .02, .08, P.rim[0], 5, 2.6); lick(.004, .015, .046, P.rim[1], 7, -3.2); lick(-.004, .009, .018, P.rim[2], 6, 3.8);
+  };
+  if (plain < 1) {
+    // it runs in bright, like the rim it comes from, and goes dull as it settles
+    melt(c, edge, { side: mix(P.rim[0], P.goo[1], s), top: mix(P.rim[1], P.goo[0], s) }, s, 3, open, false);
+    if (o.when != null && !o.lifted && !Math.max(offer, full)) { const k = s > 0 ? Math.max(0, (s - .5) * 2) : 1; if (k > 0) grown(c, k, () => T(c, `t≤${o.when}`, .5, .515, o.when > 9 ? .235 : .27, P.text)); }
   }
-  // the edge, slowly wavering like a portal's
-  const lick = (off, amp, w, col, k, sp) => { loop(c, (a) => edge(a) + off + amp * live * (Math.sin(a * k + t * .4 * sp) * .6 + Math.sin(a * (k + 4) - t * .56 * sp) * .4)); c.strokeStyle = col; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); };
-  faded(c, live, () => { lick(.012, .02, .08, P.rim[0], 5, 2.6); lick(.004, .015, .046, P.rim[1], 7, -3.2); lick(-.004, .009, .018, P.rim[2], 6, 3.8); });
-  faded(c, clear * (1 - plain) * (1 - Math.max(offer, full)), () => { if (o.when != null) T(c, `t≤${o.when}`, .5, .515, o.when > 9 ? .235 : .27, s > .5 ? P.shut : P.text); });
+  if (plain > 0) grown(c, plain, () => { loop(c, edge); c.fillStyle = P.tray; c.fill(); loop(c, (a) => edge(a) * .8); c.strokeStyle = P.groove; c.lineWidth = .022; c.stroke(); loop(c, edge); c.strokeStyle = P.still; c.lineWidth = .07; c.stroke(); });
   faded(c, full, () => battery(c, .485, .5, .5, 999, 1));
   // bent like a reflection in moving water, with a fainter one trailing behind
   if (offer > 0) {
@@ -39,6 +44,8 @@ export function lockerArt(c, o, { battery, T, faded, px }) {
   }
   c.restore();
 }
+// the deadline in red, over whoever brings a battery too late
+export function lateLabel(c, T, when, k) { grown(c, k, () => { c.lineWidth = .09; T(c, `t≤${when}`, .5, .515, when > 9 ? .27 : .31, K.locker.late, "center", K.slot); }); }
 // the battery, n pixels to a square, bent twice: each row slides sideways, then each column slides up or down
 const sheets = [0, 1, 2].map(() => null);
 function sheet(i, n) { const v = (sheets[i] ??= document.createElement("canvas")); v.width = v.height = n; return v.getContext("2d"); }
