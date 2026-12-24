@@ -1,6 +1,6 @@
 // The exit is an elevator: a lit car standing open. Whoever reaches it rolls to the middle, in front of everything, then
 // the doors shut over them and the lamp goes green (Mike: "I like the elevator from the side thing for the exit")
-import { K } from "./look.js?v=1798070785";
+import { K } from "./look.js?v=1798071719";
 export const SHUT_MS = 230; // the time the doors take; opening is a bit faster
 // how far shut the doors are, 0 to 1, moving toward where they should be
 let doors = { L: null, k: 0, at: 0 };
@@ -47,7 +47,7 @@ export function exitFront(ctx, x, y, s, k) {
 // Two rooms: a light for each of you, on every exit and portal that needs you both, lit while that one of you stands on
 // one of its own. So with one of you there, both rooms show who's missing
 export function pairLights(ctx, x, y, s, kind, on) {
-  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const Y = kind === "goal" ? .015 : .9, off = kind === "goal" ? K.exit.steel.edge : K.portal.rim[0] + "80", lit = kind === "goal" ? K.exit.lamp : K.portal.rim[2];
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); const Y = kind === "goal" ? .015 : .9, off = kind === "goal" ? K.exit.steel.face : K.portal.rim[0], lit = kind === "goal" ? K.exit.lamp : K.portal.rim[2];
   rect(ctx, .27, Y, .46, .13, .065, kind === "goal" ? K.exit.frame : K.portal.hole);
   [.31, .52].forEach((at, n) => {
     rect(ctx, at, Y + .035, .17, .06, .03, off);

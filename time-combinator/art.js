@@ -1,11 +1,13 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798070785";
-import { rings } from "./rings.js?v=1798070785";
-import { K, STAND } from "./look.js?v=1798070785";
-import { digitsOf } from "./turns.js?v=1798070785";
-import { exitBack } from "./exit.js?v=1798070785";
+import { lockerArt, lateLabel } from "./locker.js?v=1798071719";
+import { rings } from "./rings.js?v=1798071719";
+import { aperture } from "./iris.js?v=1798071719";
+import { K, STAND } from "./look.js?v=1798071719";
+import { crumbleArt } from "./crumble.js?v=1798071719";
+import { digitsOf } from "./turns.js?v=1798071719";
+import { exitBack } from "./exit.js?v=1798071719";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -135,19 +137,11 @@ const portalEdge = (c, t) => {
 };
 const soft = (k) => k * k * (3 - 2 * k);
 // A portal that needs power sits in a square seat of its color, whose corners show round it: they light up like a socket's
-// frame while the color is on. Without power a round hatch is shut over it. It closes in from the edge like a locker's lid,
-// and shut, everything about it is still, so it can't be taken for one that works (`on`: how far open it is, 0 to 1)
+// frame while the color is on. Without power an aperture is shut over it (iris.js), and shut, everything about it is still,
+// so it can't be taken for one that works (`on`: how far open it is, 0 to 1)
 const portalSeat = (c, S, on) => {
   if (on > 0) bloom(c, S.on, on); framePath(c, .02); c.fillStyle = mix(S.dark, S.main, on * .5); c.fill();
   frame(c, BAND / 2, BAND, S.dark); frame(c, BAND / 2, BAND - .035, mix(S.dim, S.on, on));
-};
-const portalHatch = (c, on, label) => {
-  const H = K.portal.hatch, r = PR + .03, hole = r * on;
-  c.beginPath(); c.arc(.5, .5, r, 0, 7); if (hole > .004) { c.moveTo(.5 + hole, .5); c.arc(.5, .5, hole, 0, 7, true); } c.fillStyle = H.lid; c.fill("evenodd");
-  // its blades, each with one edge along the hole
-  c.save(); c.beginPath(); c.arc(.5, .5, r, 0, 7); c.clip(); c.strokeStyle = H.seam; c.lineWidth = .022; c.lineCap = "round"; c.beginPath();
-  const inner = Math.max(hole, .17); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3 + on * .7; c.moveTo(.5 + Math.cos(a) * inner, .5 + Math.sin(a) * inner); c.lineTo(.5 + Math.cos(a + .75) * r, .5 + Math.sin(a + .75) * r); } c.stroke(); c.restore();
-  ring(c, .5, .5, r, r, .055, H.rim); if (label && on < .4) T(c, label, .5, .515, .27, H.text);
 };
 // ---- things that are on glow, steadily ----
 const px = (c) => Math.hypot(c.getTransform().a, c.getTransform().b); // a tile, in pixels: a shadow's blur doesn't scale with the drawing
@@ -166,11 +160,12 @@ function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
     const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
-    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > 0) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
-    if (on < 1) portalHatch(c, on, o.sealed ? "" : o.tlabel); return;
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && !o.sealed && on > 0 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (o.col >= 0) aperture(c, on, PR + .03, K.portal.hatch); return;
   }
   if (type === "goal") return exitBack(c);
   if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
+  if (type === "crumble") return crumbleArt(c, o);
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -276,7 +271,7 @@ function eyesOf(o) {
 }
 // a Z, for waiting: on a robot's face and on the timeline
 const zed = (c, x, y, w, h, lw, col) => { c.lineCap = c.lineJoin = "round"; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - w / 2, y - h / 2); c.lineTo(x + w / 2, y - h / 2); c.lineTo(x - w / 2, y + h / 2); c.lineTo(x + w / 2, y + h / 2); c.stroke(); };
-// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed,
+// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed, out (its eyes are crosses),
 // small (no chest or hands, for the timeline and level cards)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, [ex, ey] = eyesOf(o), top = .145;
@@ -290,7 +285,7 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   for (const s of [-1, 1]) {
     const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; const z = o.doze ?? 0;
     // waiting: the eyes shut and turn into Zs, which nod once for every turn waited
-    if (!o.crushed) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
+    if (!o.crushed && !o.out) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
     c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
   }
   if (o.small) return;
@@ -309,7 +304,7 @@ const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0,
 // (`seat`: { col, on } for one that needs power, with its hatch shut over whoever is inside while it has none)
 export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (c) => {
   const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
-  if (on > 0) { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); } if (on < 1) portalHatch(c, on, "");
+  if (on > 0) { portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); } if (seat) aperture(c, on, PR + .03, K.portal.hatch);
 });
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
