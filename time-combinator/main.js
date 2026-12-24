@@ -569,7 +569,7 @@ function stepSounds(before, after, wrap) {
   else if ([...was].some((p) => !now.has(p))) land(sfx.plateUp);
   if (after.copies.some((c, i) => before.copies[i] && c.keys > before.copies[i].keys) || after.copies.some((c, i) => before.copies[i] && c.batts > before.copies[i].batts)) land(sfx.key);
   if (after.keys.some((k, i) => L.tiles[i] === "lock" && k !== before.keys[i])) land(sfx.lock);
-  if (after.power.some((p, i) => p > (before.power[i] || 0) + 1)) land(sfx.battery);
+  if (after.power.some((p, i) => p > (before.power[i] || 0))) land(sfx.battery);
   // a locker: the pickup sound with a portal's over it, coming out as you take the battery and going in as you put it back (Mike)
   if (L.tiles.includes("locker")) {
     if (after.copies.some((c, i) => L.tiles[c.pos] === "locker" && c.batts > (before.copies[i]?.batts ?? 0))) land(sfx.back);
@@ -577,7 +577,7 @@ function stepSounds(before, after, wrap) {
   }
   if (after.open.some((o, c) => o && !before.open[c])) land(sfx.open);
   else if (after.open.some((o, c) => !o && before.open[c])) land(sfx.close);
-  if (L.gateT?.some((n) => n === after.t)) land(sfx.gate);
+  if (L.gateT?.some((n, i) => L.tiles[i] === "gate" && n === after.t)) land(sfx.gate);
   if (after.copies.some((c, i) => c.gone && !before.copies[i]?.gone)) land(sfx.portal);
   if (after.copies.some((c, i) => c.done && !before.copies[i]?.done)) land(sfx.goal);
   if (after.copies.some((c, i) => c.dead && !c.fell && !before.copies[i]?.dead)) land(sfx.crush);
