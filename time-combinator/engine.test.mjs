@@ -96,21 +96,28 @@ test("if older fills only one lock, the door never opens", () => {
   assert.ok(!g.solved);
 });
 
-test("a portal your past self uses is taken from t=0: you bump into it, and your past self still goes in", () => {
-  const L = parseLevel(`
-#######
-#S.P..#
-#######`);
-  const young = ["wait", "wait", "right", "right"];
-  const older = ["right", "left"]; // you come out on the portal, step off and try to step straight back in
-  const s = settle(L, [young, older], [0], { upTo: 1 });
-  assert.equal(s.ok, true);
-  assert.deepEqual(s.sim.frames.map((f) => f.owner[0]), s.sim.frames.map(() => 0));
-  assert.equal(s.sim.copies[0].gone, 4);
-  const me = s.sim.frames[2].copies[1];
-  assert.ok(me.failed && me.pos % L.w === 4);
-  // the first time through nobody has used it yet, so it's open
-  assert.deepEqual(simulate(L, [young], []).frames.map((f) => f.owner[0]), rep(null, 5));
+test("a past self's portal is open until it's used: going into it first is a paradox, and after that it's a wall of goo", () => {
+  const two = parseLevel(`
+########
+#S.P...#
+#...P..#
+########`);
+  const young = ["wait", "wait", "right", "right"]; // into the first portal at 4
+  let g = newGame(two);
+  for (const a of young) g = press(two, g, a).game;
+  assert.equal(g.live, 1);
+  // you step off it and straight back in, before your past self gets there
+  g = press(two, g, "right").game;
+  const r = press(two, g, "left");
+  assert.equal(r.event.type, "loop");
+  assert.equal(r.event.settle.ok, false);
+  // once your past self has gone in you bump into the goo, whoever you are
+  for (const a of ["wait", "wait", "wait"]) g = press(two, g, a).game;
+  g = press(two, g, "left").game;
+  const f = liveSim(two, g).frames.at(-1), me = f.copies[1];
+  assert.ok(f.sealed[0] && f.copies[0].gone && me.failed && me.pos % two.w === 4);
+  // and the other one still works
+  assert.equal(press(two, g, "down").event.settle.ok, true);
 });
 
 test("a nudge that young recovers from settles", () => {

@@ -1,6 +1,6 @@
 // Complete search of a level: every timeline two or three selves could make, so "none" means there is no way. For levels
 // made of walls, floor, belts (> < ^ v), portals, doors, sockets, plates, up to two crates, and one battery that never
-// runs out or a locker (J). A port of ../engine.js, with the taken-portal rule; "fuzz" prints random games to compare with it.
+// runs out or a locker (J). A port of ../engine.js, portals open to anyone until one goes in, then goo you can't cross; "fuzz" prints random games to compare with it.
 //   g++ -O3 -march=native -o /tmp/search search.cpp && /tmp/search 3 < map.txt     (selves; a room of 40 tiles takes seconds)
 // More: a filter, then a number to run just that one order of portals and what is carried through them.
 //   A fourth argument names the self who borrows from the locker: once that self takes the battery out, the locker is shut,
@@ -16,7 +16,7 @@ struct S{short pos[3];i8 b[3],s[3],via[3],dead[3];short cr[2];bool fl;bool shut;
 inline int occ(const S&a,int i){for(int k=0;k<N;k++)if(a.pos[k]==i&&!a.s[k]&&!a.dead[k])return k;return -1;}
 inline int crat(const S&a,int i){for(int k=0;k<nc;k++)if(a.cr[k]==i)return k;return -1;}
 void doors(const S&a,bool*o){for(int c=0;c<3;c++){int n=0,g=0;for(size_t j=0;j<sock.size();j++)if(sc[sock[j]]==c){n++;g+=a.pw[j];}o[c]=n&&n==g;int m=0,q=0;for(int i:plate)if(pc[i]==c){m++;q+=occ(a,i)>=0||crat(a,i)>=0;}if(m&&m==q)o[c]=1;}}
-int OWN[3]={-1,-1,-1};inline bool blocked(const S&a,int i,int who){int k=kind[i];return k==1||(k==2&&!a.open[dc[i]])||(k==3&&(a.sealed[pi_[i]]||(OWN[pi_[i]]>=0&&OWN[pi_[i]]!=who)));}
+inline bool blocked(const S&a,int i,int who){int k=kind[i];return k==1||(k==2&&!a.open[dc[i]])||(k==3&&a.sealed[pi_[i]]);}
 int BORROW=-1;
 inline void enter(S&a,int k){int p=a.pos[k];if(a.fl&&p==bat0&&!a.b[k]){a.b[k]=1;a.fl=0;}
  if(kind[p]==5&&!(sc[p]==3&&a.shut)){int j=0;while(sock[j]!=p)j++;if(BORROW>=0&&sc[p]==3&&k==BORROW&&a.pw[j]&&!a.b[k])a.shut=1;if(!a.pw[j]&&a.b[k]){a.pw[j]=1;a.b[k]=0;}else if(a.pw[j]&&!a.b[k]){a.pw[j]=0;a.b[k]=1;}}
@@ -60,10 +60,10 @@ int main(int argc,char**argv){N=atoi(argv[1]);string mode=argc>2?argv[2]:"";int 
  idx.assign(w*h,0);for(int i=0;i<w*h;i++)if(kind[i]!=1){idx[i]=rev.size();rev.push_back(i);}if(rev.size()>61||w*h>199){puts("too many tiles");return 1;}
  int dx[]={0,0,-1,1},dy[]={-1,1,0,0};for(int i=0;i<w*h;i++)for(int d=0;d<4;d++){int x=i%w+dx[d],y=i/w+dy[d];NB[i][d]=x<0||y<0||x>=w||y>=h?-1:y*w+x;}
  auto init=[&](vector<int>o,int bm){S a=a0;a.fl=bat0>=0;a.pos[0]=st;for(int k=1;k<N;k++){a.pos[k]=P[o[k-1]];a.b[k]=bm>>(k-1)&1;}doors(a,a.open);return a;};
- if(mode=="fuzz"){mt19937 g(only);for(int run=0;run<500;run++){int b1=g()%2,b2=g()%2;S a=init({1,0},b1|b2<<1);OWN[1]=0;OWN[0]=1;printf("R %d %d\n",b1,b2);i8 A[3]={4,4,4};
+ if(mode=="fuzz"){mt19937 g(only);for(int run=0;run<500;run++){int b1=g()%2,b2=g()%2;S a=init({1,0},b1|b2<<1);printf("R %d %d\n",b1,b2);i8 A[3]={4,4,4};
    for(int t=0;t<120;t++){for(int k=0;k<3;k++)if(g()%3==0)A[k]=g()%5;if(a.s[0]&&a.s[1]&&a.s[2])break;turn(a,A);printf("%d%d%d",A[0],A[1],A[2]);bool dd=0;for(int k=0;k<3;k++){printf(" %d,%d,%d,%d",a.pos[k],a.b[k],a.s[k],a.dead[k]);dd|=a.dead[k];}printf(" %d",(int)a.fl);for(size_t j=0;j<sock.size();j++)printf("%d",(int)a.pw[j]);for(int c=0;c<nc;c++)printf(" %d",a.cr[c]);puts("");if(dd)break;}}return 0;}
  const char*AN[]={"up","down","left","right","wait"};vector<vector<int>>ords;{vector<int>pm(P.size());iota(pm.begin(),pm.end(),0);set<vector<int>>so;do so.insert(vector<int>(pm.begin(),pm.begin()+N-1));while(next_permutation(pm.begin(),pm.end()));ords.assign(so.begin(),so.end());}
- int g=0;for(auto&o:ords)for(int bm=(1<<(N-1))-1;bm>=0;bm--){if(only>=0&&g++!=only)continue;ORD=o;BM=bm;for(int&q:OWN)q=-1;for(int k=0;k<N-1;k++)OWN[o[k]]=k;S a=init(o,bm);
+ int g=0;for(auto&o:ords)for(int bm=(1<<(N-1))-1;bm>=0;bm--){if(only>=0&&g++!=only)continue;ORD=o;BM=bm;S a=init(o,bm);
   vector<u64>Q{key(a)};vector<unsigned>par{0};vector<unsigned char>ac{0};HS seen;seen.add(Q[0]);long fin=-1;
   for(size_t hd=0;hd<Q.size()&&fin<0;hd++){S b0=unkey(Q[hd]);int tot=1;for(int k=0;k<N;k++)if(!b0.s[k])tot*=5;
    for(int n=0;n<tot;n++){S b=b0;i8 A[3]={4,4,4};int x=n;for(int k=0;k<N;k++)if(!b.s[k]){A[k]=x%5;x/=5;}turn(b,A);bool bad=0,done=1;

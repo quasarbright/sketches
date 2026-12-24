@@ -527,9 +527,27 @@ export const LEVELS = [
     ],
   },
   {
+    id: "short-circuit",
+    chapter: "Live Wires",
+    name: "Short Circuit",
+    map: `
+####w#######
+#.....######
+#S....W.rFG#
+#.b...######
+############
+@ ∞`,
+    // the portal is the only way through, and it burns out behind your past self. Come out without the battery, go back for it,
+    // and the wreck is in your way. So your past self brings it
+    solution: [
+      "down right up right right right right".split(" "),
+      "wait right right right right".split(" "),
+    ],
+  },
+  {
     id: "step-aside",
     chapter: "Live Wires",
-    name: "Step Aside",
+    name: "Patience",
     map: `
 #######
 ##.####
@@ -671,8 +689,8 @@ export const LEVELS = [
     chapter: "Paradoxes",
     name: "Most Hands",
     map: `
-##########
-#P.S...sP#
+##w####w##
+#W.S...sW#
 ##.###t#.#
 #<<DEG##.#
 #.######.#
@@ -693,9 +711,9 @@ export const LEVELS = [
     name: "Daisy Chain",
     map: `
 #######
-#S.Dq##
-#P#####
-#.p.P##
+wS.Dq##
+#W##w##
+#.p.W##
 ###E###
 ###G###`,
     // the loops chain backwards: your middle self holds the teal door open for your first self, on
@@ -732,8 +750,8 @@ export const LEVELS = [
     chapter: "Paradoxes",
     name: "All Hands",
     map: `
-###########
-#P......tP#
+###w###w###
+#W......tW#
 ##v####s#.#
 ##v######.#
 #<<DFEG##.#
@@ -801,7 +819,7 @@ export const LEVELS = [
     // over the portal, so the other one has to be somewhere else as you cross it. One wall is different
     solution: [
       ["up", "left", "left", "down", "down", "up", "right", "right", "up", "down", "down", "left", "right", "right"],
-      ["up", "up", "up", "up", "up", "up", "up", "down", "down", "right", "down", "down", "down", "down"],
+      ["up", "up", "up", "up", "up", "up", "up", "up", "up", "down", "right", "down", "down", "down"],
     ],
   },
   {

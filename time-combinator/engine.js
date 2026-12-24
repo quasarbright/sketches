@@ -6,9 +6,9 @@
 //   comes back out of the same portal at turn 0 (portals move you through time, not space),
 //   carrying whatever copy k-1 carried in. If the tile is occupied it waits inside until it's
 //   clear, so copies never stack.
-// - Portals are single use: once someone goes into one, it's sealed from then on (a wall). So a
-//   level gives you one trip back per portal. Once you've been through one it's your past self's from
-//   turn 0 on: anyone else bumps into it as if it were sealed already (Mike, 2026-12-23).
+// - Portals are single use: a portal is open from turn 0 for anyone, and once someone goes into it it's sealed and
+//   nothing but goo on the floor (Mike, 2026-12-23). So a level gives you one trip back per portal. If you go into the one
+//   your past self still has to use, your past self can't, which is a paradox like any other.
 // - Every copy is a tape of button presses, one per turn of its own life. Ghosts replay their
 //   tapes in a live simulation, so pushing one changes where it goes. A press that does nothing
 //   (walking into a wall) fails quietly.
@@ -46,6 +46,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //   F  battery door: open while a battery cell (u) has charge, or while the green sockets (r) are powered
 //   u  battery cell: a battery built into the wall with N turns of charge (N from the "@" line, in
 //      reading order with the gates). It burns one a turn and keeps battery doors (F) open while it lasts
+//   w  battery built into the wall that never runs out, in a color of its own: it keeps the portals W on
 //   g  gate (old, levels now use battery doors): open until it shuts at turn N for good (N comes from meta.gates, in reading order),
 //      crushing anyone standing in it
 //   L / M  a lock (A / B) that starts with a key in it
@@ -68,7 +69,7 @@ export function parseLevel(text, meta = {}) {
   let gi = 0;
   const starts = [], goals = [];
   const pins = [], pouts = [];
-  const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], T: ["portal", 0], U: ["portal", 1], V: ["portal", 2], 1: ["lock", 0], 2: ["lock", 1] };
+  const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], T: ["portal", 0], U: ["portal", 1], V: ["portal", 2], W: ["portal", 3], 1: ["lock", 0], 2: ["lock", 1] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x] ?? "#", i = y * w + x;
     keys[i] = 0; lockN[i] = 0; batts[i] = 0; color[i] = -1; gateT[i] = -1; belt[i] = null;
@@ -86,6 +87,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "A" || c === "B") { t = "socket"; color[i] = c === "A" ? 0 : 1; gateT[i] = meta.gates?.[gi++] ?? FOREVER; }
     else if (c === "u") { t = "cell"; color[i] = 2; gateT[i] = meta.gates?.[gi++] ?? 8; }
+    else if (c === "w") { t = "cell"; color[i] = ALWAYS; gateT[i] = FOREVER; }
     else if (c === "L" || c === "M") { t = "lock"; lockN[i] = 1; color[i] = c === "L" ? 0 : 1; keys[i] = 1; } // a lock that starts with a key in it
     else if (colored[c]) { [t, color[i]] = colored[c]; if (t === "lock") lockN[i] = 1; if (t === "portal") pins.push(i); }
     else if (c >= "3" && c <= "9") { t = "lock"; lockN[i] = 1; color[i] = 0; }
@@ -113,7 +115,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "PTUV"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? "u" : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "goal" ? "G" : t === "portal" ? "PTUVW"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? (L.color[i] === ALWAYS ? "w" : "u") : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -123,7 +125,7 @@ export function levelToText(L) {
   }
   // the "@" line: each gate's shut turn, battery cell's and battery's charge, in reading order
   const nums = [];
-  L.tiles.forEach((t, i) => { if (L.gateT?.[i] >= 0) nums.push(L.gateT[i]); else if (L.batts?.[i] > 0 && t !== "cell") nums.push(L.batts[i]); });
+  L.tiles.forEach((t, i) => { if (L.gateT?.[i] >= 0 && L.color[i] !== ALWAYS) nums.push(L.gateT[i]); else if (L.batts?.[i] > 0 && t !== "cell") nums.push(L.batts[i]); });
   if (nums.length) out.push("@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" "));
   return out.join("\n");
 }
@@ -145,6 +147,8 @@ const MAX_TURNS = 600;
 export const POWER = 4;
 // a battery that never runs out, written ∞ on a level's "@" line
 export const FOREVER = 999;
+// the color of a battery built into the wall that never runs out (w), and of the portals it keeps on (W). No door has it
+export const ALWAYS = 3;
 const arrival = (a) => (a == null ? null : typeof a === "number" ? { keys: a, batts: 0, via: 0 } : { keys: a.keys, batts: a.batts ?? 0, via: a.via });
 
 // Static facts about a level that every turn needs
@@ -187,8 +191,6 @@ export class World {
     // put there could reach them, so nothing goes in (Mike: "it could like close")
     this.locker = L.tiles.map(() => 0); this.stocked = L.tiles.map(() => -1); this.opens = []; this.closed = L.tiles.map(() => false);
     this.sealed = L.pins.map(() => false);
-    // whose portal each one is: a portal you've gone into is taken from t=0 on, and only that past self can go in (Mike)
-    this.owner = L.pins.map((_, p) => { const k = arrivals.slice(0, exists - N).findIndex((a) => a.via === p); return k < 0 ? null : k; });
     this.crates = (L.crates || []).slice();
     this.queue = this.copies.slice(N).map((c) => c.k);
     for (const c of this.copies.slice(0, N)) { c.pos = L.starts?.[c.k] ?? L.start; c.emerged = 0; this.pickUp(c); }
@@ -200,7 +202,7 @@ export class World {
     w.L = this.L; w.sides = this.sides; w.last = this.last; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.owner = this.owner; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -245,7 +247,7 @@ export class World {
   // of that color is powered
   doorsOpen() {
     const { plates, locks, powered, colorOf } = infoOf(this.L);
-    return [0, 1, 2].map((col) => {
+    return [0, 1, 2, ALWAYS].map((col) => {
       const ps = plates.filter((i) => colorOf(i) === col), cs = powered.filter((i) => colorOf(i) === col);
       const pressed = ps.length > 0 && ps.every((i) => this.crateAt(i) >= 0 || this.occupant(i));
       return pressed || locks.some((i) => colorOf(i) === col && this.latched[i]) || (cs.length > 0 && cs.every((i) => this.power[i] > 0));
@@ -253,14 +255,15 @@ export class World {
   }
   // a gate shuts for good at its turn
   shut(i, t) { return this.L.tiles[i] === "gate" && infoOf(this.L).gateT[i] <= t; }
-  // a portal that `c` can't go into: used, or a past self's to use
-  taken(p, c) { return this.sealed[p] || (this.owner[p] != null && this.owner[p] !== c?.k); }
+  // a used portal's square. A plain one is flat goo you can walk over; one that ran on power burns out into a wreck that
+  // blocks for good, whether its color is on or not (Mike)
+  burnt(i) { return this.L.tiles[i] === "portal" && (this.L.color?.[i] ?? -1) >= 0 && this.sealed[this.L.pairOf[i]]; }
   // a portal of a color works only while that color is on
   dark(i) { const col = this.L.tiles[i] === "portal" ? this.L.color?.[i] ?? -1 : -1; return col >= 0 && !this.open[col]; }
   // is square i closed to c?
   blocked(i, t, c) {
     const L = this.L, tl = L.tiles[i];
-    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || (tl === "portal" && (this.taken(L.pairOf[i], c) || this.dark(i))) || this.shut(i, t);
+    return tl === "wall" || tl === "cell" || (tl === "door" && !this.open[infoOf(L).colorOf(i)]) || this.burnt(i) || this.dark(i) || this.shut(i, t);
   }
   // a crate only goes onto bare floor or a plate
   crateFits(i) {
@@ -444,7 +447,7 @@ export class World {
     else if (L.tiles[c.pos] === "goal" && c.goal < 0) c.goal = t + 1;
   }
   // the portal c stands on, if it can go in, or -1
-  portalUnder(c) { const p = this.L.tiles[c.pos] === "portal" ? this.L.pairOf[c.pos] : -1; return p >= 0 && !this.taken(p, c) ? p : -1; }
+  portalUnder(c) { const p = this.L.tiles[c.pos] === "portal" ? this.L.pairOf[c.pos] : -1; return p >= 0 && !this.sealed[p] ? p : -1; }
   goIn(c, p, t) { c.gone = t + 1; c.goneKeys = c.keys; c.goneBatts = c.batts; c.via = p; this.sealed[p] = true; }
   // two rooms: a portal or the exit takes you once everyone has moved, and only if both of you are on one
   leaveTogether(t) {
@@ -458,7 +461,7 @@ export class World {
   }
   frame(t) {
     return {
-      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(), owner: this.owner,
+      t, open: this.open.slice(), crates: this.crates.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, life: c.life, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
