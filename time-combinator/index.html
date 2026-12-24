@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800&family=Space+Grotesk:wght@700&family=JetBrains+Mono:wght@400;600&display=swap" />
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
-  <link rel="stylesheet" href="style.css?v=1798071694" />
+  <link rel="stylesheet" href="style.css?v=1798071899" />
 </head>
 <body>
   <!-- the icons for undo, redo and restart, the same everywhere: undo is a circle arrow, redo its mirror image, restart the bar and two
@@ -33,6 +33,9 @@
         <h1 class="tc-title"><span class="tc-num" id="level-num"></span><span id="level-name"></span></h1>
         <p class="tc-hint" id="hint" aria-live="polite">&nbsp;</p>
       </div>
+      <button class="btn tc-menu" id="copy-moves" data-tooltip="Copy the level and your moves (C)" aria-label="Copy the level and your moves">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><g class="ico-copy"><rect x="9" y="9" width="11" height="11" rx="2.4"/><path d="M5.5 15H5a1.8 1.8 0 0 1-1.8-1.8V5A1.8 1.8 0 0 1 5 3.200h8.200A1.8 1.8 0 0 1 15 5v.5"/></g><path class="ico-done" d="M4.500 12.800l5 5L19.500 7"/></svg><span role="status"></span>
+      </button>
       <button class="btn tc-menu" id="edit-level" data-tooltip="Edit this level" aria-label="Edit this level" hidden>
         <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 17l1-4.2L13.6 3.2a1.6 1.6 0 0 1 2.3 0l.9.9a1.6 1.6 0 0 1 0 2.3L7.2 16z" fill="currentColor"/></svg>
       </button>
@@ -132,6 +135,6 @@
   </section>
 
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.js?v=1798071694"></script>
+  <script type="module" src="main.js?v=1798071899"></script>
 </body>
 </html>

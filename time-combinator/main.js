@@ -1,14 +1,14 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798071694";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798071694";
-import { LEVELS } from "./levels.js?v=1798071694";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798071694";
-import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798071694";
-import { sinking } from "./crumble.js?v=1798071694";
-import { cables } from "./cables.js?v=1798071694";
-import { hueOf } from "./turns.js?v=1798071694";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798071694";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798071694";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798071694";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798071899";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798071899";
+import { LEVELS } from "./levels.js?v=1798071899";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798071899";
+import { room, tile, late, robot, usedPortal, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798071899";
+import { sinking } from "./crumble.js?v=1798071899";
+import { cables } from "./cables.js?v=1798071899";
+import { hueOf } from "./turns.js?v=1798071899";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798071899";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798071899";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798071899";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -133,7 +133,7 @@ function loadLevel(id, text, name) {
   S.levelId = id; S.name = name; S.par = null; S.hintText = ""; S.scene = false;
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
-  restart();
+  restart(); packNow();
   $("level-num").textContent = levelNumber(id);
   $("level-name").textContent = name;
   document.title = `${name} · Time Combinator`;
@@ -294,6 +294,12 @@ async function unpackLevel(code) {
   const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+const COPY = /[?&]copy/.test(location.search); // until Pam has seen the button
+const packed = { text: null, z: null }; // ready before it's asked for: a phone only lets you copy in the tap itself
+function packNow() {
+  const text = levelToText(S.L); if (packed.text === text) return;
+  packed.text = text; packed.z = null; packLevel(text).then((z) => { if (packed.text === text) packed.z = z; }).catch(() => {});
 }
 let hashSeq = 0;
 function setLevelHash(text) {
@@ -530,18 +536,23 @@ function showStep(before, after, sim) {
   });
 }
 
+// at t=0, a portal's sound if someone comes out of one
+const cameOut = (f) => { if (!S.screen && f?.copies.some((c, i) => i >= sides() && c.here)) sfx.back(); };
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
   if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
   // a lap of the replay: heard only if someone really comes out of a portal at t=0
-  if (wrap) { if (after.copies.some((c, i) => i >= sides() && c.here)) sfx.back(); return; }
+  if (wrap) return cameOut(after);
   const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies.find((c) => isYou(c.k) && c.failed);
   const walkers = after.copies.filter((c) => c.pos !== before.copies[c.k]?.pos && before.copies[c.k]?.here).map((c) => life(c.k)).filter((k, i, all) => all.indexOf(k) === i); // two rooms: both of you step as one
   if (walkers.length) sfx.step(walkers.sort((a, b) => (b === S.game.live) - (a === S.game.live) || a - b)); // everyone's is heard, yours first (Mike)
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
-  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
-  if (S.replay == null && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
+  // In a paradox's replay everyone's bumps are heard: it sounds like what the robots drawn at full strength do, never like the
+  // dim one that shows where someone should have gone (Mike)
+  const paradox = S.mode === "paradox" && S.replay != null;
+  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash || (paradox && c.failed))) sfx.bump();
+  if ((paradox || S.replay == null) && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
   // plates: something landing on one clicks it down, the last thing leaving lets it up
   const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
@@ -613,7 +624,7 @@ function showFailure(s, attempted, before) {
   S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
-  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
+  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); cameOut(shownFrame()); updateHint(); } }, STEP_MS + 350);
 }
 // the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
 function firstDifference(sim, ref, k) {
@@ -995,9 +1006,8 @@ function render() {
     if (S.viewTurn !== t) {
       S.viewTurn = t;
       const now = shownSim();
-      if (brk && t === 0) cutTo(before); // it doesn't carry on into itself, so it fades back to the start
+      if (brk && t === 0) cutTo(before), cameOut(now.frames[0]); // it doesn't carry on into itself, so it cuts back to the start
       else showStep(before, now.frames[t], now);
-      if (brk && t === brk.turn) sfx.bump();
       updateHint();
     }
   }
@@ -1530,6 +1540,7 @@ function setEditing(on, leaving = false) {
   showEditButtons();
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
+  if (!on) packNow();
 }
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
@@ -1540,7 +1551,7 @@ function packLink() {
 // the header's pencil (while playing) and the editor's reset (built-in levels)
 function showEditButtons() {
   packLink();
-  $("edit-level").hidden = S.editing;
+  $("edit-level").hidden = S.editing; $("copy-moves").hidden = S.editing || !COPY;
   const best = S.playable ? bestOf() : null; $("v-best").textContent = best ? loopOf(best.n) : "not solved yet";
   $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
   showEditBar();
@@ -1978,6 +1989,33 @@ $("share").onclick = async () => {
 };
 // the level as text, to paste in a chat: which level it is, then its map in a code block
 const levelForChat = () => `Time Combinator level ${builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId})` : "(a new one)"}\n\`\`\`\n${levelToText(S.L)}\n\`\`\`${checkLevel(S.L).map((m) => `\n(missing ${m})`).join("")}`;
+// the level and every press so far, for a chat (Mike): what it is, its map, the moves with a line for each time through a
+// portal, how it stands, and a link that plays it all back. tools/moves.mjs reads it too
+const LETTER = { up: "U", down: "D", left: "L", right: "R", wait: "W" }, PRESS = Object.fromEntries(Object.entries(LETTER).map(([a, l]) => [l, a]));
+function movesForChat() {
+  packNow();
+  // a press that ended in a paradox or under a door isn't part of the game you'd go back to, but you did press it
+  const ended = S.mode === "paradox" || S.mode === "fail", tapes = S.game.tapes.map((t, k) => (ended && k === S.game.live ? [...t, S.tried] : t)).map((t) => t.map((a) => LETTER[a]).join(""));
+  while (tapes.length > 1 && !tapes.at(-1) && S.game.solved) tapes.pop();
+  const n = tapes.join("").length, now = S.game.solved ? `solved with ${aLoop(loopTurns(S.game.solved.sim))}` : S.mode === "paradox" ? "ended in a paradox" : S.mode === "fail" ? `crushed: ${S.settle.why}` : `still playing, at t=${liveTurn()}`;
+  const name = builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId}${isEdited() ? ", edited" : ""})` : S.name;
+  return { n, text: `Time Combinator: ${name}\n\`\`\`\n${packed.text}\n\`\`\`\nMy moves (${n}, W is a wait, a new line after each portal), ${now}:\n\`\`\`\n${tapes.map((t, i) => `${i + 1}: ${t}`).join("\n")}\n\`\`\`${packed.z ? `\n${location.origin}${location.pathname}#z=${packed.z}&moves=${tapes.join("-")}` : ""}` };
+}
+let copiedTimer = 0;
+$("copy-moves").onclick = async () => {
+  const { n, text } = movesForChat(), b = $("copy-moves");
+  try { await navigator.clipboard.writeText(text); b.classList.add("done"); b.lastElementChild.textContent = n ? `Copied ${n} move${n === 1 ? "" : "s"}` : "Copied the level"; } catch { b.classList.add("failed"); b.lastElementChild.textContent = "Couldn't copy"; }
+  // the tooltip makes way for it
+  b.dataset.tip ??= b.dataset.tooltip; delete b.dataset.tooltip;
+  clearTimeout(copiedTimer); copiedTimer = setTimeout(() => { b.dataset.tooltip = b.dataset.tip; b.classList.remove("done", "failed"); b.lastElementChild.textContent = ""; }, 1800);
+};
+document.addEventListener("keydown", (e) => { if (COPY && e.key.toLowerCase() === "c" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !S.screen && !S.editing && !e.target.closest("input, textarea")) $("copy-moves").click(); });
+// play back the moves a link came with. All but the last just happen; the last one shows
+function playMoves(code) {
+  const all = code.split("-").flatMap((t) => [...t].map((l) => PRESS[l])).filter(Boolean), last = all.pop(); if (!last || !S.playable) return;
+  for (const a of all) { const r = press(S.L, S.game, a); if (r.event && r.event.type !== "loop" || r.event?.settle.ok === false) return updateHint(); S.hist.push(S.game); S.game = r.game; }
+  updateHint(); act(last);
+}
 $("copy-text").onclick = async () => {
   try { await navigator.clipboard.writeText(levelForChat()); const missing = checkLevel(S.L); flash("copy-text", "copied", "copy as text"); if (missing.length) note(`Copied, but this level has no ${missing.map((m) => m.slice(2)).join(" or ")}.`); } catch { flash("copy-text", "copy failed", "copy as text"); }
 };
@@ -1988,8 +2026,12 @@ const fromHash = await levelFromHash();
 // your own level's link goes back to editing it; someone else's opens ready to play, and doesn't
 // replace yours unless you edit it; a refresh while editing a built-in level goes back to that
 const wasEditing = builtIn(sessionStorage.getItem("tc:editing"));
-if (fromHash && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
-else if (fromHash) { loadLevel("custom", fromHash, "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); }
+if (fromHash && !/moves=/.test(location.hash) && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
+else if (fromHash) {
+  // with moves it's somebody showing what they did: it goes by the level's own name
+  const moves = location.hash.match(/moves=([UDLRW-]+)/)?.[1], known = moves && LEVELS.find((l) => levelToText(parseLevel(l.map)) === fromHash);
+  loadLevel("custom", fromHash, known?.name ?? "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); if (moves) playMoves(moves);
+}
 else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";
