@@ -5,7 +5,9 @@
 import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import { parseLevel, newGame, press, liveSim, levelToText } from "../engine.js";
-import { LEVELS } from "../levels.js";
+import { LEVELS as OURS } from "../levels.js";
+import { DOUBLES } from "../doubles.js";
+const LEVELS = [...OURS, ...DOUBLES]; // the shelved ones too
 
 const PRESS = { U: "up", D: "down", L: "left", R: "right", W: "wait" };
 export function readMoves(text) {

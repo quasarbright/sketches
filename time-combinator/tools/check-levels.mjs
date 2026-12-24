@@ -2,8 +2,10 @@
 // with one fewer trip back in time, and every helper (portal, key, battery, crate) is needed.
 //   node time-combinator/tools/check-levels.mjs [level id ...] [--secs S]
 import { parseLevel, newGame, press } from "../engine.js";
-import { LEVELS } from "../levels.js";
+import { LEVELS as OURS } from "../levels.js";
+import { DOUBLES } from "../doubles.js";
 import { solve, strippable, without } from "./solve.mjs";
+const LEVELS = [...OURS, ...DOUBLES]; // the shelved ones too
 
 const args = process.argv.slice(2);
 const si = args.indexOf("--secs"), secs = si >= 0 ? Number(args[si + 1]) : 10;

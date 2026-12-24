@@ -1,7 +1,9 @@
 // Checks that no level comes before one that teaches something it needs. The graph itself is in ../concepts.mjs
 //   node time-combinator/tools/check-concepts.mjs [--graph]
-import { LEVELS } from "../levels.js";
+import { LEVELS as OURS } from "../levels.js";
+import { DOUBLES } from "../doubles.js";
 import { problems, graph, OPEN } from "../concepts.mjs";
+const LEVELS = [...OURS, ...DOUBLES]; // the shelved ones too
 
 if (process.argv.includes("--graph")) {
   const g = graph(LEVELS), name = Object.fromEntries(g.map((l) => [l.id, l.name]));
