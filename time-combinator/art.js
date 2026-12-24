@@ -1,13 +1,13 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798074339";
-import { rings } from "./rings.js?v=1798074339";
-import { aperture } from "./iris.js?v=1798074339";
-import { K, STAND } from "./look.js?v=1798074339";
-import { crumbleArt } from "./crumble.js?v=1798074339";
-import { digitsOf } from "./turns.js?v=1798074339";
-import { exitBack } from "./exit.js?v=1798074339";
+import { lockerArt, lateLabel } from "./locker.js?v=1798074516";
+import { rings } from "./rings.js?v=1798074516";
+import { aperture } from "./iris.js?v=1798074516";
+import { K, STAND } from "./look.js?v=1798074516";
+import { crumbleArt } from "./crumble.js?v=1798074516";
+import { digitsOf } from "./turns.js?v=1798074516";
+import { exitBack } from "./exit.js?v=1798074516";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -269,7 +269,7 @@ const press = (ctx, x, y, on) => {
   if (!q || t - q.t > 400) { presses.set(id, { k: to, t }); return to; }
   const d = (t - q.t) / 85; q.k = to > q.k ? Math.min(to, q.k + d) : Math.max(to, q.k - d); q.t = t; return q.k;
 };
-export const late = (ctx, x, y, s, when, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, when, k));
+export const late = (ctx, x, y, s, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, k));
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 // ---------- the robot ----------
 // A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and

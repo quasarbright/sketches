@@ -71,10 +71,10 @@ export const GROUPS = [
     { id: "crumble-past", name: "Your past self falling", map: "###########\n#S...x.P.G#\n######...##\n###########", moves: "RRRRRR-LLRDRRUR", ends: "Paradox: your past self falls" },
   ] },
   { name: "Locker", scenes: [
-    { id: "locker", name: "Taking a battery from the future", note: "Then it says how long you have to put one there", map: "##########\n#S.J.s.D.#\n##########", moves: "RRRRWWW" },
-    { id: "locker-paid", name: "Putting it back in time", note: "It melts once your past self has come for it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-LLDRRWW" },
-    { id: "locker-late", name: "Putting it back too late", note: "The battery springs back and the deadline jumps up in red", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
-    { id: "locker-replay", name: "A locker in a replay", note: "No wobble and no deadline: it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
+    { id: "locker", name: "Taking a battery from the future", note: "The spot it came from melts behind you", map: "##########\n#S.J.s.D.#\n##########", moves: "RRRRWWW" },
+    { id: "locker-paid", name: "Putting it back in time", note: "It's a plain table now, and it melts once your past self has come for it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-LLDRRWW" },
+    { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
+    { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
     { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: you find no battery there" },
   ] },
   { name: "Endings", scenes: [

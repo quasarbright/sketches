@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798074339";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798074339";
-import { LEVELS as OURS } from "./levels.js?v=1798074339";
-import { SCREENS, slugOf } from "./pages.js?v=1798074339";
-import { DOUBLES } from "./doubles.js?v=1798074339";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798074339";
-import { room, tile, late, robot, usedPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798074339";
-import { sinking } from "./crumble.js?v=1798074339";
-import { cables } from "./cables.js?v=1798074339";
-import { hueOf } from "./turns.js?v=1798074339";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798074339";
-import { DEV, levelFilters } from "./dev.js?v=1798074339";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798074339";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798074339";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798074516";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798074516";
+import { LEVELS as OURS } from "./levels.js?v=1798074516";
+import { SCREENS, slugOf } from "./pages.js?v=1798074516";
+import { DOUBLES } from "./doubles.js?v=1798074516";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798074516";
+import { room, tile, late, robot, usedPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798074516";
+import { sinking } from "./crumble.js?v=1798074516";
+import { cables } from "./cables.js?v=1798074516";
+import { hueOf } from "./turns.js?v=1798074516";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798074516";
+import { DEV, levelFilters } from "./dev.js?v=1798074516";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798074516";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798074516";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -855,25 +855,28 @@ function drawWires(ctx, L, s, f) {
   cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill);
 }
 
-// what a locker shows (locker.js): the battery that isn't there yet, one somebody put there, or the last turn you can put
-// one there. In a replay it's all happened, so it's only a spot that a battery lies in (Mike)
+// what a locker shows (locker.js): the battery that isn't there yet, and once you've taken that and gone back, a plain table
+// for you to put one on (Mike), with the turn your past self comes for it. In a replay it's all happened, so it's only a table
 function lockerLook(i, f, sim) {
-  const plain = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
+  const replay = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
-  // the deadline is only there while it means something: not on one that melted because the battery was put back in time
+  // the words are only there while they mean something: not on one that melted because the battery was put back in time
   // (Pam), nor on a locker that's still open after it, because your past self was held up on the way
-  const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t - 1 : null, shut = melting(i, f);
-  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, plain: soften(glide("plain" + i, plain ? 1 : 0, 200)), shut, lifted: knock(i, f, plain ? null : when) || !!f?.closed[i] && !shut };
+  const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !replay && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t : null;
+  const table = replay || !!f && !sim?.frames[0]?.offer[i], over = table && !!f?.closed[i] && S.game.live * sidesOf(S.L) >= S.L.pins.length;
+  // where a replay shows them finding nothing, the empty table stays
+  const shut = melting(i, f && !(replay && !paid) && f.closed[i]);
+  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, table, over, shut, lifted: knock(i, f, when) || !!f?.closed[i] && !shut };
 }
 // it starts to melt as whoever takes the battery steps on it, not while they're still on their way
 const MELT_MS = 520;
-function melting(i, f) {
+function melting(i, closed) {
   const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > .5;
-  return glide(id, f?.closed[i] && go ? 1 : 0, MELT_MS);
+  return glide(id, closed && go ? 1 : 0, MELT_MS);
 }
 const soften = (k) => k * k * (3 - 2 * k);
-// someone brings a battery to a locker that's melted: the battery dips to the floor and springs back, and the deadline,
-// which they're standing on, jumps up over them in red for a moment
+// someone brings a battery to a locker that's melted: the battery dips to the floor and springs back, and "too late"
+// jumps up over them in red, for as long as they stand there with it
 const knocks = new Map(), KNOCK = 420;
 const knocked = (i) => (knocks.has(i) ? (performance.now() - knocks.get(i).at - STEP_MS * .75) / KNOCK : -1);
 const dip = (c) => { const p = c.refused ? knocked(c.pos) : -1; return p > 0 && p < 1 ? Math.sin(Math.PI * p) : 0; };
@@ -881,13 +884,13 @@ let raised = [];
 function knock(i, f, when) {
   const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
   if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
-  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 && knocked(i) < 1.35 ? 1 : 0, 130);
+  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 ? 1 : 0, 130);
   // it goes below them if someone's in the square above
-  if (k > 0) raised.push({ i, k, when, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
+  if (k > 0) raised.push({ i, k, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
   return k > 0;
 }
 function drawRaised(ctx, L, s) {
-  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, when, k); }
+  for (const { i, k, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, k); }
   raised = [];
 }
 // one tile's art; also used for the editor's tool icons
