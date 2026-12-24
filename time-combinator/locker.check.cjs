@@ -17,14 +17,20 @@ const { chromium } = require("playwright");
     const x = i % S.L.w, y = Math.floor(i / S.L.w), px = c.getContext("2d").getImageData(Math.round((x + .1) * s), Math.round((y + .1) * s), Math.round(.8 * s), Math.round(.8 * s)).data;
     let n = 0; for (let k = 0; k < px.length; k += 4) if (px[k + 1] > 165 && px[k + 1] - px[k] > 60 && px[k + 1] - px[k + 2] > 90) n++;
     const o = __tc.derived().expected?.opens.find((o) => o.i === i && o.owed), due = !!o && f.t >= o.t - 2 && S.game.live < S.L.pins.length;
-    return { due, bright: n / (px.length / 4), t: f.t, live: S.game.live, stood: f.copies.some((q) => q.here && q.pos === i), full: f.locker[i], shut: f.closed[i] };
+    return { due, offer: f.offer[i], bright: n / (px.length / 4), t: f.t, live: S.game.live, stood: f.copies.some((q) => q.here && q.pos === i), full: f.locker[i], shut: f.closed[i] };
   });
   const levels = await p.evaluate(() => __tc.LEVELS.filter((l) => l.map.includes("J") && l.solution).map((l) => [l.id, l.solution[0]]));
   ok("there are levels with a locker", levels.length > 0);
   for (const [id, tape] of levels) {
     await p.evaluate((id) => __tc.playLevel(__tc.LEVELS.find((l) => l.id === id), true), id); await p.clock.runFor(1500);
     ok(`${id}: it starts out bright`, (await look()).bright > .1);
-    for (const a of tape.slice(0, -1)) await act(a);
+    let undid = null;
+    for (const a of tape.slice(0, -1)) {
+      await act(a); if (undid != null || !(await look()).shut) continue;
+      await p.keyboard.press("z"); undid = 1; await p.clock.runFor(240); for (let k = 0; k < 12; k++) { await p.clock.runFor(33); const q = await look(); if (q.offer && !q.stood) undid = Math.min(undid, q.bright); }
+      await p.keyboard.press("Shift+z"); await p.clock.runFor(700);
+    }
+    ok(`${id}: undoing the pickup puts the portal straight back, never a battery on goo`, undid > .2, `${(undid * 100).toFixed(1)}% bright`);
     await act(tape.at(-1), 0);
     let worst = 0, at = "", n = 0, opened = null; const see = async () => { const q = await look(); if (q.live !== 1 || q.stood || q.full || q.shut) return false; if (q.due) { opened = Math.max(opened ?? 0, q.bright); return true; } n++; if (q.bright > worst) { worst = q.bright; at = `t=${q.t}`; } return true; };
     for (let k = 0; k < 40; k++) { await p.clock.runFor(33); await see(); }

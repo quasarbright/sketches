@@ -931,7 +931,9 @@ function drawWires(ctx, L, s, f) {
 
 // what a locker shows (locker.js): the battery that isn't there yet, and once you've taken that and gone back, a plain table
 // for you to put one on (Mike), with the turn your past self comes for it. In a replay it's all happened, so it's only a table
+const runs = new WeakMap(); // the run each frame is from: as you undo, the turn that's going away is still on screen for a moment
 function lockerLook(i, f, sim) {
+  if (f && sim?.frames[f.t] === f) runs.set(f, sim); else sim = runs.get(f) ?? sim;
   const replay = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
   // the words are only there while they mean something: not on one that melted because the battery was put back in time
@@ -940,19 +942,20 @@ function lockerLook(i, f, sim) {
   const table = replay || !!f && !sim?.frames[0]?.offer[i], over = table && !!f?.closed[i] && S.game.live * sidesOf(S.L) >= S.L.pins.length;
   // where a replay shows them finding nothing, the empty table stays
   const closed = !!f && !(replay && !paid) && f.closed[i], was = !!closed && !!sim?.frames[f.t - 1]?.closed[i];
-  const shut = melting(i, closed, table, was);
   // a past self comes for a battery nobody has put back yet, with a portal still to go: the portal it came out of the first
   // time opens on the table, so it doesn't come from nothing (Mike). Two turns ahead, so it's open before they cover it
   const debt = !replay && table && past?.opens.find((o) => o.i === i && o.owed), due = !!debt && f.t >= debt.t - 2 && !f.locker[i] && !paid && S.game.live * sidesOf(S.L) < S.L.pins.length;
+  const shut = melting(i, closed, table, was, !closed && (!f || f.offer[i] || f.locker[i] || due));
   const gate = S.mode === "fail" ? glides.get("gate" + i)?.v ?? 0 : glide("gate" + i, due ? 1 : 0, 180);
   return { gate: soften(gate), offer: !f || f.offer[i] || (gate > 0 && !f.closed[i] && !f.locker[i]) ? 1 : 0, full: f?.locker[i] ? 1 : 0, when: gate > 0 && !f?.closed[i] ? null : when, table, over, shut, lifted: knock(i, f, sim, when) || !!f?.closed[i] && !shut };
 }
 // it starts to melt as whoever takes the battery steps on it, not while they're still on their way. Undoing a trip lands
 // after that (was: a turn ago it had already shut), so there it's goo at once
 const MELT_MS = 520, tables = new Map();
-function melting(i, closed, table, was) {
+function melting(i, closed, table, was, full) {
   const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > (S.anim.mid ? S.anim.p * .7 : .5);
   if (was && (tables.get(i) !== table || !(glides.get(id)?.v > 0))) glides.set(id, { v: 1, at: performance.now() });
+  if (full) glides.delete(id); // and undoing a pickup puts the battery straight back: it never lies on goo
   tables.set(i, table);
   return glide(id, closed && go ? 1 : 0, MELT_MS);
 }
