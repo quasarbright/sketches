@@ -865,13 +865,17 @@ function lockerLook(i, f, sim) {
   const paid = f && sim?.opens.some((o) => o.i === i && !o.owed && o.t <= f.t), when = took && !replay && !(f?.closed[i] ? paid : f?.t >= took.t) ? took.t : null;
   const table = replay || !!f && !sim?.frames[0]?.offer[i], over = table && !!f?.closed[i] && S.game.live * sidesOf(S.L) >= S.L.pins.length;
   // where a replay shows them finding nothing, the empty table stays
-  const shut = melting(i, f && !(replay && !paid) && f.closed[i]);
-  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, table, over, shut, lifted: knock(i, f, when) || !!f?.closed[i] && !shut };
+  const closed = !!f && !(replay && !paid) && f.closed[i], was = !!closed && !!sim?.frames[f.t - 1]?.closed[i];
+  const shut = melting(i, closed, table, was);
+  return { offer: !f || f.offer[i] ? 1 : 0, full: f?.locker[i] ? 1 : 0, when, table, over, shut, lifted: knock(i, f, sim, when) || !!f?.closed[i] && !shut };
 }
-// it starts to melt as whoever takes the battery steps on it, not while they're still on their way
-const MELT_MS = 520;
-function melting(i, closed) {
+// it starts to melt as whoever takes the battery steps on it, not while they're still on their way. Undoing a trip lands
+// after that (was: a turn ago it had already shut), so there it's goo at once
+const MELT_MS = 520, tables = new Map();
+function melting(i, closed, table, was) {
   const id = "shut" + i, go = !S.anim || glides.get(id)?.v > 0 || (performance.now() - S.anim.t0) / S.anim.dur > .5;
+  if (was && (tables.get(i) !== table || !(glides.get(id)?.v > 0))) glides.set(id, { v: 1, at: performance.now() });
+  tables.set(i, table);
   return glide(id, closed && go ? 1 : 0, MELT_MS);
 }
 const soften = (k) => k * k * (3 - 2 * k);
@@ -881,8 +885,10 @@ const knocks = new Map(), KNOCK = 420;
 const knocked = (i) => (knocks.has(i) ? (performance.now() - knocks.get(i).at - STEP_MS * .75) / KNOCK : -1);
 const dip = (c) => { const p = c.refused ? knocked(c.pos) : -1; return p > 0 && p < 1 ? Math.sin(Math.PI * p) : 0; };
 let raised = [];
-function knock(i, f, when) {
-  const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
+function knock(i, f, sim, when) {
+  // the turn it was refused, for as long as they've stood there since
+  const since = (c) => { for (let t = f.t; t >= 0; t--) { const q = sim?.frames[t]?.copies[c.k]; if (!q?.here || q.pos !== i) break; if (q.refused) return t; } return -1; };
+  const hit = f?.copies.find((c) => c.here && c.pos === i && c.batts > 0 && since(c) >= 0), is = hit && `${hit.k},${since(hit)}`;
   if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
   const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 ? 1 : 0, 130);
   // it goes below them if someone's in the square above
