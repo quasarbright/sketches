@@ -1,14 +1,14 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798084120";
-import { rings } from "./rings.js?v=1798084120";
-import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798084120";
-import { melt } from "./goo.js?v=1798084120";
-import { K, STAND } from "./look.js?v=1798084120";
-import { crumbleArt } from "./crumble.js?v=1798084120";
-import { digitsOf } from "./turns.js?v=1798084120";
-import { exitBack } from "./exit.js?v=1798084120";
+import { lockerArt, lateLabel } from "./locker.js?v=1798086144";
+import { rings } from "./rings.js?v=1798086144";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798086144";
+import { melt } from "./goo.js?v=1798086144";
+import { K, STAND } from "./look.js?v=1798086144";
+import { crumbleArt } from "./crumble.js?v=1798086144";
+import { digitsOf } from "./turns.js?v=1798086144";
+import { exitBack } from "./exit.js?v=1798086144";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -29,7 +29,7 @@ function key(c, x, y, u, ang = .5) {
 const infinity = (c, x, y, rx, ry, f, w) => { c.strokeStyle = f; c.lineWidth = w; c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 40 * Math.PI * 2, q = 1 + Math.sin(a) ** 2; c.lineTo(x + rx * Math.cos(a) / q, y + ry * Math.sin(a) * Math.cos(a) / q * 1.6); } c.closePath(); c.stroke(); };
 const bolt = (c, x, y, h, f) => P(c, [[x + h * .1, y - h / 2], [x - h * .26, y + h * .08], [x - h * .02, y + h * .08], [x - h * .1, y + h / 2], [x + h * .26, y - h * .1], [x + h * .02, y - h * .1]], f);
 // a battery: the charge fills the whole case, with a small bolt and the turns it has left
-function battery(c, x, y, w, n, max, level = n) {
+export function battery(c, x, y, w, n, max, level = n) {
   const B = K.battery, h = w * .54, l = x - w / 2, t = y - h / 2, f = n >= 900 ? 1 : Math.max(0, Math.min(1, level / (max || 1)));
   R(c, l - .035, t - .035, w + .07, h + .07, .085, B.case); R(c, l + w + .01, y - h * .24, .075, h * .48, .025, B.case);
   R(c, l + w, y - h * .17, .055, h * .34, .015, B.nub); R(c, l, t, w, h, .06, B.body);

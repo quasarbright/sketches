@@ -44,8 +44,8 @@ function rule(name, check) {
         const sim = event?.type === "loop" && event.settle.ok ? liveSim(L, g) : event?.sim ?? event?.settle?.sim ?? liveSim(L, g), last = sim.frames.at(-1);
         return {
           sim, last, tile, solved: !!g.solved, selves: g.tapes.length,
-          crushed: event?.type === "dead" && !sim.copies[g.live].fell, fell: event?.type === "dead" && sim.copies[g.live].fell,
-          paradox: !!event?.settle && !event.settle.ok, why: event?.settle?.reason,
+          crushed: event?.type === "dead" && !sim.copies[g.live].fell && !sim.copies[g.live].boom, fell: event?.type === "dead" && sim.copies[g.live].fell,
+          paradox: !!event?.settle && !event.settle.ok, why: event?.settle?.reason, boom: event?.type === "dead" && sim.copies[g.live].boom,
           at: (self, t = sim.frames.length - 1) => where(sim.frames[t].copies[self].pos),
           crate: () => where(last.crates[0]), crateOn: (x, y) => last.crates.includes(tile(x, y)), me: last.copies[g.live],
           // the turns on which color c (0 teal, 1 blue, 2 green) is on
@@ -171,7 +171,7 @@ rule("a color's doors open only while every plate of that color is held down, or
 rule("a battery opens its doors for exactly as many turns as it has charge, and ∞ never runs out", (room) => {
   for (const [socket, , color] of SOCKETS) {
     for (const n of [1, 3]) assert.equal(room(`#Sb${socket}#\n@ ${n}`, "rr......").on(color).length, n);
-    assert.equal(room(`#Sb${socket}#\n@ ∞`, "rr" + ".".repeat(120)).on(color).length, 121);
+    assert.equal(room(`#Sb${socket}#\n@ ∞`, "rr" + ".".repeat(90)).on(color).length, 91);
   }
 });
 
@@ -381,4 +381,38 @@ rule("a crate breaks crumbling floor too, and falls into a pit without filling i
   const r = room(map, over);
   assert.deepEqual([r.last.crates[0], r.last.broken[r.tile(4, 1)], r.fell], [-1, true, false]);
   assert.ok(room(map, over + "r").fell);
+});
+
+// ---- old age ----
+
+rule("you explode on the turn your age hits 100, not one before", (room) => {
+  const map = `
+    ####
+    #S.#
+    ####`;
+  assert.ok(!room(map, ".".repeat(99)).boom);
+  const r = room(map, ".".repeat(100));
+  assert.deepEqual([r.boom, r.crushed, r.fell, r.me.here], [true, false, false, false]);
+  assert.ok(room(map, "l".repeat(100)).boom, "a press that does nothing is a turn too");
+});
+
+rule("your age counts every turn you've lived, over all your trips back", (room) => {
+  const map = `
+    ######
+    #S.P.#
+    ######`;
+  assert.ok(!room(map, ".".repeat(58) + "rr", "r" + ".".repeat(38)).boom, "60 and 39");
+  const r = room(map, ".".repeat(58) + "rr", "r" + ".".repeat(39));
+  assert.equal(r.boom, true, "60 and 40, at t=40");
+  assert.equal(r.last.t, 40);
+});
+
+rule("reach the exit or a portal on the turn you turn 100, and you explode all the same; a turn sooner and you're through", (room) => {
+  const exit = "#S.G#", portal = "#S.P#";
+  assert.ok(room(exit, ".".repeat(97) + "rr").solved);
+  const r = room(exit, ".".repeat(98) + "rr");
+  assert.deepEqual([r.boom, r.solved], [true, false]);
+  assert.equal(room(portal, ".".repeat(97) + "rr").selves, 2);
+  const p = room(portal, ".".repeat(98) + "rr");
+  assert.deepEqual([p.boom, p.selves, p.last.sealed[0]], [true, 1, false], "the portal is still there to use");
 });

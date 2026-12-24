@@ -16,7 +16,8 @@
 export const GROUPS = [
   { name: "Robot", scenes: [
     { id: "walk", name: "Walking", note: "The wheel, the face turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
-    { id: "rainbow", name: "A hundred turns", note: "The color goes once round the rainbow, and the number starts over after 99", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17), every: 110 },
+    { id: "rainbow", name: "Ninety-nine turns", note: "The color goes almost once round the rainbow. One more turn and you explode", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17).slice(0, 99), every: 110 },
+    { id: "explode", name: "Turning 100", note: "You blow up on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", every: 60, ends: "Exploded: you turned 100", hold: 2600 },
     { id: "wait", name: "Waiting", note: "The eyes turn into Zs, and so do its turns on the timeline", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
     { id: "bump", name: "Bumping into a wall", map: "#####\n#S..#\n#####", moves: "LLWU" },
     { id: "clash", name: "Two going for the same square", note: "They meet in the middle and both bounce back", map: "########\n#.P.S..#\n########", moves: "LL-RWW" },

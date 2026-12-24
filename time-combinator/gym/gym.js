@@ -1,9 +1,9 @@
 // The gym (Mike: "a gallery of everything"): every device and effect in the game, playing. The scenes are in scenes.js and each
 // one plays in the real game (player.js). A tool for Mike, linked from the level list behind ?dev: to remove it, delete this folder,
 // gym.check.cjs and the link in dev.js.
-import { GROUPS, SCENES } from "./scenes.js?v=1798084120";
-import { SOUNDS } from "./sounds.js?v=1798084120";
-import { Player } from "./player.js?v=1798084120";
+import { GROUPS, SCENES } from "./scenes.js?v=1798086144";
+import { SOUNDS } from "./sounds.js?v=1798086144";
+import { Player } from "./player.js?v=1798086144";
 const $ = (id) => document.getElementById(id), root = document.documentElement;
 const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} }, kept = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 let look = root.dataset.look, muted = kept("tc:muted") === "1", open = null;
@@ -78,7 +78,7 @@ function hide(went) {
   hold(); fill();
 }
 const move = (d) => { const l = shownScenes(), i = l.findIndex((s) => s.id === open); show(l[(i + d + l.length) % l.length].id); };
-const NAMES = { step: "step", bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate down", plateUp: "plate up", open: "door open", close: "door shut", gate: "gate", portal: "into a portal", back: "out of a portal", goal: "exit", solved: "solved", crush: "crushed", crumble: "floor breaks", fall: "falling", paradox: "paradox" };
+const NAMES = { step: "step", bump: "bump", push: "push", key: "pick up", lock: "lock", battery: "battery in", plateDown: "plate down", plateUp: "plate up", open: "door open", close: "door shut", gate: "gate", portal: "into a portal", back: "out of a portal", goal: "exit", solved: "solved", crush: "crushed", boom: "explode", crumble: "floor breaks", fall: "falling", paradox: "paradox" };
 // every sound of the scene (sounds.js); one lights up whenever it plays, and plays by itself when you press it
 function chip(n) {
   const b = document.createElement("button"); b.className = "btn"; b.dataset.n = n; b.textContent = NAMES[n] ?? n; b.setAttribute("aria-label", `Play the sound: ${b.textContent}`); b.onclick = () => { if (muted) setMuted(false); stage.sfx?.[n](); light(b); };

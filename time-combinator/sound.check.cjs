@@ -33,7 +33,7 @@ const { chromium } = require("playwright");
       if (!belt && L.gateT.some((n, i) => L.tiles[i] !== "socket" && n === t)) w0.push("gate");
       if (f.broken.some((b, i) => b && !w.broken[i])) w0.push("crumble");
       if (has((c, o) => c.fell && !o.fell) || f.sunk.some((q, i) => q >= 0 && !(w.sunk[i] >= 0))) w0.push("fall");
-      if (has((c, o, i) => c.gone && end.copies[i].gone && !o.gone)) w0.push("portal"); if (has((c, o) => c.done && !o.done)) w0.push("goal"); if (has((c, o) => c.dead && !c.fell && !o.dead)) w0.push("crush");
+      if (has((c, o, i) => c.gone && end.copies[i].gone && !o.gone)) w0.push("portal"); if (has((c, o) => c.done && !o.done)) w0.push("goal"); if (has((c, o) => c.dead && !c.fell && !c.boom && !o.dead)) w0.push("crush"); if (has((c, o) => c.boom && !o.boom)) w0.push("boom");
       return w0;
     };
     const wrong = [], heard = {}; let laps = 0;

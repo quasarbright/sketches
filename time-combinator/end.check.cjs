@@ -1,4 +1,4 @@
-// How a level ends (Mike, 2026-12-23): no popups. Solved, Paradox and Crushed are a colored word under the level's
+// How a level ends (Mike, 2026-12-23): no popups. Solved, Paradox, Crushed and Exploded are a colored word under the level's
 // name, on one line on every screen. Space goes on once you've won, but never by holding it or hammering it. A beaten
 // level opens on your shortest solve, with undo and restart.   node end.check.cjs <url> [folder for screenshots]
 const { chromium } = require("playwright");
@@ -12,11 +12,11 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     q.on("pageerror", (e) => { bad++; console.log("page error:", e.message); });
     await q.addInitScript((l) => localStorage.setItem("tc:look", l), look);
     await q.goto(url); await q.waitForFunction(() => window.__tc);
-    for (const [kind, id, tape] of [["Solved", "one-plate"], ["Paradox", "one-plate", PARADOX], ["Crushed", "head-start", CRUSH]]) {
+    for (const [kind, id, tape] of [["Solved", "one-plate"], ["Paradox", "one-plate", PARADOX], ["Crushed", "head-start", CRUSH], ["Exploded", "one-plate", Array(100).fill("wait")]]) {
       await q.evaluate(([id, tape]) => { const l = __tc.LEVELS.find((l) => l.id === id); __tc.playLevel(l); for (const a of tape || l.solution.flat()) __tc.act(a); }, [id, tape]);
       await q.waitForTimeout(1500);
       const s = await q.evaluate(() => { const h = document.getElementById("hint"), r = document.createRange(); r.selectNodeContents(h); const w = h.querySelector(".tc-end"); return { text: h.textContent, word: w?.textContent.replace(":", ""), lines: new Set([...r.getClientRects()].map((q) => Math.round(q.bottom / 8))).size, over: h.scrollWidth > h.clientWidth, color: w && getComputedStyle(w).color, next: getComputedStyle(document.querySelector(".tc-next")).display !== "none", replay: !!__tc.S.replay }; });
-      ok(`${look} ${name}: ${s.text}`, [s.word, s.lines <= 2 && !s.over, s.next, s.replay], [kind, true, kind === "Solved", kind !== "Crushed"]);
+      ok(`${look} ${name}: ${s.text}`, [s.word, s.lines <= 2 && !s.over, s.next, s.replay], [kind, true, kind === "Solved", kind === "Solved" || kind === "Paradox"]);
       if (dir) await q.screenshot({ path: `${dir}/${look}-${name}-${kind}.png` });
     }
     await cx.close();

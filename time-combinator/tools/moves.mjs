@@ -24,7 +24,7 @@ export function playAgain({ map, tapes }) {
     if (game.live !== n) throw new Error(`the moves go on after the game stopped at stretch ${game.live + 1}`);
     const r = press(L, game, a), s = r.event?.settle, bad = r.event && (r.event.type === "dead" || !s.ok);
     steps.push({ a, stretch: n + 1, event: r.event, game: r.game, sim: r.event?.sim ?? (bad ? s.sim : liveSim(L, r.game)) }); game = r.game;
-    if (bad) return { L, steps, end: r.event.type === "dead" ? "crushed" : `paradox (${s.reason})` };
+    if (bad) return { L, steps, end: r.event.type === "dead" ? (r.event.sim.copies[game.live]?.boom ? "exploded" : "crushed") : `paradox (${s.reason})` };
     if (game.solved) return { L, steps, end: `solved, ${game.solved.sim.frames.length - 1}-turn loop` };
   }
   return { L, steps, end: "still playing" };
