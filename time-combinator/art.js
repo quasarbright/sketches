@@ -318,8 +318,8 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
 // slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
 // gone in, it melts into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: whoever still stands on it
 // because time jumps straight back to t=0 with them. They're over all of it, its rim too (Mike)
-export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => {
-  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false); if (o) robot(c, 0, 0, 1, o);
+export const closedPortal = (ctx, x, y, s, k, seed, o, drops = 1) => unit(ctx, x, y, s, (c) => {
+  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false, drops); if (o) robot(c, 0, 0, 1, o);
 });
 // One that ran on power doesn't melt: its aperture slams shut and burns out, and what's left blocks the way for good (Mike)
 export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (c) => {
