@@ -832,13 +832,13 @@ let raised = [];
 function knock(i, f, when) {
   const hit = f?.copies.find((c) => c.refused && c.pos === i), is = hit && `${hit.k},${f.t}`;
   if (!hit) knocks.delete(i); else if (knocks.get(i)?.is !== is) knocks.set(i, { is, at: performance.now() });
-  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) < 1.35 ? 1 : 0, 130);
+  const k = when == null ? 0 : glide("late" + i, hit && knocked(i) > -.1 && knocked(i) < 1.35 ? 1 : 0, 130);
   // it goes below them if someone's in the square above
   if (k > 0) raised.push({ i, k, when, dy: f.copies.some((c) => c.here && c.pos === i - S.L.w) ? .68 : -.66 });
   return k > 0;
 }
 function drawRaised(ctx, L, s) {
-  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * soften(k)) * s, s, when, k); }
+  for (const { i, k, when, dy } of raised) { const p = knocked(i), shake = p > 0 && p < 1 ? .07 * (1 - p) * Math.sin(p * Math.PI * 6) : 0; late(ctx, (i % L.w + shake) * s, (Math.floor(i / L.w) + dy * (.5 + .5 * soften(k))) * s, s, when, k); }
   raised = [];
 }
 // one tile's art; also used for the editor's tool icons
