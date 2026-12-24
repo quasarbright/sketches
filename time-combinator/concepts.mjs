@@ -70,9 +70,9 @@ export const USES = {
   "relay": ["a past self holds a plate", "one self does two jobs in a row"],
   "last-call": ["a past self holds a plate", "a past self has a deadline too"],
   "airlock": ["a past self holds a plate", "come back out behind a door"],
-  "blink": ["a past self powers the door", "go through on the turn it opens"],
   "low-tide": ["a past self holds a plate", "one self does two jobs in a row", "come back out behind a door"],
   "parcel": [],
+  "blink": ["a past self powers the door", "go through on the turn it opens"],
   "walkway": ["a belt makes you faster"],
   "logjam": ["jam a belt"],
   "brake": ["jam a belt", "be the jam yourself"],
@@ -120,9 +120,7 @@ export const AFTER = {
 };
 
 // breaks in today's order that wait on Mike: level, concept. The check fails again once one is fixed, so take it out then
-export const OPEN = [
-  ["blink", "belt"], // Mike has been asked about moving Blink to right after Parcel (2026-12-24)
-];
+export const OPEN = [];
 
 // every problem with an order of levels, as sentences. An empty list is good
 export function problems(levels, { concepts = CONCEPTS, uses = USES, after = AFTER, open = OPEN } = {}) {

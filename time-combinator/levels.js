@@ -211,26 +211,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "blink",
-    chapter: "Helpers",
-    name: "Blink",
-    map: `
-##########
-#S.c.q..s#
-#........#
-##v####E##
-##P.DG#b##
-##########
-@ 1`,
-    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
-    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
-    // one way, so you can't come back up to hold it yourself)
-    solution: [
-      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
-      ["right", ...rep("wait", 11), "right", "right"],
-    ],
-  },
-  {
     id: "low-tide",
     chapter: "Helpers",
     name: "Low Tide",
@@ -261,6 +241,26 @@ export const LEVELS = [
     // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
     solution: [
       ["right", "right", "left", "left", "down", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "blink",
+    chapter: "Currents",
+    name: "Blink",
+    map: `
+##########
+#S.c.q..s#
+#........#
+##v####E##
+##P.DG#b##
+##########
+@ 1`,
+    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
+    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
+    // one way, so you can't come back up to hold it yourself)
+    solution: [
+      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
+      ["right", ...rep("wait", 11), "right", "right"],
     ],
   },
   {
