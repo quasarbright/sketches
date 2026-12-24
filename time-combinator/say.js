@@ -8,15 +8,17 @@ layer.innerHTML = `<svg aria-hidden="true"></svg><div class="tc-tags" aria-hidde
 const [lines, tags, box] = layer.children;
 // the letters go in with the board, so the buttons stay in front of them
 const word = document.getElementById("stage").appendChild(Object.assign(document.createElement("div"), { className: "tc-word", hidden: true })); word.setAttribute("aria-hidden", "true");
-let goOn = null; layer.addEventListener("pointerdown", (e) => { e.preventDefault(); goOn?.(); });
+let goOn = null; layer.addEventListener("click", () => goOn?.()); // the whole tap is over by then, so none of it lands on a button underneath
 
 // ---------- the big letters ----------
 export const WORD_MS = 850, WORD_FADE = 600; // how long they stay, and how long they take to go
 let wordTimer = 0, run = null;
-export function hushWord() { clearTimeout(wordTimer); run?.cancel(); word.hidden = true; }
+let wordEnds = 0; // by the game's clock, which the gym steps by hand
+export const wordUp = () => performance.now() < wordEnds;
+export function hushWord() { wordEnds = 0; clearTimeout(wordTimer); run?.cancel(); word.hidden = true; }
 // `room`: the walls' rectangle on screen. `delay` lets what happened be seen first
 export function bigWord(text, kind, room, delay = 0) {
-  hushWord();
+  hushWord(); wordEnds = performance.now() + delay + WORD_MS + WORD_FADE;
   wordTimer = setTimeout(() => {
     word.textContent = text; word.className = "tc-word tc-" + kind; word.hidden = false; word.style.fontSize = "100px";
     const r = room(), w = Math.min(r.width, innerWidth * .97), size = 100 * Math.min(w / word.offsetWidth, r.height * 1.1 / 72);
@@ -43,16 +45,16 @@ function bestSpot(w, h, x, y, s, avoid, pull, room) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, plain (no line to it), inside (better on the floor, close by, than beside the room), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, point (where its line goes, if not to x, y; null for none), plain (no line to it), inside (better on the floor, close by, than beside the room), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text }] }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
   box.classList.toggle("thin", !!say && !say.go && where.robots.some((q) => shown && away(box.getBoundingClientRect(), q.x, q.y) < where.s * .4));
-  const key = say && say.key + "|" + where.key; if (key === shown) return;
-  const fresh = say?.key !== shown?.split("|")[0]; shown = key;
+  const key = say && say.key + "|" + where.key; if (key === shown) { if (say && spot) drawLine(say); return; }
+  spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
   if (!say) { box.replaceChildren(); return; }
   const { s } = where, avoid = where.avoid();
-  const { x, y } = say, size = Math.max(15.5, Math.min(s * .27, 46)); layer.style.setProperty("--say", size + "px");
+  const { x, y } = say, size = Math.max(document.body.classList.contains("touch") ? 15.5 : 18, Math.min(s * .27, 46)); layer.style.setProperty("--say", size + "px");
   if (fresh) {
     box.innerHTML = say.html; box.className = "tc-says" + (say.red ? " red" : "");
     box.style.animation = "none"; box.offsetWidth; box.style.animation = "";
@@ -75,13 +77,21 @@ export function sign(say, where) {
   }
   const r = best.r; if (!r) return;
   Object.assign(box.style, { maxWidth: Math.min(best.em * size, innerWidth - 16) + "px", left: r.left + "px", top: r.top + "px" });
-  let art = say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * .72}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "";
-  // the line starts on the sign's edge and stops short of the thing
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pad = 16, x0 = clamp(x, r.left + pad, r.right - pad), y0 = clamp(y, r.top + pad, r.bottom - pad);
-  const from = x0 === x ? [x, y > r.bottom ? r.bottom : r.top] : y0 === y ? [x > r.right ? r.right : r.left, y] : [x0, y > r.bottom ? r.bottom : r.top], d = Math.hypot(x - from[0], y - from[1]), stop = s * (say.near ?? .56);
-  if (!say.tags && !say.plain && d > stop + 4) {
-    const X = from[0] + (x - from[0]) * (1 - stop / d), Y = from[1] + (y - from[1]) * (1 - stop / d);
-    art += `<g class="${say.red ? "red" : ""}"><path d="M${from[0]} ${from[1]}L${X} ${Y}"/><circle cx="${X}" cy="${Y}" r="${Math.max(3.5, s * .06)}"/></g>`;
+  spot = { r, s, lit: say.tags ? `<defs><mask id="tc-lit"><rect width="100%" height="100%" fill="#fff"/>${say.tags.map((t) => `<circle cx="${t.x}" cy="${t.y}" r="${s * .72}" fill="#000"/>`).join("")}</mask></defs><rect class="dim" width="100%" height="100%" mask="url(#tc-lit)"/>` : "" };
+  drawLine(say);
+}
+// the line, from the sign's edge to just short of the thing. In a paradox it goes to the red ring, and only while that's there
+let spot = null, lined = null;
+function drawLine(say) {
+  const to = say.tags || say.plain ? null : "point" in say ? say.point : say, key = to && [to.x, to.y].map(Math.round).join(); if (lined?.spot === spot && lined.key === key) return;
+  lined = { spot, key }; const { r, s, lit } = spot; let art = lit;
+  if (to) {
+    const { x, y } = to, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pad = 16, x0 = clamp(x, r.left + pad, r.right - pad), y0 = clamp(y, r.top + pad, r.bottom - pad);
+    const from = x0 === x ? [x, y > r.bottom ? r.bottom : r.top] : y0 === y ? [x > r.right ? r.right : r.left, y] : [x0, y > r.bottom ? r.bottom : r.top], d = Math.hypot(x - from[0], y - from[1]), stop = s * (say.near ?? .56);
+    if (d > stop + 4) {
+      const X = from[0] + (x - from[0]) * (1 - stop / d), Y = from[1] + (y - from[1]) * (1 - stop / d);
+      art += `<g class="${say.red ? "red" : ""}"><path d="M${from[0]} ${from[1]}L${X} ${Y}"/><circle cx="${X}" cy="${Y}" r="${Math.max(3.5, s * .06)}"/></g>`;
+    }
   }
   lines.innerHTML = art;
 }

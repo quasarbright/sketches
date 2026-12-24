@@ -13,7 +13,7 @@ import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=179808678
 import { DEV, levelFilters } from "./dev.js?v=1798086787";
 import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798086787";
 import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798086787";
-import { sign, bigWord, hushWord, WORD_MS, WORD_FADE } from "./say.js?v=1798086787";
+import { sign, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798086787";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -843,7 +843,8 @@ function meetYourself() {
   if (TAUGHT.trip || beat("closing-time") || !builtIn() || sides() > 1) return;
   S.freeze = { from: performance.now() + TRIP_MS + 150 };
 }
-function goOn() { if (!S.freeze || performance.now() < S.freeze.from + 500) return; S.freeze = null; learned("trip"); }
+// not while keys are still being hammered: it takes a press after half a second without any
+function goOn() { if (!S.freeze) return; const now = performance.now(), since = Math.max(S.freeze.from, S.freeze.press ?? 0); S.freeze.press = now; if (now < since + 500) return; S.freeze = null; learned("trip"); }
 function words() {
   if (S.editing || S.screen || !S.playable) return null;
   const f = shownFrame(), on = (pos) => ({ x: pos % S.L.w + .5, y: Math.floor(pos / S.L.w) + .5 });
@@ -852,14 +853,16 @@ function words() {
     const me = f.copies.find((c) => isYou(c.k)), past = f.copies.find((c) => !isYou(c.k) && c.here); if (!past) { S.freeze = null; return null; }
     return { key: "trip", html: `You went back to t=0.<p>Your past self is about to do everything you just did.</p><p class="go">${touch() ? "Tap" : "<kbd>Space</kbd>"} to go on</p>`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your past self" }] };
   }
-  if (S.mode === "fail") return performance.now() < S.saysAt ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at) };
+  if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at) };
   if (S.mode === "paradox") {
-    if (justBroke()) return null; // the letters first
+    if (justBroke() || wordUp()) return null; // the letters first
     const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH, F = S.settle.sim.frames;
     // it counts as told once it's been there long enough to read
     if (law) readFor(S.settle, "paradox");
-    const c = [b.end, b.turn].map((t) => F[t].copies[b.copy]).find((c) => c?.pos >= 0), pos = b.locker ?? c?.pos ?? S.L.starts[0]; // where the ring ends up
-    return { key: "paradox" + b.turn + S.settle.why, red: true, html: `<b>Paradox:</b> ${S.settle.why}${law ? `<p>${S.settle.because}</p>` : ""}`, ...on(pos), near: .66 };
+    // beside where it goes wrong at the end, with a line to the red ring while that's there (drawBreak). For a portal that's used up, to the portal
+    const c = [b.end, b.turn].map((t) => F[t].copies[b.copy]).find((c) => c?.pos >= 0), fixed = b.locker ?? (b.blocker != null ? b.ref.frames[Math.min(b.end, b.ref.frames.length - 1)].copies[b.copy].pos : null);
+    const pos = fixed ?? c?.pos ?? S.L.starts[0], ring = [b.turn, b.end].includes(f.t) ? fixed ?? f.copies[b.copy]?.pos ?? -1 : -1;
+    return { key: "paradox" + b.turn + S.settle.why, red: true, html: `<b>Paradox:</b> ${S.settle.why}${law ? `<p>${S.settle.because}</p>` : ""}`, ...on(pos), point: ring >= 0 ? on(ring) : null, near: .66 };
   }
   if (S.mode !== "play") return null;
   const theft = stolenPortal();
@@ -876,10 +879,10 @@ let shoving = null;
 function shoved() {
   const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1) return null;
   if (shoving?.game !== S.game) {
-    const was = shoving?.hit, A = d.expected.frames, B = d.live.frames; let hit = null;
+    const was = shoving?.L === S.L ? shoving.hit : null, A = d.expected.frames, B = d.live.frames; let hit = null;
     for (let t = 1; t < Math.min(A.length, B.length) && !hit; t++) { const c = B[t].copies.find((c, k) => life(k) < S.game.live && c?.here && A[t].copies[k]?.here && A[t].copies[k].pos !== c.pos); if (c) hit = { t, pos: c.pos }; }
     // once it's been said it stays for as long as it's off course, and isn't said again
-    shoving = { game: S.game, hit: !hit ? null : was?.t === hit.t ? was : TAUGHT.shove && !TEACH ? null : hit };
+    shoving = { L: S.L, game: S.game, hit: !hit ? null : was?.t === hit.t ? was : (TAUGHT.shove || TAUGHT.paradox) && !TEACH ? null : hit }; // (a paradox has told you the same)
   }
   if (shoving.hit) readFor(shoving.hit, "shove");
   return shoving.hit;
@@ -893,7 +896,8 @@ function whatsWhere() {
   const out = [[roomRect(), .25]];
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.teachWait ? .3 : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = atRest(el); if (q.width) out.push([q, 40]); }
+  for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = atRest(el), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
   return out;
 }
 function saySigns() {
@@ -902,7 +906,7 @@ function saySigns() {
   document.body.classList.toggle("teach-wait", !!S.teachWait && !S.screen);
   document.body.classList.toggle("teach-move", S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && !beat(S.levelId) && !S.game.tapes.flat().length);
   const w = words(), r = board.getBoundingClientRect(), s = geo.s;
-  if (w) for (const p of [w, ...(w.tags ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; }
+  if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; }
   // a robot that walks under a sign shows through it
   sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join(), s, avoid: whatsWhere, room: roomRect });
 }
@@ -2148,7 +2152,7 @@ const HOLD_MS = 240; let lastKeyAct = 0, lastSpace = 0, goneOn = false;
 document.addEventListener("keydown", (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) { const k = e.key.toLowerCase(); if (e.altKey || (k !== "z" && !(k === "y" && e.ctrlKey))) return; e.preventDefault(); const now = performance.now(); if (e.repeat && now - lastKeyAct < HOLD_MS) return; lastKeyAct = now; if (!S.screen) act(k === "y" || e.shiftKey ? "redo" : "undo"); return; }
   if (e.target.closest("input, textarea, select")) return;
-  if (S.freeze && !S.screen) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); goneOn = true; goOn(); } else if (PLAY_KEYS[e.key]) e.preventDefault(); return; }
+  if (S.freeze && !S.screen) { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); goneOn = true; goOn(); } else if (PLAY_KEYS[e.key]) { e.preventDefault(); S.freeze.press = performance.now(); } return; }
   const a = e.shiftKey && e.key.toLowerCase() === "z" ? "redo" : PLAY_KEYS[e.key] || PLAY_KEYS[e.key.toLowerCase()];
   // solved: Space goes on (Mike), and Enter. Only a new press, once you've seen you won and stopped waiting
   if (!e.repeat) goneOn = false; else if (goneOn) return e.preventDefault();

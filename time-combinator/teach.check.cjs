@@ -15,7 +15,7 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     // no sign over a robot, the exit, a portal, a plate or a button
     const clear = () => q.evaluate(() => { const S = __tc.S, L = S.L, r = document.getElementById("board").getBoundingClientRect(), s = r.width / L.w, B = document.querySelector(".tc-says").getBoundingClientRect(), hit = (x0, y0, x1, y1) => Math.min(x1, B.right) - Math.max(x0, B.left) > 2 && Math.min(y1, B.bottom) - Math.max(y0, B.top) > 2;
       const at = (i) => { const x = r.left + i % L.w * s, y = r.top + Math.floor(i / L.w) * s; return hit(x, y, x + s, y + s); };
-      return [L.tiles.flatMap((t, i) => (["goal", "portal", "plate", "door"].includes(t) && at(i) ? [t] : [])), __tc.frame().copies.filter((c) => c.here && at(c.pos)).map((c) => "robot " + c.k), [...document.querySelectorAll("#stage .btn")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && getComputedStyle(e).visibility !== "hidden" && hit(q.left, q.top, q.right, q.bottom); }).length, B.left >= 0 && B.right <= innerWidth]; });
+      return [L.tiles.flatMap((t, i) => (["goal", "portal", "plate", "door"].includes(t) && at(i) ? [t] : [])), __tc.frame().copies.filter((c) => c.here && at(c.pos)).map((c) => "robot " + c.k), [...document.querySelectorAll("#stage .btn")].filter((e) => { const q = e.getBoundingClientRect(); return q.width && (__tc.S.mode === "play" || !e.closest(".tc-pad, .tc-keys")) /* (a dead one may be covered) */ && getComputedStyle(e).visibility !== "hidden" && hit(q.left, q.top, q.right, q.bottom); }).length, B.left >= 0 && B.right <= innerWidth]; });
     const CLEAR = [[], [], 0, true];
     await open("head-start"); await q.waitForTimeout(200); await is("the first level says the goal", await say(), "Get to the exit"); await is("clear of everything", await clear(), CLEAR);
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await play(["up", "up"]);
@@ -27,15 +27,15 @@ const PARADOX = "right right wait wait wait wait down down left left up up right
     await open("closing-time"); await play([...Array(8).fill("right"), "down", "down"]); await q.waitForTimeout(800); await is("it never stops you again", [await say(), await q.evaluate(() => !!__tc.S.freeze)], ["", false]);
     await open("one-plate"); await q.waitForTimeout(150); await is("One Plate says you can wait", /wait/.test(await say())); await is("clear of everything", await clear(), CLEAR);
     await play(["right", "right", "wait", "wait"]); await is("still, after two waits", /wait/.test(await say())); await play(["wait"]); await q.waitForTimeout(60); await is("not after three", await say(), "");
+    await open("threshold"); const R = (a, n) => Array(n).fill(a);
+    await play(["right", "down", ...R("wait", 4), "up", ...R("left", 6), "down"]); await q.waitForTimeout(600); await play(["up", ...R("right", 5)]); await is("walking up to yourself says nothing", await say(), "");
+    await play(["right"]); await q.waitForTimeout(150); await is("getting in its way does", await say(), "You got in your past self's way.It still has to reach its portal."); await is("clear of everything", await clear(), CLEAR);
+    await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes that away", await say(), ""); await play(["right"]); await q.waitForTimeout(150); await is("it's said once", await say(), "");
     await open("one-plate"); await play(PARADOX); await q.waitForTimeout(500); await is("big letters", await q.evaluate(() => { const w = document.querySelector(".tc-word"); return !w.hidden && w.textContent; }), "Paradox");
     await q.waitForTimeout(1700); await is("then why", await say(), "Paradox: your past self misses the portalYou're only here because you went in, so your past self has to go in too."); await is("clear of everything", await clear(), CLEAR);
     await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes it away", await say(), "");
     await play(["down"]); await q.waitForTimeout(100); await q.keyboard.press("z"); await q.waitForTimeout(60); await is("and the letters at once", await q.evaluate(() => document.querySelector(".tc-word").hidden));
     await play(["down"]); await q.waitForTimeout(2300); await is("the next one is short", await say(), "Paradox: your past self misses the portal");
-    await open("threshold"); const R = (a, n) => Array(n).fill(a);
-    await play(["right", "down", ...R("wait", 4), "up", ...R("left", 6), "down"]); await q.waitForTimeout(600); await play(["up", ...R("right", 5)]); await is("walking up to yourself says nothing", await say(), "");
-    await play(["right"]); await q.waitForTimeout(150); await is("getting in its way does", await say(), "You got in your past self's way.It still has to reach its portal."); await is("clear of everything", await clear(), CLEAR);
-    await q.waitForTimeout(4200); await q.keyboard.press("z"); await q.waitForTimeout(80); await is("undo takes it away", await say(), ""); await play(["right"]); await q.waitForTimeout(150); await is("it's said once", await say(), "");
     await cx.close();
   }));
   await b.close(); console.log(bad ? `${bad} failed` : "OK"); process.exit(bad ? 1 : 0);
