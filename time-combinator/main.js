@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798083544";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798083544";
-import { LEVELS as OURS } from "./levels.js?v=1798083544";
-import { SCREENS, slugOf } from "./pages.js?v=1798083544";
-import { DOUBLES } from "./doubles.js?v=1798083544";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798083544";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798083544";
-import { sinking, sunkCrate } from "./crumble.js?v=1798083544";
-import { cables, plug } from "./cables.js?v=1798083544";
-import { hueOf } from "./turns.js?v=1798083544";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798083544";
-import { DEV, levelFilters } from "./dev.js?v=1798083544";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798083544";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798083544";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798084120";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798084120";
+import { LEVELS as OURS } from "./levels.js?v=1798084120";
+import { SCREENS, slugOf } from "./pages.js?v=1798084120";
+import { DOUBLES } from "./doubles.js?v=1798084120";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798084120";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798084120";
+import { sinking, sunkCrate } from "./crumble.js?v=1798084120";
+import { cables, plug } from "./cables.js?v=1798084120";
+import { hueOf } from "./turns.js?v=1798084120";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798084120";
+import { DEV, levelFilters } from "./dev.js?v=1798084120";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798084120";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798084120";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -886,7 +886,10 @@ function wiresOf(L) {
     // where the way out of the start tile is up, past a wall beside it, a cable along that wall would run on across
     // the opening and look like a bar shutting you in, so it goes round
     const isWall = (i) => L.tiles[i] === "wall", barred = (i) => L.starts?.includes(i) && !isWall(i - L.w) && [i - 1, i + 1].some((j) => isWall(j) && !isWall(j - L.w));
-    const cost = (i) => (clockAt.has(i) ? 9 : barred(i) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    // a wall with nothing but wall round it isn't drawn: a cable there would hang in the empty space outside the room.
+    // And a crate that starts on the way would hide the cable's end
+    const outside = (i) => isWall(i) && ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => { const x = i % L.w + dx, y = Math.floor(i / L.w) + dy; return x >= 0 && y >= 0 && x < L.w && y < L.h && !isWall(y * L.w + x); }));
+    const cost = (i) => (clockAt.has(i) ? 9 : barred(i) || outside(i) || (L.tiles[i] === "floor" && L.crates?.includes(i)) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
     // a battery that's always on only runs the portal nearest to it, so those don't join up
     const alone = col === 3, trees = alone ? nodes.filter(isSink).map((i) => [i, ...nodes.filter(isSource)]) : [nodes];
     for (const [first, ...rest] of trees) for (const inTree = new Set([first]), left = new Set(rest); left.size;) {
@@ -1202,7 +1205,7 @@ function render() {
   snapped.clear();
   for (let y = 0; y < L.h; y++) for (let x = 0; x < L.w; x++) {
     const i = y * L.w + x, t = L.tiles[i];
-    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "portal" && { under: glide("under" + i, crateOn.has(i) ? 1 : 0, 130) }), ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: glide("gone" + i, g?.broken?.[i] ? 1 : 0, 340) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" ? rollOf(L.color?.[i] ?? -1) : undefined,
+    if (t !== "wall") (t === "lock" || t === "socket" ? (o) => swapTile(i, t, x * s, y * s, o) : (o) => drawTile(ctx, t, x * s, y * s, s, o))({ ...(t === "portal" && { under: glide("under" + i, crateOn.has(i) ? 1 : 0, 130) }), ...(t === "crumble" && { load: glide("load" + i, onTile.has(i) || crateOn.has(i) ? 1 : 0, 130), gone: g?.broken?.[i] ? glide("gone" + i, 1, 340) : (glides.delete("gone" + i), glide("gone" + i, 0)) }), lift: t === "door" ? doorLift(i, f?.open?.[Math.max(0, L.color[i])]) : t === "portal" && L.color[i] >= 0 ? irisAt(i, (f?.open?.[L.color[i]] && !caught(i)) || passing(i), passing(i)) : 0, on: t === "plate" ? onTile.has(i) || crateOn.has(i) : t === "lock" ? g?.latched[i] : false, n: L.lockN[i], col: L.color?.[i], open: f?.open?.[Math.max(0, L.color?.[i] ?? 0)], dir: L.belt?.[i], run: runs[Math.max(0, L.color?.[i] ?? 0)], roll: t === "belt" ? rollOf(L.color?.[i] ?? -1) : undefined,
       left: t === "gate" ? L.gateT[i] - turn : 0,
       tlabel: t === "gate" ? `t=${L.gateT[i]}` : t === "portal" && !covered(i) && !caught(i) ? `t=${L.portalT?.[L.pairOf[i]] ?? 0}` : "", shut: t === "portal" && !caught(i) ? portalShut(i, f, sim) : null, power: g?.power?.[i] ?? (t === "cell" ? L.gateT[i] : 0), max: t === "cell" ? L.gateT[i] : Math.max(battCap(L), g?.power?.[i] ?? 0), inside: t === "lock" ? (g ? g.keys[i] : L.keys[i]) : 0, ...(t === "locker" && { ...lockerLook(i, g, sim) }) });
     if (L.starts.includes(i) && t === "floor") drawTile(ctx, "start", x * s, y * s, s);
@@ -1272,7 +1275,7 @@ function render() {
       const pit = S.anim.crates[ci].pit ?? [];
       for (const [i, a, down] of [[from, 1 - ease, pit[0]], [to, ease, pit[1]]]) {
         const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, one = () => { ctx.save(); ctx.globalAlpha = a; if (down) sunkCrate(ctx, x, y, s, 1, ci, () => drawTile(ctx, "crate", 0, 0, s)); else drawTile(ctx, "crate", x, y, s); ctx.restore(); };
-        if (down) one(); else stands.push([Math.floor(i / L.w) + .95, one]);
+        if (down) { if (f.broken?.[i]) one(); } else stands.push([Math.floor(i / L.w) + .95, one]);
       }
       return;
     }

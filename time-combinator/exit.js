@@ -1,6 +1,6 @@
 // The exit is an elevator: a lit car standing open. Whoever reaches it rolls to the middle, in front of everything, then
 // the doors shut over them and the lamp goes green (Mike: "I like the elevator from the side thing for the exit")
-import { K } from "./look.js?v=1798083544";
+import { K } from "./look.js?v=1798084120";
 export const SHUT_MS = 230; // the time the doors take; opening is a bit faster
 // how far shut the doors are, 0 to 1, moving toward where they should be
 let doors = { L: null, k: 0, at: 0 };
