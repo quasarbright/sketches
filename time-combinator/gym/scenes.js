@@ -81,6 +81,7 @@ export const GROUPS = [
     { id: "locker", name: "Taking a battery from the future", note: "The spot it came from melts behind you", map: "##########\n#S.J.s.D.#\n##########", moves: "RRRRWWW" },
     { id: "locker-paid", name: "Putting it back in time", note: "It's a plain table now, and it melts once your past self has come for it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-LLDRRWW" },
     { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
+    { id: "locker-owed", name: "Taken before you've put it back", note: "With a portal still to go you can put it back later, so the portal it came from opens on the table again", map: "##########\n#S...J.P.#\n####....P#\n##########", moves: "RRRRRR-RWWWWWWW" },
     { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
     { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: you find no battery there" },
   ] },

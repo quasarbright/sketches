@@ -50,6 +50,7 @@ export const SOUNDS = {
   "locker": "step key back battery open",
   "locker-paid": "step key back portal",
   "locker-late": "step key back bump portal",
+  "locker-owed": "step key back portal",
   "locker-replay": "step key back portal goal solved",
   "locker-empty": "step key back battery open goal paradox",
   "undo": "step",
