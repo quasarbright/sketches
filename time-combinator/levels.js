@@ -531,7 +531,7 @@ export const LEVELS = [
     chapter: "Live Wires",
     name: "Short Circuit",
     map: `
-#####w#######
+########w####
 #....S.W.rFG#
 #.###########
 #b###########
@@ -710,9 +710,9 @@ export const LEVELS = [
     chapter: "Paradoxes",
     name: "Daisy Chain",
     map: `
-#######
-wS.Dq##
-#W##w##
+##w####
+#S.Dq##
+#W#w###
 #.p.W##
 ###E###
 ###G###`,

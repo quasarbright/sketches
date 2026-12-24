@@ -52,10 +52,13 @@ export function wreck(c, ms, seed, W, r, kind = 1) {
   const R = pinsAt(r * .99), order = [2, 5, 1, 4, 0, 3];
   if (kind === 1) {
     // jammed: the same six blades, each stuck at an angle of its own and a little out of place, so they no longer meet
-    c.beginPath(); c.arc(.5, .5, r + .03, 0, TAU); c.fillStyle = W.frame; c.fill(); c.beginPath(); c.arc(.5, .5, r, 0, TAU); c.fillStyle = hot(W.pit, .9); c.fill();
+    // they lie in what's left of the ring, which has cracked in three places and come apart
+    for (const [w, f] of [[.125, W.side], [.085, W.ring]]) for (const [a0, a1, x, y] of [[.25, 2.2, .012, .02], [2.45, 3.95, -.022, .004], [4.2, 6.2, .01, -.016]]) { c.beginPath(); c.arc(.5 + x, .5 + y, r + .012, a0, a1); c.lineCap = "butt"; c.lineWidth = w; c.strokeStyle = f; c.stroke(); }
     for (const i of order) {
-      const k = (n) => rnd(seed * 5 + i * 3 + n), P = blade(i, R * .95, -(.02 + .3 * k(0)), false).map(([x, y]) => [x + .07 * (k(1) - .5), y + .07 * (k(2) - .5) - .02]);
-      poly(c, P.map(([x, y]) => [x, y + .045]), W.side); poly(c, P, mix(W.blade, W.bladeLight, [.7, .3, 0, .15, .5, .9][i]), hot(W.edge), .026);
+      const k = (n) => rnd(seed * 5 + i * 3 + n), P = blade(i, r * .93, -(.04 + .3 * k(0)), false).map(([x, y]) => [x + .06 * (k(1) - .5), y + .06 * (k(2) - .5) - .01]);
+      // a little smaller than they were, so there are gaps between them you can see the hole through
+      const m = [0, 1].map((n) => (P[0][n] + P[1][n] + P[2][n]) / 3), Q = P.map(([x, y]) => [m[0] + (x - m[0]) * .86, m[1] + (y - m[1]) * .86]);
+      poly(c, Q.map(([x, y]) => [x, y + .035]), W.side); poly(c, Q, mix(W.blade, W.bladeLight, [.7, .3, .1, .2, .5, .95][i]), hot(W.edge), .022);
     }
   } else {
     // burst: the blades have been blown up out of the ring and folded back over it, points outward

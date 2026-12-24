@@ -160,7 +160,9 @@ function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
     const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
-    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && on > 0 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (o.col >= 0) { c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } // it stays inside its ring
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && on > .3 && (!(o.col >= 0) || o.open)) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (o.col >= 0) c.restore();
     if (o.col >= 0) aperture(c, on, PR + .03, K.portal.hatch); return;
   }
   if (type === "goal") return exitBack(c);
