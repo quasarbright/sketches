@@ -21,7 +21,7 @@ const BRIGHT = {
   future: { soft: .2, line: .85, core: .3, off: "#e0102f" }, // the line of where a past self is going
   shadow: "rgba(30,42,62,.24)",
   steel: { side: "#9aa8ba", rim: "#c9d2dd", barrel: "#8593a8", turned: "#a9b7cb" },
-  door: { sill: "#c2ccd8", way: "#e9eef4", shade: "rgba(35,50,72,.2)", post: "#5d6c81", postLight: "#8a99ad", lamp: "#b8ff9c" },
+  door: { way: "#e9eef4", shade: "rgba(35,50,72,.2)", lamp: "#b8ff9c" },
   exit: { frame: "#1d2736", light: ["#ffe9a8", "#fff8dc"], floor: "#f3cf7c", sign: "#ffffff", lamp: "#6df59a", steel: { face: "#aebaca", edge: "#7c8ba1", light: "#cfd8e3" } },
   portal: { hole: "#1e1145", text: "#efe6ff", glow: "124,58,237", rim: ["#6d28d9", "#a855f7", "#f0dcff"], hatch: { lid: "#776c93", lite: "#aca2c8", glint: "#dcd4f0", seam: "#443a5e", rim: "#4b4166" } }, // hatch: over one that has no power
   locker: { hole: "#0d2a14", text: "#e6ffdc", rim: ["#33b01c", "#6fdc4b", "#e0ffd4"], goo: ["#3f8f34", "#2f7a26"], late: "#ff5c72", tray: "#16291b", groove: "#274330", still: "#4d7f50" }, // a portal for batteries: the green of their charge, not of the doors (Mike)
@@ -61,7 +61,7 @@ const DARK = {
   portal: { ...BRIGHT.portal, hatch: { lid: "#3a3253", lite: "#665990", glint: "#9184bd", seam: "#17122a", rim: "#5a4f7a" } },
   shadow: "rgba(0,0,0,.4)",
   steel: { ...BRIGHT.steel, side: "#3a465a", rim: "#5b6a83", barrel: "#77869e" },
-  door: { ...BRIGHT.door, sill: "#171e2b", way: "#2a3547" },
+  door: { ...BRIGHT.door, way: "#2a3547" },
   exit: { ...BRIGHT.exit, frame: "#3d4b63", steel: { face: "#8292ab", edge: "#55647d", light: "#a6b4c9" } },
   crumble: { hole: "#07080b", wall: "#3b352f", wallEdge: "#1c1916", side: "#4d453b", slab: ["#8f8371", "#847866", "#998d7b"] },
   locker: { ...BRIGHT.locker, goo: ["#245c22", "#1b4a1b"] },

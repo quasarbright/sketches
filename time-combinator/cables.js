@@ -82,9 +82,15 @@ function trace(c, r, a, b) {
   const at = (d) => { let i = 1; while (i < r.at.length - 1 && r.at[i] < d) i++; const k = (d - r.at[i - 1]) / (r.at[i] - r.at[i - 1] || 1); return [r.pts[i - 1][0] + (r.pts[i][0] - r.pts[i - 1][0]) * k, r.pts[i - 1][1] + (r.pts[i][1] - r.pts[i - 1][1]) * k]; };
   c.moveTo(...at(a)); for (let i = 0; i < r.at.length; i++) if (r.at[i] > a && r.at[i] < b) c.lineTo(...r.pts[i]); c.lineTo(...at(b)); return on;
 }
+// where a cable goes into something. cables() gives back where they are, so one on top of a door can be drawn again over
+// the door's box, which covers whoever is under it
+export function plug(c, q, S, on) {
+  c.fillStyle = K.cable.case; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill();
+  c.fillStyle = on ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill();
+}
 // isOn(i): is this plate, lock, socket or wall battery on; open(col): are that color's doors open
 export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
-  const runs = plan(L, segs); if (!runs.length) return;
+  const runs = plan(L, segs); if (!runs.length) return [];
   const now = performance.now(); let st = live.get(L);
   const want = runs.map((r) => (r.whole ? open(r.col) : r.waits.length > 0 && r.waits.every(isOn)));
   if (!st || now - st.at > 400) live.set(L, st = { at: now, v: want.map((w) => (w ? 1 : 0)), a: want.map((w) => (w ? 1 : 0)) });
@@ -102,7 +108,7 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
     });
   }
   const c = ctx; c.save(); c.scale(s, s); c.lineJoin = "round"; c.setLineDash([]); c.globalAlpha = 1;
-  const joints = new Map();
+  const joints = new Map(), plugs = [];
   for (const pass of [0, 1, 2]) runs.forEach((r, i) => {
     const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "round";
     if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = K.cable.case; c.lineWidth = .17; c.stroke(); }
@@ -117,11 +123,12 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
       }
     }
     if (pass === 2) {
-      for (const p of r.plugs) { const q = r.pts[p]; c.fillStyle = K.cable.case; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill(); c.fillStyle = (p ? v === 1 : v > 0) && a > .5 ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill(); }
+      for (const p of r.plugs) { const q = r.pts[p], on = (p ? v === 1 : v > 0) && a > .5; plug(c, q, S, on); plugs.push({ q, S, on, tile: p ? r.to : r.from }); }
       for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.col + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.col + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
     }
   });
   // where cables join: lit once everything it waits for is on
   for (const [q, S, on] of joints.values()) { c.fillStyle = K.cable.case; c.beginPath(); c.arc(q[0], q[1], .15, 0, 7); c.fill(); c.fillStyle = on ? S.on : S.mid; c.beginPath(); c.arc(q[0], q[1], .085, 0, 7); c.fill(); }
   c.restore();
+  return plugs;
 }
