@@ -235,8 +235,6 @@ rule("a crate slides one square, and only onto floor, plates, belts and crumblin
 });
 
 // ---- portals ----
-// Not here on purpose: whether a used portal is a wall or something you can walk over. That's being changed (Dec 2026).
-// The aperture crushing you as it closes, like a door (Mike, 2026-12-23), goes in with the engine change that makes it so.
 
 rule("a portal takes you back to t=0 on its own square, with what you're carrying", (room) => {
   const r = room("#Sb..P.#\n@ ∞", "rrrr", ".");
@@ -249,6 +247,11 @@ rule("a portal works once: after your past self has gone in, it doesn't take you
   const r = room("#S.P..#", "rr", "r..l");
   assert.ok(r.sim.copies[0].gone === 2 && r.sim.copies[1].gone < 0);
   assert.equal(r.selves, 2);
+});
+
+rule("a used portal is only goo on the floor that anyone can walk over, but one that ran on power is burnt out and in the way for good", (room) => {
+  assert.deepEqual(room("#S.P..#", "rr", "r..ll").at(1), [2, 0]);
+  assert.deepEqual(room("####w###\n#S..W..#", "rrr", "r..ll").at(1), [5, 1]);
 });
 
 rule("getting in your past self's way is fine if they still make it into their portal, and a paradox if they don't", (room) => {
@@ -280,6 +283,20 @@ rule("you can't go into a powered portal without power, but on the turn it comes
 rule("coming back out of a powered portal takes no power", (room) => {
   const r = room("#Sbs.T#\n@ ∞", "rrrr", ".");
   assert.deepEqual([r.sim.frames[0].open[0], r.sim.copies[1].emerged, r.at(1, 0)], [false, 0, [5, 0]]);
+});
+
+rule("step off a plate into the powered portal it powers, and the aperture crushes you", (room) => {
+  for (const [portal, plate] of [["T", "p"], ["U", "q"]]) { const r = room(`#S${plate}${portal}G#`, "rr"); assert.ok(r.crushed && r.sim.copies[0].gone < 0, portal); }
+});
+
+rule("an aperture that crushes your past self is a paradox", (room) => {
+  // you take the battery out just as your past self steps in
+  assert.ok(room("#S.T.AG#\n@ ∞", "rr", "rrr").paradox);
+  assert.ok(room("#S.T.AG#\n@ ∞", "rr", "r.rr").solved, "a turn later and they're through");
+});
+
+rule("a portal powered by a battery in the wall that never runs out is always on", (room) => {
+  assert.equal(room("###w#\n#S.W#", ".".repeat(60) + "rr").selves, 2);
 });
 
 // ---- belts ----

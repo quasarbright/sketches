@@ -42,12 +42,12 @@ const { chromium } = require("playwright");
         if (n === lv.solution.length - 1) return;
         const p0 = you(); __tc.act("undo"); let last = p0; for (let i = 0; i < 30; i++) { tick(16); const q = you(); out.jumps = Math.max(out.jumps, Math.hypot(q.x - last.x, q.y - last.y)); last = q; }
         out.far = Math.max(out.far, Math.hypot(last.x - p0.x, last.y - p0.y)); __tc.act("redo"); run(40); });
-      // the replay: a used portal never says t=0
+      // the replay: every portal is open at first, and says t=0 (Mike)
       const c = document.getElementById("board").getContext("2d"), text = c.fillText.bind(c); c.fillText = (t, ...a) => { if (t === "t=0") out.t0++; return text(t, ...a); };
       if (S.mode !== "solved") out.unsolved = true; S.replay = { t0: performance.now(), laps: 0 }; out.short = 1; out.back = 0; let was = null;
       for (let i = 0; i < 4000 && S.replay.laps < 2; i++) { tick(16); const g = __tc.timeline(), full = g.end / g.last * (g.W - g.lab - g.rightPad), at = (g.px - g.lab) / full; out.short = Math.min(out.short, 1 - at); if (was != null && at < was - 1e-6) { out.back++; if (at > .001) out.tween = at; } was = at; } delete c.fillText; out.laps = S.replay.laps; return out;
     }, id);
-    say(`${id}: undo walks you out of the portal`, !r.unsolved && r.far === 1 && r.jumps < .4, JSON.stringify(r)); say(`${id}: no t=0 in the replay`, r.t0 === 0 && r.laps === 2);
+    say(`${id}: undo walks you out of the portal`, !r.unsolved && r.far === 1 && r.jumps < .4, JSON.stringify(r)); say(`${id}: an open portal says t=0 in the replay`, r.t0 > 0 && r.laps === 2);
     say(`${id}: the replay's handle goes to the very end, then cuts back`, r.short < .012 && r.back >= 1 && r.tween == null, JSON.stringify([r.short, r.back, r.tween]));
   }
   // a past self's trail turns red from where you knock it off course, and undo takes that back

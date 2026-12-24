@@ -17,7 +17,7 @@ const ROOMS = ["left", "right", "up", "down"].flatMap((d) => ["", "b"].map((b) =
     const portal = (c, what) => { if (c.canvas !== cv) return; const [x, y, s] = mid(c); for (const r of bots) if (Math.hypot(x - r[0], y - r[1]) < s * .8) found.add(`a portal's ${what} over a robot ${((r[0] - x) / s).toFixed(1)}, ${((r[1] - y) / s).toFixed(1)} from it`); };
     const rim = () => K.portal.rim.map((q) => q.toLowerCase());
     wrap("stroke", (c) => { if (rim().includes(c.strokeStyle)) portal(c, "rim"); });
-    wrap("fill", (c) => { if (c.fillStyle === K.portal.hole.toLowerCase()) portal(c, "hole"); });
+    wrap("fill", (c) => { if (c.fillStyle === K.portal.hole.toLowerCase()) portal(c, "hole"); else if (c.fillStyle === K.portal.goo.top || c.fillStyle === K.portal.goo.side) portal(c, "goo"); });
     wrap("save", (c) => { if (c.canvas === cv) clips.push(clips.at(-1)); }); wrap("restore", (c) => { if (c.canvas === cv && clips.length > 1) clips.pop(); }); wrap("clip", (c) => { if (c.canvas === cv) clips[clips.length - 1]++; });
     wrap("roundRect", (c, a) => { if (a[2] !== .57 || a[3] !== .54) return; if (c.canvas !== cv) { pending = true; return; } n++; bots.push(mid(c)); if (clips.at(-1)) found.add("a robot is clipped"); });
     wrap("drawImage", (c, a) => { if (c.canvas === cv && pending) { pending = false; n++; bots.push(mid(c)); if (clips.at(-1)) found.add("a robot is clipped"); } });

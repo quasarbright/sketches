@@ -11,8 +11,8 @@ const plans = new WeakMap(), live = new WeakMap();
 function plan(L, segs) {
   if (plans.has(L)) return plans.get(L);
   const runs = [], isPiece = (i) => !["wall", "floor"].includes(L.tiles[i]), colOf = (i) => Math.max(0, L.color[i] ?? 0);
-  const touched = [0, 1, 2].map((c) => new Set(segs.filter((s) => s[0] === c).flatMap(([, a, b]) => [a, b])));
-  for (const col of [0, 1, 2]) {
+  const touched = [0, 1, 2, 3].map((c) => new Set(segs.filter((s) => s[0] === c).flatMap(([, a, b]) => [a, b])));
+  for (const col of [0, 1, 2, 3]) {
     const next = new Map(), add = (a, b) => next.set(a, [...(next.get(a) || []), b]);
     for (const [c, a, b] of segs) if (c === col) { add(a, b); add(b, a); }
     if (!next.size) continue;
@@ -82,14 +82,24 @@ function trace(c, r, a, b) {
   const at = (d) => { let i = 1; while (i < r.at.length - 1 && r.at[i] < d) i++; const k = (d - r.at[i - 1]) / (r.at[i] - r.at[i - 1] || 1); return [r.pts[i - 1][0] + (r.pts[i][0] - r.pts[i - 1][0]) * k, r.pts[i - 1][1] + (r.pts[i][1] - r.pts[i - 1][1]) * k]; };
   c.moveTo(...at(a)); for (let i = 0; i < r.at.length; i++) if (r.at[i] > a && r.at[i] < b) c.lineTo(...r.pts[i]); c.lineTo(...at(b)); return on;
 }
+// the two ends of a snapped cable: bare strands sticking out every way, and the stump left on the portal, burnt black
+function frayed(c, r, d, ms, S) {
+  const at = (q) => { let i = 1; while (i < r.at.length - 1 && r.at[i] < q) i++; const k = (q - r.at[i - 1]) / (r.at[i] - r.at[i - 1] || 1), [a, b] = [r.pts[i - 1], r.pts[i]]; return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, Math.atan2(b[1] - a[1], b[0] - a[0])]; };
+  ms -= 340; const kick = ms < 420 ? Math.sin(ms / 28) * .35 * (1 - ms / 420) : 0, [x, y, a] = at(d), [u, w, b] = at(r.long - .1);
+  c.lineCap = "round"; c.strokeStyle = K.cable.case; c.lineWidth = .15; c.beginPath(); c.moveTo(u, w); c.lineTo(u - Math.cos(b) * .02, w - Math.sin(b) * .02); c.stroke();
+  for (const [X, Y, A, n, len] of [[x, y, a + kick, 4, .23], [u, w, b + Math.PI, 3, .13]]) for (let i = 0; i < n; i++) {
+    const g = A + (i - (n - 1) / 2) * .55, h = g + (i % 2 ? .5 : -.5), p = [X + Math.cos(g) * len * .55, Y + Math.sin(g) * len * .55], q = [p[0] + Math.cos(h) * len * .5, p[1] + Math.sin(h) * len * .5];
+    for (const [col, lw] of [[K.cable.case, .075], [n === 4 ? "#f0a95c" : "#7a6555", .036]]) { c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(X, Y); c.lineTo(...p); c.lineTo(...q); c.stroke(); }
+  }
+}
 // isOn(i): is this plate, lock, socket or wall battery on; open(col): are that color's doors open
-export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
+export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60, snap = () => 0) {
   const runs = plan(L, segs); if (!runs.length) return;
   const now = performance.now(); let st = live.get(L);
   const want = runs.map((r) => (r.whole ? open(r.col) : r.waits.length > 0 && r.waits.every(isOn)));
   if (!st || now - st.at > 400) live.set(L, st = { at: now, v: want.map((w) => (w ? 1 : 0)), a: want.map((w) => (w ? 1 : 0)) });
   const dt = now - st.at; st.at = now;
-  for (const col of [0, 1, 2]) {
+  for (const col of [0, 1, 2, 3]) {
     const total = runs.reduce((n, r) => n + (r.col === col ? r.long : 0), 0); if (!total) continue;
     const speed = total / fillMs, left = new Map(); // light still to spend at each joint this frame
     runs.forEach((r, i) => {
@@ -101,15 +111,17 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
       st.v[i] = Math.min(1, st.v[i] + go * speed / r.long); left.set(i, Math.max(0, go - need));
     });
   }
+  // a cable that has snapped stops short of the burnt-out portal it ran to: it still lights up as far as the break
+  const cut = (r) => (snap(r.to) > 340 ? Math.max(r.long * .35, r.long - .5) : r.long);
   const c = ctx; c.save(); c.scale(s, s); c.lineJoin = "round"; c.setLineDash([]); c.globalAlpha = 1;
   const joints = new Map();
   for (const pass of [0, 1, 2]) runs.forEach((r, i) => {
     const S = sets[r.col], v = st.v[i], a = st.a[i]; c.lineCap = "round";
-    if (pass === 0) { trace(c, r, 0, r.long); c.strokeStyle = K.cable.case; c.lineWidth = .17; c.stroke(); }
+    if (pass === 0) { trace(c, r, 0, cut(r)); c.strokeStyle = K.cable.case; c.lineWidth = .17; c.stroke(); }
     if (pass === 1) {
-      trace(c, r, 0, r.long); c.strokeStyle = S.cable; c.lineWidth = .1; c.stroke();
+      trace(c, r, 0, cut(r)); c.strokeStyle = S.cable; c.lineWidth = .1; c.stroke();
       if (v > 0 && a > 0) {
-        trace(c, r, 0, r.long * v); c.strokeStyle = S.on; c.globalAlpha = .28 * a; c.lineWidth = .34; c.stroke(); c.globalAlpha = .3 * a; c.lineWidth = .25; c.stroke();
+        trace(c, r, 0, Math.min(cut(r), r.long * v)); c.strokeStyle = S.on; c.globalAlpha = .28 * a; c.lineWidth = .34; c.stroke(); c.globalAlpha = .3 * a; c.lineWidth = .25; c.stroke();
         c.globalAlpha = a; c.lineWidth = .115; c.stroke(); c.strokeStyle = S.core; c.globalAlpha = .85 * a; c.lineWidth = .035; c.stroke();
         // beads of light keep running toward the door while it's on
         if (v === 1) { c.strokeStyle = S.core; c.lineWidth = .08; c.setLineDash([.001, .55]); c.lineDashOffset = -((now / 700) % 1) * .55; c.stroke(); c.setLineDash([]); }
@@ -117,7 +129,8 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60) {
       }
     }
     if (pass === 2) {
-      for (const p of r.plugs) { const q = r.pts[p]; c.fillStyle = K.cable.case; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill(); c.fillStyle = (p ? v === 1 : v > 0) && a > .5 ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill(); }
+      if (cut(r) < r.long) frayed(c, r, cut(r), snap(r.to), S);
+      for (const p of r.plugs) { const q = r.pts[p]; c.fillStyle = K.cable.case; c.beginPath(); c.roundRect(q[0] - .1, q[1] - .1, .2, .2, .05); c.fill(); c.fillStyle = (p ? v === 1 && cut(r) === r.long : v > 0) && a > .5 ? S.on : S.mid; c.beginPath(); c.roundRect(q[0] - .055, q[1] - .055, .11, .11, .025); c.fill(); }
       for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.col + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.col + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
     }
   });

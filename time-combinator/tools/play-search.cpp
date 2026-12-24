@@ -3,8 +3,7 @@
 // any charge, wall batteries, crates, portals and powered portals. No lockers, no two-room levels.
 //   g++ -O3 -march=native -std=c++17 -pthread -o /tmp/play tools/play-search.cpp && /tmp/play 3 < map.txt     (most selves)
 // SUPER=1 looks at the finished timeline only: far quicker with three selves, and "none" is still a proof, but what it
-// finds may not be playable. FROM=3 skips fewer selves. GOO=1: a past self's portal stays open to anyone until it's used, then
-// blocks. GOO=2: it can be walked over once it's used
+// finds may not be playable. FROM=3 skips fewer selves. GOO tries other rules for used portals, see below.
 #include <bits/stdc++.h>
 using namespace std; typedef unsigned long long u64; typedef signed char i8;
 const int MT=127, INF=99;
@@ -17,28 +16,28 @@ bool parse(const vector<string>&R,Lv&L){L=Lv();vector<int>nums;vector<string>G;f
  L.h=G.size();L.w=G[0].size();L.n=L.w*L.h;if(L.n>=MT){L.err="big";return 0;}size_t ni=0;auto num=[&](int d){return ni<nums.size()?nums[ni++]:d;};
  for(int i=0;i<L.n;i++){char c=G[i/L.w][i%L.w];int&k=L.kind[i];k=FL;L.col[i]=-1;L.bd[i]=-1;L.id[i]=-1;auto f=[&](const char*s){const char*p=strchr(s,c);return p&&*p?int(p-s):-1;};int q;
   if(c=='#')k=WA;else if(c=='S')L.st=i;else if(c=='G'){k=GO;L.goal=i;}
-  else if((q=f("PTUV"))>=0){k=PO;L.col[i]=q-1;L.id[i]=L.P.size();L.P.push_back(i);}
+  else if((q=f("PTUVW"))>=0){k=PO;L.col[i]=q-1;L.id[i]=L.P.size();L.P.push_back(i);}
   else if((q=f("DEF"))>=0){k=DO;L.col[i]=q;}else if((q=f("pq"))>=0){k=PL;L.col[i]=q;L.plate.push_back(i);}
   else if(c=='C'){k=PL;L.col[i]=0;L.plate.push_back(i);L.cr[L.nc++]=i;}
   else if((q=f("str"))>=0){k=SO;L.col[i]=q;L.id[i]=L.sock.size();L.sock.push_back(i);L.sq.push_back(0);}
   else if((q=f("AB"))>=0){k=SO;L.col[i]=q;L.id[i]=L.sock.size();L.sock.push_back(i);L.sq.push_back(num(INF));}
-  else if((q=f("^v<>"))>=0){k=BE;L.bd[i]=q;}else if(c=='u'){k=CE;L.cell.push_back(num(8));L.maxT=max(L.maxT,L.cell.back());}
+  else if((q=f("^v<>"))>=0){k=BE;L.bd[i]=q;}else if(c=='w')k=WA;else if(c=='u'){k=CE;L.cell.push_back(num(8));L.maxT=max(L.maxT,L.cell.back());}
   else if(c=='b'){L.fb.push_back(i);L.fbq.push_back(num(4));}else if(c=='c')L.cr[L.nc++]=i;}
  if(L.sock.size()>5||L.nc>4||L.st<0||L.goal<0){L.err="bad";return 0;}
  int dx[]={0,0,-1,1},dy[]={-1,1,0,0};for(int i=0;i<L.n;i++)for(int d=0;d<4;d++){int x=i%L.w+dx[d],y=i/L.w+dy[d];L.NB[i][d]=x<0||y<0||x>=L.w||y>=L.h?-1:y*L.w+x;}return 1;}
-int GOO=getenv("GOO")?atoi(getenv("GOO")):0; // 0: a past self's portal is a wall; 1: open to anyone, blocks once used; 2: and can be walked over once used
+int GOO=getenv("GOO")?atoi(getenv("GOO")):3; // 3: the game's rules: open to anyone until used, then a plain one can be walked over and a powered one blocks; 2: every one can be walked over; 1: every one blocks; 0: a past self's portal is a wall from t=0
 struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,own+6,-1);}
  bool here(const W&a,int k)const{return !a.s[k]&&!(a.dead>>k&1);}
  int occ(const W&a,int i)const{for(int k=0;k<N;k++)if(a.pos[k]==i&&here(a,k))return k;return -1;}
  int crat(const W&a,int i)const{for(int k=0;k<L.nc;k++)if(a.cr[k]==i)return k;return -1;}
  int fbat(const W&a,int i)const{for(size_t j=0;j<L.fb.size();j++)if(L.fb[j]==i&&(a.fl>>j&1))return j;return -1;}
- int doors(const W&a,int t)const{int o=0;for(int c=0;c<3;c++){int n=0,g=0;for(size_t j=0;j<L.sock.size();j++)if(L.col[L.sock[j]]==c){n++;g+=a.pw[j]>0;}if(c==2)for(int q:L.cell){n++;g+=q>t;}
+ int doors(const W&a,int t)const{int o=8;for(int c=0;c<3;c++){int n=0,g=0;for(size_t j=0;j<L.sock.size();j++)if(L.col[L.sock[j]]==c){n++;g+=a.pw[j]>0;}if(c==2)for(int q:L.cell){n++;g+=q>t;}
    int m=0,q=0;for(int i:L.plate)if(L.col[i]==c){m++;q+=crat(a,i)>=0||occ(a,i)>=0;}if((n&&n==g)||(m&&m==q))o|=1<<c;}return o;}
- bool blocked(const W&a,int i,int who)const{int k=L.kind[i];return k==WA||k==CE||(k==DO&&!(a.open>>L.col[i]&1))||(k==PO&&((a.sealed>>L.id[i]&1)?GOO<2:((!GOO&&own[L.id[i]]>=0&&own[L.id[i]]!=who)||(L.col[i]>=0&&!(a.open>>L.col[i]&1)))));}
+ bool blocked(const W&a,int i,int who)const{int k=L.kind[i];return k==WA||k==CE||(k==DO&&!(a.open>>L.col[i]&1))||(k==PO&&((a.sealed>>L.id[i]&1)?GOO<2||(GOO==3&&L.col[i]>=0):((!GOO&&own[L.id[i]]>=0&&own[L.id[i]]!=who)||(L.col[i]>=0&&!(a.open>>L.col[i]&1)))));}
  void enter(W&a,int k)const{int p=a.pos[k];if(!a.b[k]){int j=fbat(a,p);if(j>=0){a.b[k]=L.fbq[j];a.fl&=~(1<<j);}}
   if(L.kind[p]==SO){int j=L.id[p];if(!a.pw[j]&&a.b[k]){a.pw[j]=a.b[k];a.b[k]=0;}else if(a.pw[j]&&!a.b[k]){a.b[k]=a.pw[j];a.pw[j]=0;}}
   if(L.kind[p]==PO){int q=L.id[p];if(!(a.sealed>>q&1)&&(GOO||own[q]<0||own[q]==k)){a.s[k]=1;a.via[k]=q;a.sealed|=1<<q;}}else if(L.kind[p]==GO)a.s[k]=2;}
- bool fits(const W&a,int i,bool rider)const{int k=L.kind[i];if(!(k==FL||k==BE||k==PL)||i==L.st||fbat(a,i)>=0)return 0;return rider||(crat(a,i)<0&&occ(a,i)<0);}
+ bool fits(const W&a,int i,bool rider)const{int k=L.kind[i];if(!(k==FL||k==BE||k==PL||(k==PO&&(a.sealed>>L.id[i]&1)&&(GOO==2||(GOO==3&&L.col[i]<0))))||i==L.st||fbat(a,i)>=0)return 0;return rider||(crat(a,i)<0&&occ(a,i)<0);}
  void step(W&a,const i8*act)const{
   for(size_t j=0;j<L.sock.size();j++)if(a.pw[j]>0&&a.pw[j]!=INF)a.pw[j]--;
   int belt[3]={-1,-1,-1};bool wall[3]={0,0,0};
@@ -59,7 +58,9 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
   while(pd[0]||pd[1]||pd[2]){bool pr=0;bool was[3]={pd[0],pd[1],pd[2]};for(int k=0;k<N;k++)if(was[k]&&pd[k]){if(tr(k)==2)continue;pd[k]=0;pr=1;}if(!pr)break;}}
  void turn(W&a,const i8*act,int t)const{W base=a;step(a,act);int op=doors(a,t+1)&~base.open;
   while(op){W b=base;b.open|=op;step(b,act);int e=doors(b,t+1);if((e&op)==op){a=b;break;}op&=e;}
-  a.open=doors(a,t+1);for(int k=0;k<N;k++)if(here(a,k)){int p=a.pos[k];if(L.kind[p]==DO&&!(a.open>>L.col[p]&1))a.dead|=1<<k;}}
+  a.open=doors(a,t+1);for(int k=0;k<N;k++)if(here(a,k)){int p=a.pos[k];if(L.kind[p]==DO&&!(a.open>>L.col[p]&1))a.dead|=1<<k;}
+  // a powered portal that closes crushes whoever is just going in: they never went
+  for(int k=0;k<N;k++)if(!(a.dead>>k&1)&&(!a.s[k]||(a.s[k]==1&&!base.s[k]))){int p=a.pos[k];if(L.kind[p]==PO&&L.col[p]>=0&&(base.open>>L.col[p]&1)&&!(a.open>>L.col[p]&1)){if(a.s[k]){a.s[k]=0;a.sealed&=~(1<<a.via[k]);a.via[k]=0;}a.dead|=1<<k;}}}
  // tidy: forget what no longer matters, so equal situations look equal
  void tidy(W&a)const{for(int k=0;k<N;k++)if(a.s[k]){a.pos[k]=0;}sort(a.cr,a.cr+L.nc);}
  W init(const vector<int>&o,const vector<int>&bm)const{W a;memset(&a,0,sizeof a);a.fl=(1<<L.fb.size())-1;a.pos[0]=L.st;for(int k=1;k<N;k++){a.pos[k]=L.P[o[k-1]];a.b[k]=bm[k-1];}for(int c=0;c<L.nc;c++)a.cr[c]=L.cr[c];for(size_t j=0;j<L.sock.size();j++)a.pw[j]=L.sq[j];a.open=doors(a,0);return a;}
