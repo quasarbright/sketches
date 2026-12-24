@@ -7,7 +7,7 @@ export const DEV = asked != null ? asked !== "0" : kept();
 
 // The level list: a search bar, and filters for devices (read from the maps) and concepts (concepts.mjs, which gives
 // solutions away, so it's only loaded here)
-const graph = DEV ? await import("./concepts.mjs?v=1798073960") : null;
+const graph = DEV ? await import("./concepts.mjs?v=1798074339") : null;
 const on = { text: "", device: new Set(), concept: new Set() };
 const KINDS = [["device", "Device"], ["concept", "Concept"]];
 let bar = null, rows = [];
@@ -45,7 +45,7 @@ function build() {
     @media (max-width: 700px) { #chapters.found { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 14px; } .dev-row { grid-template-columns: 1fr 1fr; } .dev-row a { grid-row: 1; grid-column: 2; } }`;
   document.head.append(css);
   bar = document.createElement("div"); bar.className = "dev-bar";
-  bar.innerHTML = `<div class="dev-row"><input type="search" placeholder="Search levels" aria-label="Search levels" autocomplete="off" spellcheck="false">${KINDS.map(([k, name]) => `<select data-kind="${k}" aria-label="${name}"></select>`).join("")}<a href="gym/">Gym</a></div><div class="dev-on" aria-live="polite"></div>`;
+  bar.innerHTML = `<div class="dev-row"><input type="search" placeholder="Search levels" aria-label="Search levels" autocomplete="off" spellcheck="false">${KINDS.map(([k, name]) => `<select data-kind="${k}" aria-label="${name}"></select>`).join("")}<a href="${new URL("gym/", import.meta.url).href}">Gym</a></div><div class="dev-on" aria-live="polite"></div>`;
   document.getElementById("chapters").before(bar);
   const input = bar.querySelector("input");
   input.oninput = () => { on.text = input.value.trim(); apply(); };
