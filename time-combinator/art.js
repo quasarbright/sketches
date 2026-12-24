@@ -1,14 +1,14 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798075433";
-import { rings } from "./rings.js?v=1798075433";
-import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798075433";
-import { melt } from "./goo.js?v=1798075433";
-import { K, STAND } from "./look.js?v=1798075433";
-import { crumbleArt } from "./crumble.js?v=1798075433";
-import { digitsOf } from "./turns.js?v=1798075433";
-import { exitBack } from "./exit.js?v=1798075433";
+import { lockerArt, lateLabel } from "./locker.js?v=1798076061";
+import { rings } from "./rings.js?v=1798076061";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798076061";
+import { melt } from "./goo.js?v=1798076061";
+import { K, STAND } from "./look.js?v=1798076061";
+import { crumbleArt } from "./crumble.js?v=1798076061";
+import { digitsOf } from "./turns.js?v=1798076061";
+import { exitBack } from "./exit.js?v=1798076061";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -318,8 +318,8 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
 // slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
 // gone in, it melts into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: whoever still stands on it
 // because time jumps straight back to t=0 with them. They're over all of it, its rim too (Mike)
-export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => {
-  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false); if (o) robot(c, 0, 0, 1, o);
+export const closedPortal = (ctx, x, y, s, k, seed, o, drops = 1) => unit(ctx, x, y, s, (c) => {
+  melt(c, () => PR, K.portal.goo, k, seed, () => { const t = performance.now() / 1000; portalHole(c, t); portalEdge(c, t); }, false, drops); if (o) robot(c, 0, 0, 1, o);
 });
 // One that ran on power doesn't melt: its aperture slams shut and burns out, and what's left blocks the way for good (Mike)
 export const burntPortal = (ctx, x, y, s, ms, seed, col) => unit(ctx, x, y, s, (c) => {
