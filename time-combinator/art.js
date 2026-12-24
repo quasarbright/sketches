@@ -191,18 +191,21 @@ function piece(c, type, o) {
     O(c, .5, .53, .34, .3, mix(S.well, S.dark, k)); O(c, .5, y, .34 - k * .02, .3 - k * .03, mix(S.face, S.main, k)); O(c, .5, y - .025 * (1 - k), .24 + k * .05, .19 + k * .05, mix(S.top, S.on, k)); return;
   }
   if (type === "door") {
-    // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open
-    const up = o.lift ?? (o.open ? 1 : 0), b = .97 - .81 * up;
-    c.fillStyle = K.door.sill; c.fillRect(0, 0, 1.003, 1); c.fillStyle = K.door.way; c.fillRect(.08, .1, .84, .9);
-    c.fillStyle = K.door.shade; c.fillRect(.08, b, .84, Math.min(.12, 1 - b));
-    for (const x of [0, .92]) { c.fillStyle = K.door.post; c.fillRect(x, 0, .083, 1); c.fillStyle = K.door.postLight; c.fillRect(x + .025, 0, .03, 1); }
-    c.save(); c.beginPath(); c.rect(.08, .04, .84, b - .04); c.clip(); c.fillStyle = S.mid; c.fillRect(.08, 0, .84, 1);
-    for (let y = b - .16; y > -.1; y -= .13) { c.fillStyle = S.dark; c.fillRect(.08, y, .84, .028); c.fillStyle = S.on; c.globalAlpha *= .55; c.fillRect(.08, y + .028, .84, .02); c.globalAlpha /= .55; }
-    c.fillStyle = S.dark; c.fillRect(.08, b - .1, .84, .1); R(c, .4, b - .07, .2, .04, .02, S.pale); c.restore();
+    // a shutter that rolls up into the box above it: `up` is 0 shut, 1 open. The frame is the door's color all the way
+    // round, so a cable meets its own color wherever it plugs in (Mike), and lights up as the door opens. Whoever goes
+    // through rolls over the bottom of it
+    const up = o.lift ?? (o.open ? 1 : 0), F = .1, b = 1 - F - (.84 - F) * up, w = 1 - F * 2;
+    c.fillStyle = K.door.way; c.fillRect(F, .1, w, .9 - F); c.fillStyle = K.door.shade; c.fillRect(F, b, w, Math.min(.12, 1 - F - b));
+    c.save(); c.beginPath(); c.rect(F, .04, w, b - .04); c.clip(); c.fillStyle = S.mid; c.fillRect(F, 0, w, 1);
+    for (let y = b - .16; y > -.1; y -= .13) { c.fillStyle = S.dark; c.fillRect(F, y, w, .028); c.fillStyle = S.on; c.globalAlpha *= .55; c.fillRect(F, y + .028, w, .02); c.globalAlpha /= .55; }
+    c.fillStyle = S.dark; c.fillRect(F, b - .1, w, .1); R(c, .4, b - .07, .2, .04, .02, S.pale); c.restore();
+    const rail = (l, r, bot, f) => { c.fillStyle = f; c.beginPath(); for (const p of [[l, .05], [r, .05], [r, 1 - bot], [1 - r, 1 - bot], [1 - r, .05], [1 - l, .05], [1 - l, 1 - l], [l, 1 - l]]) c.lineTo(...p); c.closePath(); c.fill(); };
+    const lit = mix(S.main, S.on, up); faded(c, up * .6, () => { c.shadowColor = S.on; c.shadowBlur = px(c) * .2; rail(.03, F - .025, F - .025, lit); });
+    rail(0, F, F, S.dark); rail(.03, F - .025, F - .025, lit);
     piece(c, "doortop", o); return;
   }
   if (type === "doortop") {
-    R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, S.main); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? K.door.lamp : S.mid); return;
+    R(c, -.02, -.02, 1.04, .2, .045, S.dark); R(c, 0, -.005, 1, .09, .035, mix(S.main, S.on, o.lift ?? (o.open ? 1 : 0))); for (const x of [.1, .9]) O(c, x, .13, .025, .025, o.open ? K.door.lamp : S.mid); return;
   }
   if (type === "socket") {
     // its frame is a gauge that runs down with the battery. The battery lies in it, the same whoever is on it (Mike)

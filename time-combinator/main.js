@@ -4,9 +4,9 @@ import { LEVELS as OURS } from "./levels.js?v=1798075299";
 import { SCREENS, slugOf } from "./pages.js?v=1798075299";
 import { DOUBLES } from "./doubles.js?v=1798075299";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798075299";
-import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798075299";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, crushedPortal, JAM, intoPortal } from "./art.js?v=1798075299";
 import { sinking } from "./crumble.js?v=1798075299";
-import { cables } from "./cables.js?v=1798075299";
+import { cables, plug } from "./cables.js?v=1798075299";
 import { hueOf } from "./turns.js?v=1798075299";
 import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798075299";
 import { DEV, levelFilters } from "./dev.js?v=1798075299";
@@ -866,10 +866,10 @@ function wiresOf(L) {
 const snapped = new Map();
 function drawWires(ctx, L, s, f) {
   const segs = wiresOf(L);
-  if (!segs.length) return;
+  if (!segs.length) return [];
   const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
   const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
-  cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill, (i) => (L.tiles[i] === "portal" ? snapped.get(i) ?? 0 : 0));
+  return cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill, (i) => (L.tiles[i] === "portal" ? snapped.get(i) ?? 0 : 0));
 }
 
 // what a locker shows (locker.js): the battery that isn't there yet, and once you've taken that and gone back, a plain table
@@ -1162,7 +1162,7 @@ function render() {
   }
   wallClock(ctx, L, s, turn); // it cuts straight to the turn, back to t=0 too (Mike)
   // wires go on top of the tiles (and over walls) so they're always visible, under the copies
-  drawWires(ctx, L, s, g);
+  const plugs = drawWires(ctx, L, s, g);
   for (const [i, ms] of snapped) burntSparks(ctx, i % L.w * s, Math.floor(i / L.w) * s, s, ms, i);
   for (const line of lines) line();
   showPointed(ctx, L, s);
@@ -1200,7 +1200,10 @@ function render() {
   });
   L.tiles.forEach((t, i) => {
     if (t !== "door" || !f.open?.[Math.max(0, L.color[i])]) return;
-    const x = i % L.w, y = Math.floor(i / L.w); stands.push([y + .15, () => drawTile(ctx, "doortop", x * s, y * s, s, { col: L.color[i], open: true })]);
+    const x = i % L.w, y = Math.floor(i / L.w); stands.push([y + .15, () => {
+      drawTile(ctx, "doortop", x * s, y * s, s, { col: L.color[i], open: true, lift: lifts.v[i]?.k });
+      for (const p of plugs) if (p.tile === i && p.q[1] < y + .2) { ctx.save(); ctx.scale(s, s); plug(ctx, p.q, p.S, p.on); ctx.restore(); }
+    }]);
   });
   stands.sort((a, b) => a[0] - b[0]);
   const upTo = (y) => { while (stands.length && stands[0][0] <= y) stands.shift()[1](); };
