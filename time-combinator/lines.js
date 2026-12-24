@@ -1,7 +1,7 @@
 // The thin lines over the timeline: when each color of door has power, whatever causes it (a robot, a crate or a
 // battery). One line per color: barely there when nothing's on, a step brighter for each plate, socket or lock that is,
 // and thick, in full color and with a small glow while the doors are open (Mike)
-import { K } from "./look.js?v=1798069633";
+import { K } from "./look.js?v=1798071214";
 const NAMES = ["teal", "blue", "green"], FEEDS = ["plate", "socket", "lock", "cell"];
 export const pointed = { col: null }; // the color whose line you're pointing at
 const colorOf = (L, i) => Math.max(0, L.color[i] ?? 0);
@@ -30,7 +30,8 @@ export const linesHeight = (L) => (linesOf(L).length ? linesOf(L).length * PITCH
 function say(L, line, r, end) {
   const kinds = [...new Set(line.parts.map((i) => L.tiles[i]))], word = kinds.length === 1 ? { plate: "plate", socket: "socket", lock: "lock", cell: "battery" }[kinds[0]] : "part", all = line.parts.length;
   const to = Math.min(r.to - 1, end), some = (t) => L.tiles.filter((q, i) => q === t && (L.color[i] ?? -1) >= 0 && colorOf(L, i) === line.col).length;
-  const doors = some("door"), what = `${NAMES[line.col]} ${doors > 1 ? "doors" : doors ? "door" : "belts"}`, on = doors ? ["open", "shut"] : ["running", "stopped"];
+  const doors = some("door"), portals = some("portal"), name = (n, one) => (n > 1 ? one + "s" : one);
+  const what = `${NAMES[line.col]} ${[doors && name(doors, "door"), portals && name(portals, "portal")].filter(Boolean).join(" and ") || "belts"}`, on = portals ? ["on", "off"] : doors ? ["open", "shut"] : ["running", "stopped"];
   return `t=${r.t}${to > r.t ? ` to ${to}` : ""}: ` + (r.open ? `${what} ${on[0]}` : `${what} ${on[1]}${all > 1 ? `, ${r.n} of ${all} ${word}s on` : ""}`);
 }
 const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");

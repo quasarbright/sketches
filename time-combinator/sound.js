@@ -96,6 +96,9 @@ function fm(car, mod, index, dur, { vol = 0.1, at = 0, car1 = 0 } = {}) {
 }
 // a struck metal plate: a few inharmonic sine partials that die away fast, high ones first
 const strike = (f, dur, vol, at = 0) => [[1, 1], [2.76, .5], [5.4, .3], [8.93, .18]].forEach(([r, v], i) => tone(f * r, f * r, dur / (1 + i), { type: "sine", vol: vol * v, at }));
+// crumbling floor: a handful of stones letting go, short and dry, and someone going down the pit after them
+function crumble() { [[2100, 0, .2], [1500, .035, .17], [2700, .06, .12], [1250, .1, .15], [1900, .15, .1], [1050, .2, .09]].forEach(([freq, at, vol]) => noise(.05, { freq, q: 2.2, vol, at })); }
+function fall() { tone(760, 210, .3, { type: "triangle", vol: .06, attack: .01 }); [[900, .3, .16], [1400, .34, .08]].forEach(([freq, at, vol]) => noise(.05, { freq, q: 1.5, vol, at })); }
 const synthDoor = {
   open: () => { noise(0.22, { freq: 1100, q: 1.5, vol: 0.12 }); tone(330, 660, 0.2, { type: "sine", vol: 0.09 }); },
   close: () => { noise(0.18, { freq: 700, q: 1.5, vol: 0.12 }); tone(400, 160, 0.16, { type: "sine", vol: 0.1 }); },
@@ -120,6 +123,7 @@ const mixed = {
   goal: () => [523, 659, 784].forEach((f, i) => tone(f, f, 0.25, { type: "triangle", vol: 0.1, at: i * 0.07 })),
   solved: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, 0.45, { type: "triangle", vol: 0.1, at: 0.15 + i * 0.09 })),
   crush: () => { noise(0.3, { freq: 200, q: 0.7, vol: 0.4 }); tone(90, 40, 0.3, { type: "square", vol: 0.1 }); },
+  crumble, fall,
   paradox: () => { tone(330, 311, 0.6, { type: "sawtooth", vol: 0.05 }); tone(349, 370, 0.6, { type: "sawtooth", vol: 0.05 }); },
 };
 
@@ -145,6 +149,7 @@ const score = (V) => ({
   goal: () => { V.note(784, 0, 0.9); V.note(1175, 0.06, 0.9); },
   solved: () => [523, 659, 784, 1047].forEach((f, i) => V.note(f, 0.15 + i * 0.09, 1)),
   crush: () => { V.thud(90, 0, 1.6); V.thud(60, 0.05, 1.6); },
+  crumble, fall,
   paradox: () => { V.note(466, 0, 0.8); V.note(494, 0, 0.8); V.note(466, 0.12, 0.8); V.note(494, 0.12, 0.8); },
 });
 const voices = {

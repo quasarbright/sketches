@@ -1,12 +1,13 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt } from "./locker.js?v=1798069633";
-import { rings } from "./rings.js?v=1798069633";
-import { melt } from "./goo.js?v=1798069633";
-import { K, STAND } from "./look.js?v=1798069633";
-import { digitsOf } from "./turns.js?v=1798069633";
-import { exitBack } from "./exit.js?v=1798069633";
+import { lockerArt, lateLabel } from "./locker.js?v=1798071214";
+import { melt } from "./goo.js?v=1798071214";
+import { rings } from "./rings.js?v=1798071214";
+import { K, STAND } from "./look.js?v=1798071214";
+import { crumbleArt } from "./crumble.js?v=1798071214";
+import { digitsOf } from "./turns.js?v=1798071214";
+import { exitBack } from "./exit.js?v=1798071214";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -14,7 +15,7 @@ const O = (c, x, y, rx, ry, f) => { c.fillStyle = f; c.beginPath(); c.ellipse(x,
 const P = (c, pts, f) => { c.fillStyle = f; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fill(); };
 const line = (c, pts, w, col) => { c.strokeStyle = col; c.lineWidth = w; c.lineCap = c.lineJoin = "round"; c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.stroke(); };
 const ring = (c, x, y, rx, ry, w, col, a = 0, b = Math.PI * 2) => { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.ellipse(x, y, rx, ry, 0, a, b); c.stroke(); };
-const T = (c, str, x, y, size, col, al = "center") => { c.save(); c.translate(x, y); c.scale(.01, .01); c.fillStyle = col; c.font = `700 ${size * 100}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = al; c.textBaseline = "middle"; c.fillText(str, 0, size * 5); c.restore(); };
+const T = (c, str, x, y, size, col, al = "center", edge) => { c.save(); c.translate(x, y); c.scale(.01, .01); c.fillStyle = col; c.font = `700 ${size * 100}px "Space Grotesk", system-ui, sans-serif`; c.textAlign = al; c.textBaseline = "middle"; if (edge) { c.strokeStyle = edge; c.lineWidth = 9; c.lineJoin = "round"; c.strokeText(str, 0, size * 5); } c.fillText(str, 0, size * 5); c.restore(); };
 const ANG = { right: 0, down: Math.PI / 2, left: Math.PI, up: -Math.PI / 2 };
 const unit = (ctx, x, y, s, fn) => { ctx.save(); ctx.translate(x, y); ctx.scale(s, s); fn(ctx); ctx.restore(); };
 
@@ -83,7 +84,7 @@ function paintRoom(c, L, b) {
   for (const [x, y] of open) { c.fillStyle = M.wallShade; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
   // a light edge along the top of the walls, so the cap reads as higher than the floor
   c.fillStyle = M.capLight;
-  for (const [x, y] of open) { if (!isOpen(x - 1, y)) c.fillRect(x - .05, y - (isOpen(x - 1, y - 1) ? 0 : isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
+  for (const [x, y] of open) { if (!isOpen(x - 1, y)) { const up = isOpen(x - 1, y - 1) || isOpen(x, y - 1) ? 0 : BRICK; c.fillRect(x - .05, y - up, .05, 1 + up); } if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
 }
 // how far the walls reach, in tiles, so the whole building fits on screen
 const extents = new WeakMap();
@@ -135,6 +136,21 @@ const portalEdge = (c, t) => {
   lick(PR + .012, .022, .085, K.portal.rim[0], 5, 2.6); lick(PR + .004, .017, .05, K.portal.rim[1], 7, -3.2); lick(PR - .004, .01, .02, K.portal.rim[2], 6, 3.8);
 };
 const soft = (k) => k * k * (3 - 2 * k);
+// A portal that needs power sits in a square seat of its color, whose corners show round it: they light up like a socket's
+// frame while the color is on. Without power a round hatch is shut over it. It closes in from the edge like a locker's lid,
+// and shut, everything about it is still, so it can't be taken for one that works (`on`: how far open it is, 0 to 1)
+const portalSeat = (c, S, on) => {
+  if (on > 0) bloom(c, S.on, on); framePath(c, .02); c.fillStyle = mix(S.dark, S.main, on * .5); c.fill();
+  frame(c, BAND / 2, BAND, S.dark); frame(c, BAND / 2, BAND - .035, mix(S.dim, S.on, on));
+};
+const portalHatch = (c, on, label) => {
+  const H = K.portal.hatch, r = PR + .03, hole = r * on;
+  c.beginPath(); c.arc(.5, .5, r, 0, 7); if (hole > .004) { c.moveTo(.5 + hole, .5); c.arc(.5, .5, hole, 0, 7, true); } c.fillStyle = H.lid; c.fill("evenodd");
+  // its blades, each with one edge along the hole
+  c.save(); c.beginPath(); c.arc(.5, .5, r, 0, 7); c.clip(); c.strokeStyle = H.seam; c.lineWidth = .022; c.lineCap = "round"; c.beginPath();
+  const inner = Math.max(hole, .17); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2 + .3 + on * .7; c.moveTo(.5 + Math.cos(a) * inner, .5 + Math.sin(a) * inner); c.lineTo(.5 + Math.cos(a + .75) * r, .5 + Math.sin(a + .75) * r); } c.stroke(); c.restore();
+  ring(c, .5, .5, r, r, .055, H.rim); if (label && on < .4) T(c, label, .5, .515, .27, H.text);
+};
 // ---- things that are on glow, steadily ----
 const px = (c) => Math.hypot(c.getTransform().a, c.getTransform().b); // a tile, in pixels: a shadow's blur doesn't scale with the drawing
 const mix = (a, b, k) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, "0")).join("");
@@ -151,10 +167,13 @@ const bloom = (c, f, k, cut) => faded(c, k * .72, () => { c.shadowColor = f; c.s
 function piece(c, type, o) {
   const S = K.sets[Math.max(0, o.col ?? 0)], t = o.now;
   if (type === "portal") {
-    portalHole(c, t ?? 0); if (o.tlabel) T(c, o.tlabel, .5, .515, .27, K.portal.text); portalEdge(c, t); return;
+    const on = o.col >= 0 ? o.lift ?? (o.open ? 1 : 0) : 1; if (o.col >= 0) portalSeat(c, S, on);
+    if (on > 0) portalHole(c, t ?? 0); if (o.tlabel && on > 0) T(c, o.tlabel, .5, .515, .27, K.portal.text); if (on > 0) portalEdge(c, t);
+    if (on < 1) portalHatch(c, on, o.tlabel); return;
   }
   if (type === "goal") return exitBack(c);
   if (type === "locker") return lockerArt(c, { ...o, now: t }, { battery, T, faded, px });
+  if (type === "crumble") return crumbleArt(c, o);
   if (type === "plate") {
     // a big floor button. Pressed, its steel ring lights up, so it shows round whoever is on it
     c.translate(0, STAND.plate);
@@ -243,6 +262,7 @@ const press = (ctx, x, y, on) => {
   if (!q || t - q.t > 400) { presses.set(id, { k: to, t }); return to; }
   const d = (t - q.t) / 85; q.k = to > q.k ? Math.min(to, q.k + d) : Math.max(to, q.k - d); q.t = t; return q.k;
 };
+export const late = (ctx, x, y, s, when, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, when, k));
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
 // ---------- the robot ----------
 // A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and
@@ -259,7 +279,7 @@ function eyesOf(o) {
 }
 // a Z, for waiting: on a robot's face and on the timeline
 const zed = (c, x, y, w, h, lw, col) => { c.lineCap = c.lineJoin = "round"; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - w / 2, y - h / 2); c.lineTo(x + w / 2, y - h / 2); c.lineTo(x - w / 2, y + h / 2); c.lineTo(x + w / 2, y + h / 2); c.stroke(); };
-// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed,
+// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed, out (its eyes are crosses),
 // small (no chest or hands, for the timeline and level cards)
 export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, [ex, ey] = eyesOf(o), top = .145;
@@ -273,7 +293,7 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   for (const s of [-1, 1]) {
     const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; const z = o.doze ?? 0;
     // waiting: the eyes shut and turn into Zs, which nod once for every turn waited
-    if (!o.crushed) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
+    if (!o.crushed && !o.out) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
     c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
   }
   if (o.small) return;
@@ -285,10 +305,13 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
 });
 // A portal looks the same all the time it's open and nothing about it pulses or fades (Mike, twice); only its rim wavers,
 // slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
-// gone in it melts into goo over them (goo.js). k: how far along that is, 0 to 1; o: who went in
-export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c) => melt(c, () => PR, K.portal.goo, k, seed, () => {
-  const t = performance.now() / 1000; portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t);
-}));
+// gone in it melts over them into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: who went in
+// (`seat`: { col, on } for one that needs power. It doesn't melt: its hatch shuts and it stays in the way)
+export const closedPortal = (ctx, x, y, s, k, seed, o, seat = null) => unit(ctx, x, y, s, (c) => {
+  const t = performance.now() / 1000, open = () => { portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t); };
+  if (!seat) return melt(c, () => PR, K.portal.goo, k, seed, open, false);
+  const on = Math.min(seat.on, 1 - k); portalSeat(c, K.sets[seat.col], on); if (on > 0) open(); if (on < 1) portalHatch(c, on, "");
+});
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike)
 export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });

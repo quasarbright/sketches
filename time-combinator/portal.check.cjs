@@ -65,7 +65,7 @@ const { chromium } = require("playwright");
     run(300); go("right right right"); __tc.act("right"); for (let i = 0; i < 40; i++) { tick(16); if (/[^0open,]/.test(look())) wrong.push("your own trip melts it: " + look()); } run(300);
     is("back at t=0", "open,open"); go("right down left"); is("before your past self goes in", "open,open"); __tc.act("left"); let seen = 0; for (let i = 0; i < 60; i++) { tick(16); const k = parseFloat(look()); if (k > 0 && k < 1) seen++; }
     if (seen < 20) wrong.push(`it melts in ${seen} pictures`); is("after", "1,open"); go("left down"); is("your second trip", "open,open"); go("right right wait wait wait wait wait wait right");
-    if (S.mode !== "solved") wrong.push("not solved"); const f = {}; for (let i = 0; i < 700; i++) { tick(16); f[S.viewTurn] = look(); } // the last picture of each turn
+    if (S.mode !== "solved") wrong.push("not solved"); S.replay = { t0: performance.now(), laps: 0 }; const f = {}; for (let i = 0; i < 700; i++) { tick(16); f[S.viewTurn] = look(); } // the last picture of each turn
     if (f[3] !== "open,open" || f[8] !== "1,1") wrong.push("the replay: " + JSON.stringify(f)); return wrong;
   });
   if (goo.length) { bad++; console.log("BAD  goo:", goo.join("; ")); } else console.log("ok   used portals melt into goo, only when time goes on");
