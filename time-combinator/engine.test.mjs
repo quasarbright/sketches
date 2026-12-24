@@ -3,9 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
+import { DOUBLES } from "./doubles.js";
 import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
+import { problems, graph } from "./concepts.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
 const JINN = `
@@ -834,7 +836,7 @@ test("you come back out of a powered portal while it's off, and it's a wall to y
 });
 
 // ---- two rooms side by side ----
-const pairs = LEVELS.filter((l) => parseLevel(l.map).sides === 2), at2 = (L, g) => liveSim(L, g).frames.at(-1).copies;
+const pairs = DOUBLES, at2 = (L, g) => liveSim(L, g).frames.at(-1).copies;
 test("two rooms: a press moves both of you, and an exit takes neither unless both are on one", () => {
   const L = parseLevel("##########\n#SG.##S.G#\n##########"); assert.equal(L.sides, 2); assert.equal(levelToText(L), "##########\n#SG.##S.G#\n##########");
   let g = press(L, newGame(L), "right").game; let [a, b] = at2(L, g);
@@ -879,4 +881,24 @@ test("crumbling floor: crossing before your past self drops them, a paradox", ()
   let last; for (const a of go("left left left up")) { const r = press(L, g, a); g = r.game; last = r.event ?? last; }
   assert.equal(last?.type, "goal"); assert.equal(last.settle.ok, false); assert.equal(last.settle.reason, "cycle");
   assert.ok(liveSim(L, g).copies[0].fell === false);
+});
+
+// the order of the levels (concepts.mjs), with the shelved ones at the end, where they were
+const ALL = [...LEVELS, ...DOUBLES];
+test("the two-room levels are shelved, and nothing in the game leans on them", () => {
+  const ids = new Set(DOUBLES.map((l) => l.id)); assert.ok(!LEVELS.some((l) => ids.has(l.id) || parseLevel(l.map).sides > 1));
+  for (const l of graph(LEVELS)) assert.ok(!Object.keys(l.needs).some((id) => ids.has(id)), l.name);
+});
+test("concepts: every level has an entry and comes after the levels that teach what it needs", () => assert.deepEqual(problems(ALL), []));
+test("concepts: a level moved too early, a new one without an entry and a stale one are all caught", () => {
+  const move = (id, before) => { const l = ALL.filter((x) => x.id !== id); l.splice(l.findIndex((x) => x.id === before), 0, ALL.find((x) => x.id === id)); return problems(l); };
+  assert.ok(move("both-ways", "borrow").some((p) => p.startsWith('Both Ways needs "locker"')));
+  assert.ok(move("leap-of-faith", "hold-the-door-battery").some((p) => p.includes('"open something for your past self"')));
+  assert.ok(move("all-hands-locker", "all-hands").some((p) => p.includes("has to follow Most Hands")));
+  assert.deepEqual(problems([...ALL, { ...ALL[0], id: "new", name: "New" }]), ['New ("new") has no entry in USES']);
+  assert.ok(problems(ALL.filter((l) => l.id !== "courier-battery")).some((p) => p.includes('"courier-battery" has an entry')));
+  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Parcel teaches it later']);
+  assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
+  const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
+  assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
 });

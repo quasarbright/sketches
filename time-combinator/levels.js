@@ -211,26 +211,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "blink",
-    chapter: "Helpers",
-    name: "Blink",
-    map: `
-##########
-#S.c.q..s#
-#........#
-##v####E##
-##P.DG#b##
-##########
-@ 1`,
-    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
-    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
-    // one way, so you can't come back up to hold it yourself)
-    solution: [
-      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
-      ["right", ...rep("wait", 11), "right", "right"],
-    ],
-  },
-  {
     id: "low-tide",
     chapter: "Helpers",
     name: "Low Tide",
@@ -261,6 +241,26 @@ export const LEVELS = [
     // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
     solution: [
       ["right", "right", "left", "left", "down", "down", "down", "right"],
+    ],
+  },
+  {
+    id: "blink",
+    chapter: "Currents",
+    name: "Blink",
+    map: `
+##########
+#S.c.q..s#
+#........#
+##v####E##
+##P.DG#b##
+##########
+@ 1`,
+    // the battery lasts one turn, so the door is open for a single moment: walk into it on the very turn
+    // your past self powers it. The crate holds the blue door while you fetch the battery (the belt is
+    // one way, so you can't come back up to hold it yourself)
+    solution: [
+      [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
+      ["right", ...rep("wait", 11), "right", "right"],
     ],
   },
   {
@@ -822,6 +822,26 @@ export const LEVELS = [
     ],
   },
   {
+    id: "muscle-memory",
+    chapter: "Paradoxes",
+    name: "Muscle Memory",
+    map: `
+#########
+##q######
+##^#.DEG#
+#Sc.p####
+##..T####
+#########`,
+    // Mike's idea (from playing Patience): your past self can only push the crate onto the teal plate, and one more push does nothing.
+    // Later you need that crate on the blue plate, so you take it away first, and the same push puts your past self on the teal plate
+    // instead. The belt is there so nobody can hold the blue plate and still get back. A complete search found no way
+    // without your past self on the teal plate, whether or not a used portal blocks the way
+    solution: [
+      ["wait", "wait", "wait", ...rep("right", 4), "down", "right"],
+      ["left", "left", "up", "right", "right", "up", "right", "right", "right"],
+    ],
+  },
+  {
     id: "courier-battery",
     chapter: "Paradoxes",
     name: "Courier",
@@ -863,77 +883,6 @@ export const LEVELS = [
       [...rep("up", 2), ...rep("wait", 7), ...rep("down", 2), "right", "right", ...rep("wait", 8), "right", "left", ...rep("right", 5), ...rep("up", 5)],
       ["left", "left", "right", "left", "down", ...rep("wait", 11), "up", "down", "up", "right", "wait", "left", "right", ...rep("left", 7)],
       ["right", ...rep("down", 4), "up", "up", "right", ...rep("wait", 5), "right", ...rep("wait", 5), "right", "right"],
-    ],
-  },
-  {
-    id: "double-vision",
-    chapter: "Doubles",
-    name: "Double Vision",
-    splits: true,
-    map: `
-############
-#....##..#.#
-#..#G##..#G#
-#...###....#
-#S...##S...#
-############`,
-    // Two rooms at once (Mike): your presses move a robot in each, and the exits only take you when both of you are on one
-    // on the same turn. The rooms are one wall and one gap apart, so a way through one isn't a way through the other:
-    // you get out of step by walking into a wall in one of them. Splits in two when it opens (split.js)
-    solution: [
-      ["up", "right", "right", "right", "up", "left", "up", "up", "right", "right", "down"],
-    ],
-  },
-  {
-    id: "next-door",
-    chapter: "Doubles",
-    name: "Next Door",
-    map: `
-############
-#.G.S##...S#
-#....##....#
-#....###...#
-#p...##GD..#
-############`,
-    // the plate is in one room and its door in the other. The door has to shut behind the one on the exit, whose walls
-    // then hold them there while the other walks over
-    solution: [
-      ["down", "down", "down", "left", "left", "left", "left", "up", "up", "up", "right"],
-    ],
-  },
-  {
-    id: "second-pair",
-    chapter: "Doubles",
-    name: "Second Pair",
-    map: `
-############
-#..#G##..#G#
-#...D##..#E#
-#P..S##P.#S#
-#p#..##q...#
-############`,
-    // a portal in each room, and it's the same rule: both of you or neither. On the left the only way to the plate is
-    // over the portal, so the other one has to be somewhere else as you cross it. Both stretches need you out of step
-    solution: [
-      ["down", "left", "up", "left", "left", "up", "down", "down", "down", "up"],
-      ["up", "right", "right", "down", "down", "right", "right", "up", "up", "up"],
-    ],
-  },
-  {
-    id: "crossed-wires",
-    chapter: "Doubles",
-    name: "Crossed Wires",
-    map: `
-############
-#G#..##G##.#
-#E...##D...#
-#p#..##q#..#
-#P.S.##P.S.#
-############`,
-    // each room's plate opens the other room's door, and both stretches need you out of step
-    solution: [
-      ["up", "up", "up", "down", "down", "left", "left", "up", "left", "left", "down", "down"],
-      ["up", "left", "left", "left", "left", "left", "left", "left", "up", "up"],
     ],
   },
 ];

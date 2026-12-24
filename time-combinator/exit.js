@@ -29,10 +29,10 @@ function leaves(c, k) {
   c.restore();
 }
 const LAMP = [.36, .04, .28, .04, .02];
-// what's behind the robot, in a square one unit wide: the frame, the car and its sign, and the open doors
+// what's behind the robot, in a square one unit wide: the frame, which fills it, so it sits flush with the walls, the car and its sign, and the open doors
 export function exitBack(c) {
   const E = K.exit;
-  rect(c, .02, .02, .96, .96, .08, E.frame); rect(c, .07, .1, .86, .85, .03, E.light[0]); rect(c, .15, .1, .7, .62, .01, E.light[1]);
+  rect(c, 0, 0, 1, 1, .02, E.frame); rect(c, .07, .1, .86, .85, .03, E.light[0]); rect(c, .15, .1, .7, .62, .01, E.light[1]);
   c.fillStyle = E.floor; c.beginPath(); for (const p of [[.15, .72], [.85, .72], [.93, .95], [.07, .95]]) c.lineTo(...p); c.closePath(); c.fill();
   leaves(c, 0); rect(c, ...LAMP, E.steel.edge); sign(c);
 }

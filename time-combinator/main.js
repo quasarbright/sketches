@@ -1,12 +1,14 @@
 import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798072485";
 import { sfx, isMuted, setMuted } from "./sound.js?v=1798072485";
-import { LEVELS } from "./levels.js?v=1798072485";
+import { LEVELS as OURS } from "./levels.js?v=1798072485";
+import { DOUBLES } from "./doubles.js?v=1798072485";
 import { K, STAND, CHEST, setLook } from "./look.js?v=1798072485";
 import { room, tile, late, robot, closedPortal, burntPortal, burntSparks, intoPortal, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf } from "./art.js?v=1798072485";
 import { sinking } from "./crumble.js?v=1798072485";
 import { cables } from "./cables.js?v=1798072485";
 import { hueOf } from "./turns.js?v=1798072485";
 import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798072485";
+import { DEV, levelFilters } from "./dev.js?v=1798072485";
 import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798072485";
 import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798072485";
 
@@ -81,6 +83,8 @@ function rowsOf(real, mine, expected, me) {
 }
 
 // ---------- levels ----------
+// (the shelved two-room levels only come along with ?doubles in the address)
+const DOUBLED = new URLSearchParams(location.search).has("doubles"), LEVELS = DOUBLED ? [...OURS, ...DOUBLES] : OURS;
 // where a level sits: its chapter (from 1) and its place in the chapter (from 1), for "2-3"
 const CHAPTERS = [...new Set(LEVELS.map((l) => l.chapter))];
 function levelNumber(id) {
@@ -92,7 +96,7 @@ function levelNumber(id) {
 // every level is open to everyone for now (Mike 12-21). To go back to unlocking one at a time, set
 // this to false; ?all still opens everything then
 const ALL_OPEN = true;
-const UNLOCK_ALL = ALL_OPEN || new URLSearchParams(location.search).has("all");
+const UNLOCK_ALL = ALL_OPEN || DEV || new URLSearchParams(location.search).has("all");
 // a level opens once the one before it is solved
 const isOpen = (i) => UNLOCK_ALL || i === 0 || S.solved.has(LEVELS[i - 1].id) || S.solved.has(LEVELS[i].id);
 const firstUnsolved = () => LEVELS.find((l) => !S.solved.has(l.id)) || LEVELS[LEVELS.length - 1];
@@ -135,7 +139,7 @@ function loadLevel(id, text, name) {
   S.levelId = id; S.name = name; S.par = null; S.hintText = ""; S.scene = false;
   S.L = parseLevel(text);
   S.playable = checkLevel(S.L).length === 0;
-  restart();
+  restart(); packNow();
   $("level-num").textContent = levelNumber(id);
   $("level-name").textContent = name;
   document.title = `${name} · Time Combinator`;
@@ -219,6 +223,7 @@ function startDemo() {
   if (S.replay && S.mode === "solved") return;
   try {
     const last = JSON.parse(localStorage.getItem(LAST)), lv = builtIn(last.id), map = lv ? mapOf(lv) : last.map;
+    if (!lv && DOUBLES.some((l) => l.id === last.id)) throw 0; // a shelved level: as if there were none
     let g = newGame(parseLevel(map));
     loadLevel(last.id, map, lv?.name ?? last.name);
     for (const a of last.tapes.flat()) g = press(S.L, g, a).game;
@@ -247,7 +252,7 @@ function renderLevelSelect() {
       const open = isOpen(i), solved = S.solved.has(lv.id);
       const best = solved || isEdited(lv.id) ? bestOf(lv.id, parseLevel(mapOf(lv))) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
-      b.disabled = !open;
+      b.disabled = !open; b.dataset.id = lv.id;
       b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n) : ""}</span>`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
@@ -255,6 +260,7 @@ function renderLevelSelect() {
     });
     box.appendChild(sec);
   });
+  if (DEV) levelFilters(LEVELS.map((l) => ({ ...l, map: mapOf(l), number: levelNumber(l.id) })));
   $("progress").textContent = `${LEVELS.filter((l) => S.solved.has(l.id)).length} / ${LEVELS.length}`;
 }
 // a level's map, small, for its card
@@ -296,6 +302,12 @@ async function unpackLevel(code) {
   const bin = atob(code.replace(/-/g, "+").replace(/_/g, "/"));
   const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
   return await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"))).text();
+}
+const COPY = DEV; // the copy button, a dev tool: goes when dev.js does
+const packed = { text: null, z: null }; // ready before it's asked for: a phone only lets you copy in the tap itself
+function packNow() {
+  const text = levelToText(S.L); if (packed.text === text) return;
+  packed.text = text; packed.z = null; packLevel(text).then((z) => { if (packed.text === text) packed.z = z; }).catch(() => {});
 }
 let hashSeq = 0;
 function setLevelHash(text) {
@@ -532,18 +544,23 @@ function showStep(before, after, sim) {
   });
 }
 
+// at t=0, a portal's sound if someone comes out of one
+const cameOut = (f) => { if (!S.screen && f?.copies.some((c, i) => i >= sides() && c.here)) sfx.back(); };
 // what you hear for a step: the same for live play and the replay, like everything else in showStep
 function stepSounds(before, after, wrap) {
   if (S.screen) return; // the loop behind the title and level select plays silently (Mike)
   // a lap of the replay: heard only if someone really comes out of a portal at t=0
-  if (wrap) { if (after.copies.some((c, i) => i >= sides() && c.here)) sfx.back(); return; }
+  if (wrap) return cameOut(after);
   const L = S.L, land = (f) => setTimeout(() => { if (!S.screen) f(); }, STEP_MS * .8);
   const live = after.copies.find((c) => isYou(c.k) && c.failed);
   const walkers = after.copies.filter((c) => c.pos !== before.copies[c.k]?.pos && before.copies[c.k]?.here).map((c) => life(c.k)).filter((k, i, all) => all.indexOf(k) === i); // two rooms: both of you step as one
   if (walkers.length) sfx.step(walkers.sort((a, b) => (b === S.game.live) - (a === S.game.live) || a - b)); // everyone's is heard, yours first (Mike)
   // a bump: your own press that did nothing, or two of you (or a crate) heading for the same square
-  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash)) sfx.bump();
-  if (S.replay == null && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
+  // In a paradox's replay everyone's bumps are heard: it sounds like what the robots drawn at full strength do, never like the
+  // dim one that shows where someone should have gone (Mike)
+  const paradox = S.mode === "paradox" && S.replay != null;
+  if ((live?.failed && S.replay == null) || after.copies.some((c) => c.clash || (paradox && c.failed))) sfx.bump();
+  if ((paradox || S.replay == null) && after.copies.some((c) => c.refused)) land(sfx.bump); // too late for a locker
   if (after.copies.some((c) => c.nudged) || (after.crates || []).some((p, i) => p !== before.crates?.[i])) sfx.push();
   // plates: something landing on one clicks it down, the last thing leaving lets it up
   const onPlate = (f) => { const on = new Set(); for (const c of f.copies) if (c.here && L.tiles[c.pos] === "plate") on.add(c.pos); for (const p of f.crates || []) if (L.tiles[p] === "plate") on.add(p); return on; };
@@ -615,7 +632,7 @@ function showFailure(s, attempted, before) {
   S.mode = "paradox"; S.settle = { ...s, sim, why, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
   const run = S.settle;
-  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); updateHint(); } }, STEP_MS + 350);
+  setTimeout(() => { if (S.settle === run && !S.replay && S.viewTurn == null) { const was = shownFrame(); S.viewTurn = 0; S.replay = { t0: performance.now(), laps: 0 }; S.flashes = []; cutTo(was); cameOut(shownFrame()); updateHint(); } }, STEP_MS + 350);
 }
 // the first turn where copy k isn't where it was in `ref`, or isn't carrying the same thing
 function firstDifference(sim, ref, k) {
@@ -1021,9 +1038,8 @@ function render() {
     if (S.viewTurn !== t) {
       S.viewTurn = t;
       const now = shownSim();
-      if (brk && t === 0) cutTo(before); // it doesn't carry on into itself, so it fades back to the start
+      if (brk && t === 0) cutTo(before), cameOut(now.frames[0]); // it doesn't carry on into itself, so it cuts back to the start
       else showStep(before, now.frames[t], now);
-      if (brk && t === brk.turn) sfx.bump();
       updateHint();
     }
   }
@@ -1054,7 +1070,7 @@ function render() {
   const ease = S.anim?.rolling ? k : 1 - (1 - k) * (1 - k);
   // a portal's "t=0" makes way for whoever is over it, and for the ghost of a paradox (S.drawn: where everyone was a moment ago)
   const gh = ghostAt(L, turn), over = [...(S.drawn ?? []), ...(gh ? [gh] : [])], covered = (i) => over.some((q) => Math.hypot(q.x - i % L.w, q.y - Math.floor(i / L.w)) < .75);
-  // a portal's hatch waits for whoever is on their way through it
+  // the aperture opens for whoever is on their way through it
   const passing = (i) => !!S.anim?.moves.some((m) => ((m.into || m.trip) && m.to === i) || (m.out && m.from === i));
   const spin = (S.spin ??= { at: 0, r: [0, 0, 0] }), dt = Math.min(50, performance.now() - spin.at); spin.at = performance.now();
   const runs = [0, 1, 2].map((col) => { const v = glide("belts" + col, f?.open?.[col] ? 1 : 0, 150); spin.r[col] += dt / 1000 * 1.2 * v; return v; });
@@ -1230,7 +1246,7 @@ function render() {
     else {
       const base = baseOf(id), col = colOf(id);
       if (base !== "wall" && base !== "cell") { ctx.fillStyle = K.room.floor; ctx.fillRect(x, y, s, s); }
-      drawTile(ctx, base, x, y, s, { n: 1, open: false, col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
+      drawTile(ctx, base, x, y, s, { n: 1, open: base === "portal", col, power: 6, max: 6, dir: "right", tlabel: base === "portal" ? "t=0" : "" });
     }
     ctx.restore();
   }
@@ -1554,6 +1570,7 @@ function setEditing(on, leaving = false) {
   showEditButtons();
   if (!on) S.playable = checkLevel(S.L).length === 0;
   if (!leaving) restart();
+  if (!on) packNow();
 }
 // the level's link, packed ahead of time: iPhones only allow copying right inside the tap
 let levelLink = "";
@@ -1564,7 +1581,7 @@ function packLink() {
 // the header's pencil (while playing) and the editor's reset (built-in levels)
 function showEditButtons() {
   packLink();
-  $("edit-level").hidden = S.editing;
+  $("edit-level").hidden = S.editing; $("copy-moves").hidden = S.editing || !COPY;
   const best = S.playable ? bestOf() : null; $("v-best").textContent = best ? loopOf(best.n) : "not solved yet";
   $("reset").hidden = !builtIn(); $("reset").disabled = !isEdited();
   showEditBar();
@@ -2002,6 +2019,33 @@ $("share").onclick = async () => {
 };
 // the level as text, to paste in a chat: which level it is, then its map in a code block
 const levelForChat = () => `Time Combinator level ${builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId})` : "(a new one)"}\n\`\`\`\n${levelToText(S.L)}\n\`\`\`${checkLevel(S.L).map((m) => `\n(missing ${m})`).join("")}`;
+// the level and every press so far, for a chat (Mike): what it is, its map, the moves with a line for each time through a
+// portal, how it stands, and a link that plays it all back. tools/moves.mjs reads it too
+const LETTER = { up: "U", down: "D", left: "L", right: "R", wait: "W" }, PRESS = Object.fromEntries(Object.entries(LETTER).map(([a, l]) => [l, a]));
+function movesForChat() {
+  packNow();
+  // a press that ended in a paradox or under a door isn't part of the game you'd go back to, but you did press it
+  const ended = S.mode === "paradox" || S.mode === "fail", tapes = S.game.tapes.map((t, k) => (ended && k === S.game.live ? [...t, S.tried] : t)).map((t) => t.map((a) => LETTER[a]).join(""));
+  while (tapes.length > 1 && !tapes.at(-1) && S.game.solved) tapes.pop();
+  const n = tapes.join("").length, now = S.game.solved ? `solved with ${aLoop(loopTurns(S.game.solved.sim))}` : S.mode === "paradox" ? "ended in a paradox" : S.mode === "fail" ? `crushed: ${S.settle.why}` : `still playing, at t=${liveTurn()}`;
+  const name = builtIn() ? `${levelNumber(S.levelId)} ${S.name} (id: ${S.levelId}${isEdited() ? ", edited" : ""})` : S.name;
+  return { n, text: `Time Combinator: ${name}\n\`\`\`\n${packed.text}\n\`\`\`\nMy moves (${n}, W is a wait, a new line after each portal), ${now}:\n\`\`\`\n${tapes.map((t, i) => `${i + 1}: ${t}`).join("\n")}\n\`\`\`${packed.z ? `\n${location.origin}${location.pathname}#z=${packed.z}&moves=${tapes.join("-")}` : ""}` };
+}
+let copiedTimer = 0;
+$("copy-moves").onclick = async () => {
+  const { n, text } = movesForChat(), b = $("copy-moves");
+  try { await navigator.clipboard.writeText(text); b.classList.add("done"); b.lastElementChild.textContent = n ? `Copied ${n} move${n === 1 ? "" : "s"}` : "Copied the level"; } catch { b.classList.add("failed"); b.lastElementChild.textContent = "Couldn't copy"; }
+  // the tooltip makes way for it
+  b.dataset.tip ??= b.dataset.tooltip; delete b.dataset.tooltip;
+  clearTimeout(copiedTimer); copiedTimer = setTimeout(() => { b.dataset.tooltip = b.dataset.tip; b.classList.remove("done", "failed"); b.lastElementChild.textContent = ""; }, 1800);
+};
+document.addEventListener("keydown", (e) => { if (COPY && e.key.toLowerCase() === "c" && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !S.screen && !S.editing && !e.target.closest("input, textarea")) $("copy-moves").click(); });
+// play back the moves a link came with. All but the last just happen; the last one shows
+function playMoves(code) {
+  const all = code.split("-").flatMap((t) => [...t].map((l) => PRESS[l])).filter(Boolean), last = all.pop(); if (!last || !S.playable) return;
+  for (const a of all) { const r = press(S.L, S.game, a); if (r.event && r.event.type !== "loop" || r.event?.settle.ok === false) return updateHint(); S.hist.push(S.game); S.game = r.game; }
+  updateHint(); act(last);
+}
 $("copy-text").onclick = async () => {
   try { await navigator.clipboard.writeText(levelForChat()); const missing = checkLevel(S.L); flash("copy-text", "copied", "copy as text"); if (missing.length) note(`Copied, but this level has no ${missing.map((m) => m.slice(2)).join(" or ")}.`); } catch { flash("copy-text", "copy failed", "copy as text"); }
 };
@@ -2012,8 +2056,12 @@ const fromHash = await levelFromHash();
 // your own level's link goes back to editing it; someone else's opens ready to play, and doesn't
 // replace yours unless you edit it; a refresh while editing a built-in level goes back to that
 const wasEditing = builtIn(sessionStorage.getItem("tc:editing"));
-if (fromHash && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
-else if (fromHash) { loadLevel("custom", fromHash, "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); }
+if (fromHash && !/moves=/.test(location.hash) && fromHash === localStorage.getItem("tc:custom")) openEditor(fromHash);
+else if (fromHash) {
+  // with moves it's somebody showing what they did: it goes by the level's own name
+  const moves = location.hash.match(/moves=([UDLRW-]+)/)?.[1], known = moves && LEVELS.find((l) => levelToText(parseLevel(l.map)) === fromHash);
+  loadLevel("custom", fromHash, known?.name ?? "Their level"); S.par = Number(location.hash.match(/turns=(\d+)/)?.[1]) || null; updateHint(); if (moves) playMoves(moves);
+}
 else if (wasEditing) { playLevel(wasEditing); setEditing(true); }
 else showScreen("title");
 $("t-play").textContent = S.solved.size ? "continue" : "play";

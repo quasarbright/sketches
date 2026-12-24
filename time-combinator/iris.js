@@ -35,11 +35,10 @@ export function aperture(c, on, r, H) {
 
 // ---------- the wreck ----------
 export const SLAM_MS = 340, BURN_MS = 1300; // the blades slam, then it burns
-const ring = (c, q, w, f) => { c.beginPath(); c.arc(.5, .5, q, 0, TAU); c.lineWidth = w; c.strokeStyle = f; c.stroke(); };
 const poly = (c, pts, f, edgeCol, w = .018) => { c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.fillStyle = f; c.fill(); if (edgeCol) { c.strokeStyle = edgeCol; c.lineWidth = w; c.lineJoin = "round"; c.stroke(); } };
 const soot = (c, seed, f, R) => { c.beginPath(); for (let i = 0; i < 40; i++) { const a = i / 40 * TAU, q = R * (.86 + .14 * Math.sin(a * 3 + seed) + (i % 2 ? .1 * rnd(seed + i) : -.05)); c.lineTo(.5 + Math.cos(a) * q, .5 + Math.sin(a) * q); } c.closePath(); c.fillStyle = f; c.fill(); };
 // ms: how long ago whoever it was went in (Infinity: long ago). W: its colors
-export function wreck(c, ms, seed, W, r, kind = 1) {
+export function wreck(c, ms, seed, W, r) {
   const t = Math.max(0, ms - SLAM_MS), heat = 1 - ramp(t, 120, BURN_MS - SLAM_MS), hit = t < 160 ? Math.sin(t / 160 * Math.PI) : 0;
   const hot = (col, k = 1) => (heat > 0 ? mix(col, heat > .7 ? "#ffd27a" : "#ff7a1f", Math.min(1, heat * k)) : col);
   c.save(); c.lineJoin = c.lineCap = "round";
@@ -49,27 +48,15 @@ export function wreck(c, ms, seed, W, r, kind = 1) {
   for (const [x, y, s] of [[.9, .1, 1], [.08, .8, 2]]) poly(c, [[x - .09, y - .02], [x, y + .03], [x + .06, y - .07], [x + .1, y + .02], [x + .01, y + .1], [x - .05, y + .07]].map(([a, b], i) => [a + .03 * (rnd(seed + s + i) - .5), b]), W.crack);
   c.translate(.5, .5); c.scale(1 + .1 * hit, 1 + .1 * hit); c.translate(-.5, -.5);
   c.beginPath(); c.arc(.5, .5, r, 0, TAU); c.fillStyle = W.pit; c.fill();
-  const R = pinsAt(r * .99), order = [2, 5, 1, 4, 0, 3];
-  if (kind === 1) {
-    // jammed: the same six blades, each stuck at an angle of its own and a little out of place, so they no longer meet
-    // they lie in what's left of the ring, which has cracked in three places and come apart
-    for (const [w, f] of [[.125, W.side], [.085, W.ring]]) for (const [a0, a1, x, y] of [[.25, 2.2, .012, .02], [2.45, 3.95, -.022, .004], [4.2, 6.2, .01, -.016]]) { c.beginPath(); c.arc(.5 + x, .5 + y, r + .012, a0, a1); c.lineCap = "butt"; c.lineWidth = w; c.strokeStyle = f; c.stroke(); }
-    for (const i of order) {
-      const k = (n) => rnd(seed * 5 + i * 3 + n), P = blade(i, r * .93, -(.04 + .3 * k(0)), false).map(([x, y]) => [x + .06 * (k(1) - .5), y + .06 * (k(2) - .5) - .01]);
-      // a little smaller than they were, so there are gaps between them you can see the hole through
-      const m = [0, 1].map((n) => (P[0][n] + P[1][n] + P[2][n]) / 3), Q = P.map(([x, y]) => [m[0] + (x - m[0]) * .86, m[1] + (y - m[1]) * .86]);
-      poly(c, Q.map(([x, y]) => [x, y + .035]), W.side); poly(c, Q, mix(W.blade, W.bladeLight, [.7, .3, .1, .2, .5, .95][i]), hot(W.edge), .022);
-    }
-  } else {
-    // burst: the blades have been blown up out of the ring and folded back over it, points outward
-    ring(c, r + .005, .07, W.frame); ring(c, r + .035, .014, W.frameLight);
-    for (const i of order) {
-      const k = (n) => rnd(seed * 5 + i * 3 + n), a = (i + .5) * WIDE - Math.PI / 2, at = (q, b, dy = 0) => [.5 + Math.cos(b) * q, .5 + Math.sin(b) * q + dy], far = .5 + .1 * k(0), lean = (k(1) - .5) * .5;
-      const pts = [at(r * .68, a - WIDE * .46), at(far, a + lean, -.05), at(r * .68, a + WIDE * .46)];
-      poly(c, pts.map(([x, y]) => [x + .01, y + .05]), W.side); poly(c, pts, mix(W.blade, W.bladeLight, [.7, .3, 0, .15, .5, .9][i]), hot(W.edge), .026);
-    }
-    poly(c, Array.from({ length: 9 }, (_, i) => { const a = i / 9 * TAU, q = .2 + .05 * rnd(seed + i * 2); return [.5 + Math.cos(a) * q, .5 + Math.sin(a) * q]; }), hot(W.pit));
-    for (const i of [0, 1, 2]) { const k = (n) => rnd(seed * 9 + i * 4 + n), a = i * 2.1 + k(0), x = .5 + .08 * Math.cos(a), y = .5 + .08 * Math.sin(a); poly(c, [[x - .12, y + .05], [x + .05 * k(1), y - .13], [x + .11, y + .06 * k(2)]], mix(W.blade, W.bladeLight, .3 + .3 * i), hot(W.edge)); }
+  const order = [2, 5, 1, 4, 0, 3];
+  // jammed: the same six blades, each stuck at an angle of its own and a little out of place, so they no longer meet
+  // they lie in what's left of the ring, which has cracked in three places and come apart
+  for (const [w, f] of [[.125, W.side], [.085, W.ring]]) for (const [a0, a1, x, y] of [[.25, 2.2, .012, .02], [2.45, 3.95, -.022, .004], [4.2, 6.2, .01, -.016]]) { c.beginPath(); c.arc(.5 + x, .5 + y, r + .012, a0, a1); c.lineCap = "butt"; c.lineWidth = w; c.strokeStyle = f; c.stroke(); }
+  for (const i of order) {
+    const k = (n) => rnd(seed * 5 + i * 3 + n), P = blade(i, r * .93, -(.04 + .3 * k(0)), false).map(([x, y]) => [x + .06 * (k(1) - .5), y + .06 * (k(2) - .5) - .01]);
+    // a little smaller than they were, so there are gaps between them you can see the hole through
+    const m = [0, 1].map((n) => (P[0][n] + P[1][n] + P[2][n]) / 3), Q = P.map(([x, y]) => [m[0] + (x - m[0]) * .86, m[1] + (y - m[1]) * .86]);
+    poly(c, Q.map(([x, y]) => [x, y + .035]), W.side); poly(c, Q, mix(W.blade, W.bladeLight, [.7, .3, .1, .2, .5, .95][i]), hot(W.edge), .022);
   }
   c.restore();
 }

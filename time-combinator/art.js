@@ -83,9 +83,20 @@ function paintRoom(c, L, b) {
   });
   for (const [x, y] of open) { c.fillStyle = (x + y) % 2 ? M.floor : M.floorAlt; c.fillRect(x, y, 1.003, 1.003); c.fillStyle = M.seam; c.fillRect(x, y + .985, 1, .015); c.fillRect(x + .985, y, .015, 1); }
   for (const [x, y] of open) { c.fillStyle = M.wallShade; if (!isOpen(x, y - 1)) c.fillRect(x, y, 1, .13); if (!isOpen(x - 1, y)) c.fillRect(x, y, .11, 1); }
-  // a light edge along the top of the walls, so the cap reads as higher than the floor
-  c.fillStyle = M.capLight;
-  for (const [x, y] of open) { if (!isOpen(x - 1, y)) { const up = isOpen(x - 1, y - 1) || isOpen(x, y - 1) ? 0 : BRICK; c.fillRect(x - .05, y - up, .05, 1 + up); } if (!isOpen(x + 1, y)) c.fillRect(x + 1, y - (isOpen(x, y - 1) ? 0 : BRICK), .05, 1 + (isOpen(x, y - 1) ? 0 : BRICK)); const l = isOpen(x - 1, y) ? 0 : .05, w = 1 + l + (isOpen(x + 1, y) ? 0 : .05); if (!isOpen(x, y + 1)) c.fillRect(x - l, y + 1, w, .05); if (!isOpen(x, y - 1)) c.fillRect(x - l, y - BRICK - .05, w, .05); }
+  // a light edge round the top of the walls, so it reads as higher than the floor. It goes round the top only, never down
+  // the ends of the brick, so walls that meet at a corner each keep a clean outline (Mike: "awkward" round the exit).
+  // Every wall is two pieces, top down: k = 0 is always top, k = 1 is brick when there's floor below
+  const isTop = (x, y, k) => !isOpen(x, y) && (k === 0 || !isOpen(x, y + 1)), E = .05; c.fillStyle = M.capLight;
+  eachTile(L, { x0: -1, y0: -1, x1: L.w + 1, y1: L.h + 1 }, (x, y) => {
+    for (const k of [0, 1]) if (isTop(x, y, k)) {
+      const y0 = k ? y + 1 - BRICK : y, y1 = k ? y + 1 : y + 1 - BRICK, up = (x) => (k ? isTop(x, y, 0) : isTop(x, y - 1, 1)), down = (x) => (k ? isTop(x, y + 1, 0) : isTop(x, y, 1));
+      const l = isTop(x - 1, y, k), r = isTop(x + 1, y, k), u = up(x), d = down(x);
+      if (!u) c.fillRect(x - .003, y0, 1.006, E); if (!d) c.fillRect(x - .003, y1 - E, 1.006, E); if (!l) c.fillRect(x, y0 - .003, E, y1 - y0 + .006); if (!r) c.fillRect(x + 1 - E, y0 - .003, E, y1 - y0 + .006);
+      // the inside of a corner
+      if (u && l && !up(x - 1)) c.fillRect(x, y0, E, E); if (u && r && !up(x + 1)) c.fillRect(x + 1 - E, y0, E, E);
+      if (d && l && !down(x - 1)) c.fillRect(x, y1 - E, E, E); if (d && r && !down(x + 1)) c.fillRect(x + 1 - E, y1 - E, E, E);
+    }
+  });
 }
 // how far the walls reach, in tiles, so the whole building fits on screen
 const extents = new WeakMap();
@@ -305,9 +316,8 @@ export const closedPortal = (ctx, x, y, s, k, seed, o) => unit(ctx, x, y, s, (c)
   const t = performance.now() / 1000; portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t);
 }, false));
 // One that ran on power doesn't melt: its aperture slams shut on it and burns out, and what's left blocks the way for good (Mike)
-const WRECK = +(new URLSearchParams(location.search).get("wreck") ?? 1);
 export const burntPortal = (ctx, x, y, s, ms, seed, col, o) => unit(ctx, x, y, s, (c) => {
-  if (ms >= SLAM_MS) return wreck(c, ms, 25, K.portal.wreck, PR + .03, WRECK);
+  if (ms >= SLAM_MS) return wreck(c, ms, 25, K.portal.wreck, PR + .03);
   const t = performance.now() / 1000, on = 1 - (Math.max(0, ms) / SLAM_MS) ** 1.7; portalSeat(c, K.sets[col], 1); portalHole(c, t); if (o) robot(c, 0, 0, 1, o); portalEdge(c, t); aperture(c, on, PR + .03, K.portal.hatch);
 });
 export const burntSparks = (ctx, x, y, s, ms, seed) => unit(ctx, x, y, s, (c) => sparks(c, ms, seed));
