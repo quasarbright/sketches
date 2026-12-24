@@ -10,9 +10,9 @@
 //   over   "too late" on that stain in red: it wasn't put back and there's no portal left to try again
 // offer and full are 0 or 1 (a picture of one, with nothing said, shows offer): a battery is in it or it isn't, never
 // fading (Mike).
-import { K } from "./look.js?v=1798079747";
-import { rings } from "./rings.js?v=1798079747";
-import { melt } from "./goo.js?v=1798079747";
+import { K } from "./look.js?v=1798083544";
+import { rings } from "./rings.js?v=1798083544";
+import { melt } from "./goo.js?v=1798083544";
 const HALF = .365, ROOM = 1.22; // from the middle to a side, and how much bigger the table is
 // round the square, with soft corners: how far out the edge is at angle a
 const edge = (a) => HALF / Math.pow(Math.pow(Math.abs(Math.cos(a)), 6) + Math.pow(Math.abs(Math.sin(a)), 6), 1 / 6);

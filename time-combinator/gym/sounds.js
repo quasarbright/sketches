@@ -46,6 +46,7 @@ export const SOUNDS = {
   "crumble": "step crumble",
   "crumble-fall": "step crumble fall",
   "crumble-crate": "step crumble push fall",
+  "crumble-crates": "step crumble push fall",
   "crumble-past": "step crumble back fall goal paradox",
   "locker": "step key back battery open",
   "locker-paid": "step key back portal",

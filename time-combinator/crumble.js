@@ -1,6 +1,6 @@
 // Crumbling floor: a cracked stone slab over a pit. It holds one of you (or a crate) once: it sags while someone's on it,
 // and drops in pieces as they leave. Whoever comes next goes down too, and lies there small, on the rubble.
-import { K } from "./look.js?v=1798079747";
+import { K } from "./look.js?v=1798083544";
 const A = .035, B = .965, tl = [A, A], tr = [B, A], br = [B, B], bl = [A, B], t = [.41, A], r = [B, .43], b = [.56, B], l = [A, .6], p = [.44, .41], q = [.62, .6], m = [.7, .27], n = [.29, .76];
 const SHARDS = [[tl, t, p, l], [t, tr, m, p], [tr, r, q, p, m], [r, br, b, q], [l, p, n, bl], [bl, n, p, q, b]].map((pts, i) => {
   const cx = pts.reduce((a, v) => a + v[0], 0) / pts.length, cy = pts.reduce((a, v) => a + v[1], 0) / pts.length;
@@ -24,7 +24,15 @@ export function crumbleArt(c, { load = 0, gone = 0 }) {
   c.restore();
 }
 // something going down the pit, drawn in a square of its own: it drops, shrinks and tumbles, and never fades (Mike)
-export function sinking(ctx, x, y, s, k, draw) {
-  const f = k * k, z = 1 - (1 - DEEP) * f;
-  ctx.save(); ctx.translate(x + .5 * s, y + (.5 + .1 * f) * s); ctx.rotate(.45 * f); ctx.scale(z, z); ctx.translate(-.5 * s, -.5 * s); draw(); ctx.restore();
+// lie: where it ends up, off the middle of the pit, how far it turns, and how big it looks down there
+export function sinking(ctx, x, y, s, k, draw, { dx = 0, dy = .1, turn = .45, size = DEEP } = {}) {
+  const f = k * k, z = 1 - (1 - size) * f;
+  ctx.save(); ctx.translate(x + (.5 + dx * f) * s, y + (.5 + dy * f) * s); ctx.rotate(turn * f); ctx.scale(z, z); ctx.translate(-.5 * s, -.5 * s); draw(); ctx.restore();
+}
+// crates in one pit lie apart, so you can count them, and small and dim, with the hole showing all round: a pit never fills
+const LIES = [{ dx: -.17, dy: .15, turn: .45 }, { dx: .17, dy: .02, turn: -.35 }, { dx: .12, dy: .3, turn: .9 }, { dx: -.16, dy: -.12, turn: -.75 }];
+export function sunkCrate(ctx, x, y, s, k, n, draw) {
+  sinking(ctx, x, y, s, k, () => {
+    draw(); ctx.fillStyle = K.crumble.hole; ctx.save(); ctx.globalAlpha *= .45 * k * k; ctx.beginPath(); ctx.roundRect(.075 * s, .055 * s, .85 * s, .87 * s, .08 * s); ctx.fill(); ctx.restore();
+  }, { ...LIES[n % LIES.length], size: .3 });
 }

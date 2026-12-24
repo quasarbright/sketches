@@ -75,6 +75,7 @@ export const GROUPS = [
     { id: "crumble", name: "Leaving it", note: "It sags while you stand on it, and drops as you go", map: "#######\n#S.x..#\n#######", moves: "RRWRR" },
     { id: "crumble-fall", name: "Falling in", map: "#######\n#S.x..#\n#######", moves: "RRRLW", ends: "Fell: the floor was gone", hold: 2400 },
     { id: "crumble-crate", name: "A crate falling in", map: "#######\n#Sc.x.#\n#.....#\n#######", moves: "DRRRULDLLURRW", every: 260 },
+    { id: "crumble-crates", name: "Two crates in one pit", note: "They lie side by side, and it is still a pit", map: "########\n#......#\n#..c...#\n#S.x.c.#\n#......#\n########", moves: "RRDRRRULLUULDWW", every: 260 },
     { id: "crumble-past", name: "Your past self falling", map: "###########\n#S...x.P.G#\n######...##\n###########", moves: "RRRRRR-LLRDRRUR", ends: "Paradox: your past self falls" },
   ] },
   { name: "Locker", scenes: [

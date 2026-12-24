@@ -59,6 +59,9 @@ export const CONCEPTS = {
   "pay the locker back with a different battery": { taught: "changeling" }, // Mike: "you have to return the regular battery for the locker"
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
   "a past self takes the crate's place": { taught: "muscle-memory" },
+  "a used portal is floor": { taught: "shut-in" }, // also for a crate, which can't go over one before
+  "leave a battery for your past self to use": { taught: "sprint" }, // they never had one the first time: they only step onto the empty socket
+  "make a pit to get rid of crates": { taught: "thin-ice" },
   "get the two rooms out of step": { taught: "double-vision" },
 };
 
@@ -76,6 +79,7 @@ export const USES = {
   "last-call": ["wait for your future self", "a past self has a deadline too"],
   "airlock": ["wait for your future self", "come back out behind a door"],
   "low-tide": ["wait for your future self", "plan a sequence ahead", "come back out behind a door"],
+  "shut-in": ["a used portal is floor"],
   "parcel": [],
   "blink": ["a past self powers the door", "go through on the turn it opens"],
   "walkway": ["a belt makes you faster"],
@@ -93,6 +97,7 @@ export const USES = {
   "jinn-battery": ["carry a battery back", "duplicate a battery"],
   "overcast": ["a past self has a deadline too", "a past self does something odd for later"],
   "hold-the-door-battery": ["a past self powers the door", "come back out behind a door", "a past self does something odd for later", "open something for your past self", "wait for your past self"],
+  "sprint": ["a past self powers the door", "take a battery back out", "a past self does something odd for later", "leave a battery for your past self to use"],
   "ballast": ["brake a belt", "brake a belt with yourself", "carry a battery back", "wait for your future self", "plan a sequence ahead"],
   "plug-in": [],
   "short-circuit": ["carry a battery back", "a burnt-out portal blocks the way"],
@@ -100,6 +105,8 @@ export const USES = {
   "jump-start": ["carry a battery back", "open something for your past self", "take over from what your past self set up", "a battery powers the portal it goes into"],
   "hand-me-down": ["a burnt-out portal blocks the way", "brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "open something for your past self", "take over from what your past self set up", "a battery powers the portal it goes into", "plan a sequence ahead"],
   "no-way-back": [],
+  "thin-ice": ["make a pit to get rid of crates"],
+  "storeroom": ["make a pit to get rid of crates"],
   "after-you": ["leave the crumbling floor for a past self"],
   "load-limit": ["wait for your future self", "plan a sequence ahead", "leave the crumbling floor for a past self"],
   "burned-bridges": ["carry a battery back", "take a battery back out", "duplicate a battery", "leave the crumbling floor for a past self"],
@@ -129,12 +136,22 @@ export const AFTER = {
   "jailbreak": { "day-pass": "the same room with the plate moved: what fails there is what works here" },
   "short-fuse": { "battery": "the door is as far from the socket, and what fails there is what works here" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
+  "storeroom": { "thin-ice": "the same trick, with more crates" },
   "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },
   "changeling": { "both-ways": "Mike: lockers come first, then paying one back with another battery" },
   "jinn-twins": { "changeling": "Mike: the easier one, with one locker, first" },
   "all-hands": { "ballast": "the same loop of belt and battery, with one more self" },
   "all-hands-locker": { "all-hands": "Mike: the harder one, well after it" },
 };
+
+// Tricks the rules allow that no level needs yet (found 2026-12-24 with tools/mine.cpp), so not in CONCEPTS:
+// - with a battery in your hands you walk over a full socket without taking its battery (map: #b..S.xADG#). A playtester found that
+//   too easy to win by accident: it wants a room where grabbing the spare battery isn't what you'd do anyway
+// - a battery lying on the floor stops a crate on a belt, until somebody picks it up. Easy to force, but players may never notice it
+// - power a belt so it carries your past self somewhere else than the first time (Muscle Memory does it with a crate)
+// - stand on a belt to hold a crate back
+// Pairs of machines no level puts together yet: belts with crumbling floor, and a locker, powered portal, powered belt or
+// green socket with crumbling floor
 
 // breaks in today's order that wait on Mike: level, concept. The check fails again once one is fixed, so take it out then
 export const OPEN = [];

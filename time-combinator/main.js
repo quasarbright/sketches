@@ -1,17 +1,17 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798079747";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798079747";
-import { LEVELS as OURS } from "./levels.js?v=1798079747";
-import { SCREENS, slugOf } from "./pages.js?v=1798079747";
-import { DOUBLES } from "./doubles.js?v=1798079747";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798079747";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798079747";
-import { sinking } from "./crumble.js?v=1798079747";
-import { cables, plug } from "./cables.js?v=1798079747";
-import { hueOf } from "./turns.js?v=1798079747";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798079747";
-import { DEV, levelFilters } from "./dev.js?v=1798079747";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798079747";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798079747";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798083544";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798083544";
+import { LEVELS as OURS } from "./levels.js?v=1798083544";
+import { SCREENS, slugOf } from "./pages.js?v=1798083544";
+import { DOUBLES } from "./doubles.js?v=1798083544";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798083544";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal } from "./art.js?v=1798083544";
+import { sinking, sunkCrate } from "./crumble.js?v=1798083544";
+import { cables, plug } from "./cables.js?v=1798083544";
+import { hueOf } from "./turns.js?v=1798083544";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798083544";
+import { DEV, levelFilters } from "./dev.js?v=1798083544";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798083544";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798083544";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -472,6 +472,8 @@ function shownFrame() {
 }
 // where crate i is, also once it lies in a pit
 const crateAt = (f, i) => (f?.crates?.[i] >= 0 ? f.crates[i] : f?.sunk?.[i]);
+// at a jump, whether it lies in a pit before and after
+const pitted = (before, after, i) => [before, after].map((f) => f?.crates?.[i] < 0);
 // a jump to another moment. Robots cut, they never fade (Mike); only the room's own things may
 function cutTo(before) {
   const after = shownFrame(); S.anim = null; if (!before || !after) return;
@@ -479,7 +481,7 @@ function cutTo(before) {
   S.drawn = after.copies.filter((c) => c.here).map((c) => ({ k: c.k, x: c.pos % S.L.w, y: Math.floor(c.pos / S.L.w) })); // so a portal's label is right from the first picture
   const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
-  S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: true })), t0: performance.now(), dur: 180, before: null };
+  S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: true, pit: pitted(before, after, i) })), t0: performance.now(), dur: 180, before: null };
 }
 // where each robot was last drawn: { x, y, rest (the squares it still has to cross), age }
 const poses = new Map();
@@ -571,7 +573,7 @@ function showStep(before, after, sim) {
   // crates slide too; a jump back puts them straight back where they start
   const colorAtTile = (i) => Math.max(0, L.color[i] ?? 0);
   if (!wrap) for (const m of moves) if (m.from !== m.to && (L.tiles[m.to] === "door" || (L.tiles[m.to] === "portal" && L.color[m.to] >= 0)) && !(mid && mid.copies[m.c.k]?.pos === m.to) && after.open?.[colorAtTile(m.to)] && !before.open?.[colorAtTile(m.to)]) m.late = true;
-  const crates = (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: wrap }));
+  const crates = (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: wrap, pit: pitted(before, after, i) }));
   const trip = moves.some((m) => m.trip);
   // pressing faster than a step takes: each step is as long as the gap between presses, so it keeps up
   const gap = now - lastAct, rolling = !!S.replay || gap < HOLD_MS * 1.3, dur = trip ? TRIP_MS : S.replay ? REPLAY_TURN : rolling ? Math.max(90, Math.min(HOLD_MS, gap * 1.15)) : 210;
@@ -1258,15 +1260,20 @@ function render() {
   // still behind it, a crate over whoever is behind the crate, a robot over whoever is behind the robot
   const stands = [];
   // whoever and whatever fell lies at the bottom of the pit, under everything else. They go down once they're over it
-  const sink = (id, i, down, draw) => { const k = glide(id, down ? 1 : 0, 320); if (down) sinking(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, k, () => draw(k)); };
+  const sink = (id, i, down, draw, how = sinking) => { const k = glide(id, down ? 1 : 0, 320); if (down) how(ctx, (i % L.w) * s, Math.floor(i / L.w) * s, s, k, () => draw(k)); };
   const sliding = (ci) => { const m = S.anim?.crates?.[ci]; return !!m && m.from !== m.to && !(m.arrive && k >= m.p); };
-  (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !sliding(ci), () => drawTile(ctx, "crate", 0, 0, s)));
+  const lying = (ci) => (c, x, y, z, k, draw) => sunkCrate(c, x, y, z, k, ci, draw);
+  (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !sliding(ci), () => drawTile(ctx, "crate", 0, 0, s), lying(ci)));
   for (const c of f.copies) sink("fell" + c.k, c.pos, c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k), (k) => robot(ctx, 0, 0, s, { hue: hueNow(c, ageOf(c)), show: chest(c), face: c.face, batts: c.batts, keys: c.keys, max: Math.max(battCap(L), c.batts || 0), out: k >= 1 }));
   (f.crates || []).forEach((p, ci) => {
     const pos = crateAt(f, ci); if (p < 0 && !sliding(ci)) return;
     const from = S.anim?.crates?.[ci]?.from ?? pos, to = S.anim?.crates?.[ci]?.to ?? pos;
     if (S.anim?.crates?.[ci]?.swap && from !== to) {
-      for (const [i, a] of [[from, 1 - ease], [to, ease]]) stands.push([Math.floor(i / L.w) + .95, () => { ctx.save(); ctx.globalAlpha = a; drawTile(ctx, "crate", (i % L.w) * s, Math.floor(i / L.w) * s, s); ctx.restore(); }]);
+      const pit = S.anim.crates[ci].pit ?? [];
+      for (const [i, a, down] of [[from, 1 - ease, pit[0]], [to, ease, pit[1]]]) {
+        const x = (i % L.w) * s, y = Math.floor(i / L.w) * s, one = () => { ctx.save(); ctx.globalAlpha = a; if (down) sunkCrate(ctx, x, y, s, 1, ci, () => drawTile(ctx, "crate", 0, 0, s)); else drawTile(ctx, "crate", x, y, s); ctx.restore(); };
+        if (down) one(); else stands.push([Math.floor(i / L.w) + .95, one]);
+      }
       return;
     }
     const { x, y, rest } = S.anim?.crates?.[ci] ? travel(S.anim.crates[ci], k) : { x: pos % L.w, y: Math.floor(pos / L.w), rest: [] }; poses.set("crate" + ci, { L, x, y, rest });

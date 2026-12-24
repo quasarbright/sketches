@@ -228,6 +228,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "shut-in",
+    chapter: "Helpers",
+    name: "Shut In",
+    map: `
+#########
+#..###GD#
+#.c####S#
+#..#....#
+#..pP..##
+#########`,
+    // the crate that opens the door also walls you in, and it can't go over a portal. But once your past self has gone in, there's
+    // only goo left. So push it right over the plate and out over the goo, follow it, and push it back in from outside.
+    // Complete search (tools/play-search.cpp, NEVER=gooc): no other way
+    solution: [
+      "down left left left down".split(" "),
+      "left left left up up up right down down left down right right right up right right down left left up right right right up up left".split(" "),
+    ],
+  },
+  {
     id: "parcel",
     chapter: "Currents",
     name: "Parcel",
@@ -551,6 +570,27 @@ export const LEVELS = [
     ],
   },
   {
+    id: "sprint",
+    chapter: "Heirlooms",
+    name: "Sprint",
+    map: `
+#########
+#S.....D#
+#..s.##.#
+#P>>.##G#
+#b.######
+#########
+@ 3`,
+    // like Battery, the door is too far from the socket for whoever powers it. But only you, back out of the portal, can get to the
+    // battery, and your past self never sees it. So they step onto the empty socket, off and on again for no reason they can see, and
+    // you leave the battery in it just before: they take it out and put it back in when you're by the door. Complete search
+    // (COUR=1 NEVER=cour): no other way
+    solution: [
+      "up up down right right up up down left left down".split(" "),
+      "down right up up up right right right right down down".split(" "),
+    ],
+  },
+  {
     id: "ballast",
     chapter: "Heirlooms",
     name: "Ballast",
@@ -686,6 +726,23 @@ export const LEVELS = [
     ],
   },
   {
+    id: "thin-ice",
+    chapter: "Cracks",
+    name: "Thin Ice",
+    map: `
+########
+#..S####
+#.#c..##
+#..xcc##
+####G.##
+########`,
+    // a crate that sits on the cracks is in the way, and so is one next to it. But a pit swallows as many as you like: walk onto the
+    // cracks and back off first, then push both crates in. Complete search (PIT2=1 NEVER=pit): no other way
+    solution: [
+      "left left down down right right left left up up right right down right right down left down".split(" "),
+    ],
+  },
+  {
     id: "after-you",
     chapter: "Cracks",
     name: "After You",
@@ -722,6 +779,24 @@ export const LEVELS = [
     solution: [
       "down wait wait wait wait up right right right right right right down down wait wait wait down down left left left left left left up".split(" "),
       "right right right right right wait wait wait wait wait wait wait wait down down down".split(" "),
+    ],
+  },
+  {
+    id: "storeroom",
+    chapter: "Cracks",
+    name: "Storeroom",
+    map: `
+#########
+#...#p###
+#.cc..###
+#..xcc###
+#.##D...#
+#...S#G##
+#########`,
+    // Thin Ice's trick with more to sort out: two crates have to go down the pit, one onto the plate, and one just out of the way.
+    // Complete search (PIT2=1 NEVER=pit): no other way
+    solution: [
+      "left left left up up right right left left up up right right down right right down left up left up left left down right right right down right up down left down right right down".split(" "),
     ],
   },
   {
