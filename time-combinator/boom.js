@@ -4,7 +4,7 @@
 //   hue     the robot's color
 //   seed    which way the pieces fly
 //   free(dx, dy)  whether the square that many away is open floor. A piece doesn't end up in a wall: it drops short of it
-import { K } from "./look.js?v=1798089906";
+import { K } from "./look.js?v=1798090183";
 const TAU = Math.PI * 2, rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const clamp = (v) => Math.max(0, Math.min(1, v)), out = (q) => 1 - (1 - q) ** 3;
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
