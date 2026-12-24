@@ -34,7 +34,9 @@ export const CONCEPTS = {
 
   // tricks: listed per level in USES
   "wait for your future self": { taught: "one-plate" }, // Mike: hold something until the older you is through
-  "stay out of your own way": { taught: "threshold" },
+  "stay out of your own way": { taught: "tight-squeeze" },
+  "go before your past self shuts the way": { taught: "loading-bay" }, // a crate they push in, and you were past it already
+  "push a crate from both sides": { taught: "broom-closet" }, // your past self from one side, you from the one they can't get to
   "a past self powers the door": { taught: "battery" },
   "plan a sequence ahead": { taught: "relay" }, // Mike: one self does two or more jobs, in order, that a later self counts on
   "a past self has a deadline too": { taught: "last-call" },
@@ -72,6 +74,11 @@ export const USES = {
   "paperweight": [],
   "one-plate": ["wait for your future self"],
   "stand-in": ["wait for your future self"],
+  "loading-bay": ["go before your past self shuts the way"],
+  "tight-squeeze": ["wait for your future self", "stay out of your own way"],
+  "back-room": ["wait for your future self", "stay out of your own way"],
+  "broom-closet": ["stay out of your own way", "push a crate from both sides"],
+  "overtime": ["wait for your future self", "go before your past self shuts the way", "push a crate from both sides"],
   "two-plates": ["wait for your future self"],
   "threshold": ["wait for your future self", "stay out of your own way"],
   "battery": ["a past self powers the door"],

@@ -100,6 +100,100 @@ export const LEVELS = [
     ],
   },
   {
+    id: "loading-bay",
+    chapter: "Echoes",
+    name: "Loading Bay",
+    map: `
+########
+#GD...##
+####.c##
+#..c.p##
+#.##Pp##
+#.######
+#....S##
+########`,
+    // both crates go down the same shaft. You can only get in by pushing the near one into it, which shuts the far one out. But
+    // you come out of the portal before that: load the far crate first, then get out and let your past self bring the near one
+    solution: [
+      ["up", ...rep("left", 4), ...rep("up", 3), ...rep("right", 3), "down"],
+      [...rep("up", 3), "right", "down", "down", "up", "up", "left", "left", "wait", "left", "left"],
+    ],
+  },
+  {
+    id: "tight-squeeze",
+    chapter: "Echoes",
+    name: "Tight Squeeze",
+    map: `
+########
+#S#.####
+#.p...P#
+#D######
+#G######
+########`,
+    // one plate, and it's in the only way out. The older you has to get past first: step into the bay, let yourself by, go back
+    // onto the plate, then to the portal. No crate
+    solution: [
+      ["down", "right", "right", "up", "wait", "down", "left", ...rep("right", 4)],
+      ["wait", ...rep("left", 5), "down", "down"],
+    ],
+  },
+  {
+    id: "back-room",
+    chapter: "Echoes",
+    name: "Back Room",
+    map: `
+########
+##S#...#
+##.pc..#
+##D#...#
+##G#p###
+####P###
+########`,
+    // the crate has to be pushed onto the plate in the doorway from inside, which shuts you in, and the other plate is inside too.
+    // The older you slips out between your past self pushing the crate in and pushing it back
+    solution: [
+      ["down", "right", "right", "up", "right", "right", "down", "left", "left", "down", "down", "wait", "down"],
+      ["up", "up", "wait", "up", "left", "left", ...rep("wait", 5), "down", "down"],
+    ],
+  },
+  {
+    id: "broom-closet",
+    chapter: "Echoes",
+    name: "Broom Closet",
+    map: `
+######
+##.###
+#G.c.#
+##.cS#
+###P##
+######`,
+    // no plates. The left crate has to go up into the nook, from below, and you can only get below it from the portal's side, once
+    // your past self has pushed it there and gone out of the way
+    solution: [
+      ["up", "left", "right", "down", "left", "down"],
+      ["wait", "wait", "up", "left", "up", "left"],
+    ],
+  },
+  {
+    id: "overtime",
+    chapter: "Echoes",
+    name: "Overtime",
+    map: `
+##########
+#####p####
+###....DG#
+#S##..####
+#.##c.pP##
+#......###
+##########`,
+    // your past self has to hold the plate next to the portal, so the crate has to go on the top one. That takes a push from below (your
+    // past self, who shuts the way up with it), one from the left (the older you, who went up there first), and one more from below
+    solution: [
+      ["down", "down", ...rep("right", 3), "up", "up", "right", "down", "right", ...rep("wait", 3), "right"],
+      ["left", "left", "up", "up", "left", "left", "wait", "right", "down", "right", "up", ...rep("right", 3)],
+    ],
+  },
+  {
     id: "two-plates",
     chapter: "Echoes",
     name: "Two Plates",
