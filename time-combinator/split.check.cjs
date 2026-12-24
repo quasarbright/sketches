@@ -18,7 +18,7 @@ const { chromium } = require("playwright");
     put("tc:last-solve", { id: lv.id, name, map: map.trim(), tapes }); put("tc:best", { [lv.id]: { tapes } }); put("tc:edits", { "next-door": map.trim() }); put("tc:edit-base", { "next-door": "x" }); sessionStorage.setItem("tc:editing", "next-door");
     put("tc:solved", L.map((l) => l.id).filter((id) => id !== "all-hands-locker"));
   });
-  const url = p.url().split("#")[0]; await p.goto(url.replace(/[?].*/, "")); await p.waitForFunction(() => window.__tc); await p.waitForTimeout(500);
+  const home = new URL("./", p.url()).href, url = home + "?doubles"; await p.goto(home); await p.waitForFunction(() => window.__tc); await p.waitForTimeout(500);
   const v = await p.evaluate(() => { const S = __tc.S, title = [S.screen, !!S.scene]; __tc.showScreen("levels"); const shown = document.getElementById("levels-screen").textContent, n = __tc.LEVELS.length; document.getElementById("t-play").click(); return { title, shown, n, next: S.levelId, last: __tc.LEVELS.at(-1).id }; });
   ok(`title screen without them: ${v.title}`, v.title.join() === "title,true"); ok("not in the level list", !/Doubles|Double Vision|Next Door/.test(v.shown)); ok("the count leaves them out", v.shown.includes(`${v.n - 1} / ${v.n}`)); ok(`play goes to the one that's left: ${v.next}`, v.next === "all-hands-locker" && v.last === v.next);
   await p.evaluate(() => { for (const a of __tc.LEVELS.at(-1).solution.flat()) __tc.act(a); }); await p.waitForTimeout(1500); await p.keyboard.press("Space"); await p.waitForTimeout(300);

@@ -1,13 +1,13 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798072733";
-import { rings } from "./rings.js?v=1798072733";
-import { aperture } from "./iris.js?v=1798072733";
-import { K, STAND } from "./look.js?v=1798072733";
-import { crumbleArt } from "./crumble.js?v=1798072733";
-import { digitsOf } from "./turns.js?v=1798072733";
-import { exitBack } from "./exit.js?v=1798072733";
+import { lockerArt, lateLabel } from "./locker.js?v=1798073960";
+import { rings } from "./rings.js?v=1798073960";
+import { aperture } from "./iris.js?v=1798073960";
+import { K, STAND } from "./look.js?v=1798073960";
+import { crumbleArt } from "./crumble.js?v=1798073960";
+import { digitsOf } from "./turns.js?v=1798073960";
+import { exitBack } from "./exit.js?v=1798073960";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -306,24 +306,28 @@ export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   if (o.small) return;
   R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
   // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
-  // Near a portal it holds them in front of itself, low enough to read its chest, so they fit through the hole (`tuck`, 0 to 1)
+  // Near a portal it holds them in front of itself, low enough to read its chest (`tuck`, 0 to 1)
   const tuck = o.tuck ?? 0, held = (n, side, x, y, draw) => { if (!(n > 0)) return; const k = 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
   held(o.batts, 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, .11, .64, () => key(c, 0, 0, .52, -.12));
 });
 // A portal shows the state it's in and nothing about it pulses or fades (Mike, twice); only its rim wavers, slowly, and wavy rings sink away in it (rings.js), as in a locker.
 const DIM = .45; // how much someone inside a portal is dimmed
-// the part of a robot that's in the hole: dimmed as one picture, by laying some of the hole's color over it, so its
-// parts don't show through each other, and behind the rim
-const inHole = (c, dx, dy, o) => { c.save(); c.beginPath(); c.arc(.5, .5, PR, 0, 7); c.clip(); robot(c, dx, dy, 1, o); c.globalAlpha = DIM; O(c, .5, .5, PR, PR, K.portal.hole); c.restore(); portalEdge(c, performance.now() / 1000); };
-// a portal someone went into, with that self inside it, where they always stand
+// a robot dimmed as one picture, by laying some of the hole's color over it, so its parts don't show through each other
+let shade = null;
+const dimmed = (c, o) => {
+  const n = Math.ceil(px(c) * 1.6); shade ??= document.createElement("canvas").getContext("2d"); if (shade.canvas.width !== n) shade.canvas.width = shade.canvas.height = n;
+  shade.setTransform(1, 0, 0, 1, 0, 0); shade.globalCompositeOperation = "source-over"; shade.globalAlpha = 1; shade.clearRect(0, 0, n, n);
+  shade.save(); shade.setTransform(n / 1.6, 0, 0, n / 1.6, n * .3 / 1.6, n * .3 / 1.6); robot(shade, 0, 0, 1, o); shade.restore();
+  shade.globalCompositeOperation = "source-atop"; shade.globalAlpha = DIM; shade.fillStyle = K.portal.hole; shade.fillRect(0, 0, n, n); c.drawImage(shade.canvas, -.3, -.3, 1.6, 1.6);
+};
+// a portal someone went into, with that self on it, where they always stand: over all of it, its rim too (Mike)
 // (`seat`: { col, on } for one that needs power, with its hatch shut over whoever is inside while it has none)
 export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (c) => {
   const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
-  if (on > 0) { c.save(); if (seat) { c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); c.restore(); } if (seat) aperture(c, on, PR + .03, K.portal.hatch);
+  const hole = () => { portalHole(c, performance.now() / 1000); portalEdge(c, performance.now() / 1000); };
+  if (seat) { if (on > 0) { c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); hole(); c.restore(); } aperture(c, on, PR + .03, K.portal.hatch); } else hole();
+  dimmed(c, o);
 });
-// Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
-// they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
-export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });
 // where someone had to go, when they went another way: a see-through robot with a dashed edge
 export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
   robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha });

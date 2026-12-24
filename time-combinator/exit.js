@@ -1,6 +1,6 @@
 // The exit is an elevator: a lit car standing open. Whoever reaches it rolls to the middle, in front of everything, then
 // the doors shut over them and the lamp goes green (Mike: "I like the elevator from the side thing for the exit")
-import { K } from "./look.js?v=1798072733";
+import { K } from "./look.js?v=1798073960";
 export const SHUT_MS = 230; // the time the doors take; opening is a bit faster
 // how far shut the doors are, 0 to 1, moving toward where they should be
 let doors = { L: null, k: 0, at: 0 };
@@ -10,7 +10,7 @@ export function exitDoors(L, shut) {
   return (doors.k = shut ? Math.min(1, doors.k + d) : Math.max(0, doors.k - d * 1.3));
 }
 const rect = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
-// one sign that never moves: it's on the back wall, and on whatever part of the doors has come in front of it
+// the sign is on the back wall only, so the doors shut over it, and over whoever is in front of it (Mike)
 function sign(c) {
   rect(c, .19, .385, .62, .28, .06, K.exit.frame);
   c.save(); c.translate(.5, .53); c.scale(.01, .01); c.fillStyle = K.exit.sign; c.font = '700 22.5px "Space Grotesk", system-ui, sans-serif'; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("EXIT", 0, 1); c.restore();
@@ -23,7 +23,6 @@ function leaves(c, k) {
     const x = d < 0 ? .07 : .5, off = d * (1 - e) * .375;
     c.save(); c.translate(off, 0);
     rect(c, x, .1, .43, .85, 0, M.face); rect(c, x + .055, .17, .32, .71, .03, M.edge); rect(c, x + .07, .185, .29, .68, .02, M.face); rect(c, d < 0 ? .485 : .5, .1, .015, .85, 0, M.edge); rect(c, d < 0 ? .07 : .915, .1, .015, .85, 0, M.light);
-    if (k) { c.beginPath(); c.rect(x, .1, .43, .85); c.clip(); c.translate(-off, 0); sign(c); }
     c.restore();
   }
   c.restore();
