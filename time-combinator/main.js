@@ -725,11 +725,11 @@ function showFailure(s, attempted, before) {
     : offThen ? `the portal is off when ${does("gets", "get")} there`
     : other ? `${does("goes", "go")} into the portal ${me.keys || me.batts ? "carrying something different" : "empty-handed"}`
     : (sim.frames[turn].copies[k]?.batts ?? 0) < (ref.frames[turn]?.copies[k]?.batts ?? 0) ? `there's no battery for ${who}`
-    : turn > 0 && ref.frames[turn]?.copies[k]?.failed && !sim.frames[turn].copies[k]?.failed ? `nothing stopped ${who} this time`
+    : turn > 0 && ref.frames[turn]?.copies[k]?.failed && !sim.frames[turn].copies[k]?.failed ? `something blocked ${who} before, but not this time`
     : `${who} got off track`;
   const because = s.reason === "empty" ? Now(`${who} never ${many ? "find" : "finds"} one there`)
     : s.reason === "nogoal" ? Now("you never make it to the exit")
-    : other ? Now("you never come out with what you had")
+    : other ? Now(`you never come out with ${was.batts ? "the battery you were carrying" : "what you were carrying"}`)
     : me?.gone ? Now(`${who} never ${many ? "do" : "does"} what you did`)
     : Now(`${who} never ${many ? "go" : "goes"} through ${blocker >= 0 ? "it" : "the portal"}`);
   S.mode = "paradox"; S.settle = { ...s, sim, why, because, tried: a, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
@@ -763,7 +763,7 @@ function enterSolved(was = null) {
   S.wonAt = performance.now();
   const n = loopTurns(S.settle.sim), best = bestOf()?.n ?? n;
   const builtin = LEVELS.some((l) => l.id === S.levelId);
-  const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} shorter than the creator's` : n === S.par ? ", tied with the creator" : `, the creator's best is ${S.par}`)
+  const rest = S.par && !builtin ? (n < S.par ? `, ${S.par - n} turn${S.par - n > 1 ? "s" : ""} shorter than the creator's` : n === S.par ? ", tied with the creator" : `, the creator's best is ${S.par}`)
     : best < n ? `, your best is ${best}` : was != null && n < was ? ", your new best" : "";
   S.settle.said = `<b class="tc-end tc-good">Solved</b> <span class="tc-why">${loops(S.L) ? "with" : "in"} ${aLoop(n)}${rest}${builtin && !nextLevel() && LEVELS.every((l) => S.solved.has(l.id)) ? ". You solved every level!" : ""}</span>`;
   $("next-label").textContent = onward().label;
@@ -811,7 +811,7 @@ function updateHint() {
 }
 // state, not instructions: the levels teach the rules
 const BACK_HINT = `<b>Back to t=0.</b>`;
-const SHIFT_HINT = `<b>The timeline changed</b>, but it still works.`;
+const SHIFT_HINT = `<b>The timeline changed</b>, but it's still consistent.`;
 const touch = () => document.body.classList.contains("touch");
 // at the start of a level you've beaten before, or someone's level with a time to beat
 const goalHint = () => { const b = bestOf(); return S.par && !builtIn() ? `Can you beat ${aLoop(S.par)}?` : b ? `Your best is ${aLoop(b.n)}` : "&nbsp;"; };
@@ -833,9 +833,9 @@ function stolenPortal() {
 function hintText() {
   if (S.editing) {
     const missing = checkLevel(S.L);
-    const how = document.body.classList.contains("touch") ? "Pick a tool, then tap or drag to draw. Use the arrow to select, move, or change a battery's charge." : "Pick a tool, then click or drag to draw. Right-click to erase, Shift-drag to fill a box, Alt-click to pick up a piece's tool. Scroll over a battery to change its charge.";
+    const how = document.body.classList.contains("touch") ? "Pick a tool, then tap or drag to draw. Use the arrow to select, move, or change a battery's charge." : "Pick a tool, then click or drag to draw. Right-click to erase, Shift-drag to fill a box, Alt-click a piece to pick its tool. Scroll over a battery to change its charge.";
     return S.note ? `<b class="tc-warn">${S.note}</b>`
-      : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.slice(2)).join(" or ")}.</b> Add ${missing.join(" and ")} to play it.` : `${how} Press <b>play</b> to try it.`;
+      : missing.length ? `<b class="tc-warn">This level has no ${missing.map((m) => m.replace(/^an? /, "")).join(" or ")}.</b> Add ${missing.join(" and ")} to play it.` : `${how} Press <b>play</b> to try it.`;
   }
   if (!S.playable) { const m = checkLevel(S.L); return `This level still needs ${m.join(", ")}. ${touch() ? "Tap" : "Click"} the pencil to add ${m.length > 1 ? "them" : "it"}.`; }
   if (S.mode === "solved") return S.freeze ? "&nbsp;" : S.settle.said ?? "&nbsp;"; // (first why your past self goes in too)
@@ -998,7 +998,7 @@ function whatsWhere() {
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.guide ? (i % L.w > L.tiles.indexOf("door") % L.w ? .3 : 14) : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
   return out;
 }
 // Which timeline is playing (Mike): on every paradox's replay, and after the first portal level and the one about paradoxes
@@ -1007,7 +1007,7 @@ function timelineTold() {
   if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `This is a replay of the <b class="bad">inconsistent timeline</b>.` : `<b class="bad">Inconsistent timeline</b>`;
   if (S.mode !== "solved" || S.quiet && !TEACH || !builtIn()) return null;
   const rest = { "closing-time": "You're watching it loop.", "right-of-way": "You stayed out of your past self's way." }[S.levelId];
-  return rest ? `This is a <b class="good">consistent timeline</b>. ${rest}` : null;
+  return rest ? `<span>This is a <b class="good">consistent timeline</b>.</span> <span>${rest}</span>` : null;
 }
 function saySigns() {
   S.guide = onePlate();
@@ -1829,7 +1829,7 @@ tl.addEventListener("lostpointercapture", () => { grip = null; });
 // ---------- editor ----------
 const TOOLS = [
   ["move", "Select and move (V): drag a piece to move it, or drag across empty tiles to select an area"],
-  ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Goal"],
+  ["wall", "Wall (W)"], ["floor", "Erase (E)"], ["start", "Start"], ["goal", "Exit"],
   ["portal", "Portal: takes you back to t=0 on the same tile. Each portal works once"],
   ["portalT", "Powered portal: you can only go in while its color has power. You don't need power to come out"], ["portalB", "Powered portal, blue"], ["portalC", "Powered portal, green"],
   ["battery", "Battery: walk over it to pick it up. The number is how many turns it lasts. Scroll over it to change the number (above 20, it never runs out)"], ["crate", "Crate: walk into it to push it. It can hold down a plate"],
@@ -2317,6 +2317,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
   b.addEventListener("click", (e) => { if (e.detail === 0) act(a); b.blur(); });
 });
 // no hover on touch screens, so no tooltips on the play buttons there
+if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelectorAll("[data-tooltip*='Ctrl+']").forEach((b) => (b.dataset.tooltip = b.dataset.tooltip.replace("Ctrl+", "Cmd+")));
 if (document.body.classList.contains("touch")) document.querySelectorAll("#bar [data-tooltip], #timeline-wrap[data-tooltip]").forEach((b) => b.removeAttribute("data-tooltip"));
 $("play-it").onclick = () => setEditing(false);
 $("edit-level").onclick = () => setEditing(true);
@@ -2389,7 +2390,7 @@ function playMoves(code) {
   updateHint(); act(last);
 }
 $("copy-text").onclick = async () => {
-  try { await navigator.clipboard.writeText(levelForChat()); const missing = checkLevel(S.L); flash("copy-text", "copied", "copy as text"); if (missing.length) note(`Copied, but this level has no ${missing.map((m) => m.slice(2)).join(" or ")}.`); } catch { flash("copy-text", "copy failed", "copy as text"); }
+  try { await navigator.clipboard.writeText(levelForChat()); const missing = checkLevel(S.L); flash("copy-text", "copied", "copy as text"); if (missing.length) note(`Copied, but this level has no ${missing.map((m) => m.replace(/^an? /, "")).join(" or ")}.`); } catch { flash("copy-text", "copy failed", "copy as text"); }
 };
 addEventListener("resize", () => { cache.game = null; updateHint(); });
 

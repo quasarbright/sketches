@@ -383,7 +383,7 @@ body:is(.on-title, .on-levels, .editing) #say { display: none; }
 .tc-names b { translate: -50% -50%; transition: left .12s, top .12s; color: var(--words); background: var(--glass); border-radius: 6px; padding: 1px 7px 2px; }
 .tc-word { position: fixed; z-index: 1; pointer-events: none; translate: -50% -50%; white-space: nowrap; font: 800 100px/.8 var(--font-ui); letter-spacing: .01em; text-transform: uppercase; }
 .tc-word.tc-good { color: color-mix(in srgb, var(--success) 62%, transparent); } .tc-word.tc-bad { color: color-mix(in srgb, var(--danger) 66%, transparent); }
-.tc-tale { max-width: calc(100vw - 16px); padding: .35em .75em .4em; font-weight: 600; } .tc-tale .good { color: #7fe3a1; } .tc-tale .bad { color: var(--bad); }
+.tc-tale { max-width: calc(100vw - 16px); padding: .35em .75em .4em; font-weight: 600; } .tc-tale span { display: inline-block; } .tc-tale .good { color: #7fe3a1; } .tc-tale .bad { color: var(--bad); }
 /* the key it's teaching, on the bar */
 body.teach-move .tc-keys kbd[data-k^="Arrow"], body.teach-wait .tc-keys kbd[data-k=" "], body.teach-wait .tc-pad .tc-wait { --side: var(--accent-side); --cap: var(--accent); --cap-hi: var(--accent-hi); border-color: var(--accent-side); color: var(--on-accent); }
 body.touch .tc-says p { font-size: max(.82em, 14px); }

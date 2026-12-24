@@ -91,7 +91,7 @@ export function caption(html, where) {
   tale.hidden = !html; strip = null; if (!html) return null;
   tale.innerHTML = html; tale.style.fontSize = Math.max(document.body.classList.contains("touch") ? 14.5 : 17, Math.min(where.s * .24, 40)) + "px"; tale.style.left = tale.style.top = "0";
   const room = where.room(), avoid = where.avoid(), w = tale.offsetWidth, h = tale.offsetHeight, left = Math.max(8, Math.min(innerWidth - 8 - w, room.left + room.width / 2 - w / 2));
-  const spots = [room.bottom + 8, room.top - h - 8, room.bottom - h * .5].map((top) => at(left, Math.max(4, Math.min(innerHeight - h - 4, top)), w, h)), cost = (r) => avoid.reduce((n, [q, bad]) => n + over(r, q) * bad, 0);
+  const spots = [room.bottom + 5, room.bottom - 1, room.top - h - 8, room.bottom - h * .5].map((top) => at(left, Math.max(4, Math.min(innerHeight - h - 4, top)), w, h)), cost = (r) => avoid.reduce((n, [q, bad]) => n + over(r, q) * bad, 0);
   const r = spots.reduce((a, b) => (cost(b) < cost(a) - 1 ? b : a)); tale.style.left = r.left + "px"; tale.style.top = r.top + "px";
   strip = { key, r }; return r;
 }
@@ -116,7 +116,9 @@ function drawLine(say) {
   if (to) {
     const { x, y } = to, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), pad = 16, x0 = clamp(x, r.left + pad, r.right - pad), y0 = clamp(y, r.top + pad, r.bottom - pad);
     const from = x0 === x ? [x, y > r.bottom ? r.bottom : r.top] : y0 === y ? [x > r.right ? r.right : r.left, y] : [x0, y > r.bottom ? r.bottom : r.top], d = Math.hypot(x - from[0], y - from[1]), stop = s * (say.near ?? .56);
-    if (d > stop + 4) {
+    // never behind the strip that says which timeline is playing (Pam)
+    const under = strip && Array.from({ length: 21 }, (_, i) => i / 20).some((q) => away(strip.r, from[0] + (x - from[0]) * q, from[1] + (y - from[1]) * q) < 2);
+    if (d > stop + 4 && !under) {
       const X = from[0] + (x - from[0]) * (1 - stop / d), Y = from[1] + (y - from[1]) * (1 - stop / d);
       art += `<g class="${say.red ? "red" : ""}"><path d="M${from[0]} ${from[1]}L${X} ${Y}"/><circle cx="${X}" cy="${Y}" r="${Math.max(3.5, s * .06)}"/></g>`;
     }

@@ -65,8 +65,8 @@
       <!-- on a computer: the keys, always on show -->
       <div class="tc-keys"><span><kbd data-k="ArrowLeft">&larr;</kbd><kbd data-k="ArrowUp">&uarr;</kbd><kbd data-k="ArrowDown">&darr;</kbd><kbd data-k="ArrowRight">&rarr;</kbd> move</span><span><kbd data-k=" ">Space</kbd> wait</span></div>
       <div class="tc-acts">
-        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg><span>undo</span><kbd data-k="z">Z</kbd></button>
-        <button class="btn" data-act="redo" data-tooltip="Redo (Shift Z, or Ctrl or Cmd Shift Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg><span>redo</span><kbd data-k="shift+z"><svg class="tc-shift" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Shift"><path d="M8 2.2L2.6 8h2.9v5h5V8h2.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Z</kbd></button>
+        <button class="btn tc-undo" data-act="undo" data-tooltip="Undo (Z or Ctrl+Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg><span>undo</span><kbd data-k="z">Z</kbd></button>
+        <button class="btn" data-act="redo" data-tooltip="Redo (Shift+Z or Ctrl+Shift+Z)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg><span>redo</span><kbd data-k="shift+z"><svg class="tc-shift" viewBox="0 0 16 16" width="13" height="13" role="img" aria-label="Shift"><path d="M8 2.2L2.6 8h2.9v5h5V8h2.9z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>Z</kbd></button>
         <button class="btn" data-act="restart" data-tooltip="Restart the level (R)"><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-restart"/></svg><span>restart</span><kbd data-k="r">R</kbd></button>
         <button class="btn btn-primary tc-next" data-act="next" ><span id="next-label">next level</span> <kbd data-k=" ">Space</kbd></button>
       </div>
@@ -80,15 +80,15 @@
     </div>
     <!-- the editor's actions, in place of the timeline and controls while painting -->
     <div class="tc-edbar" id="edbar">
-      <button class="btn" data-ed="undo" data-tooltip="Undo (Z, or Ctrl or Cmd Z)" aria-label="Undo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg></button>
-      <button class="btn" data-ed="redo" data-tooltip="Redo (Shift Z, or Ctrl or Cmd Shift Z)" aria-label="Redo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg></button>
+      <button class="btn" data-ed="undo" data-tooltip="Undo (Z or Ctrl+Z)" aria-label="Undo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-undo"/></svg></button>
+      <button class="btn" data-ed="redo" data-tooltip="Redo (Shift+Z or Ctrl+Shift+Z)" aria-label="Redo" disabled><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-redo"/></svg></button>
       <button class="btn tc-reset" id="reset" data-tooltip="Go back to the original level. You can undo this" hidden><svg class="tc-ico" width="20" height="20" aria-hidden="true"><use href="#i-restart"/></svg><span>reset<b> level</b></span></button>
       <button class="btn btn-primary tc-reset" id="play-it" data-tooltip="Play your level (Enter). Use the pencil to come back to the editor"><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg>play</button>
       <i></i>
-      <button class="btn" data-ed="cut" data-tooltip="Cut (Ctrl or Cmd X)" aria-label="Cut" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
-      <button class="btn" data-ed="copy" data-tooltip="Copy (Ctrl or Cmd C)" aria-label="Copy" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg></button>
-      <button class="btn" data-ed="paste" data-tooltip="Paste (Ctrl or Cmd V)" aria-label="Paste" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg></button>
-      <button class="btn" data-ed="duplicate" data-tooltip="Duplicate (Ctrl or Cmd D)" aria-label="Duplicate" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1M14.5 12v5M12 14.5h5"/></svg></button>
+      <button class="btn" data-ed="cut" data-tooltip="Cut (Ctrl+X)" aria-label="Cut" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></svg></button>
+      <button class="btn" data-ed="copy" data-tooltip="Copy (Ctrl+C)" aria-label="Copy" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1"/></svg></button>
+      <button class="btn" data-ed="paste" data-tooltip="Paste (Ctrl+V)" aria-label="Paste" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 5H5v16h14V5h-3"/><rect x="8" y="3" width="8" height="4" rx="1"/></svg></button>
+      <button class="btn" data-ed="duplicate" data-tooltip="Duplicate (Ctrl+D)" aria-label="Duplicate" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4V4h11v1M14.5 12v5M12 14.5h5"/></svg></button>
       <button class="btn" data-ed="delete" data-tooltip="Delete (Del)" aria-label="Delete" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
       <i></i>
       <button class="btn" data-ed="less" data-tooltip="Decrease the selected battery's charge" aria-label="Decrease the selected battery's charge" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 11v2M7.5 12h6"/></svg></button>
@@ -117,7 +117,7 @@
       <div class="tc-ed-acts">
         <button class="btn" id="share" data-tooltip="Copy a link that opens this level">copy link</button>
         <button class="btn" id="copy-text" data-tooltip="Copy the level's name and map as text, to paste in a chat">copy as text</button>
-        <button class="btn" id="clear" data-tooltip="Remove everything except the start and the goal. You can undo this">clear</button>
+        <button class="btn" id="clear" data-tooltip="Remove everything except the start and the exit. You can undo this">clear</button>
       </div>
     </div>
   </control-panel>

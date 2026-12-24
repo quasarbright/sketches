@@ -142,7 +142,7 @@ export const gatesOf = (L) => L.gateT.filter((n) => n >= 0);
 export function checkLevel(L) {
   const missing = [];
   if (L.start < 0) missing.push("a start");
-  if (L.goal < 0 || L.goals?.length < L.sides) missing.push(L.sides > 1 ? "a goal in each room" : "a goal");
+  if (L.goal < 0 || L.goals?.length < L.sides) missing.push(L.sides > 1 ? "an exit in each room" : "an exit");
   return missing;
 }
 
