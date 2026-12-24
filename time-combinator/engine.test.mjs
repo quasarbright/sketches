@@ -812,7 +812,11 @@ test("a powered portal works like a door: only while its color is on, and it rea
     const s = parseLevel(`#######\n#Sb${socket}.${portal}#\n#######\n@ ∞`);
     assert.equal(play(s, [rep("right", 4)]).events[0]?.settle.ok, true, "with a battery in the socket you go in");
     assert.equal(play(s, [["right", "right", "left", ...rep("right", 4)]]).events.length, 0, "and not once it's taken out again");
-    if (plate) assert.equal(play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0]?.settle.ok, true, "straight off the plate, it was on as the turn began");
+    if (plate) {
+      const p = play(parseLevel(`#####\n#S${plate}${portal}#\n#####`), [["right", "right"]]).events[0];
+      assert.equal(p?.type, "dead", "straight off the plate it closes on you, like a door (Mike)"); const me = p.sim.copies[0];
+      assert.ok(me.gone < 0 && me.dead === 2, "and you never went"); assert.ok(!p.sim.frames.at(-1).sealed[0]);
+    }
   }
 });
 test("you come back out of a powered portal while it's off, and it's a wall to you from then on", () => {
@@ -888,4 +892,12 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);
+});
+
+test("a past self a powered portal closes on is a paradox, and coming out of one without power is fine", () => {
+  // the first self needs the second to hold the plate until it's in. One turn less, and it's crushed
+  const L = parseLevel(LEVELS.find((l) => l.id === "step-aside").map), first = "up up up right right left down".split(" ");
+  const held = (n) => play(L, [first, [...rep("wait", 2), "up", ...rep("wait", n), "right"]]).events.at(-1).settle;
+  assert.equal(held(4).ok, true); const early = held(3); assert.equal(early.ok, false);
+  assert.ok(early.rounds.length > 1);
 });

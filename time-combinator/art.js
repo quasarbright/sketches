@@ -319,6 +319,11 @@ export const usedPortal = (ctx, x, y, s, o, seat = null) => unit(ctx, x, y, s, (
   const on = seat ? seat.on : 1; if (seat) portalSeat(c, K.sets[seat.col], on);
   if (on > 0) { c.save(); if (seat) { c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); } portalHole(c, performance.now() / 1000); inHole(c, 0, 0, o); c.restore(); } if (seat) aperture(c, on, PR + .03, K.portal.hatch);
 });
+// Someone a powered portal shut on: the blades have them by both sides and can't close any further
+export const JAM = .55;
+export const crushedPortal = (ctx, x, y, s, o, on) => unit(ctx, x, y, s, (c) => {
+  c.save(); c.beginPath(); c.arc(.5, .5, PR + .03, 0, 7); c.clip(); portalHole(c, performance.now() / 1000); c.translate(0, -.06); robot(c, 0, 0, 1, o); c.restore(); aperture(c, on, PR + .03, K.portal.hatch);
+});
 // Someone on their way into a portal, (dx, dy) tiles from its middle: they slide under the rim and stay as bright as
 // they are. Dimming them on the way in looked like a fade (Mike), so only a self who's already gone is dimmed
 export const intoPortal = (ctx, x, y, s, dx, dy, o) => unit(ctx, x, y, s, (c) => { robot(c, dx, dy, 1, o); portalEdge(c, performance.now() / 1000); });

@@ -543,7 +543,7 @@ export const LEVELS = [
     // gets to it, and hold the plate for them yourself. They push at nothing and never know the difference
     solution: [
       "up up up right right left down".split(" "),
-      "wait wait up wait wait wait right".split(" "),
+      "wait wait up wait wait wait wait right".split(" "),
     ],
   },
   {
@@ -585,8 +585,8 @@ export const LEVELS = [
     // while your first self is in its way, and come out again with the battery once that self has gone in
     solution: [
       "wait right right right right down down right wait wait wait wait wait right".split(" "),
-      "left left up up down wait right down right right up right left right left down left left left left".split(" "),
-      "wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait left left left".split(" "),
+      "left left up up down wait right down right right wait up right left right left down left left left left".split(" "),
+      "wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait wait left left left".split(" "),
     ],
   },
   {
