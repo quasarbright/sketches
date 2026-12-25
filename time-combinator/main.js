@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798181616";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798181616";
-import { LEVELS as OURS } from "./levels.js?v=1798181616";
-import { SCREENS, slugOf } from "./pages.js?v=1798181616";
-import { DOUBLES } from "./doubles.js?v=1798181616";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798181616";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798181616";
-import { sinking, sunkCrate } from "./crumble.js?v=1798181616";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798181616";
-import { cables, plug } from "./cables.js?v=1798181616";
-import { hueOf } from "./turns.js?v=1798181616";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798181616";
-import { DEV, levelFilters } from "./dev.js?v=1798181616";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798181616";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798181616";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798181616";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798182032";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798182032";
+import { LEVELS as OURS } from "./levels.js?v=1798182032";
+import { SCREENS, slugOf } from "./pages.js?v=1798182032";
+import { DOUBLES } from "./doubles.js?v=1798182032";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798182032";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798182032";
+import { sinking, sunkCrate } from "./crumble.js?v=1798182032";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798182032";
+import { cables, plug } from "./cables.js?v=1798182032";
+import { hueOf } from "./turns.js?v=1798182032";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798182032";
+import { DEV, levelFilters } from "./dev.js?v=1798182032";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798182032";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798182032";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798182032";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
