@@ -3,7 +3,7 @@
 const { chromium } = require('playwright');
 const url = process.argv[2] || 'http://localhost:8943/lights-out/', out = process.argv[3];
 const want = {
-  lights: g => !g.dark, dark: g => g.dark && !g.over, steps: g => g.dark && g.figures.length > 0, tap: g => g.taps === 1,
+  lights: g => !g.dark, dark: g => g.dark && !g.over, forgot: g => g.t > 15 && !g.over, steps: g => g.dark && g.figures.length > 0, tap: g => g.taps === 1,
   beam: g => g.player.inLight && g.guards[0].notice > .5, chase: g => !g.over && g.guards[0].mode === 'chase',
   shot: g => g.shots === 1 && !!g.flash, backup: g => g.shots === 2 && g.guards.length === 4,
   close: g => g.figures.some(f => f.loud > .7), middle: g => g.figures.some(f => f.loud > .4 && f.loud < .6), far: g => g.figures.some(f => f.loud > .1 && f.loud < .3), down: g => g.guards[0].down && !g.flash && !g.over, case: g => g.hasCase && !g.over,

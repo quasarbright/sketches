@@ -1,14 +1,14 @@
 // Draws the game. Light is ordinary light. A sound is drawn by the world's own shader: it looks up how
 // far that sound got in every direction before something stopped it, and lights up the outlines it reached.
 import * as THREE from 'three';
-import { lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
+import { turnTo, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
 import { buildWorld, Guard } from './world.mjs';
 
-export const V = { fade: 10, remembered: .05, beams: 3, waveSpeed: 24, slots: 40, rays: 720 };
+export const V = { fade: 10, remembered: .07, forgetUnseen: 12, forget: 30, grain: 2, beams: 3, waveSpeed: 24, slots: 40, rays: 720 };
 const SOUND = new THREE.Color(0xdcdfe4);
 
 const reveal = /* glsl */`
-  uniform float uTime, uDark; uniform sampler2D uRows; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uMine[${V.slots}];
+  uniform float uTime, uDark; uniform sampler2D uRows, uMemory; uniform vec2 uSize; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uMine[${V.slots}];
   varying vec3 vAt, vTint; varying vec4 vEdge; varying float vGround; varying vec3 vUp;
   float reached(int row, vec2 to, float d) {
     float a = (atan(to.y, to.x) / 6.2831853 + .5) * ${V.rays}. - .5, i = floor(a), limit = d - .12 - d * .03;
@@ -34,7 +34,8 @@ const reveal = /* glsl */`
     float grid = vGround * max(1. - smoothstep(0., gp.x * 1.4, g.x), 1. - smoothstep(0., gp.y * 1.4, g.y)) * (1. - smoothstep(.1, .5, max(gp.x, gp.y)));
     // the same facets as in the light, in one cold color
     float lum = dot(vTint, vec3(.3, .55, .15)), facet = .28 + .5 * max(dot(vUp, normalize(vec3(-.45, .8, .35))), 0.) + .3 * max(dot(vUp, normalize(vec3(.8, .1, -.6))), 0.);
-    float v = facet * (.3 + lum) * (${V.remembered} * .17 + .15 * pic + .3 * wave) + line * (.03 + .13 * pic + .3 * wave) + grid * (.006 + .02 * pic + .06 * wave) + vGround * ring * .3;
+    float mem = texture2D(uMemory, (vAt.xz + vUp.xz * .3) / uSize).r;
+    float v = facet * (.3 + lum) * (${V.remembered} * .17 * mem + .15 * pic + .3 * wave) + line * (.035 * mem + .13 * pic + .3 * wave) + grid * (.008 * mem + .02 * pic + .06 * wave) + vGround * ring * .3;
     return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark;
   }`;
 
@@ -57,6 +58,11 @@ export class View {
     this.rows = new Float32Array(V.rays * (V.slots + V.beams)).fill(99);
     this.rowsTex = new THREE.DataTexture(this.rows, V.rays, V.slots + V.beams, THREE.RedFormat, THREE.FloatType);
     this.u = { uTime: { value: 0 }, uDark: { value: 0 }, uRows: { value: this.rowsTex }, uSound: { value: Array.from({ length: V.slots }, () => new THREE.Vector4(0, 0, -1, -99)) }, uLoud: { value: new Array(V.slots).fill(0) }, uMine: { value: new Array(V.slots).fill(0) } };
+    // What you remember of the room, on a half-meter grid. All of it fades from when the lights go out, and wherever
+    // you hear or light up since then is remembered again, for longer.
+    const mw = level.w * V.grain, md = level.d * V.grain; this.until = new Float32Array(mw * md); this.span = new Float32Array(mw * md).fill(1); this.memory = new Uint8Array(mw * md);
+    this.memoryTex = new THREE.DataTexture(this.memory, mw, md, THREE.RedFormat); this.memoryTex.unpackAlignment = 1; this.memoryTex.magFilter = this.memoryTex.minFilter = THREE.LinearFilter;
+    this.u.uMemory = { value: this.memoryTex }; this.u.uSize = { value: new THREE.Vector2(level.w, level.d) };
     this.sounds = new Array(V.slots).fill(null);
 
     const mat = this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -186,6 +192,17 @@ export class View {
     return this.ghosts[i];
   }
 
+  // Remember the spots around a point that a row of distances reaches. ahead and half narrow it to a beam.
+  remember(x, z, r, row, strength = 1, ahead = 0, half = 9) {
+    const w = this.level.w * V.grain, d = this.level.d * V.grain, k = 1 / V.grain, now = this.clock;
+    for (let j = Math.max(0, Math.floor((z - r) / k)); j < Math.min(d, (z + r) / k); j++) for (let i = Math.max(0, Math.floor((x - r) / k)); i < Math.min(w, (x + r) / k); i++) {
+      const dx = (i + .5) * k - x, dz = (j + .5) * k - z, far = Math.hypot(dx, dz); if (far > r) continue;
+      if (half < 9 && Math.abs(turnTo(ahead, Math.atan2(-dx, -dz))) > half) continue;
+      const a = Math.floor((Math.atan2(dz, dx) / 6.2831853 + .5) * V.rays) % V.rays; if (far > this.rows[row * V.rays + a] + .7) continue;
+      const n = j * w + i, until = now + V.forget * strength; if (until > this.until[n]) { this.until[n] = until; this.span[n] = V.forget * strength; }
+    }
+  }
+  recall(x, z) { return this.memory[Math.floor(z * V.grain) * this.level.w * V.grain + Math.floor(x * V.grain)] / 255; }
   addSound(e) {
     // reuse an empty slot, or the one that has faded most
     let slot = 0, least = Infinity;
@@ -194,6 +211,7 @@ export class View {
     // a guard's noise makes a smaller pulse the farther off it is
     const r = Math.min(e.by == null ? e.r : e.r * (.3 + .7 * e.loud), 34);
     around(this.level, e.x, e.z, this.level.floorAt(e.x, e.z) + EAR, r, this.rows, slot * V.rays, V.rays); this.rowsTex.needsUpdate = true;
+    this.remember(e.x, e.z, r * .9, slot, .25 + .75 * e.loud ** 3);
     this.u.uSound.value[slot].set(e.x, e.z, r, this.clock);
     this.u.uLoud.value[slot] = e.loud; this.u.uMine.value[slot] = e.by == null ? { step: .5, tap: 1, creep: .35, case: 1 }[e.kind] ?? 0 : 0;
   }
@@ -205,7 +223,7 @@ export class View {
   events(g, list) {
     for (const e of list) {
       if (e.type === 'sound') { this.addSound(e); if (e.kind === 'tap') this.rap = 0; }
-      if (e.type === 'lightsOut') this.powerTo = 0;
+      if (e.type === 'lightsOut') { this.powerTo = 0; this.until.fill(this.clock + V.forgetUnseen); this.span.fill(V.forgetUnseen); }
       if (e.type === 'huh') this.mark(e, '?', '#ffffff');
       if (e.type === 'shout') this.mark(e, '!', '#ff6a55');
       if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (e.hit == null) { const b = this.sparks; b.position.set(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03); b.t = 0; b.visible = true; b.fly = Array.from({ length: 16 }, () => [Math.random() * 4 - 2, Math.random() * 3, Math.random() * 4 - 2]); } }
@@ -224,12 +242,13 @@ export class View {
     this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
     // the lights stutter once on the way out
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 2.6));
+    if (g.dark) { for (let i = 0; i < this.memory.length; i++) this.memory[i] = 255 * Math.max(0, Math.min(1, (this.until[i] - t) / this.span[i])); this.memoryTex.needsUpdate = true; }
     const on = this.powerTo ? this.power : this.power > .72 ? .25 : this.power > .5 ? .9 : this.power > .42 ? .1 : this.power * .5, off = 1 - on;
     this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? 1.2 : .4 + .6 * on;
-    for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.005 + .025 * (m.color.r + m.color.g + m.color.b)) * off);
+    for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.005 + .025 * (m.color.r + m.color.g + m.color.b)) * off * this.recall(3, 2.5));
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
-    this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .09 * off; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
-    this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = .5 * off; this.case.children[0].material.emissiveIntensity = on; }
+    this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .09 * off * this.recall(3, 2.5); this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
+    this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = .5 * off * this.recall(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
 
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
     g.guards.forEach((q, i) => {
@@ -242,6 +261,7 @@ export class View {
       b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 9 * off;
       b.near.position.set(q.x + f.x * .9, l.y + .5, q.z + f.z * .9); b.near.intensity = .8 * off;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
+      if (g.dark && t - (b.looked ?? -1) > .15) { b.looked = t; this.remember(l.x, l.z, R.beamRange * .8, b.row, 1, q.yaw, R.beamHalf); }
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off;
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar((.25 + 1.1 * facing ** 4) * glow); b.lens.material.opacity = glow;
