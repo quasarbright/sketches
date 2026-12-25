@@ -117,7 +117,7 @@ export function newGame({ level = makeLevel(), guards = GUARDS, start = level.st
     level, t: 0, dark: false, over: null, events: [], figures: [], flash: null, taps: 0, hasCase: false,
     player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, walked: 0, tapIn: 0, inLight: false },
     guards: guards.map((s, id) => ({
-      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0,
+      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, gait: 0,
       mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false,
     })),
   };
@@ -132,11 +132,14 @@ export function lightsOut(g) {
   g.figures = g.guards.map(q => figure(g, q));
   g.events.push({ type: 'lightsOut' });
 }
-const figure = (g, q) => ({ x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, down: q.down, light: q.light, t: g.t });
+const figure = (g, q) => ({ x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, gait: q.gait, down: q.down, light: q.light, t: g.t });
 
+// The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
   const f = dirOf(q.yaw), y = g.level.floorAt(q.x, q.z);
-  return q.down ? { x: q.x + f.x * .5, y: y + .15, z: q.z + f.z * .5 } : { x: q.x + f.x * .3, y: y + 1.25, z: q.z + f.z * .3 };
+  if (q.down) return { x: q.x + f.x * .5, y: y + .15, z: q.z + f.z * .5, room: 1 };
+  const from = { x: q.x, y: y + 1.15, z: q.z }, to = { x: q.x + f.x * .82 - f.z * .4, y: y + 1.15, z: q.z + f.z * .82 + f.x * .4 }, t = reach(g.level, from, to), room = t < 1 ? t * .85 : 1;
+  return { x: from.x + (to.x - from.x) * room, y: from.y, z: from.z + (to.z - from.z) * room, room };
 };
 const inBeam = (g, q, p) => {
   if (!q.light) return false;
@@ -279,7 +282,7 @@ export function step(g, dt, keys = {}) {
   if (keys.tap && p.tapIn <= 0) { p.tapIn = R.tapWait; g.taps++; sound(g, 'tap', p.x, p.z, R.tapNoise); }
   if (keys.use && canUse(g) === 'case') { g.hasCase = true; g.events.push({ type: 'case' }); sound(g, 'case', p.x, p.z, R.caseNoise); }
   if (keys.shoot) shoot(g);
-  for (const q of g.guards) { guard(g, q, dt); if (g.over) break; }
+  for (const q of g.guards) { const w = q.walked; guard(g, q, dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
   p.inLight = !behindGlass(g) && lit(g, body(p));
   look(g);
   if (!g.over && g.hasCase && g.level.isExit(Math.floor(p.x), Math.floor(p.z))) g.over = { won: true };

@@ -85,28 +85,42 @@ const shade = (geo, hex) => { geo = geo.index ? geo.toNonIndexed() : geo; geo.co
 const part = (geo, hex, x = 0, y = 0, z = 0) => shade(geo.translate(x, y, z), hex);
 const cyl = (r0, r1, h, n = 6, squash = 1) => new THREE.CylinderGeometry(r0, r1, h, n, 1).rotateY(Math.PI / n).scale(1, 1, squash);
 const COAT = 0x34549c, DARK = 0x1b2440, SKIN = 0xf0b088, RED = 0xd9483b, GOLD = 0xf2c14e;
-const legs = [part(cyl(.13, .1, .5, 5), DARK, 0, -.25), part(new THREE.BoxGeometry(.21, .18, .36), 0x3a2a26, 0, -.6, -.05), part(cyl(.11, .12, .2, 5), DARK, 0, -.46)];
-const arms = [part(cyl(.13, .1, .48, 5), COAT, 0, -.2), part(cyl(.115, .115, .08, 5), GOLD, 0, -.43), part(new THREE.IcosahedronGeometry(.11, 0), SKIN, 0, -.53)];
+// Limbs hang from the joint at 0. Knees bend back and elbows bend forward, never the other way.
+const HIP = .69, THIGH = .3, UPPER = .27;
+const thigh = [part(cyl(.13, .11, .34, 5), DARK, 0, -.15)], shin = [part(cyl(.115, .1, .28, 5), DARK, 0, -.13), part(new THREE.BoxGeometry(.21, .18, .36), 0x3a2a26, 0, -.3, -.05)];
+const upperArm = [part(cyl(.13, .11, .3, 5), COAT, 0, -.13)];
+const foreArm = [part(cyl(.11, .1, .22, 5), COAT, 0, -.09), part(cyl(.115, .115, .07, 5), GOLD, 0, -.2), part(new THREE.BoxGeometry(.13, .14, .15), SKIN, 0, -.29), part(new THREE.BoxGeometry(.05, .08, .06), SKIN, -.07, -.27, -.05)];
 const trunk = [
   part(cyl(.36, .25, .5, 7, .74), COAT, 0, 1.18), part(cyl(.26, .37, .38, 7, .78), COAT, 0, .77), part(cyl(.275, .275, .09, 7, .8), DARK, 0, .95), part(new THREE.BoxGeometry(.1, .1, .05), GOLD, 0, .95, -.22),
   part(cyl(.13, .2, .12, 6), RED, 0, 1.45), part(new THREE.DodecahedronGeometry(.19, 0).scale(.95, 1.05, 1), SKIN, 0, 1.6), part(new THREE.ConeGeometry(.045, .1, 4).rotateX(-Math.PI / 2), SKIN, 0, 1.59, -.21),
   part(cyl(.27, .19, .14, 7), COAT, 0, 1.79), part(cyl(.195, .195, .07, 7), RED, 0, 1.71), part(new THREE.BoxGeometry(.3, .03, .17).rotateX(.22), DARK, 0, 1.68, -.23),
 ];
-const torch = [part(cyl(.045, .045, .24, 6).rotateX(-Math.PI / 2), DARK, .36, 1.25, -.42), part(cyl(.08, .05, .1, 6).rotateX(-Math.PI / 2), GOLD, .36, 1.25, -.56)];
+const torch = [part(cyl(.05, .045, .34, 6), DARK, 0, -.36), part(cyl(.05, .085, .1, 6), GOLD, 0, -.55), part(cyl(.07, .07, .02, 6), 0xfff3cf, 0, -.605)];
+const HELD = .7;                                          // how far forward the flashlight arm reaches
 
 export class Guard extends THREE.Group {
   constructor(mats, shadow = false) {
     super();
-    const add = geos => { const h = new THREE.Group(); for (const g of geos) for (const mat of mats) { const m = new THREE.Mesh(g, mat); m.castShadow = shadow; h.add(m); } this.all.add(h); return h; };
-    this.all = new THREE.Group(); this.add(this.all); add(trunk);
-    this.legs = [-.14, .14].map(x => { const l = add(legs); l.position.set(x, .69, 0); return l; });
-    this.arms = [-.4, .4].map((x, i) => { const a = add(arms); a.position.set(x, 1.36, 0); a.rotation.z = i ? .14 : -.14; return a; });
-    this.torch = add(torch);
+    const add = (geos, to) => { const h = new THREE.Group(); for (const g of geos) for (const mat of mats) { const m = new THREE.Mesh(g, mat); m.castShadow = shadow; h.add(m); } to.add(h); return h; };
+    this.all = new THREE.Group(); this.add(this.all); add(trunk, this.all);
+    const limb = (top, end, x, y, at) => { const a = add(top, this.all), b = add(end, a); a.position.set(x, y, 0); b.position.y = -at; return [a, b]; };
+    this.legs = [-.14, .14].map(x => limb(thigh, shin, x, HIP, THIGH)); this.arms = [-.4, .4].map(x => limb(upperArm, foreArm, x, 1.36, UPPER));
+    this.torch = add(torch, this.arms[1][1]);
   }
-  pose(q, floor, stride) {
-    const s = Math.sin(q.walked / stride * Math.PI) * .6;
-    this.position.set(q.x, floor + (q.down ? .28 : Math.abs(s) * .05), q.z); this.rotation.set(0, q.yaw, 0); this.all.rotation.x = q.down ? Math.PI / 2 : 0;
-    this.legs[0].rotation.x = s; this.legs[1].rotation.x = -s; this.arms[0].rotation.x = -s * .8; this.arms[1].rotation.x = q.light && !q.down ? 1.35 : s * .8;
-    this.torch.visible = !!q.light && !q.down;
+  // A step lands each time walked passes a whole stride, which is when the legs are furthest apart.
+  // room is 1, or less when there's a wall close ahead and the flashlight has to be pulled in.
+  pose(q, floor, stride, room = 1) {
+    const turn = q.walked / stride * Math.PI, gait = q.down ? 0 : q.gait ?? 0, s = Math.cos(turn) * gait, lift = Math.sin(turn) * gait, holds = q.light && !q.down; let low = 0;
+    this.legs.forEach(([hip, knee], i) => {
+      const side = i ? -1 : 1, h = side * s * .52 + Math.max(0, -side * lift) * .3, k = -.06 - Math.max(0, -side * lift) * .95; hip.rotation.x = h; knee.rotation.x = k;
+      // the lowest corner of the boot
+      for (const z of [-.23, .13]) low = Math.min(low, -THIGH * Math.cos(h) - .39 * Math.cos(h + k) - z * Math.sin(h + k));
+    });
+    this.arms.forEach(([shoulder, elbow], i) => {
+      const side = i ? 1 : -1, grip = holds && i, reach = grip ? HELD * room - .5 * (1 - room) : side * s * .5;
+      shoulder.rotation.set(reach, 0, grip ? 0 : side * .13); elbow.rotation.x = grip ? Math.PI / 2 - reach : .28 + Math.max(0, side * s) * .4;
+    });
+    this.position.set(q.x, floor + (q.down ? .28 : -low - HIP), q.z); this.rotation.set(0, q.yaw, 0); this.all.rotation.x = q.down ? Math.PI / 2 : 0;
+    this.torch.visible = !!holds;
   }
 }
