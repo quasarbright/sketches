@@ -109,11 +109,11 @@ export class View {
     const cx = this.level.start.x + .95; outline(box(.5, .8, .32, 0x34434e, cx, UP + .4, 2.62));
     this.switch = new THREE.Group(); this.switch.position.set(cx, UP + .84, 2.62); const lever = new THREE.Mesh(new THREE.BoxGeometry(.1, .34, .07).translate(0, .15, 0), new THREE.MeshLambertMaterial({ color: 0xe4483a, emissive: 0x5a120b })); this.switch.add(lever); this.switch.rotation.x = -.6; s.add(this.switch);
     // the door out, with a sign that runs on its own battery
-    this.door = outline(box(.08, 2.1, 1.3, 0x2f8f5b, .05, UP + 1.05, 1)).material; this.props.pop();
+    this.door = outline(box(.08, 1.88, 1.2, 0x2f8f5b, .05, UP + .94, 1)).material; this.props.pop();
     this.spill = new THREE.PointLight(0xffd9a0, 0, 12, 1.3); this.spill.position.set(.9, UP + 1.3, 1); s.add(this.spill);
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#0c7a45'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#eafff2'; x.font = '800 74px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('EXIT', 128, 52);
-    this.sign = new THREE.Mesh(new THREE.PlaneGeometry(1.1, .42).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), toneMapped: false })); this.sign.material.map.colorSpace = THREE.SRGBColorSpace; this.sign.position.set(.1, UP + 2.33, 1); s.add(this.sign);
-    this.signGlow = new THREE.PointLight(0x35e08a, .5, 5, 1.6); this.signGlow.position.set(.7, UP + 2.2, 1); s.add(this.signGlow);
+    this.sign = new THREE.Mesh(new THREE.PlaneGeometry(.86, .32).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), toneMapped: false })); this.sign.material.map.colorSpace = THREE.SRGBColorSpace; this.sign.position.set(.1, UP + 2.1, 1); s.add(this.sign);
+    this.signGlow = new THREE.PointLight(0x35e08a, .5, 5, 1.6); this.signGlow.position.set(.8, UP + 1.95, 1); s.add(this.signGlow);
     // the case
     this.case = new THREE.Group(); const k = this.level.stand;
     if (k) { const body = new THREE.BoxGeometry(.52, .34, .16), m = { color: 0xffc62e, emissive: 0x4a3000 }; const b = new THREE.Mesh(body, new THREE.MeshLambertMaterial(m)); b.castShadow = true; const h = new THREE.Mesh(new THREE.TorusGeometry(.08, .02, 4, 8, Math.PI).translate(0, .17, 0), new THREE.MeshLambertMaterial({ color: 0x2b1a16 }));

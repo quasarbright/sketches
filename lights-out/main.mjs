@@ -83,8 +83,10 @@ function smudge(e) {
 // Once you have the case, a marker for the way out. It goes away while you can see the exit sign.
 function way() {
   const el = $('way'), at = { x: .5, z: 1 }, off = turnTo(g.player.yaw, yawTo(g.player, at)); el.hidden = !g.hasCase; if (el.hidden) return;
-  const s = Math.abs(off) < 1.3 && view.project(at.x, UP + 2.9, at.z), seen = s && s.x > 70 && s.x < innerWidth - 70 && s.y > 90, x = seen ? s.x : off > 0 ? 60 : innerWidth - 60, y = seen ? s.y : s ? Math.max(100, Math.min(innerHeight * .6, s.y)) : innerHeight * .42;
-  if (seen && clear(level, { x: g.player.x, y: g.player.y + g.player.eye, z: g.player.z }, { x: .3, y: UP + 2.33, z: 1 })) { el.hidden = true; return; }
+  const s = Math.abs(off) < 1.3 && view.project(at.x, UP + 2.6, at.z), seen = s && s.x > 70 && s.x < innerWidth - 70 && s.y > 90, x = seen ? s.x : off > 0 ? 60 : innerWidth - 60, y = seen ? s.y : s ? Math.max(100, Math.min(innerHeight * .6, s.y)) : innerHeight * .42;
+  // the sign or the door itself is in view and not far off, or you're at the door
+  const eye = { x: g.player.x, y: g.player.y + g.player.eye, z: g.player.z }, wide = Math.atan(Math.tan(view.camera.fov * Math.PI / 360) * view.camera.aspect) * .9;
+  if (Math.hypot(eye.x, eye.z - 1) < 2.5 || Math.hypot(eye.x, eye.z - 1) < 15 && Math.abs(off) < wide && [UP + 2.1, UP + 1.2].some(y => clear(level, eye, { x: .3, y, z: 1 }))) { el.hidden = true; return; }
   el.lastElementChild.textContent = `Exit ${Math.round(Math.hypot(g.player.x - at.x, g.player.z - at.z) * 3.281)} ft`;
   el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; el.style.flexDirection = off > 0 ? 'row' : 'row-reverse';
   el.firstElementChild.style.transform = `rotate(${seen ? 90 : off > 0 ? 180 : 0}deg)`; 
