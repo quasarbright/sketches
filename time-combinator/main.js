@@ -532,6 +532,7 @@ function rewind() {
   const R = S.rewind; if (!R) return; const now = performance.now(), q = (now - R.t0 - ROLL_IN) / R.len; if (q < 0) return; if (q >= 1) return endRewind();
   const left = R.T * (R.full ? 1 - q * q * (3 - 2 * q) : 1 - q), n = Math.min(R.T - 1, Math.floor(left));
   if (n !== R.turn || !S.anim) {
+    for (const k of [...poses.keys()]) if (!R.you.some((c) => c.k === k)) poses.delete(k); // several turns can go by in one frame: they stay on their path, corners too
     const was = lastAct; S.anim = null; showStep(R.sim.frames[n + 1], R.sim.frames[n], null); lastAct = was; R.turn = n;
     if (S.anim) S.anim.moves.push(...R.you.map((c) => ({ c, from: c.pos, to: c.pos }))), Object.assign(S.anim, { rolling: true, midOn: now }), (S.beat = { on: now, fill: 1, open: 60, end: now + 60 });
   }
@@ -940,7 +941,8 @@ function tooLate() { if (portalToCome() && S.game.tapes[0].length >= Math.max(..
 function letItBy() {
   const late = () => ({ key: "late", pos: S.L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` });
   // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
-  if (S.levelId === "roadblock" && !beat(S.levelId) && S.game.live) {
+  if (S.levelId === "roadblock" && !beat(S.levelId) && !S.game.live) return { key: "in", pos: S.L.tiles.indexOf("portal"), html: "The crate is in the way. Go into the portal." };
+  if (S.levelId === "roadblock" && !beat(S.levelId)) {
     const L = S.L, f = derived().live.frames.at(-1), crate = f.crates[0]; if (crate !== L.crates[0]) return null;
     return f.t >= Math.max(...L.gateT) ? late()
       : { key: "round", pos: crate, html: "Go up the right side, through the open door, and push the crate." };
