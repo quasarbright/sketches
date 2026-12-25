@@ -4,6 +4,6 @@
 const here = new URL("./", location.href.split("?")[0]).href, game = new URL("../", here).href; document.documentElement.dataset.look = new URLSearchParams(location.search).get("look") || "dark";
 fetch(game + "index.html").then((r) => r.text()).then((h) => { const n = h.match(/main\.js\?v=(\d+)/)[1], a = (f) => `${game}${f}?v=${n}`, s = document.createElement("script"); s.type = "importmap"; s.textContent = JSON.stringify({ imports: { "tc/art.js": here + "art.js", "tc/real-art.js": a("art.js"), "tc/look.js": a("look.js"), "tc/turns.js": a("turns.js") } }); document.head.append(s); const m = document.createElement("script"); m.type = "module"; m.textContent = `
 import { robot } from "tc/art.js"; import { robot as old, battery } from "tc/real-art.js"; import { DESIGN, person } from "${here}human.js"; import { oldbot } from "${here}oldbot.js"; import { hueOf } from "tc/turns.js"; import { K } from "tc/look.js";
-const draw = (c, s, a) => { c.save(); c.scale(s, s); (DESIGN.now === "robot" ? oldbot : person)(c, { hue: 200, show: 50, live: false }, a, [0, 0]); c.restore(); };
+const draw = (c, s, a) => { c.save(); c.scale(s, s); (DESIGN.now .startsWith("robot") ? oldbot : person)(c, { hue: 200, show: 50, live: false }, a, [0, 0]); c.restore(); };
 window.A = { draw, robot, old, DESIGN, hueOf, K, battery }; window.ready = 1;`; document.body.append(m); });
 </script>
