@@ -943,7 +943,11 @@ function letItBy() {
   if (!["roadblock", "let-it-by"].includes(S.levelId) || beat(S.levelId)) return null;
   const L = S.L, forced = S.levelId === "roadblock", hole = L.tiles.indexOf("portal");
   // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
-  if (!S.game.live) return forced ? S.game.tapes[0].length >= Math.max(...L.gateT) ? { key: "in2", pos: hole, html: "The door closed. Go into the portal to go back to when it was open." } : { key: "in", pos: hole, html: "The crate is in the way. Go into the portal." }
+  const back = { key: "in2", pos: hole, html: "The door closed. Go into the portal to go back to when it was open." }, shut = S.game.tapes[0].length >= Math.max(...L.gateT);
+  // down on the left, past the crate's row, it's the portal's turn; not if you came down on the right, where the crate will go (Pam)
+  const ran = S.game.live ? [] : derived().live.frames.map((q) => q.copies[0].pos), spot = L.crates[0] - 1, here = ran.at(-1), left = !ran.includes(spot) && here % L.w >= spot % L.w - 1 && Math.floor(here / L.w) >= Math.floor(spot / L.w);
+  if (!S.game.live) return forced ? shut ? back : { key: "in", pos: hole, html: "The crate is in the way. Go into the portal." }
+    : shut && left ? back
     : { key: "hall", pos: L.crates[0] - 1, near: .1, ...(geo.s * 4.1 >= 10 * Math.max(touch() ? 15.5 : 18, geo.s * .27) ? { home: { x: 2.15, y: 2.75, w: 3.7 } } : {}), html: "Last time your crate blocked your past self here. This time, come down on the left." };
   const f = derived().live.frames.at(-1), crate = L.crates[0]; if (f.crates[0] !== crate) return null;
   if (f.t >= Math.max(...L.gateT)) return { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` };
