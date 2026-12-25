@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lights Out sounds</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="../shared/cohesion.css" />
+  <script type="module" src="../shared/cohesion.js"></script>
+  <style>
+    :root { --bg:#070a10; --panel:#101722; --panel-2:#1a2433; --border:#2b3a4d; --text:#f1f6fb; --muted:#b9c8d6; --accent:#ffd27a; --accent-hi:#ffe2a8; --on-accent:#1a1406; }
+    body { margin:0; background:var(--bg); color:var(--text); font-family:var(--font-ui); }
+    main { max-width:860px; margin:0 auto; padding:32px 20px; }
+    h1 { margin:0 0 20px; } h2 { font-size:17px; margin:26px 0 10px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:10px; }
+    button { font:600 15px var(--font-ui); height:48px; border-radius:8px; border:1px solid var(--border); background:var(--panel-2); color:var(--text); cursor:pointer; }
+    button:hover { border-color:var(--accent); } button:active { transform:translateY(1px); } button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  </style>
+</head>
+<body>
+  <main><h1>Lights Out sounds</h1><div id="board"></div></main>
+  <mike-footer></mike-footer>
+  <script type="module">
+    // Every sound, played by the game's own code. You stand at the middle, facing up the page.
+    import { startAudio, play, listen, humOn } from './audio.mjs';
+    const me = kind => ({ type: 'sound', kind, x: 0, z: 0, by: null }), guard = (kind, x, z) => ({ type: 'sound', kind, x, z, by: 0 });
+    const walk = (from, to) => Array.from({ length: 8 }, (_, i) => [i * .55, guard('step', from[0] + (to[0] - from[0]) * i / 7, from[1] + (to[1] - from[1]) * i / 7)]);
+    const board = {
+      'You': { 'Sneak step': me('creep'), 'Walk step': me('step'), 'Knock': me('tap'), 'Take the case': me('case'), 'Gunshot': me('shot'), 'Empty gun': { type: 'empty' } },
+      'Guards': { 'Step, close': guard('step', 0, -1.5), 'Step, left': guard('step', -5, 0), 'Step, right': guard('step', 5, 0), 'Step, far': guard('step', 0, -8), 'Huh?': guard('huh', 0, -4), 'Shout': guard('shout', 0, -4) },
+      'Room': { 'Power cut': { type: 'lightsOut' }, 'Bullet hits wall': { ...me('impact'), z: -6 }, 'Guard falls': { ...me('thud'), z: -6 }, 'Lights humming': 'hum', 'Caught': { type: 'over', won: false }, 'Got away': { type: 'over', won: true } },
+      'In a row': { 'Guard walks past': walk([-7, -2], [7, -2]), 'Knock, then a guard comes': [[0, me('tap')], [.15, guard('huh', 0, -8)], ...walk([0, -8], [0, -1.5]).map(([t, e]) => [t * .75 + .7, e])], 'Shot and fallout': [[0, me('shot')], [.02, { ...me('thud'), z: -6 }], [.5, guard('huh', -7, -3)], [.9, guard('shout', 6, -5)]] },
+    };
+    const later = [];
+    for (const [title, sounds] of Object.entries(board)) {
+      const h = document.createElement('h2'), grid = document.createElement('div'); h.textContent = title; grid.className = 'grid';
+      for (const [name, e] of Object.entries(sounds)) {
+        const b = document.createElement('button'); b.textContent = name; grid.append(b);
+        b.onclick = async () => { await startAudio(); listen({ x: 0, y: 0, z: 0, eye: 1.6, yaw: 0 }); later.splice(0).forEach(clearTimeout); humOn(false);
+          if (e === 'hum') { humOn(true); later.push(setTimeout(() => humOn(false), 2500)); } else if (Array.isArray(e)) for (const [t, s] of e) later.push(setTimeout(play, t * 1000, s)); else play(e); };
+      }
+      document.getElementById('board').append(h, grid);
+    }
+  </script>
+</body>
+</html>

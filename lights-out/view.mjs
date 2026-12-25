@@ -36,6 +36,9 @@ const reveal = /* glsl */`
     return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark;
   }`;
 
+// Bright light keeps its color and doesn't burn out to white or mint.
+const soft = /* glsl */`{ float m = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (m > .6) outgoingLight *= (.6 + .4 * (1. - exp((.6 - m) / .9))) / m; }`;
+
 export class View {
   constructor(canvas, level) {
     this.level = level;
@@ -55,6 +58,7 @@ export class View {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + reveal).replace('#include <opaque_fragment>', `
         // Light shows color and sound shows gray. Gray only makes up what the light is short of, so light wins
         // and a dimly lit spot is never darker than a heard one.
+        ${soft}
         vec3 gray = heard(); outgoingLight += gray * clamp(1. - dot(outgoingLight, vec3(.3, .55, .15)) / max(dot(gray, vec3(.3, .55, .15)), .0001), 0., 1.);
         #include <opaque_fragment>`);
     };
@@ -67,6 +71,7 @@ export class View {
     this.dressing();
 
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+    solid.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', soft + '\n#include <opaque_fragment>'); };
     this.solid = solid; this.guards = []; this.beams = []; this.ghosts = []; this.marks = [];
     this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.scene.add(this.flash);
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ color: 0xffe2ad, transparent: true, blending: THREE.AdditiveBlending })); this.tracer.frustumCulled = false; this.tracer.visible = false; this.scene.add(this.tracer);
@@ -100,9 +105,19 @@ export class View {
   hand() {
     this.front = new THREE.Scene(); this.frontCam = new THREE.PerspectiveCamera(50, 1, .01, 5);
     this.frontLight = new THREE.HemisphereLight(0xffffff, 0x445566, 2); this.front.add(this.frontLight);
-    this.gun = new THREE.Group(); const m = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }), cut = (w, h, d, k = .8) => { const g = new THREE.CylinderGeometry(.5 * k, .5, 1, 6, 1); g.rotateX(-Math.PI / 2); return g.scale(w, h, d); };
-    for (const [g, c, x, y, z, rx] of [[cut(.05, .05, .15), 0x59657a, 0, .012, -.07, 0], [cut(.066, .075, .09, 1), 0x434e63, 0, .004, .04, 0], [cut(.044, .055, .12), 0xb5673a, 0, -.055, .1, 1.2], [new THREE.BoxGeometry(.007, .018, .012), 0xe5b04c, 0, .04, -.135, 0], [new THREE.IcosahedronGeometry(.045, 0), 0xf0b088, .004, -.06, .11, 0], [cut(.085, .085, .2), 0x4a3b6b, .02, -.1, .24, -.35]]) { const o = new THREE.Mesh(g, m(c)); o.position.set(x, y, z); o.rotation.x = rx; this.gun.add(o); }
-    this.front.add(this.gun); this.kick = 0; this.knock = 0;
+    // The right hand holds the gun: palm behind the grip, three fingers around the front, one on the trigger, thumb along the side.
+    const m = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }), STEEL = m(0x59657a), DARK = m(0x434e63), WOOD = m(0xb5673a), BRASS = m(0xe5b04c), SKIN = m(0xf0b088), COAT = m(0x4a3b6b), CUFF = m(0x6d5a99);
+    const add = (to, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); to.add(o); return o; };
+    const tube = (to, mat, r0, r1, l, x, y, z, rx, ry = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, 7).rotateX(Math.PI / 2), mat); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); to.add(o); return o; };
+    const gun = this.gun = new THREE.Group();
+    add(gun, STEEL, .034, .04, .19, 0, .012, -.075); add(gun, DARK, .04, .056, .1, 0, .006, .04); add(gun, BRASS, .007, .014, .014, 0, .037, -.158); add(gun, DARK, .022, .012, .012, 0, .038, .08); add(gun, DARK, .008, .006, .05, 0, -.052, .012); add(gun, WOOD, .036, .12, .05, 0, -.068, .078, .28);
+    add(gun, SKIN, .05, .09, .042, .006, -.062, .112, .28); for (let i = 0; i < 3; i++) { const y = -.052 - i * .026, z = .046 + i * .008; add(gun, SKIN, .062, .023, .028, .002, y, z, .2); add(gun, SKIN, .02, .023, .062, .029, y, z + .034, .2); add(gun, SKIN, .016, .021, .03, -.027, y, z + .014, .2); }
+    add(gun, SKIN, .018, .02, .07, .029, -.022, .052, .1); add(gun, SKIN, .02, .024, .07, -.028, -.018, .078, .12, .1);
+    tube(gun, SKIN, .031, .029, .06, .01, -.098, .148, .62); tube(gun, CUFF, .05, .044, .045, .014, -.122, .182, .62, -.08); tube(gun, COAT, .062, .047, .3, .026, -.215, .325, .62, -.08);
+    // The left fist comes in to rap on the barrel.
+    const fist = this.fist = new THREE.Group(); add(fist, SKIN, .07, .066, .05, 0, 0, 0); for (let i = 0; i < 4; i++) add(fist, SKIN, .034, .0155, .056, .042, .025 - i * .0168, -.002); add(fist, SKIN, .05, .02, .02, .014, .03, .034, 0, .3);
+    const arm = new THREE.Group(); fist.add(arm); arm.rotation.set(0, -2.0, .35); tube(arm, SKIN, .028, .027, .05, 0, 0, .05, 0); tube(arm, CUFF, .046, .04, .045, 0, 0, .085, 0); tube(arm, COAT, .06, .044, .34, 0, 0, .27, 0); this.front.add(fist);
+    this.front.add(this.gun); this.kick = 0; this.rap = 9;
   }
 
   // start of a try
@@ -172,7 +187,7 @@ export class View {
 
   events(g, list) {
     for (const e of list) {
-      if (e.type === 'sound') { this.addSound(e); if (e.kind === 'tap') this.knock = 1; }
+      if (e.type === 'sound') { this.addSound(e); if (e.kind === 'tap') this.rap = 0; }
       if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'huh') this.mark(e, '?', '#ffffff');
       if (e.type === 'shout') this.mark(e, '!', '#ff6a55');
@@ -193,16 +208,16 @@ export class View {
     this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = .7 * off; this.case.children[0].material.emissiveIntensity = on; }
 
     g.guards.forEach((q, i) => {
-      const m = this.guards[i]; m.pose(q, floor(q), R.stride);
+      const m = this.guards[i]; m.pose(q, floor(q), R.stride, q.light ? lampOf(g, q).room : 1);
       m.visible = on > .02 || q.light || lit(g, [{ x: q.x, y: floor(q) + 1.4, z: q.z }, { x: q.x, y: floor(q) + .5, z: q.z }]);
     });
     for (const b of this.beams) {
       const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), glow = .12 + .88 * off;
-      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 85 * off;
+      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 48 * off;
       b.near.position.set(q.x + f.x * .9, l.y + .5, q.z + f.z * .9); b.near.intensity = 1.8 * off;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, V.slots * V.rays, V.rays); this.rowsTex.needsUpdate = true;
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off;
-      b.lens.position.set(l.x + f.x * .22, l.y, l.z + f.z * .22);
+      b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar((.25 + 1.1 * facing ** 4) * glow); b.lens.material.opacity = glow;
     }
     g.figures.forEach((f, i) => { const h = this.ghost(i); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f), R.stride); const age = g.t - f.t; h.u.k.value = .3 + .7 * Math.max(0, 1 - age / V.fade) ** 1.6; h.u.fresh.value = Math.max(0, 1 - age * 2.5); h.u.seed.value = f.t * 7.3 + i; });
@@ -211,8 +226,10 @@ export class View {
 
     this.flash.intensity = g.flash ? 90 : 0; if (g.flash) this.flash.position.set(g.flash.x, g.flash.y, g.flash.z);
     if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
-    this.kick = Math.max(0, this.kick - dt * 4); this.knock = Math.max(0, this.knock - dt * 5);
-    this.gun.scale.setScalar(.85); this.gun.position.set(.23, -.19 - this.knock * .05 + Math.sin(p.walked * 3.7) * .004, -.55 + this.kick * .06); this.gun.rotation.set(this.kick * .5 - this.knock * .35, .06, 0);
+    this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt;
+    const t2 = this.rap, away = t2 < .1 ? .035 * Math.abs(Math.sin(t2 / .08 * Math.PI)) : .035 + (t2 - .1) * (t2 - .1) * 6, sway = Math.sin(p.walked / R.stride * Math.PI);
+    this.gun.position.set(.27 + sway * .003, -.2 - Math.abs(sway) * .004, -.68 + this.kick * .06); this.gun.rotation.set(this.kick * .5, .07, 0);
+    this.fist.position.set(.205 - away, -.18 - away * .5, -.74); this.fist.visible = g.dark && !g.over && away < .8;
     this.gun.visible = g.dark && !g.over; this.frontLight.intensity = .45 + 2 * on + (p.inLight ? 1.6 : 0) + (g.flash ? 3 : 0);
 
     this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0);
