@@ -116,7 +116,7 @@ export class View {
     tube(gun, SKIN, .031, .029, .06, .01, -.098, .148, .62); tube(gun, CUFF, .05, .044, .045, .014, -.122, .182, .62, -.08); tube(gun, COAT, .062, .047, .3, .026, -.215, .325, .62, -.08);
     // The left fist comes in to rap on the barrel.
     const fist = this.fist = new THREE.Group(); add(fist, SKIN, .07, .066, .05, 0, 0, 0); for (let i = 0; i < 4; i++) add(fist, SKIN, .034, .0155, .056, .042, .025 - i * .0168, -.002); add(fist, SKIN, .05, .02, .02, .014, .03, .034, 0, .3);
-    const arm = new THREE.Group(); fist.add(arm); arm.rotation.set(0, -2.0, .35); tube(arm, SKIN, .028, .027, .05, 0, 0, .05, 0); tube(arm, CUFF, .046, .04, .045, 0, 0, .085, 0); tube(arm, COAT, .06, .044, .34, 0, 0, .27, 0); this.front.add(fist);
+    const arm = new THREE.Group(); fist.add(arm); arm.rotation.set(0, -1.25, .3, 'ZYX'); tube(arm, SKIN, .028, .027, .05, 0, 0, .05, 0); tube(arm, CUFF, .046, .04, .045, 0, 0, .085, 0); tube(arm, COAT, .085, .044, 1, 0, 0, .6, 0); this.front.add(fist);
     this.front.add(this.gun); this.kick = 0; this.rap = 9;
   }
 
@@ -125,7 +125,7 @@ export class View {
     for (const o of [...this.guards, ...this.beams.flatMap(b => b.objects), ...this.ghosts.map(x => x.body), ...this.marks.map(m => m.sprite)]) this.scene.remove(o);
     this.guards = g.guards.map(() => { const m = new Guard([this.solid], true); this.scene.add(m); return m; });
     this.beams = g.guards.map((q, i) => q.light ? this.beam(i) : null).filter(Boolean); this.ghosts = []; this.marks = [];
-    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false;
+    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false; this.kick = 0; this.rap = 9;
     this.mat.needsUpdate = true;
   }
   beam(i) {
@@ -191,13 +191,18 @@ export class View {
       if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'huh') this.mark(e, '?', '#ffffff');
       if (e.type === 'shout') this.mark(e, '!', '#ff6a55');
-      if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position; const f = dirOf(g.player.yaw); p.setXYZ(0, e.x + f.x * .5 - f.z * .15, g.player.y + g.player.eye - .15, e.z + f.z * .5 + f.x * .15); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; }
+      if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; }
       if (e.type === 'over') this.powerTo = 1;
     }
   }
 
+  // everything that fades by itself
+  age(dt) {
+    this.clock += dt; this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt;
+    if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
+  }
   draw(g, dt) {
-    this.clock += dt; const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
+    this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
     // the lights stutter once on the way out
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 2.6));
     const on = this.powerTo ? this.power : this.power > .72 ? .25 : this.power > .5 ? .9 : this.power > .42 ? .1 : this.power * .5, off = 1 - on;
@@ -225,8 +230,6 @@ export class View {
     this.marks = this.marks.filter(m => { const age = t - m.t, q = g.guards[m.id]; if (age > 1.8 || g.over) { this.scene.remove(m.sprite); return false; } if (q.seen) { m.x = q.x; m.z = q.z; } /* otherwise it stays where the voice came from */ m.sprite.position.set(m.x, floor(m) + 2.3 + Math.min(age, .2), m.z); const d = Math.hypot(m.x - p.x, m.z - p.z); m.sprite.scale.setScalar(Math.max(.6, d * .07) * Math.min(1, age * 9)); m.sprite.material.opacity = Math.min(1, (1.8 - age) * 3); return true; });
 
     this.flash.intensity = g.flash ? 90 : 0; if (g.flash) this.flash.position.set(g.flash.x, g.flash.y, g.flash.z);
-    if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
-    this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt;
     const t2 = this.rap, away = t2 < .1 ? .035 * Math.abs(Math.sin(t2 / .08 * Math.PI)) : .035 + (t2 - .1) * (t2 - .1) * 6, sway = Math.sin(p.walked / R.stride * Math.PI);
     this.gun.position.set(.27 + sway * .003, -.2 - Math.abs(sway) * .004, -.68 + this.kick * .06); this.gun.rotation.set(this.kick * .5, .07, 0);
     this.fist.position.set(.205 - away, -.18 - away * .5, -.74); this.fist.visible = g.dark && !g.over && away < .8;

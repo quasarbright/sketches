@@ -84,18 +84,24 @@ function advance(dt, draw = true) {
   audio.listen(g.player); hud(dt); if (draw) view.draw(g, mode === 'pause' || freeze ? 0 : dt);
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #shot #down #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
   tap() { settle(8); put(5, 10.3, -Math.PI * .8, -.05); wait(.1); press.tap = true; wait(.8); },
   beam() { settle(.1); put(12, 8, 0, 0); g.guards[0].x = 5; wait(1.6); g.player.yaw = yawTo(g.player, g.guards[0]); g.guards[0].notice = 0; until(() => g.guards[0].notice > .5); g.player.yaw = yawTo(g.player, g.guards[0]); wait(.02); },
+  chase() { jumps.beam(); until(() => g.guards[0].mode === 'chase'); wait(.6); face(g.guards[0]); },
+  shot() { aim(); press.shoot = true; wait(.02); },
+  down() { aim(); press.shoot = true; wait(1.2); face(g.guards[0], -.3); },
+  case() { settle(.1); put(10.5, 25.2, 0, -.05); wait(.1); press.use = true; wait(1.6); face(g.guards[2]); },
   caught() { settle(.1); put(9.5, 17.5, Math.PI, 0); held.add('KeyW'); until(() => g.over); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },
 };
+const face = (q, pitch = 0) => { g.player.yaw = yawTo(g.player, q); g.player.pitch = pitch; wait(.02); };
+const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4); face(g.guards[0], -.06); };
 const put = (x, z, yaw, pitch) => { Object.assign(g.player, { x, z, yaw, pitch, y: level.floorAt(x, z) }); };
-const wait = s => { for (let t = 0; t < s; t += 1 / 60) { advance(1 / 60 + 1e-6, false); view.clock += 1 / 60; } advance(0); };
-const until = f => { for (let i = 0; i < 1800 && !f(); i++) { advance(1 / 60 + 1e-6, false); view.clock += 1 / 60; } advance(0); };
+const wait = s => { for (let t = 0; t < s; t += 1 / 60) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };
+const until = f => { for (let i = 0; i < 1800 && !f(); i++) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };
 const settle = s => { lightsOut(g); view.events(g, g.events); view.power = 0; g.events = []; wait(s); };
 function jump() {
   const name = location.hash.slice(1); if (!jumps[name]) return false;
@@ -103,4 +109,4 @@ function jump() {
 }
 addEventListener('hashchange', jump);
 begin(); show('title'); jump(); requestAnimationFrame(frame);
-window.lightsOutGame = { get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, get mode() { return mode; } };
+window.lightsOutGame = { moments: Object.keys(jumps), get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, get mode() { return mode; } };

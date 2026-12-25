@@ -52,7 +52,7 @@ test('the shot is heard by everyone and draws the whole room', () => {
   assert.ok(g.guards.every(q => q.mode === 'check')); assert.equal(g.figures.length, 2); assert.equal(g.player.bullets, 0);
 });
 test('a bullet drops the guard it hits, and a wall stops it', () => {
-  for (const [row, down] of [['S........', true], ['S...#....', false]]) { const g = room([row], [at(7.5, .5, E)]); g.player.yaw = E; g.player.pitch = 0; run(g, 1 / 60, { shoot: true }); assert.equal(g.guards[0].down, down); }
+  for (const [row, down] of [['S........', true], ['S...#....', false]]) { const g = room([row], [at(7.5, .5, E)]); g.player.yaw = E; g.player.pitch = 0; g.guards[0].notice = .5; run(g, 1 / 60, { shoot: true }); assert.equal(g.guards[0].down, down); if (down) assert.equal(g.guards[0].notice, 0); }
 });
 test('with no bullet left the gun does nothing', () => { const g = room(LONG, [at(9, .5, E)], { bullets: 0 }); g.player.yaw = E; g.player.pitch = 0; run(g, 1 / 60, { shoot: true }); assert.ok(!g.guards[0].down); });
 test('the exit only counts once you have the case', () => {

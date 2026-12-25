@@ -248,7 +248,7 @@ function shoot(g) {
   }
   const x = p.x + v.x * far, z = p.z + v.z * far;
   g.flash = { left: R.flash, x: p.x, y: from.y, z: p.z };
-  if (hit) hit.down = true;
+  if (hit) { hit.down = true; hit.notice = 0; }
   g.events.push({ type: 'shot', x: p.x, z: p.z, tx: x, ty: from.y + v.y * far, tz: z, hit: hit?.id ?? null });
   // whoever has a clear look at the flash knows it was you, and shouts
   if (!behindGlass(g)) for (const q of g.guards) if (!q.down && sees(g, q)) q.notice = Math.max(q.notice, .7);

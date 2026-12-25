@@ -1,0 +1,24 @@
+// Opens every jump link in the real game and checks it lands in the state it's named for.
+// Serve the sketches folder first: node tools/check-moments.cjs [http://localhost:8943/lights-out/] [folder for pictures]
+const { chromium } = require('playwright');
+const url = process.argv[2] || 'http://localhost:8943/lights-out/', out = process.argv[3];
+const want = {
+  lights: g => !g.dark, dark: g => g.dark && !g.over, steps: g => g.dark && g.figures.length > 0, tap: g => g.taps === 1,
+  beam: g => g.player.inLight && g.guards[0].notice > .5, chase: g => !g.over && g.guards[0].mode === 'chase',
+  shot: g => !g.player.bullets && !!g.flash, down: g => g.guards[0].down && !g.flash && !g.over, case: g => g.hasCase && !g.over,
+  caught: g => g.over && !g.over.won, won: g => g.over && g.over.won,
+};
+(async () => {
+  const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] }), p = await b.newPage({ viewport: { width: 1200, height: 700 } });
+  let bad = 0; const fail = m => { bad++; console.log('FAIL', m); };
+  p.on('pageerror', e => fail(e.message));
+  await p.addInitScript(() => { window.manual = true; }); await p.goto(url); await p.waitForFunction(() => window.lightsOutGame);
+  const names = await p.evaluate(() => lightsOutGame.moments);
+  for (const n of new Set([...names, ...Object.keys(want)])) {
+    if (!want[n] || !names.includes(n)) { fail(`${n}: ${want[n] ? 'the game has no such link' : 'this check says nothing about it'}`); continue; }
+    const ok = await p.evaluate(([n, f]) => new Promise(r => { addEventListener('hashchange', () => { lightsOutGame.advance(0); r(!!(0, eval)(f)(lightsOutGame.g)); }, { once: true }); location.hash = n; }), [n, want[n].toString()]);
+    ok ? console.log('ok', n) : fail(`${n}: wrong state`);
+    if (out) await p.screenshot({ path: `${out}/${n}.png`, timeout: 120000 });
+  }
+  await b.close(); process.exit(bad ? 1 : 0);
+})();

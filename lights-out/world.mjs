@@ -86,8 +86,8 @@ const part = (geo, hex, x = 0, y = 0, z = 0) => shade(geo.translate(x, y, z), he
 const cyl = (r0, r1, h, n = 6, squash = 1) => new THREE.CylinderGeometry(r0, r1, h, n, 1).rotateY(Math.PI / n).scale(1, 1, squash);
 const COAT = 0x34549c, DARK = 0x1b2440, SKIN = 0xf0b088, RED = 0xd9483b, GOLD = 0xf2c14e;
 // Limbs hang from the joint at 0. Knees bend back and elbows bend forward, never the other way.
-const HIP = .69, THIGH = .3, UPPER = .27;
-const thigh = [part(cyl(.13, .11, .34, 5), DARK, 0, -.15)], shin = [part(cyl(.115, .1, .28, 5), DARK, 0, -.13), part(new THREE.BoxGeometry(.21, .18, .36), 0x3a2a26, 0, -.3, -.05)];
+const HIP = .69, THIGH = .3, SHIN = .23, UPPER = .27;
+const thigh = [part(cyl(.13, .11, .34, 5), DARK, 0, -.15)], shin = [part(cyl(.115, .1, .28, 5), DARK, 0, -.13)], boot = [part(new THREE.BoxGeometry(.21, .18, .36), 0x3a2a26, 0, -.07, -.05)];
 const upperArm = [part(cyl(.13, .11, .3, 5), COAT, 0, -.13)];
 const foreArm = [part(cyl(.11, .1, .22, 5), COAT, 0, -.09), part(cyl(.115, .115, .07, 5), GOLD, 0, -.2), part(new THREE.BoxGeometry(.13, .14, .15), SKIN, 0, -.29), part(new THREE.BoxGeometry(.05, .08, .06), SKIN, -.07, -.27, -.05)];
 const trunk = [
@@ -104,7 +104,7 @@ export class Guard extends THREE.Group {
     const add = (geos, to) => { const h = new THREE.Group(); for (const g of geos) for (const mat of mats) { const m = new THREE.Mesh(g, mat); m.castShadow = shadow; h.add(m); } to.add(h); return h; };
     this.all = new THREE.Group(); this.add(this.all); add(trunk, this.all);
     const limb = (top, end, x, y, at) => { const a = add(top, this.all), b = add(end, a); a.position.set(x, y, 0); b.position.y = -at; return [a, b]; };
-    this.legs = [-.14, .14].map(x => limb(thigh, shin, x, HIP, THIGH)); this.arms = [-.4, .4].map(x => limb(upperArm, foreArm, x, 1.36, UPPER));
+    this.legs = [-.14, .14].map(x => limb(thigh, shin, x, HIP, THIGH)); this.boots = this.legs.map(([, knee]) => { const b = add(boot, knee); b.position.y = -SHIN; return b; }); this.arms = [-.4, .4].map(x => limb(upperArm, foreArm, x, 1.36, UPPER));
     this.torch = add(torch, this.arms[1][1]);
   }
   // A step lands each time walked passes a whole stride, which is when the legs are furthest apart.
@@ -113,8 +113,10 @@ export class Guard extends THREE.Group {
     const turn = q.walked / stride * Math.PI, gait = q.down ? 0 : q.gait ?? 0, s = Math.cos(turn) * gait, lift = Math.sin(turn) * gait, holds = q.light && !q.down; let low = 0;
     this.legs.forEach(([hip, knee], i) => {
       const side = i ? -1 : 1, h = side * s * .52 + Math.max(0, -side * lift) * .3, k = -.06 - Math.max(0, -side * lift) * .95; hip.rotation.x = h; knee.rotation.x = k;
+      // The boot stays flat, but for a toe that tips up as it lands and a heel that lifts as it leaves.
+      const tip = .25 * Math.max(0, side * s) ** 3 - .35 * Math.max(0, -side * s) ** 3; this.boots[i].rotation.x = tip - h - k;
       // the lowest corner of the boot
-      for (const z of [-.23, .13]) low = Math.min(low, -THIGH * Math.cos(h) - .39 * Math.cos(h + k) - z * Math.sin(h + k));
+      for (const z of [-.23, .13]) low = Math.min(low, -THIGH * Math.cos(h) - SHIN * Math.cos(h + k) - .16 * Math.cos(tip) - z * Math.sin(tip));
     });
     this.arms.forEach(([shoulder, elbow], i) => {
       const side = i ? 1 : -1, grip = holds && i, reach = grip ? HELD * room - .5 * (1 - room) : side * s * .5;
