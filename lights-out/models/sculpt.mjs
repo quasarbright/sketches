@@ -40,7 +40,7 @@ export class Sculpt {
   // a wedge-cut box: half sizes at the front (-z) and at the back
   slab([x, y, z], [w0, h0], [w1, h1], long, hex, on, turn) {
     const pts = []; for (const [w, h, e] of [[w0, h0, -1], [w1, h1, 1]]) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pts.push(new THREE.Vector3(a * w, b * h, e * long));
-    if (turn) pts.forEach(p => p.applyEuler(new THREE.Euler(...turn))); this.chunk(pts.map(p => [p.x + x, p.y + y, p.z + z]), [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], hex, on);
+    if (turn) pts.forEach(p => p.applyEuler(new THREE.Euler(...turn))); this.chunk(pts.map(p => [p.x + x, p.y + y, p.z + z]), [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], hex, on);
   }
 }
 // Half an outline from the front middle, around the right side, to the back middle, mirrored into a whole ring. A third number moves a point up.
