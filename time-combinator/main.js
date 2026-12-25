@@ -739,6 +739,9 @@ function hear(before, after, end, start, landed) {
 // it's all one life: earlier stretches of it are "your younger self", numbered only when there are several
 const pastCount = () => Math.max(S.game.live, S.settle?.sim?.copies?.length ? S.settle.sim.copies.length / sides() - 1 : 0);
 const lifeName = (k) => (life(k) >= S.game.live && S.mode !== "solved" ? "you" : pastCount() <= 1 ? "your younger self" : `your younger self #${life(k) + 1}`);
+// two younger selves in one sentence: the second is just "#2" (Pam)
+const numbered = (k) => lifeName(k).includes("#"), shortName = (k) => (numbered(k) ? `#${life(k) + 1}` : lifeName(k));
+const usedPortal = (by, of) => (numbered(of) ? `${numbered(by) ? shortName(by) : lifeName(by)} already used the portal ${lifeName(of)} needed` : `${lifeName(by)} already used ${lifeName(of) === "you" ? "your" : lifeName(of) + "'s"} portal`);
 // You finished (or went into a portal) in a timeline that can't hold. Nothing interrupts you before that (Mike).
 // Then ONE timeline plays in red, the same one every lap (Mike: two in a row was confusing): the one where you
 // came back. At `turn` your younger self (`copy`) goes the wrong way, with a faint ghost of where it had to go
@@ -776,10 +779,10 @@ function showFailure(s, attempted, before) {
     : me?.fell ? does("falls", "fall")
     : me?.boom ? does("explodes", "explode")
     : me?.dead ? `${does("gets", "get")} crushed by a ${L.tiles[me.pos] === "portal" ? "portal" : "door"}`
-    : blocker >= 0 ? `${lifeName(blocker)} already used ${own(k)} portal`
-    : inway?.pushed ? `${lifeName(inway.who)} pushed ${lifeName(k)} off course`
-    : inway?.who != null ? `${lifeName(inway.who)} got in ${life(inway.who) === life(k) ? "your own" : own(k)} way`
-    : pusher >= 0 && life(pusher) > life(k) ? `${own(pusher)} crate blocked ${who}`
+    : blocker >= 0 ? usedPortal(blocker, k)
+    : inway?.pushed ? `${lifeName(inway.who)} pushed ${numbered(inway.who) ? shortName(k) : lifeName(k)} off course`
+    : inway?.who != null ? `${lifeName(inway.who)} got in ${life(inway.who) === life(k) ? "your own" : numbered(inway.who) && numbered(k) ? shortName(k) + "'s" : own(k)} way`
+    : pusher >= 0 && life(pusher) > life(k) ? numbered(pusher) ? `${who} ${many ? "were" : "was"} blocked by a crate that ${numbered(k) ? shortName(pusher) : lifeName(pusher)} pushed` : `${own(pusher)} crate blocked ${who}`
     : inway?.crate ? `there's a crate in ${own(k)} way`
     : inway?.door ? `the door is closed when ${does("gets", "get")} there`
     : offThen ? `the portal is off when ${does("gets", "get")} there`
@@ -897,7 +900,7 @@ function stolenPortal() {
   const d = derived(), f = d.live.frames.at(-1); if (!d.expected) return null;
   for (const c of f.copies) if (c.gone && !isYou(c.k)) {
     const of = d.expected.copies.findIndex((e) => e.gone >= 0 && e.via === c.via);
-    if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return { why: `${lifeName(c.k)} already used ${lifeName(of)}'s portal`, pos: c.pos };
+    if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return { why: usedPortal(c.k, of), pos: c.pos };
   }
   return null;
 }
@@ -1056,7 +1059,7 @@ function onePlate(checking) {
   }
   const past = held(d.forecast.frames, 0), inTime = past.some((t) => t >= now + steps(me));
   if (Math.floor(me / L.w) > Math.floor(door / L.w)) return null;
-  if (inTime) return { key: "go", pos: door, html: "Your younger self is going to hold the door open.<p>Go through while it's open.</p>" };
+  if (inTime) return { key: "go", pos: door, html: "Your younger self is going to hold the door open.<p>Go through while they're on the plate.</p>" };
   if (!past.length) return { key: "never", pos: plate, html: `Your younger self never stood on the plate.<p>${undo} and stand on it first.</p>` };
   return { key: "late", pos: door, html: `Too late! The door will close before you get there.<p>${undo} and get there faster.</p>` };
 }
@@ -1819,6 +1822,7 @@ function drawTimeline(sim, turn, nowT) {
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const age = here?.here && poses.get(c.k)?.L === S.L ? poses.get(c.k).age : lifeOffset(c.k) + (here?.local ?? 0);
     robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), age, face: "down", live: isLive && S.mode !== "solved", small: true });
+    if (numbered(c.k)) { ctx.save(); ctx.fillStyle = C.text; ctx.font = `700 ${tight ? 8 : 10}px Figtree, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(life(c.k) + 1, tight ? 20 : 26.5, mid + (tight ? 3 : 5)); ctx.restore(); } // which one is #2 (Pam); it fits between the head and the bar, so nothing moves
     const mine = isLive && nowT != null; // your own row: the turns ahead aren't played yet
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = mine ? nowT : stop >= 0 ? Math.min(stop, end) : end;
