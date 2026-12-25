@@ -1,0 +1,94 @@
+/* the mock's switch, not part of the game */
+.top-pick { position: fixed; left: 8px; bottom: 5px; z-index: 40; display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: #000a; }
+.top-pick button { border: 0; border-radius: 5px; padding: 3px 9px; background: none; color: #fff; font: 700 13px system-ui; cursor: pointer; }
+.top-pick button.is-on { background: #fff; color: #000; }
+
+/* ---------- shared by A, B and C ---------- */
+:root:not([data-top="now"]) {
+  .top-ico { width: 21px; height: 21px; display: block; flex: none; }
+  .top-tools { display: flex; gap: 6px; flex: none; }
+  .tc-title { min-height: 40px; align-items: center; }
+  .btn.tc-menu { width: 44px; height: 40px; }
+  #l-back { height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 7px; font-size: 1rem; }
+  #l-back .top-ico { width: 18px; height: 18px; }
+  .btn kbd { margin: 0 0 0 2px; }
+  .glass { --lit: #8df3ff; --unlit: #1b2f44; display: grid; place-items: center; background: #0e1624; color: var(--lit); border-radius: 5px; }
+  body.on-title .top-tools { visibility: visible; position: fixed; top: 12px; right: 12px; z-index: 25; }
+  body.on-title .top-tools :is(#edit-level, #copy-moves) { display: none; }
+  body.on-title :is(#look, #mute) { position: static; }
+  body.touch :is(#to-levels, #l-back) kbd { display: none; }
+  #copy-moves > span:last-child:empty { display: none; }
+}
+/* the name sits level with the buttons, and the note goes beside it instead of under */
+@media (min-width: 641px) {
+  :root:not([data-top="now"]) {
+    body:not(.editing) .tc-head-text { display: flex; align-items: center; gap: 16px; min-height: 40px; }
+    .tc-title { flex: none; white-space: nowrap; max-width: 100%; }
+    body:not(.editing) .tc-hint { margin: 0; flex: 1; min-width: 0; align-content: center; }
+  }
+}
+@media (max-width: 560px) {
+  :root:not([data-top="now"]) {
+    .tc-title { align-items: flex-start; }
+    .btn.tc-menu { height: 44px; width: 42px; }
+    .tc-title { height: 44px; }
+    .top-tools { gap: 5px; }
+  }
+}
+
+/* in the editor its panel is on the right, so the buttons stop short of it, as the board does */
+@media (min-width: 1001px) { :root:not([data-top="now"]) body.editing .tc-head { width: auto; max-width: none; margin: 0 280px 0 0; } }
+
+/* ---------- A: labeled keys, like undo, redo and restart ---------- */
+:root[data-top="a"] {
+  .btn.tc-menu#to-levels { width: auto; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; }
+  .tc-head { column-gap: 16px; }
+  /* the tools are one bar of keys */
+  .top-tools { gap: 0; }
+  .top-tools .btn { border-radius: 0; margin-left: -1px; }
+  .top-tools .btn:nth-child(1 of :not([hidden])) { border-radius: 8px 0 0 8px; margin-left: 0; }
+  body.on-title #look { border-radius: 8px 0 0 8px; margin-left: 0; }
+  .top-tools .btn:last-child { border-radius: 0 8px 8px 0; }
+}
+@media (max-width: 560px) {
+  :root[data-top="a"] {
+    .tc-head { column-gap: 10px; }
+    /* the word goes under the icon, as on the buttons at the bottom */
+    .btn.tc-menu#to-levels { flex-direction: column; justify-content: center; gap: 1px; padding: 0 8px; font-size: .8rem; line-height: 1.1; }
+    #to-levels .top-ico { width: 18px; height: 18px; }
+    .top-tools .btn.tc-menu { width: 40px; }
+  }
+}
+
+/* ---------- B: a small lit screen in each button, like the clock on the wall ---------- */
+:root[data-top="b"] {
+  .btn.tc-menu { padding: 4px; display: grid; place-items: stretch; }
+  .btn .glass { width: 100%; height: 100%; }
+  .btn .glass .top-ico { width: 20px; height: 20px; }
+  .btn:hover .glass { color: #d3fbff; }
+  .btn.is-off .glass { color: #6f8fae; }
+  #l-back { padding: 0 12px 0 4px; }
+  #l-back .glass { width: 32px; height: 30px; }
+}
+
+/* ---------- C: the level's sign is the way to the levels ---------- */
+:root[data-top="c"] {
+  .tc-title { overflow: visible; }
+  .btn.tc-menu#to-levels { width: auto; max-width: 100%; min-width: 0; padding: 0 14px 0 10px; display: inline-flex; align-items: center; gap: 10px; font: 700 1.2rem var(--font-display); letter-spacing: -.01em; }
+  #to-levels #level-num { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #to-levels #level-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; line-height: 1.3; }
+  #top-digits { display: flex; align-items: center; gap: 4px; height: 28px; padding: 0 8px; flex: none; }
+  #top-digits svg { height: 16px; width: auto; display: block; }
+  #top-digits path { stroke: var(--unlit); stroke-width: 2.6; stroke-linecap: round; fill: none; }
+  #top-digits path.lit { stroke: var(--lit); }
+  .top-tools .btn { width: 40px; border-radius: 50%; }
+}
+@media (max-width: 560px) {
+  :root[data-top="c"] {
+    .tc-title { flex-direction: row; align-items: center; justify-content: flex-start; }
+    .btn.tc-menu#to-levels { gap: 7px; padding: 0 10px 0 7px; font-size: .95rem; }
+    #to-levels .top-ico { width: 18px; height: 18px; }
+    #top-digits { padding: 0 6px; height: 26px; gap: 3px; } #top-digits svg { height: 14px; }
+    .top-tools .btn.tc-menu { width: 40px; height: 40px; align-self: center; }
+  }
+}
