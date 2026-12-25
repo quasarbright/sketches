@@ -258,7 +258,8 @@ export function hidingPlaces(level, from) {
 const touching = (g, q, r) => { const p = g.player; return dist(q, p) < r && Math.abs(g.level.floorAt(q.x, q.z) - p.y) < 1 && clear(g.level, up(g.level, q, 1.4), { x: p.x, y: p.y + p.eye * .8, z: p.z }); };
 export function sees(g, q) {
   const p = g.player, d = dist(q, p);
-  if (!g.dark || behindGlass(g)) return false;
+  // the glass hides you from the floor below, not from a guard who came up the stairs
+  if (!g.dark || behindGlass(g) && g.level.floorAt(q.x, q.z) < UP - 1) return false;
   if (touching(g, q, R.feel) && (q.mode === 'chase' || Math.abs(turnTo(q.yaw, yawTo(q, p))) < R.sightHalf)) return true;
   if (d > R.sight || Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.sightHalf) return false;
   const eye = up(g.level, q, 1.6), pts = body(p).filter(b => clear(g.level, eye, b));
