@@ -83,10 +83,12 @@ export function gate(S, wide = 3.3, h = 3.2) {
   bar(S, 0, 0, -wide / 2, .13, .12, wide / 2, 0x2a3642, .02); bar(S, .1, .42, -.3, .16, .5, .3, 0xe0ab45, .015);
   S.tag = ''; for (const s of [-1, 1]) bar(S, 0, 0, s * (wide / 2 + .09) - .1, .18, h + .02, s * (wide / 2 + .09) + .1, 0x24565f, .025); bar(S, 0, h, -wide / 2 - .22, .34, h + .42, wide / 2 + .22, 0x24565f, .06);
 }
-const tube = (S, a, b, r, hex) => { const up = Math.abs(b[1] - a[1]) > Math.abs(b[2] - a[2]), ring = p => ({ on, pts: Array.from({ length: 7 }, (_, i) => { const t = i / 7 * Math.PI * 2, u = Math.cos(t) * r, v = Math.sin(t) * r; return up ? [p[0] + u, p[1], p[2] + v] : [p[0] + u, p[1] + v, p[2]]; }) }); S.loft([ring(a), ring(b)], hex); };
+const tube = (S, a, b, r, hex) => { const up = Math.abs(b[1] - a[1]) > Math.abs(b[2] - a[2]), side = a[0] !== b[0], ring = p => ({ on, pts: Array.from({ length: 7 }, (_, i) => { const t = i / 7 * Math.PI * 2, u = Math.cos(t) * r, v = Math.sin(t) * r; return side ? [p[0], p[1] + v, p[2] + u] : up ? [p[0] + u, p[1], p[2] + v] : [p[0] + u, p[1] + v, p[2]]; }) }); S.loft([ring(a), ring(b)], hex); };
 // two pipes along a wall from z = a to z = b, one of them coming down with a red valve on it
 export function pipes(S, a, b, y, drop) {
   S.paint = .3; const hex = 0xc98f55, x = .33; tube(S, [x, y, a], [x, y, b], .085, hex); S.tag = 'quiet'; tube(S, [x, y + .24, a], [x, y + .24, b], .055, 0x7f93a8);
+  // the near end turns into the wall
+  for (const [h, r, c] of [[y, .085, hex], [y + .24, .055, 0x7f93a8]]) { tube(S, [0, h, a], [x, h, a], r, c); tube(S, [0, h, a], [.04, h, a], r * 1.6, tone(c, .8)); bar(S, x - r * 1.15, h - r * 1.15, a - r * 1.15, x + r * 1.15, h + r * 1.15, a + r * 1.3, tone(c, .9), r * .45); }
   for (let z = a + .8; z < b; z += 4.5) { tube(S, [x, y, z - .07], [x, y, z + .07], .115, tone(hex, .8)); bar(S, 0, y - .16, z + .3, x + .03, y - .1, z + .36, 0x3a4d5c, .01); }
   S.tag = ''; tube(S, [x, 2.1, drop], [x, y, drop], .075, hex); S.tag = 'quiet'; for (const h of [2.1, y - .1]) tube(S, [x, h - .06, drop], [x, h + .06, drop], .11, tone(hex, .8)); bar(S, 0, 2.04, drop - .09, x + .09, 2.12, drop + .09, tone(hex, .8), .01);
   const wheel = (cx, r) => ({ on, pts: Array.from({ length: 8 }, (_, i) => { const t = (i + .5) / 8 * Math.PI * 2; return [cx, 2.5 + Math.sin(t) * r, drop + Math.cos(t) * r]; }) }); S.loft([wheel(x + .1, .03), wheel(x + .17, .03)], 0x3a4d5c); S.loft([wheel(x + .16, .13), wheel(x + .18, .16), wheel(x + .21, .16), wheel(x + .23, .12)], 0xe4483a);
