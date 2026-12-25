@@ -13,13 +13,15 @@
 //   next   for something that isn't in the live game yet: the folder in next/ with that version of it (snapshot.sh makes it).
 //          Once it's live, take `next` off, and the folder away with its last scene
 // Then run  node time-combinator/gym.check.cjs <url> --write  which plays them all and lists their sounds in sounds.js. It fails when a device, a sound or something that can happen to a
-// robot has no scene.
+// person has no scene.
 export const GROUPS = [
-  { name: "Robot", scenes: [
-    { id: "walk", name: "Walking", note: "The wheel, the face turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
-    { id: "rainbow", name: "Ninety-nine turns", note: "The color goes almost once round the rainbow. One more turn and you explode", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17).slice(0, 99), every: 110 },
-    { id: "explode", name: "Turning 100", note: "You blow up on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", skip: 90, ends: "Exploded: you turned 100", hold: 2600 },
-    { id: "wait", name: "Waiting", note: "The eyes turn into Zs, and so do its turns on the timeline", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
+  { name: "Astronaut", scenes: [
+    { id: "walk", name: "Walking", note: "His feet, his head turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
+    { id: "rainbow", name: "Growing old", note: "Ninety-nine turns, from a baby to an old man. The color goes almost once round the rainbow", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17).slice(0, 99), every: 110 },
+    { id: "explode", name: "Turning 100", note: "You blow up and leave your skeleton on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", skip: 90, ends: "Exploded: you turned 100", hold: 2600 },
+    { id: "wait", name: "Waiting", note: "His eyes shut and two Zs come up over his helmet. On the timeline each turn he waits is a Z", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
+    { id: "wait-old", name: "Waiting as an old man", map: "#####\n#S..#\n#####", moves: "W".repeat(80) + "RWWWWR", skip: 80 },
+    { id: "crushed-old", name: "Crushed as an old man", note: "Flat, with his beard and a cracked helmet", map: "########\n#S.pT..#\n########", moves: "W".repeat(80) + "RRWR", skip: 80, ends: "Crushed: the portal closed on you", hold: 2400 },
     { id: "bump", name: "Bumping into a wall", map: "#####\n#S..#\n#####", moves: "LLWU" },
     { id: "clash", name: "Two going for the same square", note: "They meet in the middle and both bounce back", map: "########\n#.P.S..#\n########", moves: "LL-RWW" },
     { id: "shove", name: "Pushing your past self", note: "Its trail turns red from where you knock it off course", map: "########\n#P.S...#\n########", moves: "WWWWLL-RRWWW" },

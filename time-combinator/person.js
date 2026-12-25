@@ -2,8 +2,8 @@
 // he has lived, and he's a little older every turn: every whole age has to hold up as a drawing of its own, so hair, beard, brows and
 // wrinkles are always full size and come in by growing or by color, never see-through. Only his suit takes the color of the moment.
 // The border of the clock on his chest is lit on the one you're moving, and only there (Mike)
-import { K } from "tc/look.js";
-import { digitsOf } from "tc/turns.js";
+import { K } from "./look.js?v=1798181408";
+import { digitsOf } from "./turns.js?v=1798181408";
 
 const TAU = Math.PI * 2, SKIN = "#f3c19a", SHADE = "#d99a70", BLUSH = "#ef8f7e", FOLD = "#b87850", INK = "#2a1a16", BROWN = "#8a4b22", WHITE = "#f1f5fb", DARK = "#0e1624";
 const R = (c, x, y, w, h, r, f) => { if (w <= 0 || h <= 0) return; c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); c.fill(); };
@@ -76,13 +76,13 @@ function head(c, P, o, ex, ey, col) {
   }
   // a baby's one hair
   if (P.curl > 0) { const k = P.curl, y = up + .05; c.strokeStyle = hair; c.lineWidth = .026; c.lineCap = "round"; c.beginPath(); c.moveTo(-.01, y); c.bezierCurveTo(-.02 * k, y - .1 * k, .1 * k, y - .07 * k, .075 * k, y + .015 * k); c.bezierCurveTo(.06 * k, y + .065 * k, .015 * k, y + .05 * k, .03 * k, y + .012 * k); c.stroke(); }
-  // his eyes shut and turn into Zs when he waits, which nod once for every turn waited, and are crosses when he's hurt
-  const z = o.doze ?? 0, nod = o.nod ?? 0, gap = .088;
+  // his eyes shut when he waits, and are crosses when he's hurt
+  const z = o.doze ?? 0, gap = .088;
   for (const s of [-1, 1]) {
     const x = s * gap + sx, r = .031 * P.eye;
     if (hurt) { for (const q of [-1, 1]) line(c, [[x - .032, eyeY - .032 * q], [x + .032, eyeY + .032 * q]], .024, INK); continue; }
     const open = Math.max(0, 1 - z * 2); if (open > .05) { O(c, x, eyeY, r, r * 1.35 * open, INK); O(c, x + r * .3, eyeY - r * .55 * open, r * .34, r * .34 * open, "#fff"); }
-    if (z > .5) { const w = .1, h = .092 * (z * 2 - 1) * (1 + .15 * nod), y = eyeY - .015 * nod, zed = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x - w / 2, y + h / 2], [x + w / 2, y + h / 2]]; line(c, zed, .056, INK); line(c, zed, .03, "#fff"); }
+    else { c.strokeStyle = INK; c.lineWidth = .02; c.lineCap = "round"; c.beginPath(); c.moveTo(x - .036, eyeY); c.quadraticCurveTo(x, eyeY + .034, x + .036, eyeY); c.stroke(); }
   }
   // his eyelids get heavy
   if (P.wrinkle > .4 && !hurt && z < .5) for (const s of [-1, 1]) { const k = (P.wrinkle - .4) / .6, x = s * gap + sx; blob(c, SHADE, (c) => { c.moveTo(x - .036, eyeY - .02); c.quadraticCurveTo(x, eyeY - .036 - .044 * k, x + .036, eyeY - .02); c.quadraticCurveTo(x, eyeY - .036 + .012 * k, x - .036, eyeY - .02); }); }
@@ -111,8 +111,8 @@ function digits(c, str, x, y, h, on, off) {
 // The clock: always his age. Its border is lit on the one you're moving and dull on everyone else, and nothing else about it differs. The dark
 // line round it keeps the light off his suit, which goes through every color
 export const LIT = { on: "#fff6d6", off: "#5f6c83" };
-// its light, which goes under his head so it doesn't wash out his beard
-function glow(c, x, y, z) { const B = K.robot, m = c.getTransform(); c.save(); c.translate(x, y); c.scale(z, z); c.shadowColor = B.lamp; c.shadowBlur = Math.hypot(m.a, m.b) * .1; for (let i = 0; i < 2; i++) R(c, -.172, -.106, .344, .212, .055, B.lamp); c.restore(); }
+// its light: only a hair's width of it shows, as more was too much (Mike), and it goes under his head
+function glow(c, x, y, z) { const B = K.robot, m = c.getTransform(); c.save(); c.translate(x, y); c.scale(z, z); c.shadowColor = B.lamp; c.shadowBlur = Math.hypot(m.a, m.b) * .03; R(c, -.172, -.106, .344, .212, .055, B.lamp); c.restore(); }
 export function chestClock(c, x, y, show, live, z = 1) {
   const S = K.screen, str = show == null ? null : digitsOf(show);
   c.save(); c.translate(x, y); c.scale(z, z);
@@ -121,15 +121,21 @@ export function chestClock(c, x, y, show, live, z = 1) {
   c.restore();
 }
 
+// two Zs over his helmet while he waits, which come up as his eyes shut and nod once for every turn waited. Always white (Mike)
+function zeds(c, x, y, o) {
+  const k = clamp((o.doze ?? 0) * 2 - 1), nod = o.nod ?? 0; if (k <= 0) return;
+  for (const [X, Y, h] of [[0, 0, .1], [.105, -.1, .135]]) { const H = h * k * (1 + .15 * nod), w = H * .95, a = x + X - w / 2, b = a + w, t = y + Y - H / 2 - .02 * nod, pts = [[a, t], [b, t], [a, t + H], [b, t + H]]; line(c, pts, H * .56, INK); line(c, pts, H * .28, "#fff"); }
+}
+
 const FOOT = .875;
 const bodyOf = (P) => { const hip = FOOT - .035 - P.leg, top = hip - P.torso + .02; return { hip, top }; };
 // o: hue, live, show (the number on his chest), batts, max, tuck, doze, nod, alpha, crushed, out (his eyes are crosses), stride (how far through a
-// step he is), small (only his head, for the timeline and level cards); battery: how to draw what he carries
-export function person(c, o, age, [ex, ey], battery) {
+// step he is), small (only his head, for the timeline and level cards); holding: { batts, keys }, how to draw what he carries
+export function person(c, o, age, [ex, ey], holding) {
   const B = K.robot, P = lookAt(age), col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, glove = bright() ? "#a3b1c6" : WHITE;
   if (o.small) {
     c.save(); c.translate(.5, .8);
-    if (o.live) { O(c, 0, -.348, .485, .47, B.lamp); O(c, 0, -.348, .43, .415, DARK); } // his helmet has a lit ring round it there, as the clock isn't in the picture
+    if (o.live) { O(c, 0, -.348, .475, .46, LIT.on); O(c, 0, -.348, .43, .415, DARK); } // his helmet has a lit ring round it there, as the clock isn't in the picture
     R(c, -.3, -.12, .6, .24, .12, col(-16)); R(c, -.3, -.12, .6, .2, .12, col(2)); c.scale(1.42, 1.42); c.translate(0, -.045); head(c, P, o, ex, ey, col); c.restore(); return;
   }
   if (o.crushed) return flat(c, o, P, col, glove);
@@ -143,8 +149,14 @@ export function person(c, o, age, [ex, ey], battery) {
   const clockY = top + (P.torso - .03) * .56 + .018; if (o.live) glow(c, .5, clockY, P.clock);
   c.save(); c.translate(.5, top + .03); c.scale(P.head, P.head); head(c, P, o, ex, ey, col); c.restore();
   chestClock(c, .5, clockY, o.show, o.live, P.clock);
-  // what he carries is always in the same hand, on top of everything. Near a portal he holds it in front of himself (`tuck`, 0 to 1)
-  if (o.batts > 0) { const t = o.tuck ?? 0, x = .92, y = Math.max(.66, handY), X = .5 + hx + .05 - .09 * t; c.save(); c.translate(x + (.57 - x) * t, y + (.83 - y) * t); c.scale(1 - .2 * t, 1 - .2 * t); battery(c); c.restore(); O(c, X, y + .01 + .1 * t, .042, .046, bright() ? "#7f8da3" : "#b9c5d6"); O(c, X, y + .1 * t, .042, .046, glove); }
+  zeds(c, .5 + .3 * P.head + .03, Math.max(.2, top + .03 - .4 * P.head), o);
+  // a battery is always in the one hand and a key in the other, whichever way he's going, and on top of everything (Mike). Near a portal he
+  // holds them in front of himself (`tuck`, 0 to 1)
+  const t = o.tuck ?? 0, y = Math.max(.66, handY), held = (n, side, x, draw) => {
+    if (!(n > 0)) return; const X = .5 + side * (hx + .05 - .09 * t); c.save(); c.translate(x + (.5 + side * .07 - x) * t, y + (.83 - y) * t); c.scale(1 - .2 * t, 1 - .2 * t); if (side < 0) c.rotate(-1.4 * t); draw(c); c.restore();
+    O(c, X, y + .01 + .1 * t, .042, .046, bright() ? "#7f8da3" : "#b9c5d6"); O(c, X, y + .1 * t, .042, .046, glove);
+  };
+  held(o.batts, 1, .92, holding?.batts); held(o.keys, -1, .11, holding?.keys);
 }
 const shoe = (c, x, y) => { R(c, x - .062, y - .055, .124, .06, .03, "#12192a"); R(c, x - .062, y - .055, .124, .035, .02, "#f1f4f9"); };
 // crushed by a door or a portal: pressed flat as a pancake, arms and shoes sticking out from under him, his helmet cracked
