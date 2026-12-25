@@ -91,3 +91,19 @@ export class Body extends THREE.Group {
   }
   dispose() { this.geo.dispose(); }
 }
+// A sculpt that never moves, as plain arrays for one mesh. edge holds how far each corner is from the outlined sides of
+// its face: real corners of the shape get an outline, soft folds and anything tagged 'quiet' don't. A sculpt with a box
+// is outlined along that box only, so a crate made of thirty boards still reads as one crate.
+export function facets(S, { box = S.box, bend = .8, tint = .08 } = {}) {
+  const key = (a, b) => a < b ? a + '_' + b : b + '_' + a, sides = new Map(), c = new THREE.Color(), out = { pos: [], nor: [], col: [], edge: [] };
+  const N = S.tris.map(({ t }) => { const [a, b, c] = t.map(i => S.at[i]), n = cross(sub(b, a), sub(c, a)), l = Math.hypot(...n); return n.map(v => v / l); });
+  S.tris.forEach(({ t }, f) => t.forEach((a, i) => { const k = key(a, t[(i + 1) % 3]); sides.has(k) ? sides.get(k).push(f) : sides.set(k, [f]); }));
+  S.tris.forEach(({ t, hex, tag }, f) => {
+    const p = t.map(i => S.at[i]), n = N[f], away = p.map(() => [50, 50, 50, 50]);
+    if (box) { const size = n.map(Math.abs), flat = size.indexOf(Math.max(...size)), [i, j] = [0, 1, 2].filter(a => a !== flat); p.forEach((q, k) => { away[k] = [q[i] - box[i], box[i + 3] - q[i], q[j] - box[j], box[j + 3] - q[j]].map(v => Math.max(0, v)); }); }
+    else if (tag !== 'quiet') t.forEach((a, i) => { const j = (i + 1) % 3, k = (i + 2) % 3, both = sides.get(key(a, t[j])); if (both.length === 2 && dot(N[both[0]], N[both[1]]) > bend) return; const s = sub(p[j], p[i]), h = Math.hypot(...cross(s, sub(p[k], p[i]))) / Math.hypot(...s); away[i][i] = away[j][i] = 0; away[k][i] = h; });
+    c.setHex(hex).multiplyScalar(1 + (S.paint ?? .2) * dot(n, [-.45, .75, -.48]) + (noise(p[0][0] * 3 + f, p[0][2]) - .5) * tint);
+    p.forEach((q, i) => { out.pos.push(...q); out.nor.push(...n); out.col.push(c.r, c.g, c.b); out.edge.push(...away[i]); });
+  });
+  return out;
+}

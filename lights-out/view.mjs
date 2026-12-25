@@ -2,7 +2,10 @@
 // far that sound got in every direction before something stopped it, and lights up the outlines it reached.
 import * as THREE from 'three';
 import { clarity, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
-import { buildWorld, Guard } from './world.mjs';
+import { buildWorld } from './world.mjs';
+import { Guard } from './models/guard.mjs';
+import { Hands } from './models/hands.mjs';
+import { shape, lever, loot } from './models/props.mjs';
 
 export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
 const SOUND = new THREE.Color(0xdcdfe4);
@@ -94,45 +97,26 @@ export class View {
   // a light that walls stop, with shadows only worked out when it goes off
   shaded(l) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .2; l.shadow.bias = -.004; l.shadow.normalBias = .07; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; }
   dressing() {
-    this.props = [];                                     // these keep a faint cold color in the dark, like the rest of the room
-    const s = this.scene, box = (w, h, d, hex, x, y, z, more = {}) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: hex, ...more })); m.position.set(x, y, z); s.add(m); if (!more.emissive) this.props.push(m.material); return m; };
-    const { w, d } = this.level, outline = m => { const l = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry), this.dimLine); l.position.copy(m.position); s.add(l); return m; };
-    this.dimLine = new THREE.LineBasicMaterial({ color: SOUND, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+    const s = this.scene, { w, d } = this.level, painted = more => new THREE.MeshLambertMaterial({ vertexColors: true, ...more });
     const roof = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x66738c })); roof.position.set(w / 2, TOP, d / 2); s.add(roof);
-    this.lamps = []; for (let z = 5; z < d; z += 6) for (const x of [5, 15]) this.lamps.push(box(3, .1, .35, 0x222831, x, TOP - .12, z, { emissive: 0xfff3d6 }));
-    // the control room's rail, with a gap at the stairs
-    const rail = (x0, x1) => { outline(box(x1 - x0, .07, .07, 0x2c3a44, (x0 + x1) / 2, UP + .58, 2.94)); for (let x = x0; x <= x1 + .01; x += (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 1.7))) outline(box(.06, .58, .06, 0x2c3a44, x, UP + .29, 2.94)); };
-    rail(.05, 1); rail(3, w - .05);
-    const cx = this.level.start.x + .95; outline(box(.5, .8, .32, 0x34434e, cx, UP + .4, 2.62));
-    this.switch = new THREE.Group(); this.switch.position.set(cx, UP + .84, 2.62); const lever = new THREE.Mesh(new THREE.BoxGeometry(.1, .34, .07).translate(0, .15, 0), this.lever = new THREE.MeshLambertMaterial({ color: 0xe4483a, emissive: 0x5a120b })); this.switch.add(lever); this.switch.rotation.x = -.6; s.add(this.switch);
-    // the door out, with a sign that runs on its own battery
-    this.door = outline(box(.08, 1.88, 1.2, 0x2f8f5b, .05, UP + .94, 1)).material; this.props.pop();
+    this.lamps = []; for (let z = 5; z < d; z += 6) for (const x of [5, 15]) { const m = new THREE.Mesh(new THREE.BoxGeometry(2.96, .03, .3), new THREE.MeshLambertMaterial({ color: 0x222831, emissive: 0xfff3d6 })); m.position.set(x, TOP - .145, z); s.add(m); this.lamps.push(m); }
+    this.switch = new THREE.Mesh(shape(lever), this.lever = painted({ emissive: 0x5a120b })); this.switch.position.set(this.level.start.x + .95, UP + .84, 2.56); this.switch.rotation.x = -.6; s.add(this.switch);
+    // the light from the door out, and its sign, which runs on its own battery
     this.spill = new THREE.PointLight(0xffd9a0, 0, 12, 1.3); this.shaded(this.spill); this.spill.position.set(.9, UP + 1.3, 1); s.add(this.spill);
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#0c7a45'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#eafff2'; x.font = '800 74px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('EXIT', 128, 52);
     this.sign = new THREE.Mesh(new THREE.PlaneGeometry(.86, .32).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), toneMapped: false })); this.sign.material.map.colorSpace = THREE.SRGBColorSpace; this.sign.position.set(.1, UP + 2.1, 1); s.add(this.sign);
     this.signGlow = new THREE.PointLight(0x35e08a, .5, 5, 1.6); this.signGlow.position.set(.8, UP + 1.95, 1); s.add(this.signGlow);
     // the case
     this.case = new THREE.Group(); const k = this.level.stand;
-    if (k) { const body = new THREE.BoxGeometry(.52, .34, .16), m = { color: 0xffc62e, emissive: 0x4a3000 }; const b = new THREE.Mesh(body, new THREE.MeshLambertMaterial(m)); b.castShadow = true; const h = new THREE.Mesh(new THREE.TorusGeometry(.08, .02, 4, 8, Math.PI).translate(0, .17, 0), new THREE.MeshLambertMaterial({ color: 0x2b1a16 }));
-      this.caseLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }); this.case.add(b, h, new THREE.LineSegments(new THREE.EdgesGeometry(body), this.caseLine)); this.case.position.set(k.x, 1.18, k.z); s.add(this.case); }
+    if (k) { const body = shape(loot), b = new THREE.Mesh(body, painted({ emissive: 0x4a3000 })); b.castShadow = true;
+      this.caseLine = new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }); this.case.add(b, new THREE.LineSegments(new THREE.EdgesGeometry(body, 50), this.caseLine)); this.case.position.set(k.x, 1.18, k.z); s.add(this.case); }
   }
 
   hand() {
     this.front = new THREE.Scene(); this.frontCam = new THREE.PerspectiveCamera(50, 1, .01, 5);
     this.frontLight = new THREE.HemisphereLight(0xffffff, 0x445566, 2); this.front.add(this.frontLight);
-    // The right hand holds the gun: palm behind the grip, three fingers around the front, one on the trigger, thumb along the side.
-    const m = c => new THREE.MeshLambertMaterial({ color: c, flatShading: true }), STEEL = m(0x59657a), DARK = m(0x434e63), WOOD = m(0xb5673a), BRASS = m(0xe5b04c), SKIN = m(0xf0b088), COAT = m(0x4a3b6b), CUFF = m(0x6d5a99);
-    const add = (to, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); to.add(o); return o; };
-    const tube = (to, mat, r0, r1, l, x, y, z, rx, ry = 0) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, l, 7).rotateX(Math.PI / 2), mat); o.position.set(x, y, z); o.rotation.set(rx, ry, 0); to.add(o); return o; };
-    const gun = this.gun = new THREE.Group();
-    add(gun, STEEL, .034, .04, .19, 0, .012, -.075); add(gun, DARK, .04, .056, .1, 0, .006, .04); add(gun, BRASS, .007, .014, .014, 0, .037, -.158); add(gun, DARK, .022, .012, .012, 0, .038, .08); add(gun, DARK, .008, .006, .05, 0, -.052, .012); add(gun, WOOD, .036, .12, .05, 0, -.068, .078, .28);
-    add(gun, SKIN, .05, .09, .042, .006, -.062, .112, .28); for (let i = 0; i < 3; i++) { const y = -.052 - i * .026, z = .046 + i * .008; add(gun, SKIN, .062, .023, .028, .002, y, z, .2); add(gun, SKIN, .02, .023, .062, .029, y, z + .034, .2); add(gun, SKIN, .016, .021, .03, -.027, y, z + .014, .2); }
-    add(gun, SKIN, .018, .02, .07, .029, -.022, .052, .1); add(gun, SKIN, .02, .024, .07, -.028, -.018, .078, .12, .1);
-    tube(gun, SKIN, .031, .029, .06, .01, -.098, .148, .62); tube(gun, CUFF, .05, .044, .045, .014, -.122, .182, .62, -.08); tube(gun, COAT, .062, .047, .3, .026, -.215, .325, .62, -.08);
-    // The left fist comes in to rap on the barrel.
-    const fist = this.fist = new THREE.Group(); add(fist, SKIN, .07, .066, .05, 0, 0, 0); for (let i = 0; i < 4; i++) add(fist, SKIN, .034, .0155, .056, .042, .025 - i * .0168, -.002); add(fist, SKIN, .05, .02, .02, .014, .03, .034, 0, .3);
-    const arm = new THREE.Group(); fist.add(arm); arm.rotation.set(0, -1.25, .3, 'ZYX'); tube(arm, SKIN, .028, .027, .05, 0, 0, .05, 0); tube(arm, CUFF, .046, .04, .045, 0, 0, .085, 0); tube(arm, COAT, .085, .044, 1, 0, 0, .6, 0); this.front.add(fist);
-    this.front.add(this.gun); this.kick = 0; this.rap = 9;
+    this.frontSun = new THREE.DirectionalLight(0xffe6bd, 1); this.frontSun.position.set(-2, 3, 1); this.front.add(this.frontSun);
+    this.hands = new Hands([this.solid]); this.front.add(this.hands); this.kick = 0; this.rap = 9;
   }
 
   // start of a try
@@ -230,11 +214,10 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
     // The lights die in a blink, and from then on nothing glows by itself but the flashlights and the exit sign.
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 9));
-    const on = this.power, off = 1 - on, rail = off && .5 * Math.max(this.heard(3, 2.5), this.heard(10, 2.5), this.heard(17, 2.5));
+    const on = this.power, off = 1 - on;
     this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? .5 : .12 + .88 * on;
-    for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.02 + .06 * (m.color.r + m.color.g + m.color.b)) * rail);
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
-    this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .5 * rail; this.lever.emissiveIntensity = on; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
+    this.u.uTime.value = t; this.u.uDark.value = off; this.lever.emissiveIntensity = on; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
     this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = off && this.heard(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
 
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
@@ -258,12 +241,10 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     this.marks = this.marks.filter(m => { const age = t - m.t, q = g.guards[m.id]; if (age > 1.8 || g.over) { this.scene.remove(m.sprite); return false; } if (q.seen) { m.x = q.x; m.z = q.z; } /* otherwise it stays where the voice came from */ m.sprite.position.set(m.x, floor(m) + 2.3 + Math.min(age, .2), m.z); const d = Math.hypot(m.x - p.x, m.z - p.z); m.sprite.scale.setScalar(Math.max(.6, d * .07) * Math.min(1, age * 9)); m.sprite.material.opacity = Math.min(1, (1.8 - age) * 3); return true; });
 
     // the exit door bangs open when another guard comes in
-    const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true; this.door.emissive.setRGB(1, .8, .5).multiplyScalar(open);
+    const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true;
     this.flash.intensity = g.flash ? 55 : 0; if (g.flash) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
-    const t2 = this.rap, away = t2 < .1 ? .035 * Math.abs(Math.sin(t2 / .08 * Math.PI)) : .035 + (t2 - .1) * (t2 - .1) * 6, sway = Math.sin(p.steps * Math.PI);
-    this.gun.position.set(.27 + sway * .003, -.2 - Math.abs(sway) * .004, -.68 + this.kick * .06); this.gun.rotation.set(this.kick * .5, .07, 0);
-    this.fist.position.set(.205 - away, -.18 - away * .5, -.74); this.fist.visible = g.dark && !g.over && away < .8;
-    this.gun.visible = g.dark && !g.over; this.frontLight.intensity = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0);
+    this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap }); this.hands.visible = g.dark && !g.over;
+    const glow = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0); this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow;
 
     this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
