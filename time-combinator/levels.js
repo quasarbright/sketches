@@ -76,17 +76,18 @@ export const LEVELS = [
     map: `
 #############
 #........####
-#.######.#u##
+#.#####..#u##
 #.#####..cF.#
 #.#####.#G#.#
 #S#####.###.#
-#..........P#
+#######....P#
 #############
 @ 8`,
-    // the same room with a second hall (Mike: "in the next level, you can add something that makes it possible and tell them how to
-    // avoid it"): take that one to the portal, and the crate isn't in your past self's way
+    // Roadblock with one piece of wall gone (Mike: "in the next level, you can add something that makes it possible and tell them how
+    // to avoid it"), so your past self can go around the spot where the crate ends up. The walk and the trip after the portal stay the
+    // same: with a second hall along the bottom it felt "like a totally different level" (Mike)
     solution: [
-      ["down", ...rep("right", 10)],
+      [...rep("up", 4), ...rep("right", 6), ...rep("down", 5), ...rep("right", 4)],
       [...rep("up", 3), "left", "left", "down"],
     ],
   },
