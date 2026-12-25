@@ -30,14 +30,14 @@ function topButtons() {
     $("copy-moves").querySelector("svg").outerHTML = `<span class="ico-copy">${face("copy")}</span>`;
     if (TOP === "a") levels.innerHTML = `${icon("levels")}<span>Levels</span><kbd data-k="Escape">Esc</kbd>`;
     // the button already says it
-    if (TOP === "a") for (const b of [levels, $("l-back")]) { delete b.dataset.tooltip; b.removeAttribute("aria-label"); }
+    for (const b of TOP === "a" ? [levels, $("l-back")] : [$("l-back")]) { delete b.dataset.tooltip; b.removeAttribute("aria-label"); }
     if (TOP === "b") levels.innerHTML = face("levels");
     if (TOP === "c") {
       const h1 = document.querySelector(".tc-title"); h1.prepend(levels); levels.removeAttribute("aria-label");
       levels.innerHTML = `${icon("levels")}<span class="glass" id="top-digits" aria-hidden="true"></span>`;
-      levels.append($("level-num"), $("level-name"));
+      levels.append($("level-num"), $("level-name")); levels.insertAdjacentHTML("beforeend", '<kbd data-k="Escape">Esc</kbd>');
     }
-    $("l-back").innerHTML = `${TOP === "b" ? face("back") : icon("back")}<span>Title</span>${TOP === "a" ? '<kbd data-k="Escape">Esc</kbd>' : ""}`;
+    $("l-back").innerHTML = `${TOP === "b" ? face("back") : icon("back")}<span>Title</span><kbd data-k="Escape">Esc</kbd>`;
   }
   if (new URLSearchParams(location.search).has("bare")) return;
   const pick = document.createElement("nav"); pick.className = "top-pick"; pick.setAttribute("aria-label", "Mock");

@@ -43,12 +43,6 @@
 :root[data-top="a"] {
   .btn.tc-menu#to-levels { width: auto; padding: 0 10px; display: inline-flex; align-items: center; gap: 7px; }
   .tc-head { column-gap: 16px; }
-  /* the tools are one bar of keys */
-  .top-tools { gap: 0; }
-  .top-tools .btn { border-radius: 0; margin-left: -1px; }
-  .top-tools .btn:nth-child(1 of :not([hidden])) { border-radius: 8px 0 0 8px; margin-left: 0; }
-  body.on-title #look { border-radius: 8px 0 0 8px; margin-left: 0; }
-  .top-tools .btn:last-child { border-radius: 0 8px 8px 0; }
 }
 @media (max-width: 560px) {
   :root[data-top="a"] {
@@ -63,7 +57,7 @@
 /* ---------- B: a small lit screen in each button, like the clock on the wall ---------- */
 :root[data-top="b"] {
   .btn.tc-menu { padding: 4px; display: grid; place-items: stretch; }
-  .btn .glass { width: 100%; height: 100%; }
+  .tc-menu .glass { width: 100%; height: 100%; }
   .btn .glass .top-ico { width: 20px; height: 20px; }
   .btn:hover .glass { color: #d3fbff; }
   .btn.is-off .glass { color: #6f8fae; }
@@ -81,15 +75,21 @@
   #top-digits svg { height: 16px; width: auto; display: block; }
   #top-digits path { stroke: var(--unlit); stroke-width: 2.6; stroke-linecap: round; fill: none; }
   #top-digits path.lit { stroke: var(--lit); }
-  .top-tools .btn { width: 40px; border-radius: 50%; }
+  /* the icon is the part that says this opens something: a line sets it apart from the name */
+  #to-levels .top-ico { width: 22px; height: 22px; }
+  #to-levels .top-ico + .glass { margin-left: 11px; position: relative; }
+  #to-levels .top-ico + .glass::before { content: ""; position: absolute; left: -11px; top: 0; bottom: 0; width: 1px; background: color-mix(in srgb, var(--text) 38%, transparent); }
+  body.editing .tc-hint { margin-top: 5px; }
 }
 @media (max-width: 560px) {
   :root[data-top="c"] {
     .tc-title { flex-direction: row; align-items: center; justify-content: flex-start; }
     .tc-head { align-items: flex-start; } .tc-title { align-items: flex-start; }
     .btn.tc-menu#to-levels { gap: 7px; padding: 0 10px 0 7px; font-size: .95rem; }
-    #to-levels .top-ico { width: 18px; height: 18px; }
+    #to-levels .top-ico { width: 20px; height: 20px; }
+    #to-levels .top-ico + .glass { margin-left: 8px; } #to-levels .top-ico + .glass::before { left: -8px; }
     #top-digits { padding: 0 6px; height: 26px; gap: 3px; } #top-digits svg { height: 14px; }
-    .top-tools .btn.tc-menu { width: 44px; height: 44px; }
+    .top-tools .btn.tc-menu { width: 40px; }
+    body.editing .tc-hint { margin-top: 6px; }
   }
 }
