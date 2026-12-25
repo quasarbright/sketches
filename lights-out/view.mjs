@@ -4,14 +4,15 @@ import * as THREE from 'three';
 import { clarity, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
 import { buildWorld, Guard } from './world.mjs';
 
-export const V = { fade: 6, beams: 3, look: +(new URLSearchParams(location.search).get('ghost') ?? 0), slots: 40, rays: 720 };
+export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
 const SOUND = new THREE.Color(0xdcdfe4);
 
-// Less clear means less of the drawing, never a blur: it thins into sharp dots, then nothing. c is 1 for all of it
-// and 0 for none, and the pulse, the room and the guards all go through this. at is a spot in the world.
+// Less clear means less of the drawing, never a blur: lines break into short strokes, then nothing. c is 1 for all
+// of it and 0 for none, and the pulse, the room and the guards all go through this. at is a spot in the world.
 const kept = /* glsl */`
-  vec2 dot3(vec3 at, float size){ float d = length(fract(at / size) - .5); return vec2(d, fwidth(d) + .001); }
-  float dots(vec2 d, float c){ return c > .8 ? 1. : step(.02, c) * (1. - smoothstep(.2 + .75 * c - d.y, .2 + .75 * c + d.y, d.x)); }`;
+  float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+  float smoke(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+  float strokes(float grain, float c){ float t = .82 - .62 * c; return smoothstep(t, t + .04, grain); }`;
 
 const reveal = kept + /* glsl */`
   uniform float uTime, uDark; uniform sampler2D uRows; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uHigh[${V.slots}];
@@ -23,16 +24,16 @@ const reveal = kept + /* glsl */`
   }
   vec3 heard() {
     // Crate panels are set back into the crate, so measure from just outside the surface.
-    vec2 out2 = vAt.xz + vUp.xz * .15; float pic = 0., wave = 0., best = 0.; vec2 grain = dot3(vAt, .11);
+    vec2 out2 = vAt.xz + vUp.xz * .15; float pic = 0., wave = 0., best = 0.; float grain = smoke(vAt * 5.), thick = .03 + distance(vAt, cameraPosition) * .006;
     for (int i = 0; i < ${V.slots}; i++) {
       vec4 s = uSound[i]; vec2 to = out2 - s.xy; float d = length(to);
       if (d > s.z) continue;
       // the pulse is a ball growing out of the sound, and nothing shows until it gets there
       float past = (uTime - s.w) * ${R.pulse.toFixed(1)} - length(vec3(to, vAt.y - uHigh[i])), c = uLoud[i] * (1. - d * d / (s.z * s.z)), age = past / ${R.pulse.toFixed(1)}, last = .6 + ${V.fade - .6} * c * c;
       if (past < 0. || age > last) continue;
-      float ok = reached(i, to, d), p = ok * c * pow(1. - age / last, 1.4), front = ok * (1. - smoothstep(.12, .3, past)) + ok * .35 * (1. - smoothstep(.2, 2.2, past));
+      float ok = reached(i, to, d), p = ok * c * pow(1. - age / last, 1.4), front = ok * ((1. - smoothstep(thick, thick * 1.6, past)) * strokes(grain, c) + .3 * (1. - smoothstep(.2, 2.2, past)) * smoothstep(.12, .5, c));
       if (p > pic) { pic = p; best = c; }
-      wave = max(wave, front * (.25 + .75 * c) * dots(grain, c));
+      wave = max(wave, front * (.25 + .75 * c));
     }
     vec4 e = vEdge; float near = min(min(e.x, e.y), min(e.z, e.w)), px = fwidth(near);
     float line = 1. - smoothstep(.01 + px * .5, .01 + px * 1.6, near);
@@ -40,8 +41,9 @@ const reveal = kept + /* glsl */`
     float grid = vGround * max(1. - smoothstep(0., gp.x * 1.4, g.x), 1. - smoothstep(0., gp.y * 1.4, g.y)) * (1. - smoothstep(.1, .5, max(gp.x, gp.y)));
     // the same facets as in the light, in one cold color
     float lum = dot(vTint, vec3(.3, .55, .15)), facet = .28 + .5 * max(dot(vUp, normalize(vec3(-.45, .8, .35))), 0.) + .3 * max(dot(vUp, normalize(vec3(.8, .1, -.6))), 0.);
-    float thin = dots(grain, best);
-    float v = facet * (.3 + lum) * (.2 * pic * mix(thin, 1., best) + .5 * wave) + (line * (.22 * pic + .35 * wave) + grid * (.05 * pic + .1 * wave)) * max(thin, step(.75, best)) + vGround * wave * .1;
+    // near the sound the room is solid gray. Farther out only its lines are left, in pieces
+    float solid = smoothstep(.12, .5, best);
+    float v = facet * (.3 + lum) * (.2 * pic * solid + .5 * wave) + (line * (.3 * pic + .35 * wave) + grid * (.08 * pic + .1 * wave)) * strokes(grain, best + .1) + vGround * wave * .1;
     return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark;
   }`;
 
@@ -163,16 +165,15 @@ export class View {
     if (!this.ghosts[i]) {
       // A heard guard is a ghost: a bright uneven outline and a little smoke, with nothing inside. The passes,
       // in order: mark the part hidden behind things, outline it faintly, then hide our own far side and outline the rest.
-      const u = { k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, base: { value: 0 }, feet: { value: 0 }, look: { value: V.look }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
-      const noise = 'float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); } float smoke(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }';
+      const u = { k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, base: { value: 0 }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
       const mk = (hull, frag, more) => new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, ...more,
-        vertexShader: `uniform float k, fresh, blur, base, feet, look, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${noise}
+        vertexShader: `uniform float k, fresh, blur, base, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${kept}
           void main(){ vec4 w = modelMatrix * vec4(position, 1.); at = w.xyz; n = normalize(mat3(modelMatrix) * normal); v = cameraPosition - w.xyz; r = normalize(mat3(modelMatrix) * away);
             ${hull ? `float far = length(v); w.xyz += normalize(mat3(modelMatrix) * away) * (.006 + far * .0034) * (.25 + 2.1 * pow(smoke(at * 4. + seed), 1.5)) * (${hull} + 1.6 * fresh * fresh * fresh);` : ''}
             gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `uniform float k, fresh, blur, base, feet, look, seed, uTime; varying vec3 at, n, v, r; ${noise} ${kept}
-          // a step's pulse starts at the boots, so they're the clearest part
-          float shown(){ float c = 1. - blur, up = feet * (at.y - base) / 1.9; return look < .5 ? dots(dot3(at + seed, .055), c * 1.1 - up * blur * 1.1) : look < 1.5 ? smoothstep(.72 - c * .9, .78 - c * .9, smoke(at * 7. + seed)) : 1. - smoothstep(-.03, 0., at.y - base - mix(2.2, .22, min(1., blur * 1.25))); }\nvoid main(){ ${frag} }` });
+        fragmentShader: `uniform float k, fresh, blur, base, seed, uTime; varying vec3 at, n, v, r; ${kept}
+          // the head goes first and the boots last
+          float shown(){ return strokes(smoke(at * 7. + seed), 1. - blur - ((at.y - base) / 1.9 - .5) * .6 * blur); }\nvoid main(){ ${frag} }` });
       const line = dim => `gl_FragColor = vec4(vec3(1.), ${dim} * k * shown());`;
       const passes = [
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilZPass: T.ReplaceStencilOp }),
@@ -180,7 +181,7 @@ export class View {
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthWrite: true }),
         mk('1.', line('1.'), { side: T.BackSide }),
         mk(0, `float rim = 1. - abs(dot(n, normalize(v))), s = smoke(at * vec3(4., 2.6, 4.) + vec3(seed, -uTime * .35, 0.));
-          gl_FragColor = vec4(vec3(1.), (.04 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k * (1. - blur) * shown());`, { depthFunc: T.LessEqualDepth }),
+          gl_FragColor = vec4(vec3(1.), (.04 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k * (1. - smoothstep(.2, .45, blur)) * shown());`, { depthFunc: T.LessEqualDepth }),
       ];
       const body = new Guard(passes); body.traverse(o => { const n = passes.indexOf(o.material); if (n >= 0) { o.renderOrder = 10 + n; o.frustumCulled = false; } }); this.scene.add(body); this.ghosts[i] = { body, u };
     }
@@ -244,7 +245,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     for (const b of this.beams) {
       if (b.i < 0) continue;
       const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), dying = q.down ? Math.max(0, Math.min(1, (R.bodyStays - (g.t - q.downAt)) / 2)) : 1, glow = (.12 + .88 * off) * dying; b.cone.visible = b.lens.visible = glow > 0;
-      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 45 * off * dying;
+      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - 1, l.z + f.z * 5); b.spot.intensity = 70 * off * dying;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
       // what the beam lands on throws a little light back into the room
       const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = 2.2 * off * dying / (1 + hit * hit * .12);
@@ -252,7 +253,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .16 + 1.2 * facing ** 6) || .001); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / lasts(f.loud); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.feet.value = f.feet ? 1 : 0; h.u.k.value = (.35 + .65 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
+    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / lasts(f.loud); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.k.value = (.35 + .65 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
     this.marks = this.marks.filter(m => { const age = t - m.t, q = g.guards[m.id]; if (age > 1.8 || g.over) { this.scene.remove(m.sprite); return false; } if (q.seen) { m.x = q.x; m.z = q.z; } /* otherwise it stays where the voice came from */ m.sprite.position.set(m.x, floor(m) + 2.3 + Math.min(age, .2), m.z); const d = Math.hypot(m.x - p.x, m.z - p.z); m.sprite.scale.setScalar(Math.max(.6, d * .07) * Math.min(1, age * 9)); m.sprite.material.opacity = Math.min(1, (1.8 - age) * 3); return true; });
 

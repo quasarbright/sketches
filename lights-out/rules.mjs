@@ -173,7 +173,7 @@ function sound(g, kind, x, z, r, by = null) {
   if (by == null || !['step', 'breath'].includes(kind) || dist(p, src) < R.ears[kind]) {
     const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [] };
     const maker = g.guards.find(q => q.id === by);
-    if (maker) { const clear = kind === 'step' || kind === 'breath' ? 0 : Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, maker) < .5).map(f => f.loud)); g.figures = g.figures.filter(f => dist(f, maker) > .5); g.figures.push({ ...figure(g, maker, Math.max(clear, loud)), feet: kind === 'step' }); pulse.hit.push(by); }
+    if (maker) { const clear = kind === 'step' || kind === 'breath' ? 0 : Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, maker) < .5).map(f => f.loud)); g.figures = g.figures.filter(f => dist(f, maker) > .5); g.figures.push(figure(g, maker, Math.max(clear, loud))); pulse.hit.push(by); }
     g.pulses.push(pulse);
     g.events.push({ type: 'sound', kind, x, z, r: far, by, loud });
   }

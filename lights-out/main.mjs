@@ -147,7 +147,7 @@ const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4)
 // one step heard from this far off, a moment ago
 const heardAt = d => { settle(.1); g.guards.splice(2); const q = g.guards[1]; put(6, 12.5 + d, 0, -.1); g.guards[0].x = 18; g.figures = []; q.x = 4; q.wait = 0; q.stop = 1; until(() => g.figures.some(f => f.x > 5.4 && f.x < 9)); wait(.12); face(q, -.1); };
 // takes guards out of the picture
-const away = (...ids) => ids.forEach(i => Object.assign(g.guards[i], { down: true, x: 19.5, z: .5, yaw: 0 }));
+const away = (...ids) => ids.forEach(i => Object.assign(g.guards[i], { down: true, gone: true, downAt: -99, x: 19.5, z: .5, yaw: 0 }));
 const put = (x, z, yaw, pitch) => { Object.assign(g.player, { x, z, yaw, pitch, y: level.floorAt(x, z) }); };
 const wait = s => { for (let t = 0; t < s; t += 1 / 60) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };
 const until = f => { for (let i = 0; i < 1800 && !f(); i++) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };
@@ -158,4 +158,4 @@ function jump() {
 }
 addEventListener('hashchange', jump);
 begin(); show('title'); jump(); requestAnimationFrame(frame);
-window.lightsOutGame = { moments: Object.keys(jumps), get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, get mode() { return mode; } };
+window.lightsOutGame = { moments: Object.keys(jumps), get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, go() { freeze = false; }, get mode() { return mode; } };
