@@ -1,14 +1,20 @@
 // Draws the game. Light is ordinary light. A sound is drawn by the world's own shader: it looks up how
 // far that sound got in every direction before something stopped it, and lights up the outlines it reached.
 import * as THREE from 'three';
-import { turnTo, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
+import { clarity, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
 import { buildWorld, Guard } from './world.mjs';
 
-export const V = { fade: 10, remembered: .07, forgetUnseen: 12, forget: 30, grain: 2, beams: 3, waveSpeed: 24, slots: 40, rays: 720 };
+export const V = { fade: 6, beams: 3, look: +(new URLSearchParams(location.search).get('ghost') ?? 0), slots: 40, rays: 720 };
 const SOUND = new THREE.Color(0xdcdfe4);
 
-const reveal = /* glsl */`
-  uniform float uTime, uDark; uniform sampler2D uRows, uMemory; uniform vec2 uSize; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uMine[${V.slots}];
+// Less clear means less of the drawing, never a blur: it thins into sharp dots, then nothing. c is 1 for all of it
+// and 0 for none, and the pulse, the room and the guards all go through this. at is a spot in the world.
+const kept = /* glsl */`
+  vec2 dot3(vec3 at, float size){ float d = length(fract(at / size) - .5); return vec2(d, fwidth(d) + .001); }
+  float dots(vec2 d, float c){ return c > .8 ? 1. : step(.02, c) * (1. - smoothstep(.2 + .75 * c - d.y, .2 + .75 * c + d.y, d.x)); }`;
+
+const reveal = kept + /* glsl */`
+  uniform float uTime, uDark; uniform sampler2D uRows; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uHigh[${V.slots}];
   varying vec3 vAt, vTint; varying vec4 vEdge; varying float vGround; varying vec3 vUp;
   float reached(int row, vec2 to, float d) {
     float a = (atan(to.y, to.x) / 6.2831853 + .5) * ${V.rays}. - .5, i = floor(a), limit = d - .24 - d * .03;
@@ -17,17 +23,16 @@ const reveal = /* glsl */`
   }
   vec3 heard() {
     // Crate panels are set back into the crate, so measure from just outside the surface.
-    vec2 out2 = vAt.xz + vUp.xz * .15; float pic = 0., wave = 0., ring = 0.;
+    vec2 out2 = vAt.xz + vUp.xz * .15; float pic = 0., wave = 0., best = 0.; vec2 grain = dot3(vAt, .11);
     for (int i = 0; i < ${V.slots}; i++) {
       vec4 s = uSound[i]; vec2 to = out2 - s.xy; float d = length(to);
       if (d > s.z) continue;
-      float age = uTime - s.w, front = age * ${V.waveSpeed}., loud = uLoud[i], last = 1. + ${V.fade - 1}. * loud * loud;
-      if (age > last || d > front) continue;
-      float ok = reached(i, to, d) * (1. - smoothstep(s.z * mix(.1, .82, loud), s.z, d));
-      // the edge of your own runs out along the floor to where guards can hear it, and stops there
-      ring = max(ring, uMine[i] * reached(i, to, d) * (1. - smoothstep(.02, .1, abs(d - min(front, s.z - .12)))) * max(0., 1. - max(0., front - s.z) / 9.));
-      pic = max(pic, ok * pow(1. - age / last, 1.6) * loud);
-      wave = max(wave, ok * (1. - smoothstep(0., 1.6, front - d)) * loud);
+      // the pulse is a ball growing out of the sound, and nothing shows until it gets there
+      float past = (uTime - s.w) * ${R.pulse.toFixed(1)} - length(vec3(to, vAt.y - uHigh[i])), c = uLoud[i] * (1. - d * d / (s.z * s.z)), age = past / ${R.pulse.toFixed(1)}, last = .6 + ${V.fade - .6} * c * c;
+      if (past < 0. || age > last) continue;
+      float ok = reached(i, to, d), p = ok * c * pow(1. - age / last, 1.4), front = ok * (1. - smoothstep(.12, .3, past)) + ok * .35 * (1. - smoothstep(.2, 2.2, past));
+      if (p > pic) { pic = p; best = c; }
+      wave = max(wave, front * (.25 + .75 * c) * dots(grain, c));
     }
     vec4 e = vEdge; float near = min(min(e.x, e.y), min(e.z, e.w)), px = fwidth(near);
     float line = 1. - smoothstep(.01 + px * .5, .01 + px * 1.6, near);
@@ -35,20 +40,13 @@ const reveal = /* glsl */`
     float grid = vGround * max(1. - smoothstep(0., gp.x * 1.4, g.x), 1. - smoothstep(0., gp.y * 1.4, g.y)) * (1. - smoothstep(.1, .5, max(gp.x, gp.y)));
     // the same facets as in the light, in one cold color
     float lum = dot(vTint, vec3(.3, .55, .15)), facet = .28 + .5 * max(dot(vUp, normalize(vec3(-.45, .8, .35))), 0.) + .3 * max(dot(vUp, normalize(vec3(.8, .1, -.6))), 0.);
-    float mem = texture2D(uMemory, (vAt.xz + vUp.xz * .3) / uSize).r;
-    float v = facet * (.3 + lum) * (${V.remembered} * .17 * mem + .15 * pic + .3 * wave) + line * (.035 * mem + .13 * pic + .3 * wave) + grid * (.008 * mem + .02 * pic + .06 * wave) + vGround * ring * .3;
+    float thin = dots(grain, best);
+    float v = facet * (.3 + lum) * (.2 * pic * mix(thin, 1., best) + .5 * wave) + (line * (.22 * pic + .35 * wave) + grid * (.05 * pic + .1 * wave)) * max(thin, step(.75, best)) + vGround * wave * .1;
     return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark;
   }`;
 
 // Bright light keeps its color and doesn't burn out to white or mint.
 const soft = /* glsl */`{ float m = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b)); if (m > .6) outgoingLight *= (.6 + .4 * (1. - exp((.6 - m) / .9))) / m; }`;
-
-// What a far step looks like: something about as tall as a person, and no more than that.
-function smokeTexture() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'); let n = 7; const rnd = () => (n = n * 16807 % 2147483647) / 2147483647;
-  for (let i = 0; i < 46; i++) { const px = 32 + (rnd() - .5) * 24, py = 64 + (rnd() - .5) * 76, r = 10 + rnd() * 14, g = x.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, 'rgba(225,230,238,.13)'); g.addColorStop(1, 'rgba(225,230,238,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 128); }
-  return new THREE.CanvasTexture(c);
-}
 
 export class View {
   constructor(canvas, level) {
@@ -58,12 +56,7 @@ export class View {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(72, 1, .05, 80); this.camera.rotation.order = 'YXZ';
     this.rows = new Float32Array(V.rays * (V.slots + V.beams)).fill(99);
     this.rowsTex = new THREE.DataTexture(this.rows, V.rays, V.slots + V.beams, THREE.RedFormat, THREE.FloatType);
-    this.u = { uTime: { value: 0 }, uDark: { value: 0 }, uRows: { value: this.rowsTex }, uSound: { value: Array.from({ length: V.slots }, () => new THREE.Vector4(0, 0, -1, -99)) }, uLoud: { value: new Array(V.slots).fill(0) }, uMine: { value: new Array(V.slots).fill(0) } };
-    // What you remember of the room, on a half-meter grid. All of it fades from when the lights go out, and wherever
-    // you hear or light up since then is remembered again, for longer.
-    const mw = level.w * V.grain, md = level.d * V.grain; this.until = new Float32Array(mw * md); this.span = new Float32Array(mw * md).fill(1); this.memory = new Uint8Array(mw * md);
-    this.memoryTex = new THREE.DataTexture(this.memory, mw, md, THREE.RedFormat); this.memoryTex.unpackAlignment = 1; this.memoryTex.magFilter = this.memoryTex.minFilter = THREE.LinearFilter;
-    this.u.uMemory = { value: this.memoryTex }; this.u.uSize = { value: new THREE.Vector2(level.w, level.d) };
+    this.u = { uTime: { value: 0 }, uDark: { value: 0 }, uRows: { value: this.rowsTex }, uSound: { value: Array.from({ length: V.slots }, () => new THREE.Vector4(0, 0, -1, -99)) }, uLoud: { value: new Array(V.slots).fill(0) }, uHigh: { value: new Array(V.slots).fill(0) } };
     this.sounds = new Array(V.slots).fill(null);
 
     const mat = this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -89,13 +82,15 @@ export class View {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     solid.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', soft + '\n#include <opaque_fragment>'); };
     this.solid = solid; this.guards = []; this.beams = []; this.ghosts = []; this.marks = [];
-    this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.scene.add(this.flash);
+    this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.shaded(this.flash); this.scene.add(this.flash);
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ color: 0xffe2ad, transparent: true, blending: THREE.AdditiveBlending })); this.tracer.frustumCulled = false; this.tracer.visible = false; this.scene.add(this.tracer);
     this.sparks = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(16 * 3, 3)), new THREE.PointsMaterial({ color: 0xffc46a, size: .07, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.sparks.frustumCulled = false; this.sparks.visible = false; this.scene.add(this.sparks);
     this.hand();
     this.resize();
   }
 
+  // a light that walls stop, with shadows only worked out when it goes off
+  shaded(l) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .2; l.shadow.bias = -.004; l.shadow.normalBias = .07; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; }
   dressing() {
     this.props = [];                                     // these keep a faint cold color in the dark, like the rest of the room
     const s = this.scene, box = (w, h, d, hex, x, y, z, more = {}) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshLambertMaterial({ color: hex, ...more })); m.position.set(x, y, z); s.add(m); if (!more.emissive) this.props.push(m.material); return m; };
@@ -107,10 +102,10 @@ export class View {
     const rail = (x0, x1) => { outline(box(x1 - x0, .07, .07, 0x2c3a44, (x0 + x1) / 2, UP + .58, 2.94)); for (let x = x0; x <= x1 + .01; x += (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 1.7))) outline(box(.06, .58, .06, 0x2c3a44, x, UP + .29, 2.94)); };
     rail(.05, 1); rail(3, w - .05);
     const cx = this.level.start.x + .95; outline(box(.5, .8, .32, 0x34434e, cx, UP + .4, 2.62));
-    this.switch = new THREE.Group(); this.switch.position.set(cx, UP + .84, 2.62); const lever = new THREE.Mesh(new THREE.BoxGeometry(.1, .34, .07).translate(0, .15, 0), new THREE.MeshLambertMaterial({ color: 0xe4483a, emissive: 0x5a120b })); this.switch.add(lever); this.switch.rotation.x = -.6; s.add(this.switch);
+    this.switch = new THREE.Group(); this.switch.position.set(cx, UP + .84, 2.62); const lever = new THREE.Mesh(new THREE.BoxGeometry(.1, .34, .07).translate(0, .15, 0), this.lever = new THREE.MeshLambertMaterial({ color: 0xe4483a, emissive: 0x5a120b })); this.switch.add(lever); this.switch.rotation.x = -.6; s.add(this.switch);
     // the door out, with a sign that runs on its own battery
     this.door = outline(box(.08, 1.88, 1.2, 0x2f8f5b, .05, UP + .94, 1)).material; this.props.pop();
-    this.spill = new THREE.PointLight(0xffd9a0, 0, 12, 1.3); this.spill.position.set(.9, UP + 1.3, 1); s.add(this.spill);
+    this.spill = new THREE.PointLight(0xffd9a0, 0, 12, 1.3); this.shaded(this.spill); this.spill.position.set(.9, UP + 1.3, 1); s.add(this.spill);
     const c = document.createElement('canvas'); c.width = 256; c.height = 96; const x = c.getContext('2d'); x.fillStyle = '#0c7a45'; x.fillRect(0, 0, 256, 96); x.fillStyle = '#eafff2'; x.font = '800 74px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('EXIT', 128, 52);
     this.sign = new THREE.Mesh(new THREE.PlaneGeometry(.86, .32).rotateY(Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), toneMapped: false })); this.sign.material.map.colorSpace = THREE.SRGBColorSpace; this.sign.position.set(.1, UP + 2.1, 1); s.add(this.sign);
     this.signGlow = new THREE.PointLight(0x35e08a, .5, 5, 1.6); this.signGlow.position.set(.8, UP + 1.95, 1); s.add(this.signGlow);
@@ -141,7 +136,6 @@ export class View {
   // start of a try
   reset(g) {
     for (const o of [...this.guards, ...this.beams.flatMap(b => b.objects), ...this.ghosts.map(x => x.body), ...this.marks.map(m => m.sprite)]) this.scene.remove(o);
-    for (const x of this.ghosts) this.scene.remove(x.smudge);
     this.guards = []; this.beams = []; this.ghosts = []; this.marks = []; for (let i = 0; i < V.beams; i++) this.beam(); g.guards.forEach(q => this.enter(q)); this.bang = 9;
     this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = this.sparks.visible = false; this.kick = 0; this.rap = 9;
     this.mat.needsUpdate = true;
@@ -149,8 +143,8 @@ export class View {
   enter(q) { const m = new Guard([this.solid], true); this.scene.add(m); this.guards.push(m); const b = q.light && this.beams.find(b => b.i < 0); if (b) { b.i = this.guards.length - 1; b.spot.shadow.autoUpdate = true; } }
   // All the flashlights exist from the start, unlit, because adding a light mid-game makes the picture stall.
   beam(i = -1) {
-    const spot = new THREE.SpotLight(0xffe3ae, 0, R.beamRange + 3, R.beamHalf + .05, .45, .7); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = .25; spot.shadow.bias = -.003; spot.shadow.normalBias = .02;
-    const near = new THREE.PointLight(0xffd9a0, 0, 4, 1.5), len = R.beamRange;
+    const spot = new THREE.SpotLight(0xffe3ae, 0, R.beamRange + 3, R.beamHalf + .05, .7, 2); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = .25; spot.shadow.bias = -.003; spot.shadow.normalBias = .02;
+    const near = new THREE.PointLight(0xffd9a0, 0, 4.5, 1.6), len = R.beamRange;
     const cone = new THREE.Mesh(new THREE.ConeGeometry(Math.tan(R.beamHalf) * len, len, 28, 1, true).translate(0, -len / 2, 0).rotateX(Math.PI / 2), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uRows: this.u.uRows, uRow: { value: V.slots + this.beams.length }, uLamp: { value: new THREE.Vector3() }, uOn: { value: 0 } },
       vertexShader: 'varying vec3 p, n; void main(){ vec4 w = modelMatrix * vec4(position,1.); p = w.xyz; n = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }',
@@ -169,52 +163,44 @@ export class View {
     if (!this.ghosts[i]) {
       // A heard guard is a ghost: a bright uneven outline and a little smoke, with nothing inside. The passes,
       // in order: mark the part hidden behind things, outline it faintly, then hide our own far side and outline the rest.
-      const u = { k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
+      const u = { k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, base: { value: 0 }, feet: { value: 0 }, look: { value: V.look }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
       const noise = 'float h(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); } float smoke(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }';
       const mk = (hull, frag, more) => new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, ...more,
-        vertexShader: `uniform float k, fresh, blur, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${noise}
+        vertexShader: `uniform float k, fresh, blur, base, feet, look, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${noise}
           void main(){ vec4 w = modelMatrix * vec4(position, 1.); at = w.xyz; n = normalize(mat3(modelMatrix) * normal); v = cameraPosition - w.xyz; r = normalize(mat3(modelMatrix) * away);
-            w.xyz += (vec3(smoke(at * 2.3 + seed + uTime), smoke(at * 2.3 + seed + 9.), smoke(at * 2.3 + seed + 20. - uTime)) - .5) * .5 * blur * blur + r * .05 * blur;
             ${hull ? `float far = length(v); w.xyz += normalize(mat3(modelMatrix) * away) * (.006 + far * .0034) * (.25 + 2.1 * pow(smoke(at * 4. + seed), 1.5)) * (${hull} + 1.6 * fresh * fresh * fresh);` : ''}
             gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `uniform float k, fresh, blur, seed, uTime; varying vec3 at, n, v, r; ${noise}\nvoid main(){ ${frag} }` });
-      const line = dim => `float s = smoke(at * 7. + seed); gl_FragColor = vec4(vec3(1.), ${dim} * k * (1. - smoothstep(.28, .52, blur)) * smoothstep(0., .25, s + k - .45));`;
+        fragmentShader: `uniform float k, fresh, blur, base, feet, look, seed, uTime; varying vec3 at, n, v, r; ${noise} ${kept}
+          // a step's pulse starts at the boots, so they're the clearest part
+          float shown(){ float c = 1. - blur, up = feet * (at.y - base) / 1.9; return look < .5 ? dots(dot3(at + seed, .055), c * 1.1 - up * blur * 1.1) : look < 1.5 ? smoothstep(.72 - c * .9, .78 - c * .9, smoke(at * 7. + seed)) : 1. - smoothstep(-.03, 0., at.y - base - mix(2.2, .22, min(1., blur * 1.25))); }\nvoid main(){ ${frag} }` });
+      const line = dim => `gl_FragColor = vec4(vec3(1.), ${dim} * k * shown());`;
       const passes = [
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilZPass: T.ReplaceStencilOp }),
-        mk('.55', line('.4'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
+        mk('.55', line('.4 * (1. - smoothstep(.3, .6, blur))'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthWrite: true }),
         mk('1.', line('1.'), { side: T.BackSide }),
         mk(0, `float rim = 1. - abs(dot(n, normalize(v))), s = smoke(at * vec3(4., 2.6, 4.) + vec3(seed, -uTime * .35, 0.));
-          gl_FragColor = vec4(vec3(1.), mix((.05 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k, k * (.25 + .9 * s) * pow(abs(dot(normalize(r), normalize(v))), 2.2) * (1. - smoothstep(.45, .72, blur)), smoothstep(.28, .52, blur)));`, { depthFunc: T.LessEqualDepth }),
+          gl_FragColor = vec4(vec3(1.), (.04 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k * (1. - blur) * shown());`, { depthFunc: T.LessEqualDepth }),
       ];
-      const body = new Guard(passes); body.traverse(o => { const n = passes.indexOf(o.material); if (n >= 0) { o.renderOrder = 10 + n; o.frustumCulled = false; } }); this.scene.add(body);
-      const smudge = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke ??= smokeTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); smudge.renderOrder = 9; this.scene.add(smudge); this.ghosts[i] = { body, u, smudge };
+      const body = new Guard(passes); body.traverse(o => { const n = passes.indexOf(o.material); if (n >= 0) { o.renderOrder = 10 + n; o.frustumCulled = false; } }); this.scene.add(body); this.ghosts[i] = { body, u };
     }
     return this.ghosts[i];
   }
 
-  // Remember the spots around a point that a row of distances reaches. ahead and half narrow it to a beam.
-  remember(x, z, r, row, strength = 1, ahead = 0, half = 9) {
-    const w = this.level.w * V.grain, d = this.level.d * V.grain, k = 1 / V.grain, now = this.clock;
-    for (let j = Math.max(0, Math.floor((z - r) / k)); j < Math.min(d, (z + r) / k); j++) for (let i = Math.max(0, Math.floor((x - r) / k)); i < Math.min(w, (x + r) / k); i++) {
-      const dx = (i + .5) * k - x, dz = (j + .5) * k - z, far = Math.hypot(dx, dz); if (far > r) continue;
-      if (half < 9 && Math.abs(turnTo(ahead, Math.atan2(-dx, -dz))) > half) continue;
-      const a = Math.floor((Math.atan2(dz, dx) / 6.2831853 + .5) * V.rays) % V.rays; if (far > this.rows[row * V.rays + a] + .7) continue;
-      const n = j * w + i, until = now + V.forget * strength; if (until > this.until[n]) { this.until[n] = until; this.span[n] = V.forget * strength; }
-    }
+  // How strongly the sounds still in the air draw what's at a point: the same sum as the shader's, for the odd props.
+  heard(x, z) {
+let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z - s.y, d = Math.hypot(dx, dz); if (d > s.z) return; const c = this.u.uLoud.value[i] * clarity(d, s.z), age = this.clock - s.w - d / R.pulse, last = lasts(c); if (age < 0 || age > last) return;
+      const a = Math.floor((Math.atan2(dz, dx) / 6.2831853 + .5) * V.rays) % V.rays; if (this.rows[i * V.rays + a] > d - .8) most = Math.max(most, c * (1 - age / last) ** 1.4); }); return most;
   }
-  recall(x, z) { return this.memory[Math.floor(z * V.grain) * this.level.w * V.grain + Math.floor(x * V.grain)] / 255; }
   addSound(e) {
     // reuse an empty slot, or the one that has faded most
     let slot = 0, least = Infinity;
     this.sounds.forEach((s, i) => { const left = !s ? -1 : s.t + s.last - this.clock; if (left < least) { least = left; slot = i; } });
-    this.sounds[slot] = { t: this.clock, last: lasts(e.loud) };
-    // a guard's noise makes a smaller pulse the farther off it is
-    const r = Math.min(e.by == null ? e.r : e.r * (.3 + .7 * e.loud), 34);
+    this.sounds[slot] = { t: this.clock, last: lasts(e.loud) + e.r / R.pulse };
+    const r = Math.min(e.r, 34);
     around(this.level, e.x, e.z, this.level.floorAt(e.x, e.z) + EAR, r, this.rows, slot * V.rays, V.rays); this.rowsTex.needsUpdate = true;
-    this.remember(e.x, e.z, r * .9, slot, .25 + .75 * e.loud ** 3);
     this.u.uSound.value[slot].set(e.x, e.z, r, this.clock);
-    this.u.uLoud.value[slot] = e.loud; this.u.uMine.value[slot] = e.by == null ? { step: .5, tap: 1, creep: .2, case: 1 }[e.kind] ?? 0 : 0;
+    this.u.uLoud.value[slot] = e.loud; this.u.uHigh.value[slot] = this.level.floorAt(e.x, e.z) + (['step', 'creep', 'thud'].includes(e.kind) ? .1 : 1.2);
   }
   mark({ id, x: mx, z: mz }, text, hex) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '800 116px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(5,8,14,.85)'; x.strokeText(text, 64, 68); x.fillStyle = hex; x.fillText(text, 64, 68);
@@ -224,7 +210,7 @@ export class View {
   events(g, list) {
     for (const e of list) {
       if (e.type === 'sound') { this.addSound(e); if (e.kind === 'tap') this.rap = 0; }
-      if (e.type === 'lightsOut') { this.powerTo = 0; this.until.fill(this.clock + V.forgetUnseen); this.span.fill(V.forgetUnseen); }
+      if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'huh') this.mark(e, '?', '#ffffff');
       if (e.type === 'shout') this.mark(e, '!', '#ff6a55');
       if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (e.hit == null) { const b = this.sparks; b.position.set(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03); b.t = 0; b.visible = true; b.fly = Array.from({ length: 16 }, () => [Math.random() * 4 - 2, Math.random() * 3, Math.random() * 4 - 2]); } }
@@ -241,43 +227,42 @@ export class View {
   }
   draw(g, dt) {
     this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
-    // the lights stutter once on the way out
-    this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 2.6));
-    if (g.dark) { for (let i = 0; i < this.memory.length; i++) this.memory[i] = 255 * Math.max(0, Math.min(1, (this.until[i] - t) / this.span[i])); this.memoryTex.needsUpdate = true; }
-    const on = this.powerTo ? this.power : this.power > .72 ? .25 : this.power > .5 ? .9 : this.power > .42 ? .1 : this.power * .5, off = 1 - on;
+    // The lights die in a blink, and from then on nothing glows by itself but the flashlights and the exit sign.
+    this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 9));
+    const on = this.power, off = 1 - on, rail = off && .5 * Math.max(this.heard(3, 2.5), this.heard(10, 2.5), this.heard(17, 2.5));
     this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? 1.2 : .4 + .6 * on;
-    for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.005 + .025 * (m.color.r + m.color.g + m.color.b)) * off * this.recall(3, 2.5));
+    for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.02 + .06 * (m.color.r + m.color.g + m.color.b)) * rail);
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
-    this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .09 * off * this.recall(3, 2.5); this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
-    this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = .5 * off * this.recall(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
+    this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .5 * rail; this.lever.emissiveIntensity = on; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
+    this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = off && this.heard(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
 
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
     g.guards.forEach((q, i) => {
-      const m = this.guards[i]; m.pose(q, floor(q), R.stride, q.light ? lampOf(g, q).room : 1);
-      m.visible = on > .02 || q.light || lit(g, [{ x: q.x, y: floor(q) + 1.4, z: q.z }, { x: q.x, y: floor(q) + .5, z: q.z }]);
+      const m = this.guards[i]; m.pose(q, floor(q), q.light ? lampOf(g, q).room : 1);
+      m.visible = !q.gone && (on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, [{ x: q.x, y: floor(q) + 1.4, z: q.z }, { x: q.x, y: floor(q) + .5, z: q.z }]));
     });
     for (const b of this.beams) {
-      if (b.i < 0) continue; b.cone.visible = b.lens.visible = true;
-      const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), glow = .12 + .88 * off;
-      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 9 * off;
-      b.near.position.set(q.x + f.x * .9, l.y + .5, q.z + f.z * .9); b.near.intensity = .8 * off;
+      if (b.i < 0) continue;
+      const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), dying = q.down ? Math.max(0, Math.min(1, (R.bodyStays - (g.t - q.downAt)) / 2)) : 1, glow = (.12 + .88 * off) * dying; b.cone.visible = b.lens.visible = glow > 0;
+      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 45 * off * dying;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
-      if (g.dark && t - (b.looked ?? -1) > .15) { b.looked = t; this.remember(l.x, l.z, R.beamRange * .8, b.row, 1, q.yaw, R.beamHalf); }
-      b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off;
+      // what the beam lands on throws a little light back into the room
+      const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = 2.2 * off * dying / (1 + hit * hit * .12);
+      b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off * dying;
       b.lens.position.set(l.x, l.y, l.z);
-      const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (.25 + 1.1 * facing ** 4) * glow); b.lens.material.opacity = glow;
+      const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .16 + 1.2 * facing ** 6) || .001); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f), R.stride); const age = g.t - f.t, blur = h.u.blur.value = Math.min(1, (1 - f.loud) * 1.15 + .45 * age / lasts(f.loud)), far = Math.max(0, Math.min(1, (blur - .45) / .27)); h.smudge.visible = h.body.visible && far > 0; h.body.visible &&= far < 1; h.u.k.value = Math.min(1, .12 + .68 * f.loud + Math.max(0, f.loud - .55) * 1.4) * Math.max(0, 1 - age / lasts(f.loud)) ** 1.3; h.u.fresh.value = Math.max(0, 1 - age * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; h.smudge.position.set(f.x, floor(f) + .95, f.z); h.smudge.scale.set(1.3 + .5 * blur, 2.3, 1); h.smudge.material.opacity = far * Math.min(1, (.35 + f.loud) * 1.1) * Math.max(0, 1 - age / lasts(f.loud)); });
-    for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = this.ghosts[i].smudge.visible = false;
+    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / lasts(f.loud); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.feet.value = f.feet ? 1 : 0; h.u.k.value = (.35 + .65 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
+    for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
     this.marks = this.marks.filter(m => { const age = t - m.t, q = g.guards[m.id]; if (age > 1.8 || g.over) { this.scene.remove(m.sprite); return false; } if (q.seen) { m.x = q.x; m.z = q.z; } /* otherwise it stays where the voice came from */ m.sprite.position.set(m.x, floor(m) + 2.3 + Math.min(age, .2), m.z); const d = Math.hypot(m.x - p.x, m.z - p.z); m.sprite.scale.setScalar(Math.max(.6, d * .07) * Math.min(1, age * 9)); m.sprite.material.opacity = Math.min(1, (1.8 - age) * 3); return true; });
 
     // the exit door bangs open when another guard comes in
-    const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; this.door.emissive.setRGB(1, .8, .5).multiplyScalar(open).add(new THREE.Color(.004, .016, .009).multiplyScalar(off));
-    this.flash.intensity = g.flash ? 55 : 0; if (g.flash) this.flash.position.set(g.flash.x, g.flash.y, g.flash.z);
-    const t2 = this.rap, away = t2 < .1 ? .035 * Math.abs(Math.sin(t2 / .08 * Math.PI)) : .035 + (t2 - .1) * (t2 - .1) * 6, sway = Math.sin(p.walked / R.stride * Math.PI);
+    const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true; this.door.emissive.setRGB(1, .8, .5).multiplyScalar(open);
+    this.flash.intensity = g.flash ? 55 : 0; if (g.flash) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
+    const t2 = this.rap, away = t2 < .1 ? .035 * Math.abs(Math.sin(t2 / .08 * Math.PI)) : .035 + (t2 - .1) * (t2 - .1) * 6, sway = Math.sin(p.steps * Math.PI);
     this.gun.position.set(.27 + sway * .003, -.2 - Math.abs(sway) * .004, -.68 + this.kick * .06); this.gun.rotation.set(this.kick * .5, .07, 0);
     this.fist.position.set(.205 - away, -.18 - away * .5, -.74); this.fist.visible = g.dark && !g.over && away < .8;
-    this.gun.visible = g.dark && !g.over; this.frontLight.intensity = .22 + 1.3 * on + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0);
+    this.gun.visible = g.dark && !g.over; this.frontLight.intensity = .03 + 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0);
 
     this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);

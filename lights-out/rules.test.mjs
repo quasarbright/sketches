@@ -19,7 +19,7 @@ test('the newest noise wins', () => {
   const g = room(LONG, [at(10, 2)]); run(g, .1, { tap: true }); g.player.x = 4; g.player.tapIn = 0; run(g, 1 / 60, { tap: true }); assert.equal(g.guards[0].target.x, 4);
 });
 test('walking is heard nearby and creeping is not', () => {
-  for (const creep of [false, true]) { const g = room(LONG, [at(5, 2.5, E)]); g.player.yaw = E; run(g, creep ? .6 : .4, { forward: 1, creep }); assert.equal(g.guards[0].mode, creep ? 'patrol' : 'check'); }
+  for (const creep of [false, true]) { const g = room(LONG, [at(5, 2.5, E)]); g.player.yaw = E; run(g, 1, { forward: 1, creep }); assert.equal(g.guards[0].mode, creep ? 'patrol' : 'check'); }
 });
 test('you hear a guard walking nearby, even behind a wall, and not one far away', () => {
   const g = room(['S..#..............', '...#..............', '...#..............'], [{ route: [[5, 1.5, 0], [7, 1.5, 0]] }, { route: [[14, 1.5, 0], [17, 1.5, 0]] }]);
@@ -33,7 +33,7 @@ test('a tap draws a silent guard, and the picture stays put when they move', () 
   g.figures = [f]; assert.equal(f.x, 11); step(g, 1 / 60); assert.equal(g.figures[0].x, 11);
 });
 test('a new sound erases old pictures it reaches, and only those', () => {
-  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1 }, { x: 17, z: 2, t: 0, loud: 1 }]; run(g, 1 / 60, { tap: true }); assert.deepEqual(g.figures.map(f => f.x), [17]);
+  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1 }, { x: 17, z: 2, t: 0, loud: 1 }]; run(g, 1 / 60, { tap: true }); run(g, 1); assert.deepEqual(g.figures.map(f => f.x), [17]);
 });
 test('sound does not draw through walls, though guards behind them hear it', () => {
   const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; const ev = run(g, 1 / 60, { tap: true });
@@ -90,4 +90,19 @@ test('each shot after the first brings one guard in through the exit, and never 
 
 test('creeping up on a guard who stands still, you always hear a breath at least a second before they catch you', () => {
   for (let i = 0; i < 40; i++) { const g = room(LONG, [at(9, .5, E)]); g.player.yaw = E; run(g, i * .11); let heard = null; for (let t = 0; t < 12 && !g.over; t += 1 / 60) if (step(g, 1 / 60, { forward: 1, creep: true }).some(e => e.kind === 'breath')) heard ??= g.t; assert.ok(g.over && heard != null && g.t - heard >= 1, `start ${i}`); }
+});
+
+test('when the power goes out nothing is left to see', () => { const g = newGame({}); lightsOut(g); assert.equal(g.figures.length, 0); });
+test('a pulse draws a guard when it gets to them and not before, and less clearly the farther it went', () => {
+  const g = room(LONG, [at(4, .5, E), at(10, .5, E)]); run(g, 1 / 60, { tap: true }); g.figures = []; g.guards.forEach(q => { q.mode = 'patrol'; }); g.pulses = g.pulses.filter(s => s.by == null); g.pulses.forEach(s => { s.hit = []; });
+  run(g, .35); assert.equal(g.figures.length, 1); const near = g.figures[0].loud; run(g, .5); assert.equal(g.figures.length, 2); assert.ok(near > g.figures[1].loud);
+});
+test('no picture outlives its time, whatever happens around it, and a guard you shot is gone', () => {
+  const g = newGame({}); lightsOut(g); Object.assign(g.player, { x: 9.5, z: 15, y: 0, yaw: Math.PI, pitch: -.05 }); step(g, 1 / 60, { shoot: true }); const q = g.guards[2]; assert.ok(q.down); const died = g.t;
+  for (let i = 0; i < 60 * 40; i++) { g.over = null; Object.assign(g.player, { x: 9.5 + Math.sin(i / 40), z: 16 }); step(g, 1 / 60, { forward: i % 200 < 100, tap: i % 150 === 0 }); for (const f of g.figures) { assert.ok(g.t - f.t < lasts(f.loud) + .02); if (f.down) assert.ok(g.t - died < 7); } }
+  assert.ok(q.gone);
+});
+test('creeping only as a step lands does not hide a walked one', () => { const g = room(LONG); g.player.yaw = E; const ev = run(g, 2, g => ({ forward: 1, creep: g.player.steps % 1 > .8 })); assert.ok(ev.some(e => e.kind === 'step') && !ev.some(e => e.kind === 'creep')); });
+test('everyone steps at the same rate', () => {
+  const g = room(LONG, [{ route: [[2, 2.5, 0], [17, 2.5, 0]] }]); g.guards[0].yaw = E; g.player.yaw = E; g.player.pitch = 0; const count = (ev, by) => ev.filter(e => e.type === 'sound' && e.kind.match(/step|creep/) && e.by === by).length, ev = run(g, 4, { forward: 1, creep: true }); assert.ok(Math.abs(count(ev, null) - count(ev, 0)) <= 1, `${count(ev, null)} ${count(ev, 0)}`);
 });

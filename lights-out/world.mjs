@@ -107,10 +107,10 @@ export class Guard extends THREE.Group {
     this.legs = [-.14, .14].map(x => limb(thigh, shin, x, HIP, THIGH)); this.boots = this.legs.map(([, knee]) => { const b = add(boot, knee); b.position.y = -SHIN; return b; }); this.arms = [-.4, .4].map(x => limb(upperArm, foreArm, x, 1.36, UPPER));
     this.torch = add(torch, this.arms[1][1]);
   }
-  // A step lands each time walked passes a whole stride, which is when the legs are furthest apart.
+  // A step lands each time steps passes a whole number, which is when the legs are furthest apart.
   // room is 1, or less when there's a wall close ahead and the flashlight has to be pulled in.
-  pose(q, floor, stride, room = 1) {
-    const turn = q.walked / stride * Math.PI, gait = q.down ? 0 : q.gait ?? 0, s = Math.cos(turn) * gait, lift = Math.sin(turn) * gait, holds = q.light && !q.down; let low = 0;
+  pose(q, floor, room = 1) {
+    const turn = q.steps * Math.PI, gait = q.down ? 0 : q.gait ?? 0, s = Math.cos(turn) * gait, lift = Math.sin(turn) * gait, holds = q.light && !q.down; let low = 0;
     this.legs.forEach(([hip, knee], i) => {
       const side = i ? -1 : 1, h = side * s * .52 + Math.max(0, -side * lift) * .3, k = -.06 - Math.max(0, -side * lift) * .95; hip.rotation.x = h; knee.rotation.x = k;
       // The boot stays flat, but for a toe that tips up as it lands and a heel that lifts as it leaves.
