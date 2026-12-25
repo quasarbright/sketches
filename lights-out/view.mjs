@@ -225,7 +225,7 @@ export class View {
     // the lights stutter once on the way out
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 2.6));
     const on = this.powerTo ? this.power : this.power > .72 ? .25 : this.power > .5 ? .9 : this.power > .42 ? .1 : this.power * .5, off = 1 - on;
-    this.ambient.intensity = 1.5 * on; this.sun.intensity = 2 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? 1.2 : .4 + .6 * on;
+    this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? 1.2 : .4 + .6 * on;
     for (const m of this.props) m.emissive.copy(SOUND).multiplyScalar((.005 + .025 * (m.color.r + m.color.g + m.color.b)) * off);
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
     this.u.uTime.value = t; this.u.uDark.value = off; this.dimLine.opacity = .09 * off; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
@@ -239,7 +239,7 @@ export class View {
     for (const b of this.beams) {
       if (b.i < 0) continue; b.cone.visible = b.lens.visible = true;
       const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), glow = .12 + .88 * off;
-      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 26 * off;
+      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - .45, l.z + f.z * 5); b.spot.intensity = 9 * off;
       b.near.position.set(q.x + f.x * .9, l.y + .5, q.z + f.z * .9); b.near.intensity = .8 * off;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off;
