@@ -38,12 +38,12 @@ export function lookAt(age, build = "grow") {
   const D = DESIGNS[DESIGN.now];
   if (D?.steady) {
     // Every whole age has to hold up as a drawing of its own (Mike: "the tweens on the aging look super weird"). So hair, beard, brows and
-    // wrinkles are always full size and come in by color, from his skin's. Things he puts on or drops (pacifier, cane) do it within one turn
+    // wrinkles are always full size and come in by color, from his skin's. Things he puts on or drops (the pacifier) do it within one turn
     const up = (from, to) => Math.max(0, Math.min(1, (a - from) / (to - from))), paci = 1 - up(3, 4);
     if (a > 20) { const g = lookAt(20, build); for (const k of ["head", "leg", "torso", "hw", "wide"]) P[k] = g[k]; }
     if (a < 12) { const k = a / 12; P.head = .57 + (P.head - .57) * k ** .8; P.leg *= k; }
     Object.assign(P, { stoop: 0, paci, tooth: 0, fringe: 0, side: 0, spike: 0, top: 0, specs: 0, wrinkle: 0, wr: up(28, 100) * .82, old: up(78, 100), clock: Math.min(1, .8 + a / 60) });
-    P.browIn = up(7, 13); P.brow = Math.max(P.brow, .6); P.brow += .9 * P.old; P.eye *= 1 - .25 * P.old; P.gray = D.steady === "beard" ? up(54, 76) : up(34, 70); P.cane = up(71, 72);
+    P.browIn = up(7, 13); P.brow = Math.max(P.brow, .6); P.brow += .9 * P.old; P.eye *= 1 - .25 * P.old; P.gray = D.steady === "beard" ? up(54, 76) : up(34, 70); P.cane = 0;
     P.curl = 1 - up(4, 5); P.grown = up(3, 8); P.recede = D.steady === "beard" ? up(31, 50) : 0; // his beard comes first, then his hair goes, still brown, and only then what is left turns gray (Mike)
     P.beardIn = D.steady === "beard" ? up(21, 30) : 0; P.beard = P.beardIn && .1 + .4 * P.beardIn + up(30, 40) * .15 + up(40, 100) * .9; P.stash = D.steady === "beard" ? .85 * up(24, 29) : 0;
   }
@@ -51,7 +51,8 @@ export function lookAt(age, build = "grow") {
 }
 const INK = "#2a1a16", GRAY = "#a9b1bd", bright = () => document.documentElement.dataset.look === "bright", WHITE = () => (bright() && !DESIGNS[DESIGN.now]?.steady ? "#ccd5e1" : "#f4f6fa");
 const hairOf = (from, g) => (g < .6 ? mix(from, GRAY, g / .6) : mix(GRAY, WHITE(), (g - .6) / .4));
-const steadyHair = (from, g) => { const T = [from, "#77706f", "#a4a9b3", "#f4f6fa"], q = Math.min(2.999, g * 3), n = Math.floor(q); return mix(T[n], T[n + 1], q - n); };
+// from brown to white by way of a dark, slightly cool gray: straight from brown to gray passes through a yellowish tan (Mike)
+const steadyHair = (from, g) => { const T = [from, "#54443d", "#66666b", "#a6abb8", "#f4f6fa"], q = Math.min(3.999, g * 4), n = Math.floor(q); return mix(T[n], T[n + 1], q - n); };
 const PALE = ["#f3c19a", "#d99a70", "#ef8f7e"], TAN = ["#dba274", "#b97d50", "#d9735f"], BROWN = ["#b0754d", "#875434", "#c4624a"];
 // hat: what's on his head; hair: its color when young; curls: round hair that stands out all over; wild: how much of it stays when
 // he's old; clock: what the number on his chest is; wear: what he has on. All of them age by the same table
@@ -101,10 +102,11 @@ function head(c, P, o, ex, ey) {
   if (P.top < .4) { const k = Math.min(1, (.4 - P.top) / .2) * Math.min(1, P.top / .1); if (k > .05 && P.gray < .1 && !covered && !D.steady) { c.strokeStyle = hair; c.lineWidth = .028 * k; c.lineCap = "round"; c.beginPath(); c.moveTo(0, up + .02); c.bezierCurveTo(-.05, up - .075 * k, .075, up - .1 * k, .035, up - .03); c.stroke(); } }
   if (P.wr > 0) wrinkles(c, P.wr, sx, eyeY, hw);
   // the beard goes round the jaw, over the wrinkles and under everything else on the face
-  if (P.beard > .01) { const b = P.beard, full = D.steady ? Math.max(0, (P.beardIn - .3) / .7) : 1, out = -.012 + .032 * full, q = D.steady ? 1 : Math.min(1, b / .5), m = (a, z) => a + (z - a) * q, L = (.012 + .075 * b) * full, top = m(-.02, -.13 + .03 * (1 - Math.min(1, b))), x = m(hw * .66, hw - .008 + .014 * full); const shape = (c, d) => { c.moveTo(-x, top); c.bezierCurveTo(m(-hw * .5, -hw - out), m(0, -.03) + d, -hw * m(.4, .62), L * .75 + d, -.035, L + d); c.quadraticCurveTo(0, L + .008 + d, .035, L + d); c.bezierCurveTo(hw * m(.4, .62), L * .75 + d, m(hw * .5, hw + out), m(0, -.03) + d, x, top); c.quadraticCurveTo(hw * .72, m(-.005, -.088), hw * .5 + sx, m(0, -.09)); c.lineTo(-hw * .5 + sx, m(0, -.09)); c.quadraticCurveTo(-hw * .72, m(-.005, -.088), -x, top); };
-    // it comes in as stubble: dots all over its shape, which run together
-    if (!D.steady || full > 0) for (const [f, d] of [[dark, .012 * q], [hair, 0]]) blob(c, D.steady ? mix(SKIN, f, full) : f, (c) => shape(c, d));
-    if (D.steady && P.beardIn < 1) { c.save(); for (const cut of [jaw, shape]) { c.beginPath(); cut(c, 0); c.closePath(); c.clip(); } for (let r = 0; r < 11; r++) for (let n = -8; n <= 8; n++) O(c, (n + (r % 2) / 2) * .03, -.1 + r * .017, .0035 + .009 * P.beardIn, .0045 + .009 * P.beardIn, mix(SKIN, hair, Math.min(1, P.beardIn * 3))); c.restore(); }
+  if (D.steady && P.beardIn > 0) {
+    // it comes in along his jaw, already its full color, and its upper edge climbs until it's a full beard
+    const g = P.beardIn, m = (a, z) => a + (z - a) * g, L = (.012 + .075 * P.beard) * g, X = hw + m(0, .02), x = hw + m(0, .006), top = m(-.15, -.13 + .03 * (1 - Math.min(1, P.beard))), y = m(.0, -.09);
+    for (const [f, d] of [[dark, .012 * g], [hair, 0]]) blob(c, f, (c) => { c.moveTo(-x, top); c.bezierCurveTo(-X, m(-.05, -.03) + d, -hw * m(.7, .62), L * .75 + d, -.035, L + d); c.quadraticCurveTo(0, L + .008 * g + d, .035, L + d); c.bezierCurveTo(hw * m(.7, .62), L * .75 + d, X, m(-.05, -.03) + d, x, top);
+      c.bezierCurveTo(hw * m(.96, .78), m(-.05, -.088), hw * m(.66, .6) + sx * g, y, hw * m(.15, .5) + sx * g, y); c.lineTo(-hw * m(.15, .5) + sx * g, y); c.bezierCurveTo(-hw * m(.66, .6) + sx * g, y, -hw * m(.96, .78), m(-.05, -.088), -x, top); });
   }
   if (P.cheek > 0) for (const s of [-1, 1]) O(c, s * hw * .66 + sx, -.098, .034 * P.cheek, .022 * P.cheek, BLUSH);
   // forehead lines
