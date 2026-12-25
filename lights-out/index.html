@@ -1,18 +1,20 @@
 <!doctype html>
-<html lang="en" data-v="5f1ea7d1">
+<html lang="en" data-v="874b8799">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Lights Out</title>
   <meta name="claude:search" content="A first-person stealth game. Study a lit warehouse, cut the power, then steal a case in the dark by flashlight glow and by sound: footsteps and taps draw outlines of the room and its guards. Low-poly, played with mouse and keyboard." />
-  <link rel="icon" type="image/png" href="favicon.png" />
-  <link rel="apple-touch-icon" href="favicon.png" />
+  <!-- the number is there because browsers hold on to an old tab icon, or to having found none: raise it when the icon changes -->
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png?v=2" />
+  <link rel="icon" type="image/png" sizes="512x512" href="favicon.png?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png?v=2" />
   <meta name="theme-color" content="#070a10" />
   <script>
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=5f1ea7d1","./level.mjs":"./level.mjs?v=5f1ea7d1","./view.mjs":"./view.mjs?v=5f1ea7d1","./world.mjs":"./world.mjs?v=5f1ea7d1","./audio.mjs":"./audio.mjs?v=5f1ea7d1"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=874b8799","./level.mjs":"./level.mjs?v=874b8799","./view.mjs":"./view.mjs?v=874b8799","./world.mjs":"./world.mjs?v=874b8799","./audio.mjs":"./audio.mjs?v=874b8799"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -92,6 +94,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=5f1ea7d1"></script>
+  <script type="module" src="main.mjs?v=874b8799"></script>
 </body>
 </html>
