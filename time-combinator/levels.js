@@ -53,21 +53,20 @@ export const LEVELS = [
     map: `
 #############
 #........####
-#.######.####
-#S#####..c..#
-#######.#Fu.#
-#######.#G#.#
-#######.###.#
-#######...P.#
+#.######.#u##
+#.#####..cF.#
+#.#####.#G#.#
+#S#####.###.#
+#######....P#
 #############
-@ 10`,
-    // what a paradox is (Mike): there's no way to do this one without it, and you get to the exit. The only way out is to push the
-    // crate into the hall, and the door shuts before your past self has come by, so you can't wait for it. The door isn't in line with
-    // the crate, so pushing the crate the other way works, it's just too late (Mike took a door next to it for a way out). A level
-    // with `paradox` instead of `solution` is done once you've got to the exit that way
+@ 8`,
+    // what a paradox is (Mike): there's no way to do this one without it, and you get to the exit. Mike: "make it more forced, fewer
+    // decisions to be made". So it's one hall to the portal and one way on from there. The only way out is to push the crate into the
+    // hall. The door behind the crate has shut long before anyone can come by on the other side, so there's nothing to try there, nor
+    // can you wait for your past self. A level with `paradox` instead of `solution` is done once you've got to the exit that way
     paradox: [
-      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 4), ...rep("right", 3)],
-      ["right", ...rep("up", 4), "left", "left", "down", "down"],
+      [...rep("up", 4), ...rep("right", 7), "down", "down", "left", ...rep("down", 3), ...rep("right", 4)],
+      [...rep("up", 3), "left", "left", "down"],
     ],
   },
   {
@@ -77,19 +76,18 @@ export const LEVELS = [
     map: `
 #############
 #........####
-#.######.####
-#S#####..c..#
-#.#####.#Fu.#
+#.######.#u##
+#.#####..cF.#
 #.#####.#G#.#
-#.#####.###.#
-#.........P.#
+#S#####.###.#
+#..........P#
 #############
-@ 10`,
+@ 8`,
     // the same room with a second hall (Mike: "in the next level, you can add something that makes it possible and tell them how to
     // avoid it"): take that one to the portal, and the crate isn't in your past self's way
     solution: [
-      [...rep("down", 4), ...rep("right", 9)],
-      ["right", ...rep("up", 4), "left", "left", "down", "down"],
+      ["down", ...rep("right", 10)],
+      [...rep("up", 3), "left", "left", "down"],
     ],
   },
   {
