@@ -4,6 +4,8 @@ export const SOUNDS = {
   "rainbow": "step",
   "explode": "step portal back boom",
   "wait": "step",
+  "wait-old": "step",
+  "crushed-old": "step plateDown open plateUp close crush",
   "bump": "bump",
   "clash": "step portal back bump",
   "shove": "step portal back push",

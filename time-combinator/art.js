@@ -1,14 +1,15 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798181069";
-import { rings } from "./rings.js?v=1798181069";
-import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798181069";
-import { melt } from "./goo.js?v=1798181069";
-import { K, STAND } from "./look.js?v=1798181069";
-import { crumbleArt } from "./crumble.js?v=1798181069";
-import { digitsOf } from "./turns.js?v=1798181069";
-import { exitBack } from "./exit.js?v=1798181069";
+import { lockerArt, lateLabel } from "./locker.js?v=1798181408";
+import { rings } from "./rings.js?v=1798181408";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798181408";
+import { melt } from "./goo.js?v=1798181408";
+import { K, STAND } from "./look.js?v=1798181408";
+import { crumbleArt } from "./crumble.js?v=1798181408";
+import { digitsOf, hueOf } from "./turns.js?v=1798181408";
+import { person, outlineOf } from "./person.js?v=1798181408";
+import { exitBack } from "./exit.js?v=1798181408";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -284,12 +285,8 @@ const press = (ctx, x, y, on) => {
 };
 export const late = (ctx, x, y, s, k) => unit(ctx, x, y, s, (c) => lateLabel(c, T, k));
 export const tile = (ctx, type, x, y, s, o = {}) => unit(ctx, x, y, s, (c) => piece(c, type, { ...o, now: performance.now() / 1000, press: type === "plate" && ctx.canvas.id === "board" ? press(ctx, x, y, o.on) : undefined }));
-// ---------- the robot ----------
-// A robot seen from the front, in the middle of its square. Only its paint takes the color of the moment; its face and
-// chest are screens. The light on the antenna is on for the one you're moving: it glows, but never changes size (Mike)
-const outline = new Path2D("M.345 .235H.655Q.785 .235 .785 .365V.46H.8Q.85 .46 .85 .51V.58Q.85 .63 .8 .63H.785V.68Q.785 .81 .655 .81H.345Q.215 .81 .215 .68V.63H.2Q.15 .63 .15 .58V.51Q.15 .46 .2 .46H.215V.365Q.215 .235 .345 .235Z");
-const SIZE = .93; // a little smaller than its drawing, so a pressed plate shows all round it
-const inner = (c) => { c.translate(.5, .5); c.scale(SIZE, SIZE); c.translate(-.5, -.5); };
+// ---------- the astronaut ----------
+// How he looks at each age is in person.js. What the code calls a robot is him: he was one until Mike picked him (2026-12-25)
 // the eyes slide to where it's going
 const eyes = new Map();
 function eyesOf(o) {
@@ -299,30 +296,18 @@ function eyesOf(o) {
 }
 // a Z, for waiting: on a robot's face and on the timeline
 const zed = (c, x, y, w, h, lw, col) => { c.lineCap = c.lineJoin = "round"; c.strokeStyle = col; c.lineWidth = lw; c.beginPath(); c.moveTo(x - w / 2, y - h / 2); c.lineTo(x + w / 2, y - h / 2); c.lineTo(x - w / 2, y + h / 2); c.lineTo(x + w / 2, y + h / 2); c.stroke(); };
-// o: hue, face, who (so its eyes can slide), live, show (the number on its chest), keys, batts, max, alpha, crushed, out (its eyes are crosses),
-// small (no chest or hands, for the timeline and level cards)
-export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, [ex, ey] = eyesOf(o), top = .145;
-  c.globalAlpha *= o.alpha ?? 1;
-  if (o.crushed) { c.translate(-.1, .29); c.scale(1.2, .5); }
-  if (o.small) { c.translate(-.09, -.01); c.scale(1.12, 1.12); } else inner(c);
-  if (o.live) { const r = o.small ? .2 : .25, g = c.createRadialGradient(.5, top, 0, .5, top, r); g.addColorStop(0, `rgba(${B.glow},${B.glowing})`); g.addColorStop(.45, `rgba(${B.glow},.22)`); g.addColorStop(1, `rgba(${B.glow},0)`); c.fillStyle = g; c.fillRect(.5 - r, top - r, r * 2, r * 2); }
-  R(c, .15, .46, .14, .17, .05, col(-18)); R(c, .71, .46, .14, .17, .05, col(-18)); R(c, .475, top, .05, .14, .02, B.metal);
-  O(c, .5, top, .05, .05, o.live ? B.lamp : col(10));
-  R(c, .215, .235, .57, .575, .13, col(-16)); R(c, .215, .235, .57, .54, .13, col(2)); R(c, .27, .29, .46, .185, .075, B.face);
-  for (const s of [-1, 1]) {
-    const x = .5 + s * .1 + ex * .055, y = .3825 + ey * .03; const z = o.doze ?? 0;
-    // waiting: the eyes shut and turn into Zs, which nod once for every turn waited
-    if (!o.crushed && !o.out) { const h = .09 * Math.max(0, 1 - z * 2); if (h > .005) R(c, x - .032, y - h / 2, .064, h, Math.min(.032, h / 2), B.eyes); if (z > .5) zed(c, .5 + s * .105, .3825 - .018 * (o.nod ?? 0), .125, .115 * (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), .034, B.eyes); continue; }
-    c.save(); c.translate(x, y); c.scale(.42, 1); for (const q of [-1, 1]) line(c, [[-.07, -.055 * q], [.07, .055 * q]], .035, B.eyes); c.restore();
-  }
-  if (o.small) return;
-  R(c, .27, .505, .46, .225, .05, B.face); if (o.show != null) digits(c, digitsOf(o.show), .5, .6175, .165, K.screen.lit, K.screen.unlit);
-  // a battery is always in the one hand and a key in the other, whichever way it's going (Mike)
-  // Near a portal it holds them in front of itself, low enough to read its chest (`tuck`, 0 to 1)
-  const tuck = o.tuck ?? 0, held = (n, side, x, y, draw) => { if (!(n > 0)) return; const k = 1 - .2 * tuck; c.save(); c.translate(x + (.5 + side * .07 - x) * tuck, y + (.79 - y) * tuck); c.scale(k, k); if (side < 0) c.rotate(-1.4 * tuck); draw(); c.restore(); R(c, .5 + side * .21 - .04, .64 + .06 * tuck, .08, .1, .035, col(-18)); };
-  held(o.batts, 1, .92, .7, () => battery(c, 0, 0, .36, o.batts, o.max)); held(o.keys, -1, .11, .64, () => key(c, 0, 0, .52, -.12));
-});
+// the age he's drawn at: the one he's given, or else from his color, which goes once round the rainbow in 100 turns
+const aged = (o) => o.age ?? o.show ?? ((((o.hue - hueOf(0)) % 360) + 360) % 360) / 3.6;
+// See-through all at once, not layer by layer, or his face would show through his beard. Only the ghost of a paradox is
+let spare;
+const seeThrough = (c, alpha, draw) => {
+  if (alpha >= 1) return draw(c); const m = c.getTransform(), S = Math.ceil(m.a * 1.6), at = S * .1875; spare ??= document.createElement("canvas"); spare.width = spare.height = S;
+  const q = spare.getContext("2d"); q.setTransform(m.a, 0, 0, m.d, at, at); draw(q); c.save(); c.globalAlpha *= alpha; c.setTransform(1, 0, 0, 1, Math.round(m.e - at), Math.round(m.f - at)); c.drawImage(spare, 0, 0); c.restore();
+};
+const part = (v) => v - Math.floor(v + 1e-6);
+// o: hue, age, face, who (so his eyes can slide), live, show (the number on his chest), keys, batts, max, alpha, crushed, out (his eyes are
+// crosses), small (only his head, for the timeline and level cards). His feet go with where he is on the floor
+export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => seeThrough(c, o.alpha ?? 1, (c) => person(c, { ...o, stride: o.who == null ? 0 : part(x / s) + part(y / s) }, aged(o), eyesOf(o), { batts: (c) => battery(c, 0, 0, .36, o.batts, o.max), keys: (c) => key(c, 0, 0, .52, -.12) })));
 // A portal looks the same all the time it's open and nothing about it pulses or fades (Mike, twice); only its rim wavers,
 // slowly, and wavy rings sink away in it (rings.js), as in a locker. Nobody is ever seen inside one (Mike): once someone has
 // gone in, it melts into flat goo you can walk on (goo.js). k: how far along that is, 0 to 1; o: whoever still stands on it
@@ -342,11 +327,11 @@ export const intoPortal = (ctx, x, y, s, dx, dy, k, o) => unit(ctx, x, y, s, (c)
   const q = Math.max(0, (k - .55) / .45), z = 1 - q * q; if (z <= .02) return;
   c.translate(.5 + dx, .5 + dy); c.scale(z, z); c.translate(-.5, -.5); robot(c, 0, 0, 1, o);
 });
-// where someone had to go, when they went another way: a see-through robot with a dashed edge
-export const ghost = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => {
-  robot(c, 0, 0, 1, { ...o, alpha: .3 * o.alpha });
-  inner(c); c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.stroke(outline); c.setLineDash([]);
-});
+// where someone had to go, when they went another way: a see-through astronaut with a dashed edge
+export const ghost = (ctx, x, y, s, o) => {
+  robot(ctx, x, y, s, { ...o, alpha: .3 * o.alpha });
+  unit(ctx, x, y, s, (c) => { c.globalAlpha = .9 * o.alpha; c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); outlineOf(c, aged(o)); c.stroke(); c.setLineDash([]); });
+};
 // Where a past self is going. It hasn't happened yet, so it's no mark on the floor: a thin line that wavers like a
 // portal's rim, in the colors its robot will have on the way (Mike: "general principle of rainbow"). It starts under its
 // robot and fades toward its far end. `pts`: [x, y, turns lived], in tiles. `over`: squares with something set in the

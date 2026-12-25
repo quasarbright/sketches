@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798181069";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798181069";
-import { LEVELS as OURS } from "./levels.js?v=1798181069";
-import { SCREENS, slugOf } from "./pages.js?v=1798181069";
-import { DOUBLES } from "./doubles.js?v=1798181069";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798181069";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798181069";
-import { sinking, sunkCrate } from "./crumble.js?v=1798181069";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798181069";
-import { cables, plug } from "./cables.js?v=1798181069";
-import { hueOf } from "./turns.js?v=1798181069";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798181069";
-import { DEV, levelFilters } from "./dev.js?v=1798181069";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798181069";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798181069";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798181069";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798181408";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798181408";
+import { LEVELS as OURS } from "./levels.js?v=1798181408";
+import { SCREENS, slugOf } from "./pages.js?v=1798181408";
+import { DOUBLES } from "./doubles.js?v=1798181408";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798181408";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798181408";
+import { sinking, sunkCrate } from "./crumble.js?v=1798181408";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798181408";
+import { cables, plug } from "./cables.js?v=1798181408";
+import { hueOf } from "./turns.js?v=1798181408";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798181408";
+import { DEV, levelFilters } from "./dev.js?v=1798181408";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798181408";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798181408";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798181408";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -982,7 +982,7 @@ function words() {
     if (S.freeze.seen === "here") return { key: "here", html: `Your current self is here and the door is open.${next}`, ...on(me.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(door), y: on(door).y - .4, r: 1.15, text: "open" }] };
     return { key: "past", html: `${door >= 0 ? "The door is open like it was before. " : ""}You also see your past self.${next}`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your past self" }, ...(door >= 0 ? [{ ...on(door), y: on(door).y - .4, r: 1.15, text: "open" }] : [])] };
   }
-  if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at) };
+  if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at), ...(S.settle.word === "Exploded" && { near: .1 }) };
   if (S.mode === "paradox") {
     if (justBroke() || wordUp()) return null; // the letters first
     const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH || forced(), F = S.settle.sim.frames;
@@ -1314,7 +1314,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });
@@ -1565,11 +1565,11 @@ function render() {
   const sliding = (ci) => { const m = S.anim?.crates?.[ci]; return !!m && m.from !== m.to && !(m.arrive && k >= m.p); };
   const lying = (ci) => (c, x, y, z, k, draw) => sunkCrate(c, x, y, z, k, ci, draw);
   (f.crates || []).forEach((p, ci) => sink("sunk" + ci, crateAt(f, ci), p < 0 && !sliding(ci), () => drawTile(ctx, "crate", 0, 0, s), lying(ci)));
-  for (const c of f.copies) sink("fell" + c.k, c.pos, c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k), (k) => robot(ctx, 0, 0, s, { hue: hueNow(c, ageOf(c)), show: chest(c), face: c.face, batts: c.batts, keys: c.keys, max: Math.max(battCap(L), c.batts || 0), out: k >= 1 }));
+  for (const c of f.copies) sink("fell" + c.k, c.pos, c.fell && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k), (k) => robot(ctx, 0, 0, s, { hue: hueNow(c, ageOf(c)), age: ageOf(c), show: chest(c), face: c.face, batts: c.batts, keys: c.keys, max: Math.max(battCap(L), c.batts || 0), out: k >= 1 }));
   // whoever turned 100 lies about in pieces from the moment their last step lands
   const booms = f.copies.filter((c) => c.boom && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)).map((c) => {
     const x = c.pos % L.w, y = Math.floor(c.pos / L.w), fl = S.flashes.find((q) => q.boom === c.k);
-    return { x, y, ms: fl ? Math.max(0, performance.now() - fl.at) : Infinity, hue: hueNow(c, ageOf(c)), seed: c.pos, free: (dx, dy) => { const t = L.tiles[(y + dy) * L.w + x + dx]; return x + dx >= 0 && x + dx < L.w && !!t && !["wall", "cell", "door"].includes(t); }, battery: c.batts > 0 && ((q) => battery(q, 0, 0, .36, c.batts, Math.max(battCap(L), c.batts))) };
+    return { x, y, ms: fl ? Math.max(0, performance.now() - fl.at) : Infinity, hue: hueNow(c, ageOf(c)), seed: c.pos, free: (dx, dy) => { const i = (y + dy) * L.w + x + dx; return x + dx >= 0 && x + dx < L.w && L.tiles[i] === "floor" && !L.batts[i] && !L.keys[i] && !L.goals.includes(i) && !f.crates?.includes(i); }, battery: c.batts > 0 && ((q) => battery(q, 0, 0, .36, c.batts, Math.max(battCap(L), c.batts))) };
   });
   const blast = (draw) => { for (const b of booms) { ctx.save(); ctx.translate(b.x * s, b.y * s); ctx.scale(s, s); draw(ctx, b); ctx.restore(); } };
   blast(boomFloor);
@@ -1612,7 +1612,7 @@ function render() {
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     const age1 = ageOf(m.c), age0 = m.age0 ?? age1, age = age0 + (age1 - age0) * (m.trip ? k : ease);
     let { x, y, rest, q } = travel(m, k); const e = S.anim?.rolling ? q : 1 - (1 - q) * (1 - q);
-    const live = (!m.leaving && isYou(c.k) || S.rewind?.turn === S.rewind?.T && !!S.rewind && life(c.k) === S.game.live - 1) && S.mode !== "paradox" && S.mode !== "solved";
+    const live = ((!m.leaving || m.c.boom) && isYou(c.k) || S.rewind?.turn === S.rewind?.T && !!S.rewind && life(c.k) === S.game.live - 1) && S.mode !== "paradox" && S.mode !== "solved";
     // through a portal and back: the first half is who went in, the second who came out, standing on it
     if (m.trip) {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
@@ -1633,7 +1633,7 @@ function render() {
   if (!coming) exitDoorsOver();
   // whoever a door or a portal crushed stays there, in front of it, flattened, so you can see what happened
   for (const c of f.copies) if (c.dead && !c.fell && !c.boom && !S.anim?.moves.some((m) => m.leaving && m.c.k === c.k)) {
-    robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), show: chest(c), crushed: true });
+    robot(ctx, (c.pos % L.w) * s, Math.floor(c.pos / L.w) * s, s, { hue: hueOf(ageOf(c)), age: ageOf(c), show: chest(c), crushed: true });
   }
   // copies still waiting inside the portal for the exit to clear
   for (const exit of L.pouts) {
@@ -1818,7 +1818,7 @@ function drawTimeline(sim, turn, nowT) {
     let here = fr?.copies[c.k];
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const age = here?.here && poses.get(c.k)?.L === S.L ? poses.get(c.k).age : lifeOffset(c.k) + (here?.local ?? 0);
-    robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), face: "down", live: isLive && S.mode !== "solved", small: true });
+    robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), age, face: "down", live: isLive && S.mode !== "solved", small: true });
     const mine = isLive && nowT != null; // your own row: the turns ahead aren't played yet
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = mine ? nowT : stop >= 0 ? Math.min(stop, end) : end;
@@ -1929,11 +1929,11 @@ const TOOLS = [
   ["battery", "Battery: walk over it to pick it up. The number is how many turns it lasts. Scroll over it to change the number (above 20, it never runs out)"], ["crate", "Crate: walk into it to push it. It can hold down a plate"],
   ["cell", "Wall battery: keeps battery doors open until it runs out. The number is how many turns it lasts. Scroll over it to change the number"],
   ["doorC", "Battery door: stays open until the wall battery runs out"],
-  ["belt", "Conveyor belt: moves robots and crates one tile per turn, before anyone walks. Click it again to rotate it. After a full turn it becomes a teal powered belt, then a blue one. Powered belts only run while their color has power"],
+  ["belt", "Conveyor belt: moves you and crates one tile per turn, before anyone walks. Click it again to rotate it. After a full turn it becomes a teal powered belt, then a blue one. Powered belts only run while their color has power"],
   ["plate", "Plate: opens doors of its color while every plate of that color is held down"], ["plateB", "Plate, blue"],
   ["door", "Door"], ["doorB", "Door, blue"],
   ["socket", "Socket: walk over it with a battery to put it in. Doors of its color stay open until the battery runs out. Walk over it empty-handed to take the battery back"], ["socketB", "Socket, blue"], ["socketC", "Socket, green: opens battery doors"],
-  ["crumble", "Crumbling floor: collapses after one robot or crate has been on it. The next one falls in"],
+  ["crumble", "Crumbling floor: collapses after one person or crate has been on it. The next one falls in"],
   ["locker", "Locker: has a battery in it that you haven't put there yet. After you take it, you have to go back in time and put one in"],
 ];
 // what a tool puts down, and in which color: teal unless it says B (blue) or C (green), or T for a teal kind of something plain
@@ -1955,7 +1955,7 @@ function buildTools() {
       // four arrows out from the middle
       c.fillStyle = C.text; c.strokeStyle = C.text; c.lineWidth = 3; c.lineJoin = "round";
       c.beginPath(); c.moveTo(15, 9); c.lineTo(15, 35); c.lineTo(21.5, 29); c.lineTo(26, 39); c.lineTo(31, 36.7); c.lineTo(26.5, 27); c.lineTo(35, 26.5); c.closePath(); c.fill(); c.stroke();
-    } else if (id === "start") robot(c, 1, 1, 46, { hue: hueOf(0), small: true });
+    } else if (id === "start") robot(c, 1, 1, 46, { hue: hueOf(0), age: 0, small: true });
     else drawTile(c, base === "floor" ? "floor" : base, 0, 0, 48, { n: 1, open: base === "belt", icon: true, col: colOf(id), power: id === "battery" ? POWER : 6, max: 6 });
     if (id === "wall") { c.strokeStyle = C.muted; c.lineWidth = 2; rr(c, 1, 1, 46, 46, 5); c.stroke(); }
     b.appendChild(cv);

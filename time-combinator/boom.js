@@ -1,24 +1,32 @@
-// The robot blowing up when its age hits 100 (Mike: "you just fucking explode"). A white-hot flash and a ring, a fireball that
-// turns to smoke, and the robot in pieces, which fly, bounce once and stay lying round a scorch mark: nothing of it fades.
+// He blows up when his age hits 100 (Mike: "you just fucking explode"). A white-hot flash and a ring, a fireball that
+// turns to smoke, and his bones, which fly, bounce once and stay lying round a scorch mark: nothing of it fades.
 //   ms      since it went off; Infinity is long after, only the pieces and the mark
-//   hue     the robot's color
+//   hue     his suit's color
 //   seed    which way the pieces fly
-//   free(dx, dy)  whether the square that many away is open floor. A piece doesn't end up in a wall: it drops short of it
-import { K } from "./look.js?v=1798181069";
+//   free(dx, dy)  whether the square that many away is bare floor. No piece ends up in a wall or on a device: it drops short of it
+import { K } from "./look.js?v=1798181408";
 const TAU = Math.PI * 2, rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const clamp = (v) => Math.max(0, Math.min(1, v)), out = (q) => 1 - (1 - q) ** 3;
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
 const O = (c, x, y, r, f, ry = r) => { if (r <= 0) return; c.fillStyle = f; c.beginPath(); c.ellipse(x, y, r, ry, 0, 0, TAU); c.fill(); };
 export const BOOM_MS = 1300, BIG = 1.3; // how big the fireball is
 
-// the pieces, each drawn round its own middle; far: how many squares off it lands, turn: how it lies there
+// What's left of him is his skeleton (Mike: "explode skeleton"), and his skull keeps its beard. Six pieces, all bone, so they read on a small phone.
+// Each is drawn round its own middle; far: how many squares off it lands, turn: how it lies there
+const BONE = "#f3ecd9", EDGE = "#a3946f", HOLE = "#2b2430";
+const beard = (c, y = 0) => { for (const [f, d] of [["#a9b1bd", .014], ["#f4f6fa", 0]]) { c.fillStyle = f; c.beginPath(); c.moveTo(-.17, -.1 + y + d); c.quadraticCurveTo(-.16, .1 + y + d, 0, .16 + y + d); c.quadraticCurveTo(.16, .1 + y + d, .17, -.1 + y + d); c.quadraticCurveTo(.1, -.03 + y + d, 0, -.06 + y + d); c.quadraticCurveTo(-.1, -.03 + y + d, -.17, -.1 + y + d); c.fill(); } };
+// a long bone lying along x
+const bone = (c, l = .22, t = .042) => { for (const [f, g] of [[EDGE, .014], [BONE, 0]]) { R(c, -l / 2 - g, -t / 2 - g, l + g * 2, t + g * 2, .01, f); for (const s of [-1, 1]) for (const q of [-1, 1]) O(c, s * l / 2, q * t * .55, t * .62 + g, f); } R(c, -l / 2, -t / 2, l, t, .01, BONE); };
+const skull = (c) => {
+  for (const [f, g] of [[EDGE, .014], [BONE, 0]]) { O(c, 0, -.05, .165 + g, f, .145 + g); R(c, -.1 - g, .02 - g, .2 + g * 2, .12 + g * 2, .04, f); }
+  for (const s of [-1, 1]) O(c, s * .066, -.035, .043, HOLE, .05); c.fillStyle = HOLE; c.beginPath(); c.moveTo(0, .02); c.lineTo(.02, .052); c.lineTo(-.02, .052); c.fill();
+  for (const x of [-.05, 0, .05]) R(c, x - .006, .078, .012, .05, .005, EDGE); beard(c, .115);
+};
+const ribs = (c) => { for (const [f, g] of [[EDGE, .013], [BONE, 0]]) { R(c, -.018 - g, -.13 - g, .036 + g * 2, .27 + g * 2, .015, f); c.strokeStyle = f; c.lineCap = "round"; c.lineWidth = .03 + g * 2; for (const [y, w] of [[-.09, .13], [-.03, .14], [.03, .115]]) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(0, y); c.quadraticCurveTo(s * w, y - .02, s * w, y + .045); c.stroke(); } O(c, 0, .13, .075 + g, f, .035 + g); } };
 const PIECES = [
-  { far: .5, turn: -.5, w: .24, draw: (c, col, B) => { R(c, -.285, -.135, .57, .27, .09, col(-16)); R(c, -.285, -.135, .57, .24, .09, col(2)); R(c, -.23, -.085, .46, .16, .06, B.face); c.strokeStyle = B.eyes; c.lineWidth = .032; c.lineCap = "round"; for (const s of [-1, 1]) for (const q of [-1, 1]) { c.beginPath(); c.moveTo(s * .1 - .03, -.005 - .045 * q); c.lineTo(s * .1 + .03, -.005 + .045 * q); c.stroke(); } } },
-  { far: .4, turn: .7, w: .22, draw: (c, col, B) => { c.fillStyle = col(-16); c.beginPath(); c.moveTo(-.28, -.08); c.lineTo(-.15, -.14); c.lineTo(-.04, -.07); c.lineTo(.1, -.15); c.lineTo(.28, -.1); c.lineTo(.27, .15); c.lineTo(-.27, .15); c.fill(); R(c, -.2, -.05, .36, .15, .04, B.face); } },
-  { far: .66, turn: 1.2, w: .08, draw: (c, col) => R(c, -.07, -.085, .14, .17, .05, col(-10)) },
-  { far: .72, turn: -.9, w: .08, draw: (c, col) => R(c, -.07, -.085, .14, .17, .05, col(-10)) },
-  { far: .8, turn: 1.9, w: .06, draw: (c, col, B) => { R(c, -.025, -.05, .05, .17, .02, B.metal); O(c, 0, -.07, .055, B.lamp); } },
-  ...[.55, .85, .7, .92, .62].map((far, n) => ({ far, turn: n * 1.3, w: .035, draw: (c, col, B) => R(c, -.04, -.03, .08, .06, .015, n % 2 ? B.metal : col(-4)) })),
+  { far: .52, turn: .5, w: .16, draw: ribs },
+  { far: .68, turn: .6, w: .15, draw: (c) => bone(c, .25, .05) }, { far: .78, turn: 2.1, w: .15, draw: (c) => bone(c, .25, .05) }, { far: .8, turn: -.5, w: .13, draw: (c) => bone(c, .2, .05) }, { far: .7, turn: 1.4, w: .13, draw: (c) => bone(c, .2, .05) },
+  { far: .3, turn: -.2, w: .2, draw: skull }, // on top of the rest
 ];
 const flight = (n) => 420 + 200 * rnd(n * 3 + 1);
 // flying: the ones in the air, or else the ones that are down; shade: only the shadows of the ones in the air

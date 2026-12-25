@@ -22,8 +22,8 @@ const { chromium } = require("playwright");
     const seg = []; wrap("beginPath", () => { seg.length = 0; pen = null; });
     for (const n of ["arc", "lineTo", "moveTo", "closePath"]) wrap(n, (...a) => { const m = at(); if (!pen || pen.m.a !== m.a || pen.m.e !== m.e || pen.m.f !== m.f) { pen = { m, from: seg.length }; } seg.push([n, a]); });
     const clip = c.clip; c.clip = (...a) => { const q = new Path2D(); for (const [n, args] of seg) q[n](...args); if (seg.length) path.addPath(q, pen.m); return clip(...a); };
-    // a robot's chest is one of the first shapes with its body color: the widest part of it, .57 of a tile
-    const rr = c.roundRect.bind(c); c.roundRect = (x, y, w, h, r) => { if (w === .57 && h === .54) { const m = at(), pts = [[.23, .4], [.5, .25], [.77, .4], [.23, .65], [.5, .76], [.77, .65], [.5, .5]].map(([X, Y]) => [m.a * X + m.c * Y + m.e, m.b * X + m.d * Y + m.f]); drawn.push({ m, mid: pts.at(-1), show: pts.map(([X, Y]) => on.every(([q, rule]) => probe.isPointInPath(q, X, Y, rule))), pts }); } return rr(x, y, w, h, r); };
+    // his collar, a shape only he has, says where he is (person.js)
+    const rr = c.roundRect.bind(c); c.roundRect = (x, y, w, h, r) => { if (w === .26 && h === .05) { const m = at(), pts = [[.23, .4], [.5, .25], [.77, .4], [.23, .65], [.5, .76], [.77, .65], [.5, .5]].map(([X, Y]) => [m.a * X + m.c * Y + m.e, m.b * X + m.d * Y + m.f]); drawn.push({ m, mid: pts.at(-1), show: pts.map(([X, Y]) => on.every(([q, rule]) => probe.isPointInPath(q, X, Y, rule))), pts }); } return rr(x, y, w, h, r); };
     window.tick = (ms) => {
       drawn = []; clk += ms; frame?.(clk); const L = __tc.S.L, s = cv.width / L.w, found = [];
       // the same robot can be drawn in two parts, one inside the hole: together they have to be whole
