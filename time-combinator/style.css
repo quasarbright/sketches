@@ -276,6 +276,8 @@ body.on-title #board-wrap { grid-row: 1 / -1; }
 /* while painting, the play controls and timeline go away; on small screens the header leaves room for the editor's panel chip */
 body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
 @media (max-width: 1000px) { body.editing .tc-head { padding-right: 96px; } }
+/* with the panel beside it, the header moves left only as far as it has to, and shrinks if that isn't enough */
+@media (min-width: 1001px) { body.editing .tc-head { width: min(760px, 100% - 280px); margin: 0 0 0 clamp(0px, 100% - 1040px, (100% - 760px) / 2); } }
 
 .tc-menu svg { display: block; }
 #copy-moves:not(.done) .ico-done, #copy-moves.done .ico-copy { display: none; } body #copy-moves.done { color: var(--success); }
