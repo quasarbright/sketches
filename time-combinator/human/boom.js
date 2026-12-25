@@ -5,6 +5,7 @@
 //   seed    which way the pieces fly
 //   free(dx, dy)  whether the square that many away is open floor. A piece doesn't end up in a wall: it drops short of it
 import { K } from "tc/look.js";
+import { DESIGN } from "./human.js";
 const TAU = Math.PI * 2, rnd = (n) => { const v = Math.sin(n * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };
 const clamp = (v) => Math.max(0, Math.min(1, v)), out = (q) => 1 - (1 - q) ** 3;
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -12,20 +13,17 @@ const O = (c, x, y, r, f, ry = r) => { if (r <= 0) return; c.fillStyle = f; c.be
 export const BOOM_MS = 1300, BIG = 1.3; // how big the fireball is
 
 // the pieces, each drawn round its own middle; far: how many squares off it lands, turn: how it lies there
-// MOCK: nothing of him is left, only what he wore: sweater, headlamp, glasses, cane, shoes and the beard
+// MOCK: nothing of him is left, only what he wore: suit, shoes and the beard (none for the one without a beard). Rough until Mike picks
 const PIECES = [
   { far: .42, turn: -.35, w: .24, draw: (c, col, B) => { R(c, -.3, -.13, .12, .24, .05, col(-20)); R(c, .18, -.13, .12, .24, .05, col(-20)); R(c, -.21, -.15, .42, .3, .07, col(-16)); R(c, -.21, -.15, .42, .27, .07, col(2)); O(c, 0, -.145, .075, col(-26), .03); R(c, -.15, -.07, .3, .15, .035, B.face); c.strokeStyle = K.screen.unlit; c.lineWidth = .02; c.lineCap = "round"; for (const x of [-.06, .06]) { c.beginPath(); c.moveTo(x - .025, .005); c.lineTo(x + .025, .005); c.stroke(); } } },
   { far: .62, turn: .35, w: .17, draw: (c) => { for (const [f, d] of [["#a9b1bd", .014], ["#f4f6fa", 0]]) { c.fillStyle = f; c.beginPath(); c.moveTo(-.17, -.1 + d); c.quadraticCurveTo(-.16, .1 + d, 0, .16 + d); c.quadraticCurveTo(.16, .1 + d, .17, -.1 + d); c.quadraticCurveTo(.1, -.03 + d, 0, -.06 + d); c.quadraticCurveTo(-.1, -.03 + d, -.17, -.1 + d); c.fill(); } } },
-  { far: .7, turn: -.5, w: .13, draw: (c, col, B) => { c.strokeStyle = "#39455a"; c.lineWidth = .036; c.beginPath(); c.ellipse(0, -.02, .13, .06, 0, 0, TAU); c.stroke(); O(c, 0, .04, .058, "#232c3b"); O(c, 0, .04, .044, "#74839b"); } },
-  { far: .6, turn: .5, w: .12, draw: (c) => { c.strokeStyle = "#8f9db5"; c.lineWidth = .02; for (const x of [-.062, .062]) { c.beginPath(); c.arc(x, 0, .05, 0, TAU); c.stroke(); } c.beginPath(); c.moveTo(-.012, 0); c.lineTo(.012, 0); c.moveTo(.112, 0); c.lineTo(.15, -.03); c.stroke(); } },
-  { far: .78, turn: 1.1, w: .16, draw: (c) => { c.strokeStyle = "#a5673a"; c.lineWidth = .036; c.lineCap = "round"; c.beginPath(); c.moveTo(0, .2); c.lineTo(0, -.13); c.arc(-.04, -.13, .04, 0, Math.PI, true); c.stroke(); } },
   { far: .84, turn: -.7, w: .07, draw: (c) => { R(c, -.062, -.03, .124, .06, .03, "#12192a"); R(c, -.062, -.03, .124, .036, .02, "#f1f4f9"); } },
   { far: .72, turn: 1.9, w: .07, draw: (c) => { R(c, -.062, -.03, .124, .06, .03, "#12192a"); R(c, -.062, -.03, .124, .036, .02, "#f1f4f9"); } },
 ];
 const flight = (n) => 420 + 200 * rnd(n * 3 + 1);
 // flying: the ones in the air, or else the ones that are down; shade: only the shadows of the ones in the air
 function pieces(c, o, flying, shade) {
-  const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, list = o.battery ? [...PIECES, { far: .6, turn: .5, w: .12, draw: o.battery }] : PIECES;
+  const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, pieces = PIECES.filter((_, i) => i !== 1 || DESIGN.now !== "hair"), list = o.battery ? [...pieces, { far: .6, turn: .5, w: .12, draw: o.battery }] : pieces;
   list.forEach((p, n) => {
     const T = flight(n), q = clamp(o.ms / T); if ((q < 1) !== flying) return;
     const a = (n * .382 + rnd(o.seed + .5) + .06 * rnd(o.seed + n)) * TAU; const near = .42 - p.w; let dx = Math.cos(a) * p.far, dy = Math.sin(a) * p.far;
