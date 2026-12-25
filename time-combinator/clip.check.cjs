@@ -33,7 +33,7 @@ const { chromium } = require("playwright");
     };
     return new Promise((r) => raf(() => raf(r)));
   });
-  const all = await p.evaluate(() => __tc.LEVELS.map((l) => l.id)), only = process.argv.slice(3), ids = only.length ? only : all;
+  const all = await p.evaluate(() => __tc.LEVELS.filter((l) => l.solution).map((l) => l.id)), only = process.argv.slice(3), ids = only.length ? only : all;
   for (const id of ids) {
     const out = await p.evaluate(async (id) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), found = new Map(); window.looked = 0;

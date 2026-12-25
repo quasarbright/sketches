@@ -7,7 +7,7 @@ const { chromium } = require("playwright");
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 900, height: 640 } });
   let bad = 0; p.on("pageerror", (e) => { bad++; console.log(e.stack); });
   await p.goto(process.argv[2]); await p.waitForTimeout(500);
-  const only = process.argv.slice(3), ids = (await p.evaluate(() => __tc.LEVELS.map((l) => l.id))).filter((id) => !only.length || only.includes(id));
+  const only = process.argv.slice(3), ids = (await p.evaluate(() => __tc.LEVELS.filter((l) => l.solution).map((l) => l.id))).filter((id) => !only.length || only.includes(id));
   // our own clock and our own frames, so a slow machine can't make a gap look like a jump
   await p.evaluate(() => { let clk = performance.now(); performance.now = () => clk; const raf = requestAnimationFrame; window.frame = null; window.requestAnimationFrame = (f) => { window.frame = f; return 0; }; window.tick = (ms) => { clk += ms; const f = window.frame; f?.(clk); }; return new Promise((r) => raf(() => raf(r))); });
   for (const id of ids) for (const gap of [64, 112, 240, 400]) {

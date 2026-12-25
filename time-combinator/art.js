@@ -136,6 +136,15 @@ export function wallClock(ctx, L, s, t) {
   });
 }
 
+// ◀◀ on a little screen of its own beside it, while time runs back
+export function rewindSign(ctx, L, s) {
+  const D = K.screen, q = clockOf(L); if (!q) return;
+  unit(ctx, 0, 0, s, (c) => {
+    const h = .54, w = .66, x = q.x + q.w / 2 + .06, y = q.y; R(c, x, y - h / 2 + .04, w, h, .09, K.shadow); R(c, x, y - h / 2, w, h, .09, D.frame); R(c, x + .05, y - h / 2 + .05, w - .1, h - .1, .055, D.glass);
+    c.fillStyle = D.lit; for (const o of [.12, .32]) { c.beginPath(); c.moveTo(x + o, y); c.lineTo(x + o + .21, y - .14); c.lineTo(x + o + .21, y + .14); c.closePath(); c.fill(); }
+  });
+}
+
 // ---------- pieces ----------
 // a portal: a dark hole with a burning purple edge
 const PR = .385;

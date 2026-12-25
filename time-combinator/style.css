@@ -197,10 +197,11 @@ body:not(.touch) .tc-acts .tc-next { position: absolute; right: calc(100% + 6px)
 body.touch .tc-acts .tc-next { position: absolute; right: 0; bottom: 0; }
 /* crushed, or a paradox: moving does nothing until you take it back, so undo stands out */
 body.halted .tc-pad { opacity: .35; pointer-events: none; }
+body.halted.has-next :is(.tc-keys, .tc-pad) { visibility: hidden; } /* a paradox you can continue from: Next Level goes where they are */
 body.halted .tc-keys { opacity: .45; }
-body.halted .tc-acts button.tc-undo { --side: var(--accent-side); --cap: var(--accent); --cap-hi: var(--accent-hi); border-color: var(--accent-side); color: var(--on-accent); }
+body.halted:not(.has-next) .tc-acts button.tc-undo { --side: var(--accent-side); --cap: var(--accent); --cap-hi: var(--accent-hi); border-color: var(--accent-side); color: var(--on-accent); }
 body:is(.halted, .ended) .tc-acts [data-act="restart"] { border-color: var(--accent); }
-body.halted .tc-undo kbd { background: color-mix(in srgb, var(--accent) 70%, white); border-color: var(--accent-side); color: #150d2e; }
+body.halted:not(.has-next) .tc-undo kbd { background: color-mix(in srgb, var(--accent) 70%, white); border-color: var(--accent-side); color: #150d2e; }
 
 /* ---------- menus: the title and the level select sit over the board, which keeps playing behind ---------- */
 .tc-screen {

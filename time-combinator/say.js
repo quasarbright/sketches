@@ -45,12 +45,12 @@ function bestSpot(w, h, x, y, s, avoid, pull) {
   return best;
 }
 let shown = null;
-// `say`: null, or { key, html, x, y (the middle of what it's about), red, shake (it says no to what you just did), point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }] }, and `where`:
+// `say`: null, or { key, html, x, y (the middle of what it's about), red, shake (it says no to what you just did), point (where its line goes, if not to x, y; null for none), home ({ x, y, w }: where the sign itself goes, if that is fixed), go (what a tap anywhere does; until then nothing else can be tapped), tags: [{ x, y, text, r (how far its light reaches, in squares) }], names: [{ x, y, text, up }], stay (it goes where the last one was) }, and `where`:
 // { key, s (a square's size), avoid, robots }. Called every frame; it only does anything when one of the two has changed
 export function sign(say, where) {
   callThem(say?.names ?? [], where.s); if (!say?.html) say = null; // names alone
   const key = say && say.key + "|" + where.key; if (key === shown) { if (say && say.html !== box.said) box.innerHTML = box.said = say.html; if (say && spot) { drawLine(say); peep(where); } return; }
-  spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
+  const was = say?.stay && !box.hidden && spot?.r; spot = null; const fresh = say?.key !== shown?.split("|")[0]; shown = key;
   box.hidden = !say; lines.innerHTML = ""; tags.replaceChildren(); goOn = say?.go ?? null; layer.classList.toggle("waits", !!say?.go);
   if (!say) { box.replaceChildren(); return; }
   const { s } = where, avoid = where.avoid();
@@ -74,6 +74,10 @@ export function sign(say, where) {
     const { x, y, w } = say.home; box.style.width = Math.max(w, Math.min(10 * size, innerWidth - 8 - x)) + "px"; box.style.maxWidth = "none"; box.style.left = x + "px"; box.style.top = y + "px";
     spot = { r: at(Math.min(x, innerWidth - 8 - box.offsetWidth), y, box.offsetWidth, box.offsetHeight), s, lit: "" }; box.style.left = spot.r.left + "px"; drawLine(say); peep(where); return;
   }
+  if (was) { // where the one before it was, so it doesn't jump
+    box.style.maxWidth = Math.min(30 * size, innerWidth - 16) + "px"; box.style.left = "0"; const w = box.offsetWidth;
+    spot = { r: at(Math.max(8, Math.min(innerWidth - 8 - w, (was.left + was.right - w) / 2)), was.top, w, box.offsetHeight), s, lit: "" }; box.style.left = spot.r.left + "px"; box.style.top = spot.r.top + "px"; drawLine(say); peep(where); return;
+  }
   for (const em of [30, 19, 14, 10.5]) {
     box.style.maxWidth = Math.min(em * size, innerWidth - 16) + "px"; box.style.left = box.style.top = "0";
     const q = bestSpot(box.offsetWidth, box.offsetHeight, x, y, s, avoid, .35); q.em = em; q.cost += (30 - em) * .012;
@@ -95,6 +99,8 @@ export function caption(html, where) {
   const r = spots.reduce((a, b) => (cost(b) < cost(a) - 1 ? b : a)); tale.style.left = r.left + "px"; tale.style.top = r.top + "px";
   strip = { key, r }; return r;
 }
+// it says no to a press, the way a sign does
+export function shakeCaption() { tale.style.animation = "none"; tale.offsetWidth; tale.style.animation = "tc-shake .32s"; }
 // names that go along with the robots, past selves' above them and yours below
 function callThem(list, s) {
   while (names.children.length > list.length) names.lastChild.remove();

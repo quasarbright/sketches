@@ -8,7 +8,7 @@ const url = process.argv[2] || "http://localhost:8765/time-combinator/";
   const ok = (what, got, want) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) bad++; console.log(`${g === w ? "ok  " : "BAD "} ${what}${g === w ? "" : `: got ${g}, wanted ${w}`}`); };
   const open = async () => { await q.goto(url); await q.waitForFunction(() => window.__tc); await q.waitForTimeout(300); };
   const title = () => q.evaluate(() => { const S = __tc.S; return S.scene ? "scene" : [S.levelId, S.mode, !!S.replay, S.game.tapes.flat().map((a) => a[0]).join("")].join(" "); });
-  const play = async (id, tape) => { await q.evaluate(([id, tape]) => { const l = __tc.LEVELS.find((l) => l.id === id); __tc.playLevel(l); for (const a of tape || l.solution.flat()) __tc.act(a); }, [id, tape]); };
+  const play = async (id, tape) => { await q.evaluate(([id, tape]) => { const l = __tc.LEVELS.find((l) => l.id === id); __tc.playLevel(l); for (const a of tape || (l.solution ?? l.paradox).flat()) __tc.act(a); }, [id, tape]); };
   const home = async () => { await q.evaluate(() => __tc.showScreen("title")); await q.waitForTimeout(400); };
   await open(); ok("new player", await title(), "scene");
   // a slower way through One Plate than the one that comes with the game
@@ -16,7 +16,7 @@ const url = process.argv[2] || "http://localhost:8765/time-combinator/";
   await play("head-start", mine); const lettered = mine.map((a) => a[0]).join("");
   await q.waitForTimeout(900); await home(); ok("straight after a solve", await title(), `head-start solved true ${lettered}`);
   await open(); ok("after a reload", await title(), `head-start solved true ${lettered}`);
-  const ids = await q.evaluate(() => __tc.LEVELS.map((l) => l.id)); let n = 0;
+  await play("roadblock"); const ids = await q.evaluate(() => __tc.LEVELS.filter((l) => l.solution).map((l) => l.id)); let n = 0;
   for (const id of ids) { await play(id); await q.waitForTimeout(150); await open(); const t = await title(); if (t.startsWith(`${id} solved true`)) n++; else console.log("BAD ", id, t); }
   ok("every level's solve plays after a reload", n, ids.length);
   await play("one-plate", "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "));

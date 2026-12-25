@@ -47,22 +47,46 @@ export const LEVELS = [
     ],
   },
   {
-    id: "right-of-way",
+    id: "roadblock",
+    chapter: "Echoes",
+    name: "Roadblock",
+    map: `
+#############
+#........####
+#.######.#u##
+#S#####..cF.#
+#######.#G#.#
+#######.###.#
+#######..P..#
+#############
+@ 10`,
+    // what a paradox is (Mike): there's no way to do this one without it, and you get to the exit. The only way out is to push the
+    // crate into the hall, and the door shuts before your past self has come by, so you can't wait for it. A level with `paradox`
+    // instead of `solution` is done once you've got to the exit that way
+    paradox: [
+      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 3), "right", "right"],
+      ["right", "right", ...rep("up", 3), "left", "left", "down"],
+    ],
+  },
+  {
+    id: "let-it-by",
     chapter: "Echoes",
     name: "Right of Way",
     map: `
-##############
-#####....#####
-#S.b.......sP#
-##D###########
-##G###########
-@ 7`,
-    // what a paradox is (Mike): you and your past self come at each other down one hall, and going straight for the door walks
-    // you into it, so it never gets to the portal. Go round it where the hall is wide. The battery is by the portal and the
-    // door is at the other end, too far for whoever plugs it in
+#############
+#........####
+#.######.#u##
+#S#####..cF.#
+#######.#G#.#
+#######.###.#
+#######..P..#
+#############
+@ 18`,
+    // the same room with a door that stays open longer (Mike: "in the next level, you can add something that makes it possible and
+    // tell them how to avoid it"): let your past self go by, then push the crate
     solution: [
-      [...rep("right", 11)],
-      [...rep("left", 4), "up", ...rep("left", 3), "down", ...rep("left", 3), "down", "down"],
+      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 3), "right", "right"],
+      ["right", "right", ...rep("up", 3), ...rep("wait", 7), "left", "left", "down"],
     ],
   },
   {

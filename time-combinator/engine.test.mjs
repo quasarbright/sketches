@@ -241,6 +241,15 @@ function soloReachesGoal(L, maxDepth = 60) {
   return false;
 }
 
+test("a level that's there to show a paradox can only be left that way", () => {
+  const those = LEVELS.filter((l) => l.paradox); assert.ok(those.length); for (const lv of LEVELS) assert.ok(!lv.paradox !== !lv.solution, lv.name);
+  for (const lv of those) {
+    const L = parseLevel(lv.map); let g = newGame(L), last = null; for (const a of lv.paradox.flat()) { const r = press(L, g, a); g = r.game; last = r.event; }
+    assert.equal(last.type, "goal", lv.name); assert.equal(last.settle.ok, false, lv.name);
+    for (const copies of [1, 2]) { const r = solve(L, { copies, secs: 60 }); assert.ok(!r.found && !r.timedOut, lv.name); }
+  }
+});
+
 test("every starter level with a solution needs the portal: alone you can't reach the goal", () => {
   for (const lv of LEVELS.filter((l) => l.solution && parseLevel(l.map).pins.length)) assert.equal(soloReachesGoal(parseLevel(lv.map)), false, lv.name);
   // and the search does find a goal when one is reachable alone

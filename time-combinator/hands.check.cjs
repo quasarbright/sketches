@@ -10,7 +10,7 @@ const { chromium } = require("playwright");
     let clk = performance.now(); performance.now = () => clk; const raf = requestAnimationFrame; let frame = null; window.requestAnimationFrame = (f) => { frame = f; return 0; };
     window.tick = (ms) => { clk += ms; frame?.(clk); }; return new Promise((r) => raf(() => raf(r)));
   });
-  const only = process.argv.slice(3), ids = only.length ? only : await p.evaluate(() => __tc.LEVELS.map((l) => l.id)); let looked = 0, carried = 0;
+  const only = process.argv.slice(3), ids = only.length ? only : await p.evaluate(() => __tc.LEVELS.filter((l) => l.solution).map((l) => l.id)); let looked = 0, carried = 0;
   for (const id of ids) {
     const out = await p.evaluate((id) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), problems = new Set(); let looked = 0, carried = 0; __tc.playLevel(lv); for (let i = 0; i < 20; i++) tick(16);

@@ -27,7 +27,7 @@ const { chromium } = require("playwright");
   const swing = await p.evaluate(() => { __tc.playLevel(__tc.LEVELS.find((l) => l.id === "closing-time")); const i = __tc.S.L.tiles.indexOf("portal"), v = []; for (let n = 0; n < 30; n++) tick(16); for (let n = 0; n < 60; n++) { tick(150); const a = ring(i, 0, .3); v.push(a.reduce((x, y) => x + y, 0) / a.length); } return (Math.max(...v) - Math.min(...v)) / Math.max(...v); });
   if (!(swing > 0 && swing < .03)) { bad++; console.log("BAD  the rings pulse:", swing); } else console.log(`ok   the rings don't pulse: the portal's brightness stays within ${(swing * 100).toFixed(1)}%`);
   await rings(false);
-  const all = await p.evaluate(() => __tc.LEVELS.filter((l) => /P/.test(l.map) || __tc.parseLevel?.(l.map).pins.length).map((l) => l.id)), only = process.argv.slice(3), ids = only.length ? only : all;
+  const all = await p.evaluate(() => __tc.LEVELS.filter((l) => l.solution).filter((l) => /P/.test(l.map) || __tc.parseLevel?.(l.map).pins.length).map((l) => l.id)), only = process.argv.slice(3), ids = only.length ? only : all;
   for (const id of ids) {
     const out = await p.evaluate(async ([id, bare]) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), problems = new Set(); __tc.playLevel(lv); let looked = 0;

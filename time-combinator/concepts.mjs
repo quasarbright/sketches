@@ -18,9 +18,9 @@ export const CONCEPTS = {
   // machines: found in the map
   "timed door": { taught: "closing-time", on: has("u") },
   "portal": { taught: "closing-time", on: has("PTUVW") },
-  "crate": { taught: "paperweight", on: has("cC") },
+  "crate": { taught: "roadblock", on: has("cC") },
   "plate": { taught: "paperweight", on: has("pqC") },
-  "battery and socket": { taught: "right-of-way", on: has("strAB") },
+  "battery and socket": { taught: "battery", on: has("strAB") },
   "two colors": { taught: "relay", on: has("qEtB⇒⇐⇑⇓U") },
   "belt": { taught: "parcel", on: has("><^v→←↑↓⇒⇐⇑⇓") },
   "powered belt": { taught: "valve", on: has("→←↑↓⇒⇐⇑⇓") },
@@ -34,10 +34,10 @@ export const CONCEPTS = {
 
   // tricks: listed per level in USES
   "wait for your future self": { taught: "one-plate" }, // Mike: hold something until the older you is through
-  "stay out of your own way": { taught: "right-of-way" },
+  "stay out of your own way": { taught: "let-it-by" },
   "go before your past self shuts the way": { taught: "loading-bay" }, // a crate they push in, and you were past it already
   "push a crate from both sides": { taught: "broom-closet" }, // your past self from one side, you from the one they can't get to
-  "a past self powers the door": { taught: "right-of-way" },
+  "a past self powers the door": { taught: "battery" },
   "plan a sequence ahead": { taught: "relay" }, // Mike: one self does two or more jobs, in order, that a later self counts on
   "a past self has a deadline too": { taught: "last-call" },
   "come back out behind a door": { taught: "airlock" },
@@ -71,7 +71,8 @@ export const CONCEPTS = {
 export const USES = {
   "head-start": [],
   "closing-time": [],
-  "right-of-way": ["stay out of your own way", "a past self powers the door"],
+  "roadblock": [],
+  "let-it-by": ["stay out of your own way"],
   "paperweight": [],
   "one-plate": ["wait for your future self"],
   "stand-in": ["wait for your future self"],

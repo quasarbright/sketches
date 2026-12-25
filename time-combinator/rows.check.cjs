@@ -6,7 +6,7 @@ const { chromium } = require("playwright");
   const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 900, height: 640 } }); let bad = 0;
   p.on("pageerror", (e) => { bad++; console.log(e.stack); });
   await p.goto(process.argv[2] || "http://localhost:8765/time-combinator/"); await p.waitForFunction(() => window.__tc); await p.waitForTimeout(500);
-  const only = process.argv.slice(3), ids = (await p.evaluate(() => __tc.LEVELS.map((l) => l.id))).filter((id) => !only.length || only.includes(id));
+  const only = process.argv.slice(3), ids = (await p.evaluate(() => __tc.LEVELS.filter((l) => l.solution).map((l) => l.id))).filter((id) => !only.length || only.includes(id));
   let crushes = 0, looks = 0;
   for (const id of ids) {
     const out = await p.evaluate((id) => {
