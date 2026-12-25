@@ -167,20 +167,20 @@ export function loudness(g, kind, src, by = null) {
 // How clear a pulse still is this far from where it started, 1 to 0. The pulse and whatever it draws both go by this.
 export const clarity = (d, r) => Math.max(0, 1 - (d / r) ** 2);
 export const lasts = loud => .6 + 5.4 * loud * loud;         // seconds a picture stays
-// Every sound does two things. It draws a picture for you, and guards within reach come to look.
+// Every sound sends out a pulse. It draws what it reaches for you, and guards it reaches come to look.
 function sound(g, kind, x, z, r, by = null) {
   const p = g.player, src = { x, z }, loud = loudness(g, kind, src, by);
   if (by == null || !['step', 'breath'].includes(kind) || dist(p, src) < R.ears[kind]) {
-    const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [] };
+    const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [], heard: [] };
     const maker = g.guards.find(q => q.id === by);
     if (maker) { const clear = kind === 'step' || kind === 'breath' ? 0 : Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, maker) < .5).map(f => f.loud)); g.figures = g.figures.filter(f => dist(f, maker) > .5); g.figures.push(figure(g, maker, Math.max(clear, loud))); pulse.hit.push(by); }
     g.pulses.push(pulse);
     g.events.push({ type: 'sound', kind, x, z, r: far, by, loud });
   }
-  if (by == null) for (const q of g.guards) if (dist(q, src) <= r) hears(g, q, src, kind);
 }
 // Pulses spread out from where a sound was made. They redraw what they reach, and wipe older pictures there.
 function spread(g) {
+  for (const s of [...g.pulses]) if (s.by == null) for (const q of g.guards) if (!s.heard.includes(q.id) && dist(q, s) <= Math.min((g.t - s.t) * R.pulse, s.r)) { s.heard.push(q.id); if (s.t >= (q.news ?? 0)) hears(g, q, s, s.kind, s.t); }
   g.pulses = g.pulses.filter(s => {
     const front = (g.t - s.t) * R.pulse, passed = o => dist(o, s) <= Math.min(front, s.r) && soundReaches(g.level, s, o);
     g.figures = g.figures.filter(f => f.t > s.t || dist(f, s) < .01 || !passed(f));
@@ -192,8 +192,9 @@ function spread(g) {
     return front < s.r;
   });
 }
-function hears(g, q, src, kind) {
-  if (q.down) return;
+// news is when the latest thing they heard was made, so an older noise that arrives late doesn't win
+function hears(g, q, src, kind, made = g.t) {
+  if (q.down) return; q.news = made;
   if (q.mode === 'chase') { q.target = { x: src.x, z: src.z }; return; }
   const calm = q.mode === 'patrol';
   Object.assign(q, { mode: 'check', target: { x: src.x, z: src.z }, look: 0 });

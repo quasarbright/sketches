@@ -11,15 +11,15 @@ const E = -Math.PI / 2, W = Math.PI / 2;
 const at = (x, z, yaw = W, light = false) => ({ light, yaw, route: [[x, z, Infinity]] });
 
 test('a guard hears a tap, says huh and comes to where it was made', () => {
-  const g = room(LONG, [at(10, 2)]), ev = run(g, 1 / 60, { tap: true });
+  const g = room(LONG, [at(10, 2)]); run(g, 1 / 60, { tap: true }); const ev = run(g, .8);
   assert.ok(ev.some(e => e.type === 'huh')); assert.equal(g.guards[0].mode, 'check'); assert.deepEqual(g.guards[0].target, { x: .5, z: .5 });
 });
-test('a guard past the reach of a tap does nothing', () => { const g = room(LONG, [at(14, 2)]); run(g, .1, { tap: true }); assert.equal(g.guards[0].mode, 'patrol'); });
+test('a guard past the reach of a tap does nothing', () => { const g = room(LONG, [at(14, 2)]); run(g, .1, { tap: true }); run(g, 1.2); assert.equal(g.guards[0].mode, 'patrol'); });
 test('the newest noise wins', () => {
-  const g = room(LONG, [at(10, 2)]); run(g, .1, { tap: true }); g.player.x = 4; g.player.tapIn = 0; run(g, 1 / 60, { tap: true }); assert.equal(g.guards[0].target.x, 4);
+  const g = room(LONG, [at(10, 2)]); run(g, .1, { tap: true }); g.player.x = 4; g.player.tapIn = 0; run(g, 1 / 60, { tap: true }); run(g, .8); assert.equal(g.guards[0].target.x, 4);
 });
 test('walking is heard nearby and creeping is not', () => {
-  for (const creep of [false, true]) { const g = room(LONG, [at(5, 2.5, E)]); g.player.yaw = E; run(g, 1, { forward: 1, creep }); assert.equal(g.guards[0].mode, creep ? 'patrol' : 'check'); }
+  for (const creep of [false, true]) { const g = room(LONG, [at(5, 2.5, E)]); g.player.yaw = E; run(g, 1.3, { forward: 1, creep }); assert.equal(g.guards[0].mode, creep ? 'patrol' : 'check'); }
 });
 test('you hear a guard walking nearby, even behind a wall, and not one far away', () => {
   const g = room(['S..#..............', '...#..............', '...#..............'], [{ route: [[5, 1.5, 0], [7, 1.5, 0]] }, { route: [[14, 1.5, 0], [17, 1.5, 0]] }]);
@@ -29,14 +29,14 @@ test('a guard standing still makes no sound, except breath you can hear from ver
   assert.equal(run(room(LONG, [at(4, 2)]), 5).length, 0); const g = room(LONG, [at(2.6, .5, E)]); assert.ok(run(g, 5).some(e => e.kind === 'breath')); assert.ok(!g.over);
 });
 test('a tap draws a silent guard, and the picture stays put when they move', () => {
-  const g = room(LONG, [at(11, 2)]); g.figures = []; run(g, 1 / 60, { tap: true }); const f = g.figures[0];
+  const g = room(LONG, [at(11, 2)]); g.figures = []; run(g, 1 / 60, { tap: true }); run(g, .8); const f = g.figures[0];
   g.figures = [f]; assert.equal(f.x, 11); step(g, 1 / 60); assert.equal(g.figures[0].x, 11);
 });
 test('a new sound erases old pictures it reaches, and only those', () => {
   const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1 }, { x: 17, z: 2, t: 0, loud: 1 }]; run(g, 1 / 60, { tap: true }); run(g, 1); assert.deepEqual(g.figures.map(f => f.x), [17]);
 });
 test('sound does not draw through walls, though guards behind them hear it', () => {
-  const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; const ev = run(g, 1 / 60, { tap: true });
+  const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; run(g, 1 / 60, { tap: true }); const ev = run(g, .6);
   assert.equal(ev.filter(e => e.type === 'huh').length, 1); assert.equal(g.guards[0].mode, 'check');
 });
 test('a guard who sees you in a flashlight shouts and chases', () => { const g = room(LONG, [at(8, .5, W, true)]); assert.ok(run(g, 1).some(e => e.type === 'shout')); assert.equal(g.guards[0].mode, 'chase'); });
@@ -50,7 +50,7 @@ test('a waist-high crate hides you from a flashlight only when you creep', () =>
   for (const creep of [true, false]) { const g = room(['S.o.....'], [at(7, .5, W, true)]); g.player.eye = creep ? .95 : 1.62; assert.equal(run(g, 1, { creep }).some(e => e.type === 'shout'), !creep); }
 });
 test('the shot is heard by everyone and draws the whole room', () => {
-  const g = room(LONG, [at(17, 1.5, E), at(17, 2.5, E)]); g.figures = []; g.player.yaw = 0; run(g, 1 / 60, { shoot: true });
+  const g = room(LONG, [at(17, 1.5, E), at(17, 2.5, E)]); g.figures = []; g.player.yaw = 0; run(g, 1 / 60, { shoot: true }); run(g, 1.3);
   assert.ok(g.guards.every(q => q.mode === 'check')); assert.equal(g.figures.length, 2); assert.equal(g.player.bullets, R.bullets - 1);
 });
 test('a bullet drops the guard it hits, and a wall stops it', () => {
@@ -110,4 +110,8 @@ test('everyone steps at the same rate', () => {
 test('a shot guard with a flashlight leaves a body you can see', () => {
   const g = room(LONG, [{ ...at(8, .5, W), light: true }]); g.player.yaw = E; g.player.pitch = 0; run(g, 1 / 60, { shoot: true }); assert.ok(g.guards[0].down);
   run(g, 1.5); assert.ok(g.figures.some(f => f.down));
+});
+
+test('a guard reacts when the pulse gets to them, not before', () => {
+  const g = room(LONG, [at(9, .5, E)]); g.player.x = 1; run(g, 1 / 60, { tap: true }); const early = run(g, .4), then = run(g, .3); assert.ok(!early.some(e => e.type === 'huh') && then.some(e => e.type === 'huh'));
 });
