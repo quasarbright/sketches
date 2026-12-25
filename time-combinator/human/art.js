@@ -14,7 +14,7 @@ function eyesOf(o) {
 // or when a paradox turns him red
 const ageOf = (o) => { const a = ((((o.hue - 200) % 360) + 360) % 360) / 3.6; return o.show == null ? a : Math.abs(a - o.show) < 1.6 ? a : o.show; };
 const frac = (v) => v - Math.floor(v + 1e-6);
-export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => (DESIGN.now === "robot" ? oldbot : person)(c, { ...o, stride: o.who == null ? 0 : frac(x / s) + frac(y / s) }, ageOf(o), eyesOf(o)));
+export const robot = (ctx, x, y, s, o) => unit(ctx, x, y, s, (c) => (DESIGN.now.startsWith("robot") ? oldbot : person)(c, { ...o, stride: o.who == null ? 0 : frac(x / s) + frac(y / s) }, ageOf(o), eyesOf(o)));
 export const closedPortal = (ctx, x, y, s, k, seed, o, drops) => { real.closedPortal(ctx, x, y, s, k, seed, null, drops); if (o) robot(ctx, x, y, s, o); };
 export const intoPortal = (ctx, x, y, s, dx, dy, k, o) => { const q = Math.max(0, (k - .55) / .45), z = 1 - q * q; if (z <= .02) return; unit(ctx, x, y, s, (c) => { c.translate(.5 + dx, .5 + dy); c.scale(z, z); c.translate(-.5, -.5); robot(c, 0, 0, 1, o); }); };
 export const ghost = (ctx, x, y, s, o) => { robot(ctx, x, y, s, { ...o, alpha: .3 * (o.alpha ?? 1) }); unit(ctx, x, y, s, (c) => { c.globalAlpha = .9 * (o.alpha ?? 1); c.strokeStyle = "#fff"; c.lineWidth = .035; c.setLineDash([.09, .06]); c.beginPath(); c.roundRect(.22, .12, .56, .78, .24); c.stroke(); c.setLineDash([]); }); };

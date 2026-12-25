@@ -12,7 +12,7 @@
   const here = new URL("./", location.href.split(/[?#]/)[0]).href, game = new URL("../", here).href;
   let html = await (await fetch(game + "index.html", { cache: "no-cache" })).text();
   const v = html.match(/main\.js\?v=(\d+)/)[1], at = (f) => `${game}${f}?v=${v}`;
-  const imports = { [at("art.js")]: here + "art.js", [at("boom.js")]: here + "boom.js", "tc/art.js": here + "art.js", "tc/real-art.js": at("art.js") + "&real", "tc/look.js": at("look.js"), "tc/turns.js": at("turns.js") };
+  const imports = { [at("art.js")]: here + "art.js", ...(/who=robot/.test(location.search) ? {} : { [at("boom.js")]: here + "boom.js" }), "tc/art.js": here + "art.js", "tc/real-art.js": at("art.js") + "&real", "tc/look.js": at("look.js"), "tc/turns.js": at("turns.js") };
   const kept = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith("tc:")) kept[k] = localStorage.getItem(k); }
   const m = new Map(Object.entries(kept)), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => void m.set(k, String(x)), removeItem: (k) => void m.delete(k), clear: () => m.clear() };
   Object.defineProperty(window, "localStorage", { value: store });

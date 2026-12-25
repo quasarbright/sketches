@@ -35,9 +35,19 @@ export function lookAt(age, build = "grow") {
   const p = AGES[n - 1], q = AGES[n], k = (a - p[0]) / (q[0] - p[0]), P = {}; NAMES.forEach((name, i) => (P[name] = p[i] + (q[i] - p[i]) * k));
   P.specs = Math.max(0, Math.min(1, (a - 52) / 4)); // he gets glasses at 52, over a few turns
   if (build === "head") Object.assign(P, { head: 1, leg: .02, torso: .27, wide: .44, stoop: P.stoop * .3 });
+  const D = DESIGNS[DESIGN.now];
+  if (D?.steady) {
+    if (a > 20) { const g = lookAt(20, build); for (const k of ["head", "leg", "torso", "hw", "wide"]) P[k] = g[k]; }
+    if (a < 12) { const k = a / 12; P.head = .57 + .19 * k; P.brow = 0; P.leg = .115 * k; }
+    Object.assign(P, { stoop: 0, paci: 0, fringe: 0, side: 0, spike: 0, top: 0, stash: 0, wr: Math.max(0, Math.min(1, (a - 26) / 62)), specs: 0, wrinkle: 0 });
+    P.old = Math.max(0, (a - 78) / 21); // the last twenty: deeper folds, narrow eyes, bushy brows, sagging cheeks
+    P.eye *= 1 - .3 * P.old; P.brow += 1.1 * P.old; P.clock = Math.min(1, .8 + a / 60);
+    P.gray = Math.max(0, Math.min(1, (a - 32) / 40)); P.cane = Math.max(0, Math.min(1, (a - 74) / 5));
+    P.beard = D.steady === "beard" ? Math.max(0, Math.min(1, (a - 20) / 9)) * .55 + Math.max(0, a - 40) / 60 * 1.1 : 0; P.stash = P.beard > .3 ? .9 : 0;
+  }
   return P;
 }
-const INK = "#2a1a16", GRAY = "#a9b1bd", bright = () => document.documentElement.dataset.look === "bright", WHITE = () => (bright() ? "#ccd5e1" : "#f4f6fa");
+const INK = "#2a1a16", GRAY = "#a9b1bd", bright = () => document.documentElement.dataset.look === "bright", WHITE = () => (bright() && !DESIGNS[DESIGN.now]?.steady ? "#ccd5e1" : "#f4f6fa");
 const hairOf = (from, g) => (g < .6 ? mix(from, GRAY, g / .6) : mix(GRAY, WHITE(), (g - .6) / .4));
 const PALE = ["#f3c19a", "#d99a70", "#ef8f7e"], TAN = ["#dba274", "#b97d50", "#d9735f"], BROWN = ["#b0754d", "#875434", "#c4624a"];
 // hat: what's on his head; hair: its color when young; curls: round hair that stands out all over; wild: how much of it stays when
@@ -47,6 +57,10 @@ export const DESIGNS = {
   inventor: { hat: "goggles", hair: "#6b3a1f", skin: PALE, wear: "coat", clock: "round", wild: 1 },
   hoodie: { hat: "hood", hair: "#3b2a28", skin: TAN, wear: "hoodie", clock: "chain" },
   space: { hat: "helmet", hair: "#e0a63a", skin: PALE, wear: "space", clock: "panel" },
+  // round 2 (Mike): he never gets shorter, his hair is one style all his life, and he wrinkles
+  bald: { hat: "helmet", hair: "#8a5a2e", skin: PALE, wear: "space", clock: "panel", steady: "bald" },
+  hair: { hat: "helmet", hair: "#8a4b22", skin: PALE, wear: "space", clock: "panel", steady: "hair" },
+  beard: { hat: "helmet", hair: "#8a4b22", skin: PALE, wear: "space", clock: "panel", steady: "beard" },
   runner: { hat: "band", hair: "#46302b", skin: BROWN, wear: "track", clock: "stopwatch", curls: 1 },
   gent: { hat: "bowler", hair: "#7a3f1f", skin: PALE, wear: "suit", clock: "pocket" },
   worker: { hat: "cap", hair: "#4b2f22", skin: TAN, wear: "overalls", clock: "alarm" },
@@ -54,12 +68,27 @@ export const DESIGNS = {
 };
 let SKIN, SHADE, BLUSH, D;
 
+// They come in one after another: laugh lines, crow's feet, bags under the eyes, then more and more across his forehead
+const FOLD = "#b87850";
+function wrinkles(c, k, sx, eyeY, hw, old) {
+  const fold = (from, pts, w = .013) => { const q = Math.max(0, Math.min(1, (k - from) / .18)); if (q <= 0) return; c.strokeStyle = old ? mix(FOLD, "#a5673f", old) : FOLD; c.lineWidth = w * (.5 + .5 * q) * (1 + .15 * old); c.lineCap = "round"; c.beginPath(); const [a, b, e] = pts, m = (p, r) => [p[0] + (r[0] - p[0]) * q, p[1] + (r[1] - p[1]) * q], B = m(a, b), E = m(B, m(b, e)); c.moveTo(...a); c.quadraticCurveTo(...B, ...E); c.stroke(); };
+  for (const s of [-1, 1]) {
+    if (D.steady !== "beard") fold(.06, [[s * .052 + sx, -.1], [s * .088 + sx, -.085], [s * .084 + sx, -.045]], .014);
+    fold(.2, [[s * .136 + sx, eyeY + .004], [s * .15 + sx, eyeY - .006], [s * .166 + sx, eyeY - .026]]); fold(.32, [[s * .136 + sx, eyeY + .02], [s * .152 + sx, eyeY + .026], [s * .168 + sx, eyeY + .042]]);
+    fold(.42, [[s * .055 + sx, eyeY + .048], [s * .09 + sx, eyeY + .07], [s * .13 + sx, eyeY + .044]]); fold(.72, [[s * .06 + sx, eyeY + .066], [s * .092 + sx, eyeY + .088], [s * .125 + sx, eyeY + .064]], .011);
+    if (D.steady !== "beard") fold(.62, [[s * .128 + sx, -.09], [s * .15 + sx, -.06], [s * .135 + sx, -.032]]);
+  }
+  const top = eyeY - .108; for (const [from, y, w] of [[.12, 0, .1], [.36, -.03, .115], [.58, -.06, .1], [.8, -.088, .075]].slice(0, D.steady === "hair" ? 1 : 4)) fold(from, [[-w + sx, top + y], [sx, top + y - .02], [w + sx, top + y]]);
+  fold(.5, [[-.012 + sx, eyeY - .045], [-.017 + sx, eyeY - .03], [-.012 + sx, eyeY - .012]], .011); fold(.5, [[.014 + sx, eyeY - .045], [.019 + sx, eyeY - .03], [.014 + sx, eyeY - .012]], .011);
+  if (k > .75 && D.steady !== "hair") for (const [x, y, r] of [[-.165, -.245, .014], [-.14, -.272, .009], [.168, -.235, .012]]) O(c, x + sx, y, r * (k - .75) * 4, r * .8 * (k - .75) * 4, "#cf9468");
+}
+
 // The head, drawn round (0, 0) at the middle of the chin, about .42 tall. ex, ey: where he's looking
 function head(c, P, o, ex, ey) {
   const B = K.robot, col = (d) => `hsl(${o.hue}, ${B.sat}%, ${B.light + d}%)`, covered = ["hood", "cap", "bowler"].includes(D.hat), hair = hairOf(D.hair, P.gray), dark = mix(hair, "#2a1a30", .3), hw = P.hw + (D.square ? .03 : 0), H = .4, mid = -.2, sx = ex * .045, up = -H;
   const eyeY = -.155 + ey * .025, bandY = -.292 + ey * .012;
   if (D.hat === "hood") { for (const [f, d] of [[col(-26), .015], [col(-10), 0]]) blob(c, f, (c) => { const w = hw + .065; c.moveTo(-w, -.1 + d); c.bezierCurveTo(-w - .02, up - .07 + d, -w * .5, up - .1 + d, 0, up - .1 + d); c.bezierCurveTo(w * .5, up - .1 + d, w + .02, up - .07 + d, w, -.1 + d); c.quadraticCurveTo(w * .8, .05, 0, .06); c.quadraticCurveTo(-w * .8, .05, -w, -.1 + d); }); }
-  if (D.hat === "helmet") { O(c, 0, -.2, .30, .29, "#cfd8e6"); O(c, 0, -.2, .265, .255, "#4d6f9c"); }
+  if (D.hat === "helmet") { O(c, 0, -.2, .27, .26, bright() ? "rgba(52,78,122,.72)" : "rgba(150,195,255,.2)"); }
   if (D.curls) { const r = .05 + .07 * Math.min(1.3, P.top + P.side * .5); for (const [f, d] of [[dark, .014], [hair, 0]]) for (let i = 0; i <= 10; i++) { const a = Math.PI * (1.12 + (i / 10) * -1.24), k = P.top < .25 && Math.abs(i - 5) < 4 ? P.top * 3 : 1; if (P.gray + P.top > .15 && k > .5) O(c, Math.cos(a) * (hw + r * .25), -.21 - Math.sin(a) * (.17 + r * .3) + d, r * k, r * k, f); } }
   // hair behind: the sides, which puff out as he ages
   if (P.side > 0 && !D.curls && D.hat !== "hood") for (const s of [-1, 1]) { const r = (.045 + .05 * P.side) * (D.wild && P.side > .5 ? 1.25 : 1) * (D.hat === "helmet" ? .8 : 1); for (const [f, d] of [[dark, .012], [hair, 0]]) { O(c, s * (hw - .012 + P.side * .018), -.2 + d, r, r * 1.15, f); O(c, s * (hw + P.side * .012), -.13 + d, r * .75, r * .8, f); } }
@@ -71,10 +100,13 @@ function head(c, P, o, ex, ey) {
   if (D.hat !== "hood") for (const s of [-1, 1]) O(c, s * (hw + .004) + sx * -.4, -.15, .034, .045, SHADE);
   const skull = (f, d) => blob(c, f, (c) => { const j = hw * (.80 + .15 * P.cheek); if (D.square) { c.roundRect(-hw, up + .02 + d, hw * 2, -up - .02, .09); return; } c.moveTo(-hw, mid + d); c.bezierCurveTo(-hw, up - .015 + d, hw, up - .015 + d, hw, mid + d); c.bezierCurveTo(hw + .012 * P.cheek, -.05 + d, j * .75, d, 0, d); c.bezierCurveTo(-j * .75, d, -hw - .012 * P.cheek, -.05 + d, -hw, mid + d); });
   skull(SHADE, .012); skull(SKIN, 0);
+  // jowls: his cheeks sink as he ages
+  if (P.wr > .3) for (const [f, d] of [[SHADE, .01], [SKIN, 0]]) for (const s of [-1, 1]) O(c, s * hw * .66, -.055 + .014 * P.wr + d, .062 + .02 * P.wr + .016 * P.old, .04 + .014 * P.wr + .02 * P.old, f);
+  if (D.steady === "hair") for (const [f, d] of [[dark, .012], [hair, 0]]) blob(c, f, (c) => { const w = hw + .01; c.moveTo(-w, -.165 + d); c.bezierCurveTo(-w - .012, up - .05, w + .012, up - .05, w, -.165 + d); c.quadraticCurveTo(w - .034, -.18 + d, w - .038, -.25 + d); c.bezierCurveTo(hw * .55, -.292 + d, -hw * .1, -.268 + d, -hw * .42, -.318 + d); c.quadraticCurveTo(-hw * .62, -.268 + d, -w + .038, -.25 + d); c.quadraticCurveTo(-w + .034, -.18 + d, -w, -.165 + d); });
   c.save(); if (D.hat === "helmet") { c.beginPath(); c.ellipse(0, -.2, .27, .26, 0, 0, 7); c.clip(); }
   if (P.top > .2 && !covered && !D.curls && !D.square) { const k = Math.min(1, (P.top - .2) / .25); c.save(); c.translate(0, bandY); c.scale(1, k); c.translate(0, -bandY); blob(c, dark, tuft(.014)); blob(c, hair, tuft(0)); c.restore(); }
   c.restore();
-  if (P.top < .4) { const k = Math.min(1, (.4 - P.top) / .2) * Math.min(1, P.top / .1); if (k > .05 && P.gray < .1 && !covered) { c.strokeStyle = hair; c.lineWidth = .028 * k; c.lineCap = "round"; c.beginPath(); c.moveTo(0, up + .02); c.bezierCurveTo(-.05, up - .075 * k, .075, up - .1 * k, .035, up - .03); c.stroke(); } }
+  if (P.top < .4) { const k = Math.min(1, (.4 - P.top) / .2) * Math.min(1, P.top / .1); if (k > .05 && P.gray < .1 && !covered && !D.steady) { c.strokeStyle = hair; c.lineWidth = .028 * k; c.lineCap = "round"; c.beginPath(); c.moveTo(0, up + .02); c.bezierCurveTo(-.05, up - .075 * k, .075, up - .1 * k, .035, up - .03); c.stroke(); } }
   // the beard goes round the jaw, under everything on the face
   if (P.beard > .04) { const b = P.beard, L = .012 + .075 * b, top = -.13 + .03 * (1 - Math.min(1, b)); for (const [f, d] of [[dark, .012], [hair, 0]]) blob(c, f, (c) => { c.moveTo(-hw - .006, top); c.bezierCurveTo(-hw - .02, -.03 + d, -hw * .62, L * .75 + d, -.035, L + d); c.quadraticCurveTo(0, L + .008 + d, .035, L + d); c.bezierCurveTo(hw * .62, L * .75 + d, hw + .02, -.03 + d, hw + .006, top); c.quadraticCurveTo(hw * .72, -.088, hw * .5 + sx, -.09); c.lineTo(-hw * .5 + sx, -.09); c.quadraticCurveTo(-hw * .72, -.088, -hw - .006, top); }); }
   if (P.cheek > 0) for (const s of [-1, 1]) O(c, s * hw * .66 + sx, -.098, .034 * P.cheek, .022 * P.cheek, BLUSH);
@@ -84,6 +116,7 @@ function head(c, P, o, ex, ey) {
   if (D.square) { const h = Math.min(1, P.top) * .1; if (P.top > .15) for (const [f, d] of [[dark, .014], [hair, 0]]) blob(c, f, (c) => { const y = up + .02; c.moveTo(-hw - .012, y + .12 * Math.min(1, P.side * 2) + d); c.lineTo(-hw - .012, y - h * .5 + d); const n = 6; for (let i = 0; i < n; i++) { const X = -hw - .012 + (hw * 2 + .024) * (i + 1) / n; c.lineTo(X - (hw * 2) / n * .35, y - h * (.75 + .5 * P.spike * (i % 2)) + d); c.lineTo(X, y - h * .5 + d); } c.lineTo(hw + .012, y + .12 * Math.min(1, P.side * 2) + d); c.lineTo(hw - .03, y + .045 + .03 * P.fringe + d); for (let i = 3; i >= 0; i--) c.lineTo(-hw + .03 + (hw * 2 - .06) * i / 3.5, y + (i % 2 ? .03 : .06) * (.5 + P.fringe) + d); }); }
   if (D.hat === "hood" && P.top > .3) R(c, -hw * .86, up + .02, hw * 1.72, bandY - up, .03, hair);
   if (P.fringe > .05 && !D.square && !D.curls) for (const [f, d] of [[dark, .012], [hair, 0]]) for (const [x, w, h] of [[-.135, .055, .058], [-.06, .06, .044], [.075, .06, .05], [.145, .05, .062]]) blob(c, f, (c) => { const X = x * hw / .235; c.moveTo(X - w, bandY - .02); c.quadraticCurveTo(X - w * .5, bandY + h * P.fringe * .8 + d, X - .012, bandY + .02 + h * P.fringe + d); c.quadraticCurveTo(X + w * .7, bandY + h * P.fringe * .5 + d, X + w, bandY - .02); });
+  if (P.wr > 0) wrinkles(c, P.wr, sx, eyeY, hw, P.old);
   // eyes
   const z = o.doze ?? 0, gap = .088;
   for (const s of [-1, 1]) {
@@ -92,6 +125,8 @@ function head(c, P, o, ex, ey) {
     const open = Math.max(0, 1 - z * 2); if (open > .05) { O(c, x, eyeY, r, r * 1.35 * open, INK); O(c, x + r * .3, eyeY - r * .55 * open, r * .34, r * .34 * open, "#fff"); }
     if (z > .5) { const k = (z * 2 - 1) * (1 + .15 * (o.nod ?? 0)), w = .1, h = .092 * k, y = eyeY - .015 * (o.nod ?? 0), zed = [[x - w / 2, y - h / 2], [x + w / 2, y - h / 2], [x - w / 2, y + h / 2], [x + w / 2, y + h / 2]]; line(c, zed, .056, INK); line(c, zed, .03, "#fff"); }
   }
+  // his eyelids get heavy
+  if (P.wr > .4 && !o.crushed && !o.out && z < .5) for (const s of [-1, 1]) { const k = (P.wr - .4) / .6, x = s * gap + sx; blob(c, SHADE, (c) => { c.moveTo(x - .036, eyeY - .02); c.quadraticCurveTo(x, eyeY - .07, x + .036, eyeY - .02); c.quadraticCurveTo(x, eyeY - .036 + .012 * k, x - .036, eyeY - .02); }); }
   if (P.specs > .05) for (const s of [-1, 1]) { c.strokeStyle = "#3a4150"; c.lineWidth = .016; c.beginPath(); c.arc(s * gap + sx, eyeY, .068 * P.specs, 0, 7); c.stroke(); line(c, [[s * (gap + .068 * P.specs) + sx, eyeY], [s * hw, eyeY - .01]], .014, "#3a4150"); if (s > 0) line(c, [[-.022 + sx, eyeY - .006], [.022 + sx, eyeY - .006]], .014, "#3a4150"); }
   if (P.brow > .1) for (const s of [-1, 1]) line(c, [[s * (gap - .035) + sx, eyeY - .069 - .006 * P.gray], [s * (gap + .035) + sx, eyeY - .062 + .004 * P.brow]], .014 + .009 * P.brow, P.gray > .3 ? mix(dark, hair, .6) : dark);
   // nose and mouth
@@ -148,7 +183,7 @@ function chestClock(c, o, col, top, P, age) {
   if (o.show == null) return; let y = top + (P.torso - .03) * .56 + .018; const S = K.screen, str = digitsOf(o.show), x = .5, long = str.length > 2, glass = K.robot.face;
   const num = (h, cy = y) => digits(c, str, x, cy, long ? h * .8 : h, S.lit, S.unlit);
   if (D.clock === "screen") { R(c, x - .165, y - .0875, .33, .175, .04, glass); return num(.13); }
-  if (D.clock === "panel") { R(c, x - .175, y - .1, .35, .2, .04, "#e6ecf5"); R(c, x - .15, y - .08, .3, .145, .025, glass); num(.115, y - .008); for (const [i, f] of ["#ff5c6a", "#ffc94d", "#6fdc4b"].entries()) O(c, x - .05 + i * .05, y + .082, .011, .011, f); return; }
+  if (D.clock === "panel") { const z = P.clock ?? 1; c.save(); c.translate(x, y); c.scale(z, z); c.translate(-x, -y); R(c, x - .175, y - .1, .35, .2, .04, "#e6ecf5"); R(c, x - .15, y - .08, .3, .145, .025, glass); num(.115, y - .008); for (const [i, f] of ["#ff5c6a", "#ffc94d", "#6fdc4b"].entries()) O(c, x - .05 + i * .05, y + .082, .011, .011, f); c.restore(); return; }
   if (D.clock === "alarm") { R(c, x - .155, y - .1, .31, .2, .07, "#a97a2c"); R(c, x - .155, y - .1, .31, .188, .07, "#f0c668"); R(c, x - .13, y - .076, .26, .14, .045, glass); return num(.112, y - .006); }
   y += .012; const r = Math.min(.124, P.torso * .54), metal = { round: ["#8a5a34", "#e2b45a"], chain: ["#b07d1e", "#ffd35c"], stopwatch: ["#7d8aa0", "#dfe6ef"], pocket: ["#a97a2c", "#f0c668"] }[D.clock];
   if (D.clock === "stopwatch") { c.save(); c.translate(x, y); c.rotate(.75); R(c, -.026, -r - .034, .052, .05, .012, metal[1]); c.restore(); }
