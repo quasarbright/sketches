@@ -178,7 +178,7 @@ export class View {
       const front = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 };   // just in front of the guard themselves
       const passes = [
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilZPass: T.ReplaceStencilOp }),
-        mk('.55', line('.4'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
+        mk('.55', line('(1. - bare) * .4'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
         // (if you can also half see them, their own colors show through instead of black)
         mk(0, 'gl_FragColor = vec4(0., 0., 0., (1. - bare) * .85 * min(1., k * 1.6));', { depthWrite: true, ...front }),
         mk('1.', line('1.'), { side: T.BackSide }),
