@@ -1,6 +1,6 @@
 // The signs over guards that say what they're up to, the arcs around the crosshair for guards you're not looking at,
 // and the arcs along the screen edge for sounds from out of view. A guard's mark is in one of those places at a time.
-import { aimFor, lampOf, stateOf, turnTo, yawTo } from './rules.mjs';
+import { aimFor, clear, gunOf, lampOf, stateOf, turnTo, yawTo } from './rules.mjs';
 
 const YELLOW = '#ffd27a', RED = '#ff6a55', GRAY = '#b9c8d6';
 export const COLORS = { noticing: '#fff', suspicious: YELLOW, hunting: RED, searching: YELLOW, calm: GRAY };
@@ -21,6 +21,7 @@ const mark = (state, scared) => (RINGED.includes(state) ? ring(COLORS[state]) : 
 const fill = (el, n) => el?.setAttribute('stroke-dasharray', `${n} 2`);
 const svg = (box, inner) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', box); s.innerHTML = inner; return s; };
 
+const eyeOf = g => ({ x: g.player.x, y: g.player.y + g.player.eye, z: g.player.z });
 export class Marks {
   constructor(view, over, arcs, edge) { Object.assign(this, { view, over, arcs, edge }); this.reset(); }
   reset() { for (const el of [this.over, this.arcs, this.edge]) el.replaceChildren(); this.marks = new Map(); this.around = new Map(); this.said = new Map(); this.wedges = []; }
@@ -31,13 +32,15 @@ export class Marks {
     const spot = o => { if (!this.inView(g, o)) return null; const s = this.view.project(o.x, g.level.floorAt(o.x, o.z) + 2.25, o.z); return s && s.x > 14 && s.x < innerWidth - 14 && s.y < innerHeight ? { x: s.x, y: Math.max(86, s.y), d: Math.hypot(o.x - g.player.x, o.z - g.player.z) } : null; };
     if (q.down || q.gone) return null;
     if (q.seen || q.lamp) { const s = spot(q.seen ? q : lampOf(g, q)); return s && { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }
+    // their gun's red glint shows where they are
+    if (q.aim > 0 && clear(g.level, eyeOf(g), gunOf(g, q))) { const s = spot(q); if (s) return { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }
     // a ghost is old news, so while they're noticing you the arc says it instead
     if (q.notice > 0) return null;
     let f = null; for (const o of g.figures) if (o.id === q.id && o.loud > .04 && (!f || o.t > f.t)) f = o;
     const s = f && spot(f); return s && { ...s, state: f.state, notice: f.notice, scared: f.scared, alpha: Math.min(1, (1 - (g.t - f.t) / f.last) / .5) };
   }
-  // someone talking behind something, heard but not drawn: only the words, where they came from
-  spoke(g, q) { const s = this.said.get(q.id); if (q.down || !s || g.t > s.until || !this.inView(g, s)) return null; const at = this.view.project(s.x, g.level.floorAt(s.x, s.z) + 2.25, s.z); return at && at.x > 14 && at.x < innerWidth - 14 && at.y < innerHeight ? { x: at.x, y: Math.max(86, at.y), d: Math.hypot(s.x - g.player.x, s.z - g.player.z), state: '', voice: true, alpha: 1 } : null; }
+  // someone talking behind something, heard but not drawn: the words and their sign, where they came from
+  spoke(g, q) { const s = this.said.get(q.id); if (q.down || !s || g.t > s.until || !this.inView(g, s)) return null; const at = this.view.project(s.x, g.level.floorAt(s.x, s.z) + 2.25, s.z); return at && at.x > 14 && at.x < innerWidth - 14 && at.y < innerHeight ? { x: at.x, y: Math.max(86, at.y), d: Math.hypot(s.x - g.player.x, s.z - g.player.z), state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 } : null; }
   hear(g, e) {
     if (e.by == null || e.loud <= .02) return;
     if (e.text && e.loud > .04) this.said.set(e.by, { text: e.text, at: g.t, until: g.t + 1.5, x: e.x, y: e.y, z: e.z });
@@ -71,7 +74,7 @@ export class Marks {
         if (s.y < 86) { s.y = 86; for (const t of [...taken].sort((a, b) => a.y - b.y)) if (x0 < t.x1 && x1 > t.x0 && Math.abs(s.y - t.y) < 44) s.y = t.y + 44; }
         taken.push({ x0, x1, y: s.y });
       }
-      this.place(g, q, shown ? s : null); this.arc(g, q, (!s || s.voice) && g.dark && !g.over && !q.down ? q.notice : 0);
+      this.place(g, q, shown ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down ? q.notice : 0);
     }
     this.wedges = this.wedges.filter(w => { w.el.style.transform = `rotate(${-turnTo(g.player.yaw, yawTo(g.player, w))}rad)`; if (g.t < w.until && !g.over) return true; w.el.remove(); return false; });
   }

@@ -26,7 +26,7 @@ const turn = (dx, dy) => { const p = g.player; p.yaw -= dx; p.pitch = Math.max(-
 document.addEventListener('mousemove', e => { if (mode === 'play' && document.pointerLockElement) turn(e.movementX * LOOK, e.movementY * LOOK); });
 canvas.addEventListener('pointerdown', e => {
   if (mode !== 'play') return;
-  if (e.button === 2) { press.stab = true; return; } if (e.button) return;
+  if (e.button === 2 || e.button === 0 && e.ctrlKey) { press.stab = true; return; } if (e.button) return;
   if (document.pointerLockElement) press.shoot = true; else { drag = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); }
 });
 addEventListener('contextmenu', e => { if (mode === 'play') e.preventDefault(); });
@@ -54,8 +54,8 @@ function tick(dt) {
   view.events(g, ev); ev.forEach(audio.play);
   for (const e of ev) {
     if (e.type === 'lightsOut') say('Power Cut');
-    if (e.type === 'empty') { say('Gun Not Ready'); pop($('gun')); }
-    if (e.type === 'ready') pop($('charge'));
+    if (e.type === 'empty') { say('Gun Not Ready'); $('gun').classList.add('no'); setTimeout(() => $('gun').classList.remove('no'), 350); }
+    if (e.type === 'ready') pop($('gun'));
     if (e.type === 'noCoins') { say('No Coins Left'); pop($('coins')); }
     if (e.type === 'backup') say('Another Guard at the Exit');
     if (e.type === 'sound') marks.hear(g, e);
@@ -63,7 +63,7 @@ function tick(dt) {
     if (e.type === 'hurt') { marks.hurt(g, e); pop($('red')); beat = .5; lost = 1; }
     if (e.type === 'healed') pop($('health'));
     if (e.type === 'stab') { say('Guard Down'); pop($('hit')); }
-    if (e.type === 'shove') { say(e.again ? 'No Effect Yet' : 'Shoved Back'); pop($('hit')); }
+    if (e.type === 'shove') { say(e.again ? 'Blocked' : 'Shoved Back'); pop($('hit')); }
     if (e.type === 'case') say('Got the Case');
     if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
   }
@@ -101,14 +101,14 @@ function health(dt) {
   if (low && !g.over && mode === 'play' && !freeze && (beat -= dt) <= 0) { beat = 1.1; audio.play({ type: 'heart' }); }
 }
 function hud(dt) {
-  const p = g.player, use = canUse(g), prey = stabbable(g); health(dt);
-  $('stab').hidden = !prey; if (prey) { $('stabWhat').textContent = prey.mode === 'chase' ? 'Shove Back' : 'Kill'; const s = view.project(prey.x, g.level.floorAt(prey.x, prey.z) + 1.2, prey.z); $('stab').style.left = (s ? Math.max(90, Math.min(innerWidth - 90, s.x)) : innerWidth / 2) + 'px'; $('stab').style.top = (s ? Math.max(120, Math.min(innerHeight - 160, s.y)) : innerHeight / 2) + 'px'; }
+  const p = g.player, use = canUse(g); let prey = stabbable(g); if (prey?.mode === 'chase' && g.t - prey.reeledAt < R.reelAgain) prey = null; health(dt);
+  $('stab').hidden = !prey; if (prey) { $('stabWhat').textContent = prey.mode === 'chase' ? 'Shove Back' : 'Kill Quietly'; const s = view.project(prey.x, g.level.floorAt(prey.x, prey.z) + 1.2, prey.z); $('stab').style.left = (s ? Math.max(90, Math.min(innerWidth - 90, s.x)) : innerWidth / 2) + 'px'; $('stab').style.top = (s ? Math.max(120, Math.min(innerHeight - 160, s.y)) : innerHeight / 2) + 'px'; }
   $('grab').hidden = !dragging || dragged || !!document.pointerLockElement || freeze;
   $('goal').textContent = !g.dark ? 'Look the room over. The guards won’t move until the power is off.' : !g.hasCase ? 'Take the case' : 'Get back to the exit';
   $('use').hidden = !use; if (use) $('usewhat').textContent = use === 'power' ? 'Cut the Power' : 'Take the Case';
-  { const k = 1 - p.shotIn / R.shotWait; $('charge').style.clipPath = `inset(${(1 - k) * 100}% 0 0 0)`; $('charge').classList.toggle('ready', k >= 1); $('shoot').classList.toggle('wait', k < 1); $('wait').textContent = k < 1 ? Math.ceil(p.shotIn) : ''; } $('melee').classList.toggle('wait', p.stabIn > 0); $('hasCase').toggleAttribute('hidden', !g.hasCase);
+  { const k = 1 - p.shotIn / R.shotWait; [...$('gun').children].forEach((b, i) => { b.firstChild.style.width = Math.max(0, Math.min(1, k * 5 - i)) * 100 + '%'; }); $('shoot').classList.toggle('wait', k < 1); } $('melee').classList.toggle('wait', p.stabIn > 0); $('hasCase').toggleAttribute('hidden', !g.hasCase);
   [...$('coins').children].forEach((c, i) => c.classList.toggle('gone', i >= p.coins)); $('throw').classList.toggle('wait', !p.coins);
-  $('warn').hidden = !g.shots || p.shotIn > 0; $('knock').classList.toggle('wait', g.dark && p.tapIn > 0);
+  $('warn').hidden = !g.shots || p.shotIn > 0 || g.guards.filter(q => !q.down).length >= R.crowd; $('knock').classList.toggle('wait', g.dark && p.tapIn > 0);
   way();
   $('glare').style.opacity = p.inLight && !g.over ? .7 : 0;
   if (use) { const s = use === 'power' ? view.project(view.switch.position.x, view.switch.position.y + .45, view.switch.position.z) : view.project(level.stand.x, 1.65, level.stand.z), el = $('use'); const ok = s && s.x > 60 && s.x < innerWidth - 60 && s.y > 60 && s.y < innerHeight - 90; el.style.left = ok ? s.x + 'px' : '50%'; el.style.top = ok ? s.y + 'px' : '62%'; }

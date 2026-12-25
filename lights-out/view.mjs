@@ -42,10 +42,11 @@ const reveal = kept + /* glsl */`
       float front = ok * (smoothstep(0., thick * .4, past) * (1. - smoothstep(thick * .4, thick * 2.2, past)) + .22 * exp(-past * 1.6));
       if (p > pic) { pic = p; best = c; }
       // sides that face the sound catch more of it, the way they would catch light
-      face = max(face, p * (.25 + .75 * max(0., dot(normalize(vUp), -normalize(to)))));
+      face = max(face, p * (.15 + .85 * max(0., dot(normalize(vUp), -normalize(to)))) * exp(-length(to) * .22));
       wave = max(wave, front * c);
     }
-    // Every shape gets a soft gray side and glowing edges. Less clear means softer and dimmer, never broken up.
+    // Edges glow, and the sides facing the sound catch a little gray by those edges, black toward the middle.
+    // Less clear means softer and dimmer, never broken up.
     vec4 e = vEdge; float near = min(min(e.x, e.y), min(e.z, e.w)), px = fwidth(near), soft = 1. - best, wide = (.004 + thick * .1) * (.6 + .8 * fog);
     float line = (1. - smoothstep(wide * .5, wide + px * 1.2 + soft * soft * .16, near)) * (1. - .45 * soft);
     if (vGround > 1.5) line = max(line, smoothstep(.6, 1., 1. - abs(dot(normalize(vUp), normalize(cameraPosition - vAt)))) * .8);   // a barrel has no edges, so its sides glow where they turn away
@@ -53,8 +54,8 @@ const reveal = kept + /* glsl */`
     // how far off the gun's hum is heard: a thin blue ring on the floor and whatever it meets
     float hd = distance(vAt.xz, uHum.xy) - uHum.z, hum = uHum.z > 0. ? (.3 * smoothstep(thick * .7, 0., abs(hd)) + .035 * exp(hd * 2.5) * step(hd, 0.)) * smoothstep(1.4, .6, abs(vAt.y - uHum.w)) : 0.;
     // dimmer than a guard, who has to stand out from the room
-    float v = pic * (.42 * line + .13 * glow) + face * (.035 + .07 * fog) + wave * (.14 + .5 * line);
-    return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark + vec3(.25, .55, 1.) * hum * uDark;
+    float v = pic * (.34 * line + .05 * glow) + face * (.012 + .02 * fog + .12 * exp(-near * 5.)) + wave * (.14 + .5 * line);
+    return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark + vec3(.12, .42, 1.) * hum * uDark;
   }`;
 
 // Bright light keeps its color and doesn't burn out to white or mint.
@@ -173,7 +174,7 @@ export class View {
             gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: `uniform float foot, bare, k, fresh, blur, base, seed, uTime; varying vec3 at, n, v, r; ${kept}
           ${sharp}
-          float shown(){ float s = sharp(); return s * s * (.35 + .65 * s); }\nvoid main(){ ${frag} }` });
+          float shown(){ float s = sharp(); return s * (.45 + .55 * s); }\nvoid main(){ ${frag} }` });
       const line = dim => `gl_FragColor = vec4(vec3(1.), ${dim} * k * shown());`;
       const front = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 };   // just in front of the guard themselves
       const passes = [
@@ -275,7 +276,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (q.scared && !q.down) { const s = b.spot.target.position, k = 5 * Math.PI / 180 * 1.5; s.x += k * f.z * Math.sin(g.t * 23); s.z -= k * f.x * Math.sin(g.t * 23); s.y += k * Math.sin(g.t * 31); } b.spot.intensity = 70 * off * dying;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
       // what the beam lands on throws a little light back into the room
-      const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = 1.1 * off * dying / (1 + hit * hit * .12);
+      const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = .7 * off * dying / (1 + hit * hit * .12);
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off * dying;
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .1 + .5 * facing ** 8) || .001); b.lens.material.opacity = glow;

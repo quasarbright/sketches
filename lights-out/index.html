@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="40af3bde">
+<html lang="en" data-v="a84dbf9c">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,7 +14,7 @@
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=40af3bde","./level.mjs":"./level.mjs?v=40af3bde","./view.mjs":"./view.mjs?v=40af3bde","./world.mjs":"./world.mjs?v=40af3bde","./audio.mjs":"./audio.mjs?v=40af3bde","./marks.mjs":"./marks.mjs?v=40af3bde","./models/sculpt.mjs":"./models/sculpt.mjs?v=40af3bde","./models/guard.mjs":"./models/guard.mjs?v=40af3bde","./models/hands.mjs":"./models/hands.mjs?v=40af3bde","./models/props.mjs":"./models/props.mjs?v=40af3bde"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=a84dbf9c","./level.mjs":"./level.mjs?v=a84dbf9c","./view.mjs":"./view.mjs?v=a84dbf9c","./world.mjs":"./world.mjs?v=a84dbf9c","./audio.mjs":"./audio.mjs?v=a84dbf9c","./marks.mjs":"./marks.mjs?v=a84dbf9c","./models/sculpt.mjs":"./models/sculpt.mjs?v=a84dbf9c","./models/guard.mjs":"./models/guard.mjs?v=a84dbf9c","./models/hands.mjs":"./models/hands.mjs?v=a84dbf9c","./models/props.mjs":"./models/props.mjs?v=a84dbf9c"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -41,12 +41,12 @@
     #dot { position:absolute; left:50%; top:50%; width:5px; height:5px; margin:-2.5px; border-radius:50%; background:#fff; box-shadow:0 0 0 1.5px rgba(0,0,0,.6); }
     #hud .keys { position:absolute; left:24px; bottom:44px; font-size:15px; }
     #have { position:absolute; right:24px; bottom:44px; display:flex; align-items:center; gap:18px; } #have svg { height:30px; display:block; }
-    #warn { position:absolute; right:0; bottom:42px; white-space:nowrap; font-size:15px; font-weight:600; color:var(--accent); } #gun.on, #coins.on { animation:shake .35s; } @keyframes shake { 20%, 60% { transform:translateX(-6px); } 40%, 80% { transform:translateX(6px); } }
+    #warn { position:absolute; right:0; bottom:42px; white-space:nowrap; font-size:15px; font-weight:600; color:var(--accent); } #gun.no, #coins.on { animation:shake .35s; } @keyframes shake { 20%, 60% { transform:translateX(-6px); } 40%, 80% { transform:translateX(6px); } }
     #knock, #throw, #melee, #shoot { transition:opacity .15s; } #knock.wait, #throw.wait, #melee.wait, #shoot.wait { opacity:.35; }
     #smudges { position:absolute; inset:0; overflow:hidden; } #smudges svg { position:absolute; inset:0; width:100%; height:100%; animation:fade .8s both; } @keyframes fade { to { opacity:0; } } #smudges .voice { animation:heard 1.5s both; } @keyframes heard { 0%, 75% { opacity:1; } 100% { opacity:0; } } #smudges text { font:600 18px var(--font-ui); fill:#fff; paint-order:stroke; stroke:#05080e; stroke-width:4px; }
     #marks { position:absolute; inset:0; overflow:hidden; } .mark { position:absolute; left:0; top:0; } .mark svg { display:block; transform:translate(-50%,-50%); overflow:visible; } .mark b { position:absolute; top:0; transform:translateY(-50%); font:600 16px var(--font-ui); white-space:nowrap; -webkit-text-stroke:4px #05080e; paint-order:stroke fill; } .mark.plain b { transform:translate(-50%,-50%); } .mark[data-state=hunting] svg { animation:burst .25s both; } @keyframes burst { 0% { transform:translate(-50%,-50%) scale(.4); } 60% { transform:translate(-50%,-50%) scale(1.35); } 100% { transform:translate(-50%,-50%) scale(1); } }
     #arcs svg { position:absolute; left:50%; top:50%; width:280px; height:280px; margin:-140px; overflow:visible; }
-    #gun { display:flex; align-items:center; justify-content:flex-end; gap:9px; } #gun b { font-size:18px; font-weight:600; font-variant-numeric:tabular-nums; color:#b9c8d6; min-width:12px; text-align:right; } #gun span { position:relative; } #charge { position:absolute; inset:0; } #charge:not(.ready) { opacity:.55; } #charge.on { animation:ready .4s; } @keyframes ready { 40% { transform:scale(1.35); } } #coins { display:flex; gap:7px; margin-right:8px; } #coins .gone circle { fill:none; stroke:#8fa1b3; } #coins .gone path { display:none; }
+    #gun { display:flex; gap:5px; } #gun i { width:17px; height:13px; border:1.5px solid #4c86d9; border-radius:3px; overflow:hidden; } #gun u { display:block; height:100%; background:#3a8bff; } #gun.on i { animation:ready .45s; } @keyframes ready { 35% { background:#cfe3ff; border-color:#fff; box-shadow:0 0 12px #3a8bff; } } #gun.on u { animation:flash .45s; } @keyframes flash { 35% { background:#eaf3ff; } } #coins { display:flex; gap:7px; margin-right:8px; } #coins .gone circle { fill:none; stroke:#8fa1b3; } #coins .gone path { display:none; }
     #red { position:absolute; inset:0; opacity:0; box-shadow:inset 0 0 160px 30px rgba(255,40,24,.75); } #red.on { animation:red .4s both; } @keyframes red { 0% { opacity:1; } 100% { opacity:0; } }
     #stab { position:absolute; transform:translate(-50%,-50%); display:inline-flex; align-items:center; gap:8px; font-size:18px; font-weight:600; white-space:nowrap; }
     #health { position:absolute; left:50%; bottom:92px; transform:translateX(-50%); } #bar { position:relative; width:220px; height:10px; border-radius:5px; background:#1a2433; box-shadow:0 0 0 2px #05080e; overflow:hidden; } #bar i { position:absolute; left:0; top:0; bottom:0; } #left { background:#f1f6fb; } #gone { background:#ff3b28; opacity:.7; transition:width .25s; } #health.low #left { background:#ff3b28; } #health.low #gone { background:#ff9a8c; } #bar #notch { left:60%; width:3px; margin-left:-1.5px; background:#05080e; }
@@ -55,7 +55,7 @@
     #note { position:absolute; left:50%; top:57%; transform:translateX(-50%); font-size:20px; font-weight:600; white-space:nowrap; opacity:0; } #use:not([hidden]) ~ #note { top:72%; } #note.on { animation:say 2.4s both; } @keyframes say { 0%, 100% { opacity:0; } 8%, 75% { opacity:1; } }
     #hit { position:absolute; left:50%; top:50%; width:44px; height:44px; margin:-22px; opacity:0; } #hit.on { animation:struck .7s both; } @keyframes struck { 0% { opacity:1; transform:scale(1.5); } 25% { transform:scale(1); } 60% { opacity:1; } 100% { opacity:0; } }
     #way { position:absolute; left:0; top:0; display:flex; align-items:center; gap:6px; font-size:16px; font-weight:600; color:#7dffb4; white-space:nowrap; } #way svg { width:20px; height:20px; }
-    #glare { position:absolute; inset:0; opacity:0; transition:opacity .08s; box-shadow:inset 0 0 140px 10px rgba(255,205,120,.35); }
+    #glare { position:absolute; inset:0; opacity:0; transition:opacity .08s; box-shadow:inset 0 0 44px 0 rgba(255,206,92,.5); }
     #caseLabel { position:absolute; left:0; top:0; font-weight:600; font-size:16px; padding:3px 10px; border-radius:6px; background:#ffc62e; color:#1c1301; text-shadow:none; }
     #end { justify-content:center; align-items:center; text-align:center; background:radial-gradient(ellipse at center, rgba(5,8,14,.72), rgba(5,8,14,.25) 70%); }
     #word { font-size:clamp(72px,17vw,220px); font-weight:800; line-height:1.05; color:rgba(255,120,95,.92); text-shadow:0 4px 40px rgba(0,0,0,.6); } #end[data-won=true] #word { color:rgba(140,240,180,.92); }
@@ -78,8 +78,8 @@
     <div id="stab" hidden><kbd>Right Click</kbd><span id="stabWhat"></span></div>
     <div id="health" hidden><div id="bar"><i id="gone"></i><i id="left"></i><i id="notch"></i></div><b id="plus" hidden>+</b></div>
     <div id="note"></div>
-    <div class="keys"><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak</span><span id="knock"><kbd>Space</kbd>Knock</span><span id="throw"><kbd>Q</kbd>Throw Coin</span><span id="melee"><kbd>Right Click</kbd>Hit</span><span id="shoot"><kbd>Click</kbd>Shoot</span></div>
-    <div id="have"><svg id="hasCase" hidden viewBox="0 0 40 30"><path d="M14 8V4h12v4" fill="none" stroke="#ffc62e" stroke-width="3"/><rect x="2" y="8" width="36" height="20" rx="3" fill="#ffc62e"/></svg><div id="coins"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg></div><div><div id="warn" hidden>Next shot brings another guard</div><div id="gun"><b id="wait"></b><span><svg viewBox="0 0 12 30"><path d="M1.5 28.5V11C1.5 6 4 2.5 6 1.5C8 2.5 10.5 6 10.5 11V28.5Z" fill="none" stroke="#8fa1b3" stroke-width="1.5"/></svg><svg id="charge" viewBox="0 0 12 30"><path d="M1.5 28.5V11C1.5 6 4 2.5 6 1.5C8 2.5 10.5 6 10.5 11V28.5Z" fill="#ffd27a" stroke="#ffd27a" stroke-width="1.5"/></svg></span></div></div></div>
+    <div class="keys"><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak</span><span id="knock"><kbd>Space</kbd>Knock</span><span id="throw"><kbd>Q</kbd>Throw Coin</span><span id="melee"><kbd>Right Click</kbd>Melee</span><span id="shoot"><kbd>Click</kbd>Shoot</span></div>
+    <div id="have"><svg id="hasCase" hidden viewBox="0 0 40 30"><path d="M14 8V4h12v4" fill="none" stroke="#ffc62e" stroke-width="3"/><rect x="2" y="8" width="36" height="20" rx="3" fill="#ffc62e"/></svg><div id="coins"><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg><svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="13" fill="#d7dde6" stroke="#d7dde6" stroke-width="1.5"/><path d="M15 7.5a7.5 7.5 0 1 0 .01 0" fill="none" stroke="#8d97a6" stroke-width="2"/></svg></div><div><div id="warn" hidden>Next shot brings another guard</div><div id="gun"><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i><i><u></u></i></div></div></div>
     <div id="smudges"></div>
     <div id="way" hidden><svg viewBox="-12 -12 24 24"><path d="M-5 -8L6 0L-5 8" fill="none" stroke="#7dffb4" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg><span></span></div>
     <svg id="hit" viewBox="-20 -20 40 40"><path d="M-14 -14L-6 -6M14 -14L6 -6M-14 14L-6 6M14 14L6 6" stroke="#fff" stroke-width="4" stroke-linecap="round"/></svg>
@@ -87,13 +87,13 @@
   <section id="title" class="over">
     <h1>Lights Out</h1>
     <p>Cut the power, steal the case and get back to the exit. In the dark you see what a flashlight shines on, and what you hear. A white ghost is where a guard was when you heard them. A faint ghost is far away, or was heard a while ago. Your own noise shows you the room, and brings guards to it. Your gun is loud and needs time between shots. Two shots kill you.</p>
-    <div class="keys"><span><kbd>Mouse</kbd>Look</span><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak quietly</span><span><kbd>Space</kbd>Knock to see and lure</span><span><kbd>Q</kbd>Throw a coin to lure, three per try</span><span><kbd>Right Click</kbd>Hit up close, quietly</span><span><kbd>Click</kbd>Shoot, then wait to shoot again</span></div>
+    <div class="keys"><span><kbd>Mouse</kbd>Look</span><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak quietly</span><span><kbd>Space</kbd>Knock to see and lure</span><span><kbd>Q</kbd>Throw a coin to lure, three per try</span><span><kbd>Right Click</kbd>Melee, kills quietly</span><span><kbd>Click</kbd>Shoot, then wait to shoot again</span></div>
     <p id="small">This prototype needs a keyboard and a mouse or trackpad.</p>
     <button class="go" id="play">Play</button>
   </section>
   <section id="pause" class="over" hidden>
     <h1>Paused</h1>
-    <div class="keys"><span><kbd>Mouse</kbd>Look</span><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak quietly</span><span><kbd>Space</kbd>Knock to see and lure</span><span><kbd>Q</kbd>Throw a coin to lure, three per try</span><span><kbd>Right Click</kbd>Hit up close, quietly</span><span><kbd>Click</kbd>Shoot, then wait to shoot again</span></div>
+    <div class="keys"><span><kbd>Mouse</kbd>Look</span><span><kbd>WASD</kbd>Walk</span><span><kbd>Shift</kbd>Sneak quietly</span><span><kbd>Space</kbd>Knock to see and lure</span><span><kbd>Q</kbd>Throw a coin to lure, three per try</span><span><kbd>Right Click</kbd>Melee, kills quietly</span><span><kbd>Click</kbd>Shoot, then wait to shoot again</span></div>
     <div class="row"><button class="go" id="resume">Resume</button><button class="go second" id="restart">Restart</button><button class="go second" id="mute">Sound On</button></div>
   </section>
   <section id="end" class="over" hidden>
@@ -101,6 +101,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=40af3bde"></script>
+  <script type="module" src="main.mjs?v=a84dbf9c"></script>
 </body>
 </html>
