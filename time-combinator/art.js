@@ -1,15 +1,15 @@
 // The art, drawn in code: the room with its brick walls, one drawing per piece, the robot, and the time
 // screen on the wall. Everything is drawn in tile units: a tile is 1 × 1 with its top left at (0, 0).
 // Every color comes from look.js.
-import { lockerArt, lateLabel } from "./locker.js?v=1798182032";
-import { rings } from "./rings.js?v=1798182032";
-import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798182032";
-import { melt } from "./goo.js?v=1798182032";
-import { K, STAND } from "./look.js?v=1798182032";
-import { crumbleArt } from "./crumble.js?v=1798182032";
-import { digitsOf, hueOf } from "./turns.js?v=1798182032";
-import { person, outlineOf } from "./person.js?v=1798182032";
-import { exitBack } from "./exit.js?v=1798182032";
+import { lockerArt, lateLabel } from "./locker.js?v=1798183086";
+import { rings } from "./rings.js?v=1798183086";
+import { aperture, wreck, sparks, SLAM_MS } from "./iris.js?v=1798183086";
+import { melt } from "./goo.js?v=1798183086";
+import { K, STAND } from "./look.js?v=1798183086";
+import { crumbleArt } from "./crumble.js?v=1798183086";
+import { digitsOf, hueOf } from "./turns.js?v=1798183086";
+import { person, outlineOf } from "./person.js?v=1798183086";
+import { exitBack } from "./exit.js?v=1798183086";
 
 const rnd = (x, y, k = 0) => { let n = (x * 374761393 + y * 668265263 + k * 982451653) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 const R = (c, x, y, w, h, r, f) => { c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };

@@ -2,8 +2,8 @@
 // he has lived, and he's a little older every turn: every whole age has to hold up as a drawing of its own, so hair, beard, brows and
 // wrinkles are always full size and come in by growing or by color, never see-through. Only his suit takes the color of the moment.
 // The border of the clock on his chest is lit on the one you're moving, and only there (Mike)
-import { K } from "./look.js?v=1798182032";
-import { digitsOf } from "./turns.js?v=1798182032";
+import { K } from "./look.js?v=1798183086";
+import { digitsOf } from "./turns.js?v=1798183086";
 
 const TAU = Math.PI * 2, SKIN = "#f3c19a", SHADE = "#d99a70", BLUSH = "#ef8f7e", FOLD = "#b87850", INK = "#2a1a16", BROWN = "#8a4b22", WHITE = "#f1f5fb", DARK = "#0e1624";
 const R = (c, x, y, w, h, r, f) => { if (w <= 0 || h <= 0) return; c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); c.fill(); };
