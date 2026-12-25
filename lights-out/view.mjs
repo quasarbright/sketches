@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { turnTo, lasts, R, EAR, TOP, UP, around, lampOf, lit, dirOf } from './rules.mjs';
 import { buildWorld, Guard } from './world.mjs';
 
-export const V = { fade: 10, remembered: .07, forgetUnseen: 9, forget: 30, grain: 2, beams: 3, waveSpeed: 24, slots: 40, rays: 720 };
+export const V = { fade: 10, remembered: .07, forgetUnseen: 12, forget: 30, grain: 2, beams: 3, waveSpeed: 24, slots: 40, rays: 720 };
 const SOUND = new THREE.Color(0xdcdfe4);
 
 const reveal = /* glsl */`
@@ -199,7 +199,7 @@ export class View {
       const dx = (i + .5) * k - x, dz = (j + .5) * k - z, far = Math.hypot(dx, dz); if (far > r) continue;
       if (half < 9 && Math.abs(turnTo(ahead, Math.atan2(-dx, -dz))) > half) continue;
       const a = Math.floor((Math.atan2(dz, dx) / 6.2831853 + .5) * V.rays) % V.rays; if (far > this.rows[row * V.rays + a] + .7) continue;
-      const n = j * w + i, until = now + V.forget * strength; if (until > this.until[n]) { this.until[n] = until; this.span[n] = V.forget; }
+      const n = j * w + i, until = now + V.forget * strength; if (until > this.until[n]) { this.until[n] = until; this.span[n] = V.forget * strength; }
     }
   }
   recall(x, z) { return this.memory[Math.floor(z * V.grain) * this.level.w * V.grain + Math.floor(x * V.grain)] / 255; }
@@ -211,7 +211,7 @@ export class View {
     // a guard's noise makes a smaller pulse the farther off it is
     const r = Math.min(e.by == null ? e.r : e.r * (.3 + .7 * e.loud), 34);
     around(this.level, e.x, e.z, this.level.floorAt(e.x, e.z) + EAR, r, this.rows, slot * V.rays, V.rays); this.rowsTex.needsUpdate = true;
-    this.remember(e.x, e.z, r * .9, slot, .4 + .6 * e.loud);
+    this.remember(e.x, e.z, r * .9, slot, .25 + .75 * e.loud ** 3);
     this.u.uSound.value[slot].set(e.x, e.z, r, this.clock);
     this.u.uLoud.value[slot] = e.loud; this.u.uMine.value[slot] = e.by == null ? { step: .5, tap: 1, creep: .35, case: 1 }[e.kind] ?? 0 : 0;
   }
