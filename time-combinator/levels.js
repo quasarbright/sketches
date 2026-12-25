@@ -53,40 +53,43 @@ export const LEVELS = [
     map: `
 #############
 #........####
-#.######.#u##
-#S#####..cF.#
+#.######.####
+#S#####..c..#
+#######.#Fu.#
 #######.#G#.#
 #######.###.#
-#######..P..#
+#######...P.#
 #############
 @ 10`,
     // what a paradox is (Mike): there's no way to do this one without it, and you get to the exit. The only way out is to push the
-    // crate into the hall, and the door shuts before your past self has come by, so you can't wait for it. A level with `paradox`
-    // instead of `solution` is done once you've got to the exit that way
+    // crate into the hall, and the door shuts before your past self has come by, so you can't wait for it. The door isn't in line with
+    // the crate, so pushing the crate the other way works, it's just too late (Mike took a door next to it for a way out). A level
+    // with `paradox` instead of `solution` is done once you've got to the exit that way
     paradox: [
-      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 3), "right", "right"],
-      ["right", "right", ...rep("up", 3), "left", "left", "down"],
+      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 4), ...rep("right", 3)],
+      ["right", ...rep("up", 4), "left", "left", "down", "down"],
     ],
   },
   {
     id: "let-it-by",
     chapter: "Echoes",
-    name: "Right of Way",
+    name: "Detour",
     map: `
 #############
 #........####
-#.######.#u##
-#S#####..cF.#
-#######.#G#.#
-#######.###.#
-#######..P..#
+#.######.####
+#S#####..c..#
+#.#####.#Fu.#
+#.#####.#G#.#
+#.#####.###.#
+#.........P.#
 #############
-@ 18`,
-    // the same room with a door that stays open longer (Mike: "in the next level, you can add something that makes it possible and
-    // tell them how to avoid it"): let your past self go by, then push the crate
+@ 10`,
+    // the same room with a second hall (Mike: "in the next level, you can add something that makes it possible and tell them how to
+    // avoid it"): take that one to the portal, and the crate isn't in your past self's way
     solution: [
-      ["up", "up", ...rep("right", 7), "down", "down", "left", ...rep("down", 3), "right", "right"],
-      ["right", "right", ...rep("up", 3), ...rep("wait", 7), "left", "left", "down"],
+      [...rep("down", 4), ...rep("right", 9)],
+      ["right", ...rep("up", 4), "left", "left", "down", "down"],
     ],
   },
   {

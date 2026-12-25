@@ -938,22 +938,17 @@ function meetYourself(ms) {
 // and whoever has been through a portal before never sees any of this
 const portalToCome = () => S.levelId === "closing-time" && !S.editing && !S.game.live && !TAUGHT.portal && !TAUGHT.trip && !beat("closing-time");
 function tooLate() { if (portalToCome() && S.game.tapes[0].length >= Math.max(...S.L.gateT)) S.freeze = { kind: "shut", from: performance.now() + STEP_MS + 450 }; }
-// What the two levels about paradoxes say. Right of Way is Roadblock with a door that stays open longer, and says how to stay out of a paradox (Mike)
+// What the two levels about paradoxes say. Detour is Roadblock with a second hall, and says how to stay out of a paradox (Mike)
 function letItBy() {
-  const late = () => ({ key: "late", pos: S.L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` });
+  if (!["roadblock", "let-it-by"].includes(S.levelId) || beat(S.levelId)) return null;
+  const L = S.L, forced = S.levelId === "roadblock", hole = L.tiles.indexOf("portal");
   // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
-  if (S.levelId === "roadblock" && !beat(S.levelId) && !S.game.live) return { key: "in", pos: S.L.tiles.indexOf("portal"), html: "The crate is in the way. Go into the portal." };
-  if (S.levelId === "roadblock" && !beat(S.levelId)) {
-    const L = S.L, f = derived().live.frames.at(-1), crate = f.crates[0]; if (crate !== L.crates[0]) return null;
-    return f.t >= Math.max(...L.gateT) ? late()
-      : { key: "round", pos: crate, html: "Go up the right side, through the open door, and push the crate." };
-  }
-  if (S.levelId !== "let-it-by" || beat(S.levelId)) return null;
-  const L = S.L, past = shownFrame().copies[0], crate = L.crates[0], f = derived().live.frames.at(-1);
-  if (S.game.live && f.t >= Math.max(...L.gateT) && f.crates[0] === crate) return late();
-  if (!S.game.live) return S.game.tapes[0].length < 9 ? { key: "door", pos: L.tiles.indexOf("cell"), html: "This time the door stays open longer." } : null;
-  return past.here && (past.pos === crate - 1 || Math.floor(past.pos / L.w) < Math.floor(crate / L.w) || past.pos % L.w === 1) && !derived().live.frames.at(-1).crates.some((c) => c !== crate)
-    ? { key: "wait", pos: crate, html: "Let your past self go by before you push the crate." } : null;
+  if (!S.game.live) return forced ? { key: "in", pos: hole, html: "The door will close before you get there. Go into the portal." }
+    : { key: "hall", pos: L.w * (L.h - 2) + 4, html: "Last time your crate blocked the top hall. Take the bottom hall to the portal." };
+  const f = derived().live.frames.at(-1), crate = L.crates[0]; if (f.crates[0] !== crate) return null;
+  if (f.t >= Math.max(...L.gateT)) return { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` };
+  if (!forced && derived().expected.frames.some((q) => q.copies[0].here && q.copies[0].pos === crate - 1)) return { key: "top", pos: crate, html: "Your past self is coming through the top hall. Restart and take the bottom hall." };
+  return { key: "round", pos: crate, html: "Go up the right side and push the crate. Then go through the door." };
 }
 const APPEAR_MS = 420; let appear = null;
 function appeared() { // how far open the portal is
@@ -1095,7 +1090,7 @@ function timelineTold() {
   if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `<span>This is a replay of the <b class="bad">inconsistent timeline</b>.</span>${forced() ? " <span>You can't avoid the paradox in this level.</span>" : ""}` : `<b class="bad">Inconsistent timeline</b>`;
   if (S.mode !== "solved" || S.freeze || S.quiet && !TEACH || !builtIn()) return null;
   if (S.watch?.game === S.game && S.watch.laps >= 2) return `<span>You built this <b class="good">consistent timeline</b> with your moves.</span>`; // Mike: "you're building a consistent timeline with your actions"
-  const rest = { "closing-time": "You're watching it loop.", "let-it-by": "You stayed out of your past self's way." }[S.levelId];
+  const rest = { "closing-time": "You're watching it loop.", "let-it-by": "Your past self took the other hall, so the crate wasn't in the way." }[S.levelId];
   return rest ? `<span>This is a <b class="good">consistent timeline</b>.</span> <span>${rest}</span>` : null;
 }
 function saySigns() {
