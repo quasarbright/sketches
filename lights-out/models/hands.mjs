@@ -1,4 +1,4 @@
-// What you see of yourself: two hands with real finger joints, sleeves, the pistol and the knife.
+// What you see of yourself: two hands with real finger joints, sleeves and the gun.
 // view.mjs puts one Hands in its front scene and calls pose() every frame.
 import * as THREE from 'three';
 import { Sculpt, Figure, Body } from './sculpt.mjs';
@@ -45,20 +45,11 @@ const gunShape = still((S, on) => {
   S.chunk([[-.0025, .004, -.05], [.0025, .004, -.05], [.0025, .004, -.043], [-.0025, .004, -.043], [-.0025, -.018, -.055], [.0025, -.018, -.055], [.0025, -.017, -.05], [-.0025, -.017, -.05]], [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], BRASS, on);
   S.slab([0, .0525, -.16], [.0018, .003], [.0025, .005], .006, BRASS, on); for (const s of [-1, 1]) S.slab([s * .007, .054, .014], [.003, .004], [.003, .004], .004, DARK, on); S.slab([0, .037, .037], [.0035, .005], [.0035, .009], .007, DARK, on, [-.4, 0, 0]);
 });
-// A short blade held point forward, 0 in the middle of the handle
-const knifeShape = still((S, on) => {
-  const r = (z, w, h, y = 0) => ({ on, pts: [[-w * .5, y - h, z], [w * .5, y - h, z], [w, y, z], [w * .5, y + h, z], [-w * .5, y + h, z], [-w, y, z]] });
-  S.loft([r(.055, .008, .012), r(.048, .011, .014), r(0, .0095, .0125), r(-.045, .0105, .0135)], i => i ? WOOD : BRASS); S.loft([r(-.045, .013, .02), r(-.053, .013, .02)], BRASS);
-  // the flat, the bevel down to the edge, and a point that sweeps up to the back
-  const b = (z, top, low, w) => ({ on, pts: [[0, top, z], [w, top - .008, z], [w, low + .014, z], [0, low, z], [-w, low + .014, z], [-w, top - .008, z]] });
-  S.loft([b(-.052, .017, -.017, .0036), b(-.17, .018, -.019, .0034), b(-.215, .016, -.013, .003), { ...b(-.26, .013, .005, .0012), tip: [0, .012, -.282] }], (i, j) => [2, 3].includes(j) ? 0xe2ebf7 : [1, 4].includes(j) ? 0xa3b4cc : 0x7f90aa);
-});
 const coinShape = still((S, on) => { const r = (y, w) => ({ on, pts: Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.2832; return [Math.cos(a) * w, y, Math.sin(a) * w]; }) }); S.loft([r(-.0018, .0125), r(-.0008, .0145), r(.0008, .0145), r(.0018, .0125)], (i) => i === 1 ? 0xb67f2a : BRASS); });
 
 // how far each joint closes: pointing, middle, ring, little finger, then the thumb's three joints as turns
 const SHAPES = {
   gun: [[.02, .1, .08], [1.0, 1.5, .75], [1.05, 1.5, .8], [1.05, 1.5, .8], [[-.1, .1, .95], [.05, -.1, .1], [.05, .05, 0]]],
-  knife: [[1.15, 1.5, .6], [1.2, 1.5, .7], [1.2, 1.5, .8], [1.2, 1.5, .8], [[-.2, -.1, .8], [-.1, -.4, 0], [0, -.4, 0]]],
   fist: [[1.5, 1.72, 1.1], [1.52, 1.72, 1.1], [1.52, 1.72, 1.1], [1.5, 1.7, 1.1], [[-.35, -.15, .85], [-.35, -.75, 0], [-.1, -.6, 0]]],
   coin: [[.75, .9, .45], [.95, 1.1, .6], [1.25, 1.4, .8], [1.35, 1.5, .8], [[-.3, -.1, .5], [0, -.3, 0], [0, -.25, 0]]],
   open: [[.1, .2, .1], [.05, .2, .1], [.1, .25, .1], [.2, .3, .2], [[0, .35, 0], [0, 0, 0], [0, 0, 0]]],
@@ -85,20 +76,19 @@ export class Hands extends THREE.Group {
     super(); this.right = new THREE.Group(); this.left = new THREE.Group(); this.add(this.right, this.left);
     this.gunHand = new Hand(handShape, mats); this.gun = thing(gunShape, mats); this.right.add(this.gun, this.gunHand);
     this.gunHand.position.set(.027, -.024, .069); this.gunHand.rotation.set(-.1, .09, -1.3, 'YXZ');
-    this.freeHand = new Hand(handShape, mats); this.mirror = new THREE.Group(); this.mirror.scale.x = -1; this.mirror.updateMatrix(); this.mirror.add(this.freeHand); this.knife = thing(knifeShape, mats); this.coin = thing(coinShape, mats); this.freeHand.add(this.knife); this.left.add(this.mirror, this.coin);
-    this.knife.position.set(-.004, -.03, -.098); this.knife.rotation.set(0, 1.12, 0);
+    this.freeHand = new Hand(handShape, mats); this.mirror = new THREE.Group(); this.mirror.scale.x = -1; this.mirror.updateMatrix(); this.mirror.add(this.freeHand); this.coin = thing(coinShape, mats); this.left.add(this.mirror, this.coin);
     this.traverse(o => { o.frustumCulled = false; });
   }
-  // steps: the walk. kick: 1 at a shot, down to 0. rap, stab, toss: seconds since each began, or 9 for not now.
-  pose({ steps = 0, kick = 0, rap = 9, stab = 9, toss = 9 } = {}) {
-    const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, busy = 1 - step(0, .08, stab) * (1 - step(.55, .8, stab));
-    this.right.position.set(.15 + sway * .003, -.115 - dip - (1 - busy) * .1, -.43 + kick * .05); this.right.rotation.set(.06 + kick * .42, .2, .16);
+  // steps: the walk. kick: 1 at a shot, down to 0. rap, swing, toss: seconds since each began, or 9 for not now.
+  // swing is the hit with the gun's butt. charge: 0 just after a shot, up to 1 when the gun can fire again.
+  pose({ steps = 0, kick = 0, rap = 9, swing = 9, toss = 9, charge = 1 } = {}) {
+    const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, up = step(0, .08, swing), hit = step(.08, .16, swing), back = step(.3, .55, swing);
+    this.right.position.set(.15 + sway * .003, -.115 - dip - (1 - charge) * .02, -.43 + kick * .05); this.right.rotation.set(.06 + kick * .42 - (1 - charge) * .12, .2, .16);
+    // the butt of the gun: cocked back beside the head with the muzzle up, then driven forward and down
+    if (swing < .55) { const k = 1 - back, u = up * k, h = hit * k; this.right.position.x += -.03 * u - .07 * h; this.right.position.y += .13 * u - .1 * h; this.right.position.z += .1 * u - .3 * h; this.right.rotation.x += 1.25 * u - .15 * h; this.right.rotation.z += .25 * u + .25 * h; this.right.rotation.y += .25 * h; }
     this.gunHand.close(blend(SHAPES.gun, [[.25, .85, .5], ...SHAPES.gun.slice(1)], Math.min(1, kick * 2)), [.42, .06, 0]);
-    const L = this.left, F = this.freeHand; this.knife.visible = stab < .8; this.coin.visible = toss < .22; L.visible = rap < .6 || stab < .8 || toss < .6;
-    if (stab < .8) {                                             // up from below, a quick thrust, held, then away
-      const up = step(0, .1, stab), hit = step(.1, .19, stab), out = step(.5, .8, stab); L.position.set(-.25 + .13 * hit, -.46 + .25 * up + .05 * hit - .4 * out, -.4 - .16 * hit + .1 * out); L.rotation.set(.25 - .75 * hit, -.25 - .1 * hit, -.35 - .3 * hit);
-      F.position.set(.02, 0, .062); F.rotation.set(-.1, .12, -1.5, 'YXZ'); F.close(SHAPES.knife, reach(F, L, this.mirror, ELBOW));
-    } else if (toss < .6) {                                      // wound up beside the head, then the wrist flicks open
+    const L = this.left, F = this.freeHand; this.coin.visible = toss < .22; L.visible = rap < .6 || toss < .6;
+    if (toss < .6) {                                      // wound up beside the head, then the wrist flicks open
       const wind = step(0, .12, toss), go = step(.12, .24, toss), out = step(.32, .6, toss); L.position.set(-.24 + .1 * go, -.42 + .28 * wind + .06 * go - .4 * out, -.42 + .08 * wind - .2 * go); L.rotation.set(.9 * wind - 1.1 * go, -.1, .25);
       F.close(blend(SHAPES.coin, SHAPES.open, go), [.35 - .5 * go, 0, 0]); F.position.set(0, 0, 0); F.rotation.set(0, 0, -.9, 'YXZ'); this.coin.position.set(.045, .005, -.105); this.coin.rotation.set(.3, 0, 1.2);
     } else {                                                     // knuckles against the side of the barrel, twice

@@ -52,6 +52,8 @@ export function buildWorld(level) {
     if (c === 'b') put(S => barrel(S, k), ...mid, { k: 2, bend: .7, round: true });
     if (c === 'K') put(stand, ...mid);
   }
+  // the roof, in wide panels between the beams
+  const cuts = [0, ...Array.from({ length: Math.ceil((d - 6) / 4.5) }, (_, i) => 6 + i * 4.5), d]; cuts.slice(1).forEach((z1, i) => { for (let x = 0; x < w; x += 5) { const z0 = cuts[i], x1 = Math.min(w, x + 5); face([[x, TOP, z0], [x1, TOP, z0], [x1, TOP, z1], [x, TOP, z1]], 0x66738c, [0, x1 < w, 0, x > 0], 0, .04); } });
   for (let z = 6; z < d; z += 4.5) { put(S => column(S, TOP, C.trim, C.foot), 0, 0, z); put(S => column(S, TOP, C.trim, C.foot), w, 0, z, { mirror: -1 }); put(S => beam(S, w, TOP, 0, C.beam), 0, 0, z); }
   for (const x of [5, 10, 15]) put(S => column(S, TOP, C.trim, C.foot), x, 0, d, { turn: Math.PI / 2 });
   // the way through the inside wall, and a coping stone along its top
