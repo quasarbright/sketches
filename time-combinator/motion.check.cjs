@@ -13,12 +13,13 @@ const { chromium } = require("playwright");
   for (const id of ids) for (const gap of [64, 112, 240, 400]) {
     const out = await p.evaluate(async ([id, gap]) => {
       const S = __tc.S, lv = __tc.LEVELS.find((l) => l.id === id), problems = [], DT = 16; __tc.playLevel(lv);
-      const seen = new Map(); let turn = null, was = null, most = 0, lastAnim = null;
+      const seen = new Map(); let turn = null, was = null, most = 0, lastAnim = null, wasBack = null;
       const look = (where) => {
         tick(DT);
+        const R = S.rewind, back = R ?? wasBack, fast = back ? 2 * back.T * DT / back.len : 0; if (wasBack && !R && performance.now() - wasBack.t0 < 170 + wasBack.len) { seen.clear(); } wasBack = R; // a trip runs everything backwards, as fast as that takes. A press cuts it short
         const cut = !S.anim || S.anim.moves.some((m) => m.appear || m.trip);
         const now = new Map((S.drawn || []).map((d) => [d.k, d]));
-        for (const [k, d] of now) { const m = S.anim?.moves.find((m) => m.c.k === k), o = seen.get(m?.trip && S.anim !== lastAnim ? m.trip.k : k); /* a trip starts with whoever went in */ if (!o || m?.appear || m?.fadeIn) continue; const far = Math.hypot(d.x - o.x, d.y - o.y); if (cut && far > 1.5) continue; most = Math.max(most, far); if (far > .56) problems.push(`${where}: robot ${k} jumps ${far.toFixed(2)}`); }
+        for (const [k, d] of now) { const m = S.anim?.moves.find((m) => m.c.k === k), o = seen.get(m?.trip && S.anim !== lastAnim ? m.trip.k : k); /* a trip starts with whoever went in */ if (!o || m?.appear || m?.fadeIn) continue; const far = Math.hypot(d.x - o.x, d.y - o.y); if (cut && far > 1.5) continue; most = Math.max(most, far); if (far > .56 + fast) problems.push(`${where}: robot ${k} jumps ${far.toFixed(2)}`); }
         lastAnim = S.anim; seen.clear(); for (const [k, d] of now) if (!d.leaving || S.anim?.moves.some((m) => m.c.k === k && m.from !== m.to)) seen.set(k, d); // out already: the next lap cuts them back to the start
       };
       for (let i = 0; i < 20; i++) look("start");

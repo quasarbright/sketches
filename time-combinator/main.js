@@ -158,7 +158,7 @@ function playLevel(lv, fresh = false) {
   showScreen(null); showPlace(); updateHint();
   const past = fresh || TEACH ? null : playBack(S.L, bestOf()?.tapes);
   if (!past) { if (lv.splits && S.L.sides > 1) S.split = { t0: performance.now() }; return; }
-  S.game = past.game; S.hist = past.hist; S.lastShown = null; S.anim = null;
+  S.game = past.game; S.hist = past.hist; S.lastShown = null; S.anim = null; S.rewind = null;
   enterSolved();
   S.replay = { t0: performance.now(), laps: 0 }; S.viewTurn = 0;
   updateHint();
@@ -316,7 +316,7 @@ function restart(keepHistory = false) {
   if (keepHistory && S.game && (S.game.live > 0 || S.game.tapes[0].length)) S.hist.push(S.game);
   else if (!keepHistory) { S.hist = []; S.redo = []; }
   S.game = newGame(S.L); S.mode = "play"; S.settle = null; S.freeze = null; hushWord();
-  S.viewTurn = null; S.replay = null; S.anim = null; S.lastShown = null; S.flashes = [];
+  S.viewTurn = null; S.replay = null; S.anim = null; S.rewind = null; S.lastShown = null; S.flashes = [];
   cutTo(before);
   updateHint();
 }
@@ -359,6 +359,8 @@ const PLAY_KEYS = {
 
 function act(a) {
   if (S.freeze) return; // your past self has just shown up for the first time: read that, then go on
+  endRewind(); // a press doesn't wait for it
+  if (a === "next" && mustWatch()) return;
   grip = null; // a press takes over from the timeline
   S.split = null; // and from the rooms coming apart
   if (a === "undo") return undo();
@@ -389,19 +391,21 @@ function act(a) {
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
+      const ran = liveSim(S.L, { ...S.game, tapes: S.game.tapes.map((t, k) => (k === S.game.live ? [...t, a] : t)) });
       S.hist.push(S.game); S.game = r.game;
-      showStep(before, shownFrame(), s.sim);
-      S.shifted = s.rounds.length > 1 ? S.game : null; meetYourself();
+      const ms = startRewind(before, ran);
+      S.shifted = s.rounds.length > 1 ? S.game : null; meetYourself(ms);
     } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
     if (s.ok) {
       S.hist.push(S.game); S.game = r.game;
       // an edited level might be easier, so solving it doesn't tick the real one
+      const first = S.levelId === "closing-time" && !beat(S.levelId) && builtIn();
       if (S.levelId !== "custom" && !isEdited()) { S.solved.add(S.levelId); localStorage.setItem("tc:solved", JSON.stringify([...S.solved])); }
       saveSolve();
       const was = keepSolve();
-      enterSolved(was); showStep(before, shownFrame(), s.sim);
+      enterSolved(was); showStep(before, shownFrame(), s.sim); S.watch = first ? { game: S.game, laps: 0 } : null;
       celebrate();
     } else showFailure(s, r.game, before);
   }
@@ -454,6 +458,7 @@ function undo() {
 // a paradox, before its replay starts: your last step plays out, and then it stays there for the moment that's left
 const justBroke = () => S.mode === "paradox" && !S.replay && S.viewTurn == null && !!S.settle?.tried;
 function shownSim() {
+  if (S.rewind) return S.rewind.sim;
   if (justBroke()) return S.settle.tried;
   if ((S.mode === "fail" || S.mode === "solved" || (S.mode === "paradox" && (S.replay || S.viewTurn != null))) && S.settle) return S.settle.sim;
   if (S.viewTurn != null && S.mode === "play") return derived().forecast;
@@ -461,6 +466,7 @@ function shownSim() {
 }
 function crushedRows(sim) { return (S.settle.rows ??= rowsOf(sim, sim, derived().expected, S.game.live)); }
 function shownTurn(sim) {
+  if (S.rewind) return S.rewind.turn;
   if (S.viewTurn != null) return Math.min(S.viewTurn, sim.frames.length - 1);
   if (S.mode === "play" || justBroke()) return sim.frames.length - 1;
   return liveEndTurn(sim);
@@ -489,6 +495,45 @@ function cutTo(before) {
   const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
   S.anim = { moves, crates: (after.crates || []).map((to, i) => ({ from: crateAt(before, i) ?? crateAt(after, i), to: crateAt(after, i), swap: true, pit: pitted(before, after, i) })), t0: performance.now(), dur: 180, before: null };
+}
+// Through a portal (Mike: "a quick rewind effect"): you roll into it, and then everything but you runs backwards to t=0, turn by
+// turn, with your past self coming back out of you and going back the way you came. You stay in the portal, which is where you
+// come out. In full the first time ever, and after that so quick that it's no longer than the trip was without it. The clock cuts
+// from turn to turn as ever, and nobody fades. It's only a picture: the game is already at t=0, and any press ends it
+const ROLL_IN = 170, REWIND_MS = 240;
+function startRewind(before, sim) {
+  const T = sim.frames.length - 1, after = shownFrame(), full = !S.quiet && !TAUGHT.rewind; if (full) learned("rewind");
+  const len = full ? Math.max(1000, Math.min(1900, 120 * T)) : REWIND_MS;
+  S.rewind = { sim, T, turn: T, full, len, t0: performance.now(), you: after.copies.filter((c) => c.here && isYou(c.k)) };
+  showStep(before, sim.frames[T], sim); if (S.anim) S.anim.dur = ROLL_IN;
+  return ROLL_IN + len;
+}
+function endRewind() {
+  const R = S.rewind; if (!R) return; const mine = R.you.map((c) => [c.k, poses.get(c.k) ?? (R.turn === R.T ? poses.get(c.k - sides()) : null)]); S.rewind = null;
+  poses.clear(); for (const [k, p] of mine) if (p) poses.set(k, p); // you go on from where you are, everyone else cuts to t=0
+  S.anim = null; cutTo(shownFrame()); cameOut(shownFrame());
+}
+// called before every picture
+function rewind() {
+  const R = S.rewind; if (!R) return; const now = performance.now(), q = (now - R.t0 - ROLL_IN) / R.len; if (q < 0) return; if (q >= 1) return endRewind();
+  const left = R.T * (R.full ? 1 - q * q * (3 - 2 * q) : 1 - q), n = Math.min(R.T - 1, Math.floor(left));
+  if (n !== R.turn || !S.anim) {
+    const was = lastAct; S.anim = null; showStep(R.sim.frames[n + 1], R.sim.frames[n], null); lastAct = was; R.turn = n;
+    if (S.anim) S.anim.moves.push(...R.you.map((c) => ({ c, from: c.pos, to: c.pos }))), Object.assign(S.anim, { rolling: true, midOn: now }), (S.beat = { on: now, fill: 1, open: 60, end: now + 60 });
+  }
+  if (S.anim) S.anim.dur = 1e4, S.anim.t0 = now - Math.min(.999, 1 - (left - n)) * 1e4;
+}
+// what makes it look like a tape: lines across the room, and the sign for it while there's time to see it
+function drawRewind(ctx, L, s) {
+  const R = S.rewind; if (!R || performance.now() < R.t0 + ROLL_IN) return;
+  const E = extentOf(L), x = E.x0 * s, w = (E.x1 - E.x0) * s, y = E.y0 * s, h = (E.y1 - E.y0) * s, t = (performance.now() - R.t0) / 260;
+  ctx.save(); ctx.fillStyle = C.text; ctx.globalAlpha = .1; ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  for (const [at, thick] of [[0, .16], [.37, .07], [.61, .22]]) ctx.fillRect(x, y + h * (1 - (t + at) % 1), w, thick * s);
+  if (R.full) {
+    const cx = x + w / 2, cy = y + h / 2, a = Math.min(h * .3, w * .12); ctx.globalAlpha = .5; ctx.lineJoin = "round"; ctx.lineWidth = a * .18; ctx.strokeStyle = C.text;
+    for (const o of [-1, .12]) { ctx.beginPath(); ctx.moveTo(cx + a * o, cy); ctx.lineTo(cx + a * (o + .88), cy - a * .62); ctx.lineTo(cx + a * (o + .88), cy + a * .62); ctx.closePath(); ctx.fill(); }
+  }
+  ctx.restore();
 }
 // where each robot was last drawn: { x, y, rest (the squares it still has to cross), age }
 const poses = new Map();
@@ -775,6 +820,10 @@ function onward() {
 }
 // the replay carries on from the turn you finished on. If that's the last one, it holds there while the exit shuts (render)
 function celebrate() { S.wonAt = performance.now(); endWord("Solved", "good", STEP_MS); afterWin(); }
+// The first time you solve the first portal level you watch it loop twice before you can continue (Mike: "you should make them
+// watch the loop on the first portal level at least twice"). The replay starts at the end of the turn you finished on, so that's
+// two whole rounds after the first jump back
+const mustWatch = () => S.watch?.game === S.game && S.mode === "solved" && S.watch.laps < 3;
 function afterWin() {
   setTimeout(sfx.solved, STEP_MS);
   const g0 = S.game;
@@ -858,9 +907,9 @@ const beat = (id) => !TEACH && (S.quiet || S.solved.has(id)); // (quiet: a check
 const readFor = (on, what) => { if (on.told) return; on.seen ??= performance.now(); if (performance.now() - on.seen > 4000) { on.told = true; learned(what); } };
 const endWord = (word, kind, delay) => bigWord(word, kind, roomRect, delay);
 // your first trip back: everything stops once you're out of the portal, until you've read what happened (Mike)
-function meetYourself() {
+function meetYourself(ms) {
   if (TAUGHT.trip || beat("closing-time") || !builtIn() || sides() > 1) return;
-  S.freeze = { kind: "trip", from: performance.now() + TRIP_MS + 150 };
+  S.freeze = { kind: "trip", from: performance.now() + ms + 250 };
 }
 // The first portal level, the first time (Mike): there's no portal until the door has shut on you. Then everything stops and says
 // that you were too late, and the portal opens. Only what's shown: once it's there it stays, through undo, restart and coming back,
@@ -915,7 +964,7 @@ function words() {
     if (wordUp() || !(S.settle.replays ??= !TAUGHT.replay || TEACH)) return null; readFor(S.settle, "replay");
     return { key: "replay", html: "This is a replay of your solution. You'll see one after every level.<p>They'll get more interesting soon.</p>", x: S.L.starts[0] % S.L.w + .5, y: S.L.h + .4, point: null };
   }
-  if (S.mode !== "play") return null;
+  if (S.mode !== "play" || S.rewind) return null;
   const theft = stolenPortal();
   if (theft) return { key: "theft", red: true, html: `<b>Paradox:</b> ${theft.why}`, ...on(theft.pos) };
   const shove = shoved();
@@ -923,6 +972,8 @@ function words() {
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
   if (S.levelId === "closing-time" && !S.game.live && TAUGHT.portal && !TAUGHT.trip && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
+  // Mike's words, with the light on the two it's about. It's gone with your first step
+  if (dash?.light) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), tags: [{ ...on(dash.me), text: "you" }, { ...on(dash.light), y: on(dash.light).y - .4, r: 1.15, text: "open" }] };
   if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), ...(dash.line === false ? { point: null } : {}), names: whosWho(f, on) };
   if (S.levelId === "right-of-way" && S.game.live && !beat(S.levelId)) return { key: "who", names: whosWho(f, on) }; // new players weren't sure which one they were
   const step = onePlate();
@@ -937,7 +988,7 @@ function backInTime(checking) {
   if (S.levelId !== "closing-time" || S.mode !== "play" || S.editing || !S.game.live || !checking && beat("closing-time")) return null;
   const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, me = d.live.frames[now].copies[k].pos, door = L.tiles.indexOf("door"), far = (i) => Math.abs(i % L.w - door % L.w) + Math.abs(Math.floor(i / L.w) - Math.floor(door / L.w));
   if (me % L.w > door % L.w) return null;
-  if (now + far(me) < Math.max(...L.gateT)) return now ? { key: "out", me, line: false, html: "Get out before the door closes." } : { key: "go", me: L.tiles.indexOf("portal"), html: "You came out here, close to the door.<p>Get out before it closes.</p>" };
+  if (now + far(me) < Math.max(...L.gateT)) return now ? { key: "out", me, line: false, html: "Get out before the door closes." } : { key: "go", me: L.tiles.indexOf("portal"), html: "Your current self is here and the door is open.", light: door };
   return { key: "late", me, html: `Too late again! The door will close before you get there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you're back at the portal, then go straight to the door.</p>` };
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when
@@ -1143,6 +1194,7 @@ function drawWires(ctx, L, s, f) {
 // for you to put one on (Mike), with the turn your past self comes for it. In a replay it's all happened, so it's only a table
 const runs = new WeakMap(); // the run each frame is from: as you undo, the turn that's going away is still on screen for a moment
 function lockerLook(i, f, sim) {
+  if (S.rewind) { sim = derived().live; f = sim.frames[sim.frames.length - 1]; } // it's a table the moment you've gone, so what you took never shows up in it again
   if (f && sim?.frames[f.t] === f) runs.set(f, sim); else sim = runs.get(f) ?? sim;
   const replay = S.mode !== "play" && S.mode !== "fail" && !S.editing && !!(S.replay || S.viewTurn != null);
   const past = S.mode === "play" && !S.editing ? derived().expected : null, took = [past, sim].map((q) => q?.opens.find((o) => o.i === i && (o.owed || o.by > o.k))).find(Boolean);
@@ -1272,7 +1324,7 @@ function drawBreak(ctx, L, s, f, turn) {
 // How far each used portal has melted, as { k, who, seed }, or null while it's open. It melts once whoever went in has slid all
 // the way in, and only when time goes on after that: when the view jumps straight back to t=0 with them (your own trip, or
 // one on a replay's last turn) it's the same open portal they come back out of, so they stay in sight until the jump (Mike)
-const jumpsWith = (k, sim) => (sim === S.settle?.sim ? sim.copies[k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(k));
+const jumpsWith = (k, sim) => (sim === S.settle?.sim ? sim.copies[k].gone >= (S.mode === "paradox" ? theBreak().end : S.mode === "solved" ? loopEnd(sim) : Infinity) : isYou(k) || S.rewind && life(k) === S.game.live - 1);
 const PORTAL_MELT_MS = 520; let shuts = { L: null, at: {} };
 function portalShut(i, f, sim) {
   if (shuts.L !== S.L) shuts = { L: S.L, at: {} };
@@ -1337,6 +1389,7 @@ function doorLift(i, open) {
 function render() {
   requestAnimationFrame(render);
   if (!S.L) return;
+  rewind();
   // a replay of the solved timeline plays the turns one by one
   // the replay always goes round forever (Mike): after the last turn it jumps back to turn 0
   if (S.replay && S.settle) {
@@ -1347,7 +1400,7 @@ function render() {
     let ms = performance.now() - S.replay.t0, t = 0;
     for (; t <= end; t++) { ms -= REPLAY_TURN + holds.reduce((n, [at, hold]) => n + (at === t ? hold : 0), 0); if (ms < 0) break; }
     const before = shownFrame();
-    if (t > end) { S.replay.t0 = performance.now(); S.replay.laps++; t = 0; }
+    if (t > end) { S.replay.t0 = performance.now(); S.replay.laps++; if (S.watch) S.watch.laps++; t = 0; }
     if (S.viewTurn !== t) {
       S.viewTurn = t;
       const now = shownSim();
@@ -1358,7 +1411,7 @@ function render() {
   }
   // the level is over: no moving, so the move buttons go away (undo is on the card and Z)
   document.body.classList.toggle("ended", S.mode === "solved");
-  document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing);
+  document.body.classList.toggle("has-next", S.mode === "solved" && !S.editing && !mustWatch());
   // nothing to take back, or to bring back: the button stays where it is, dimmed
   const able = (a, on) => { const b = document.querySelector(`#bar [data-act=${a}]`); if (b.disabled === on) b.disabled = !on; };
   able("undo", S.hist.length > 0 || S.mode === "paradox" || S.mode === "fail"); able("redo", S.redo.length > 0);
@@ -1520,7 +1573,7 @@ function render() {
     const was = g !== f && !m.fadeIn ? g.copies[m.c.k] : null, c = was?.here ? { ...m.c, batts: was.batts, keys: was.keys } : m.c, fx = m.from % L.w, fy = Math.floor(m.from / L.w), tx = m.to % L.w, ty = Math.floor(m.to / L.w);
     const age1 = ageOf(m.c), age0 = m.age0 ?? age1, age = age0 + (age1 - age0) * (m.trip ? k : ease);
     let { x, y, rest, q } = travel(m, k); const e = S.anim?.rolling ? q : 1 - (1 - q) * (1 - q);
-    const live = !m.leaving && isYou(c.k) && S.mode !== "paradox" && S.mode !== "solved";
+    const live = (!m.leaving && isYou(c.k) || S.rewind?.turn === S.rewind?.T && !!S.rewind && life(c.k) === S.game.live - 1) && S.mode !== "paradox" && S.mode !== "solved";
     // through a portal and back: the first half is who went in, the second who came out, standing on it
     if (m.trip) {
       const going = k < .5; if (going) [x, y, rest] = along(m.path ?? [[fx, fy], [tx, ty]], k * 2); else { x = tx; y = ty; rest = []; }
@@ -1593,6 +1646,7 @@ function render() {
     ctx.strokeStyle = C.bg; ctx.stroke(); ctx.strokeStyle = C.text; ctx.setLineDash([6, 5]); ctx.stroke();
     ctx.restore();
   }
+  drawRewind(ctx, L, s);
   drawTimeline(...tlArgs);
   showSplit(L, s); saySigns();
 }
@@ -2280,7 +2334,7 @@ document.addEventListener("keydown", (e) => {
   if (S.screen) return;
   // holding a key repeats at a walking pace, not the keyboard's own rate (Mike: "moves you too fast")
   const now = performance.now();
-  if (e.repeat && (now - lastKeyAct < HOLD_MS || S.anim?.trip)) return; // a held key waits until you're back out of a portal
+  if (e.repeat && (now - lastKeyAct < HOLD_MS || S.anim?.trip || S.rewind)) return; // a held key waits until you're back out of a portal
   lastKeyAct = now;
   if (document.activeElement?.closest?.("#bar")) document.activeElement.blur();
   act(a);
@@ -2308,7 +2362,7 @@ document.querySelectorAll("#bar [data-act]").forEach((b) => {
     if (e.button !== 0) return;
     e.preventDefault(); letUp(); finger = e.pointerId; act(a);
     if (b.hasPointerCapture?.(e.pointerId)) b.releasePointerCapture(e.pointerId); // a touch holds on to its button; let it slide off
-    const again = () => { if (!S.anim?.trip) act(a); held = setTimeout(again, HOLD_MS); };
+    const again = () => { if (!S.anim?.trip && !S.rewind) act(a); held = setTimeout(again, HOLD_MS); };
     held = setTimeout(again, HOLD_DELAY);
   });
   // without this the phone may take a few quick taps for picking out the button's text, and then never says the finger is up
