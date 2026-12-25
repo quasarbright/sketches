@@ -943,7 +943,7 @@ function letItBy() {
   if (!["roadblock", "let-it-by"].includes(S.levelId) || beat(S.levelId)) return null;
   const L = S.L, forced = S.levelId === "roadblock", hole = L.tiles.indexOf("portal");
   // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
-  if (!S.game.live) return forced ? { key: "in", pos: hole, html: "The crate is in the way. Go into the portal." }
+  if (!S.game.live) return forced ? S.game.tapes[0].length >= Math.max(...L.gateT) ? { key: "in2", pos: hole, html: "The door closed. Go into the portal to go back to when it was open." } : { key: "in", pos: hole, html: "The crate is in the way. Go into the portal." }
     : { key: "hall", pos: L.crates[0] - 1, html: "Last time your crate blocked your past self here. This time, come down on the left." };
   const f = derived().live.frames.at(-1), crate = L.crates[0]; if (f.crates[0] !== crate) return null;
   if (f.t >= Math.max(...L.gateT)) return { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` };
@@ -1003,7 +1003,7 @@ function words() {
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
-  const by = letItBy(); if (by) return { key: "by-" + by.key + (by.shake || ""), shake: !!by.shake, html: by.html, ...on(by.pos), point: ["in", "hall"].includes(by.key) ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
+  const by = letItBy(); if (by) return { key: "by-" + by.key + (by.shake || ""), shake: !!by.shake, html: by.html, ...on(by.pos), point: ["in", "in2", "hall"].includes(by.key) ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
   if (["roadblock", "let-it-by"].includes(S.levelId) && S.game.live && !beat(S.levelId)) return { key: "who", names: whosWho(f, on) }; // new players weren't sure which one they were
   const step = onePlate();
   if (step) return { key: "plate-" + step.key, html: step.html, shake: step.shake, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.18, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.3 } }; // always in the empty half of the room
@@ -1103,7 +1103,7 @@ function saySigns() {
   const strip = caption(told, { key: at, s, room: roomRect, avoid: () => whatsWhere(), above: S.mode === "paradox" && innerWidth < 480 });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => [...whatsWhere(), ...(strip ? [[strip, 60]] : []), ...[...document.querySelectorAll(".tc-names b")].map((b) => [b.getBoundingClientRect(), 60])], room: roomRect });
+  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => [...whatsWhere(), ...(strip ? [[strip, 60]] : []), ...(S.mode === "play" ? shownFrame().copies.filter((c) => c.here).map((c) => [new DOMRect(r.left + c.pos % S.L.w * s, r.top + Math.floor(c.pos / S.L.w) * s, s, s), 40]) : []), ...[...document.querySelectorAll(".tc-names b")].map((b) => [b.getBoundingClientRect(), 60])], room: roomRect });
 }
 
 // ---------- drawing ----------
