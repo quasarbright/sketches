@@ -59,6 +59,7 @@ const coinShape = still((S, on) => { const r = (y, w) => ({ on, pts: Array.from(
 const SHAPES = {
   gun: [[.02, .1, .08], [1.0, 1.5, .75], [1.05, 1.5, .8], [1.05, 1.5, .8], [[-.1, .1, .95], [.05, -.1, .1], [.05, .05, 0]]],
   knife: [[1.15, 1.5, .6], [1.2, 1.5, .7], [1.2, 1.5, .8], [1.2, 1.5, .8], [[-.2, -.1, .8], [-.1, -.4, 0], [0, -.4, 0]]],
+  fist: [[1.5, 1.72, 1.1], [1.52, 1.72, 1.1], [1.52, 1.72, 1.1], [1.5, 1.7, 1.1], [[-.35, -.15, .85], [-.35, -.75, 0], [-.1, -.6, 0]]],
   coin: [[.75, .9, .45], [.95, 1.1, .6], [1.25, 1.4, .8], [1.35, 1.5, .8], [[-.3, -.1, .5], [0, -.3, 0], [0, -.25, 0]]],
   open: [[.1, .2, .1], [.05, .2, .1], [.1, .25, .1], [.2, .3, .2], [[0, .35, 0], [0, 0, 0], [0, 0, 0]]],
 };
@@ -104,7 +105,7 @@ export class Hands extends THREE.Group {
       const away = rap < .1 ? .03 * Math.abs(Math.sin(rap / .08 * Math.PI)) : .03 + (rap - .1) * (rap - .1) * 6;
       F.position.set(0, 0, 0); F.rotation.set(0, 0, -1.4, 'YXZ'); L.rotation.set(.1, -1.05, 0);
       // put the knuckles exactly on the metal, then back them off
-      this.right.updateMatrix(); L.position.set(-.0155, .03, -.1).applyMatrix4(this.right.matrix).sub(KNUCKLE.set(0, .012, -.124).applyEuler(L.rotation)); L.position.x -= away; L.position.y -= away * .5; L.position.z += away * .3; F.close(SHAPES.knife, reach(F, L, this.mirror, ELBOW));
+      this.right.updateMatrix(); L.position.set(-.0155, .03, -.1).applyMatrix4(this.right.matrix).sub(KNUCKLE.set(0, .012, -.113).applyEuler(L.rotation)); L.position.x -= away; L.position.y -= away * .5; L.position.z += away * .3; F.close(SHAPES.fist, reach(F, L, this.mirror, ELBOW));
     }
   }
 }

@@ -19,10 +19,10 @@ export function buildWorld(level) {
         const far = lines.map((l, s) => { if (!l) return 50; const p = v3(pts[s]), q = v3(pts[(s + 1) % pts.length]).sub(p), r = v3(pts[i]).sub(p); return r.cross(q).length() / q.length(); }); edge.push(...[...far, 50, 50, 50, 50].slice(0, 4)); }
     }
   };
-  // stands a sculpted thing in the room
-  const put = (build, x, y, z, { turn = 0, k = 0, mirror = 1, bend } = {}) => {
+  // stands a sculpted thing in the room. A round one points its corners outward, which is what its glowing sides go by.
+  const put = (build, x, y, z, { turn = 0, k = 0, mirror = 1, bend, round } = {}) => {
     const S = new Sculpt(); build(S); const f = facets(S, { bend }), c = Math.cos(turn), s = Math.sin(turn), at = (a, i) => [(a[i] * c + a[i + 2] * s) * mirror, a[i + 1], -a[i] * s + a[i + 2] * c];
-    for (let t = 0; t < f.pos.length; t += 9) for (const j of mirror < 0 ? [0, 2, 1] : [0, 1, 2]) { const i = t + j * 3, p = at(f.pos, i), n = at(f.nor, i); pos.push(p[0] + x, p[1] + y, p[2] + z); nor.push(...n); col.push(f.col[i], f.col[i + 1], f.col[i + 2]); edge.push(...f.edge.slice(i / 3 * 4, i / 3 * 4 + 4)); kind.push(k); }
+    for (let t = 0; t < f.pos.length; t += 9) for (const j of mirror < 0 ? [0, 2, 1] : [0, 1, 2]) { const i = t + j * 3, p = at(f.pos, i), n = at(f.nor, i); pos.push(p[0] + x, p[1] + y, p[2] + z); nor.push(...round && Math.abs(n[1]) < .7 ? [p[0], 0, p[2]].map(q => q / (Math.hypot(p[0], p[2]) || 1)) : n); col.push(f.col[i], f.col[i + 1], f.col[i + 2]); edge.push(...f.edge.slice(i / 3 * 4, i / 3 * 4 + 4)); kind.push(k); }
   };
   const loose = 'oTbK/';                                  // squares with a prop, or the stairs, standing on the plain floor
   const top = (x, z) => loose.includes(level.char(x, z) || ' ') ? 0 : level.at(x, z);
@@ -47,14 +47,14 @@ export function buildWorld(level) {
     const turn = (rand(x, z) - .5) * .12, mid = [x + .5, 0, z + .5];
     if (c === 'o') put(S => crate(S, 1.15, 0, k), ...mid, { turn });
     if (c === 'T') { put(S => crate(S, .96, 1, k), ...mid, { turn }); put(S => crate(S, .94, 1, k + 5), x + .5, .96, z + .5, { turn: turn * -1.4 }); }
-    if (c === 'b') put(S => barrel(S, k), ...mid, { k: 2 });
+    if (c === 'b') put(S => barrel(S, k), ...mid, { k: 2, bend: .7, round: true });
     if (c === 'K') put(stand, ...mid);
   }
   for (let z = 6; z < d; z += 4.5) { put(S => column(S, TOP, C.trim, C.foot), 0, 0, z); put(S => column(S, TOP, C.trim, C.foot), w, 0, z, { mirror: -1 }); put(S => beam(S, w, TOP, 0, C.beam), 0, 0, z); }
   for (const x of [5, 10, 15]) put(S => column(S, TOP, C.trim, C.foot), x, 0, d, { turn: Math.PI / 2 });
   // the way through the inside wall, and a coping stone along its top
   const gap = level.map.findIndex(r => r.includes('#')), hole = level.map[gap]?.indexOf('.') ?? -1;
-  if (hole >= 0) { const y = level.at(hole - 1, gap); put(S => { S.paint = .25; bar(S, 0, y - .02, -.6, hole - .14, y + .1, .6, C.coping, .03); bar(S, hole + 1.14, y - .02, -.6, w, y + .1, .6, C.coping, .03); for (const x of [hole - .16, hole + 1]) post(S, x, 0, -.62, x + .16, y + .24, .62, C.trim, .035); bar(S, hole - .26, y + .22, -.66, hole + 1.26, y + .44, .66, C.trim, .04); }, 0, 0, gap + .5); }
+  if (hole >= 0) { const y = level.at(hole - 1, gap); put(S => { S.paint = .25; bar(S, 0, y - .02, -.6, hole - .14, y + .1, .6, C.coping, .03); bar(S, hole + 1.14, y - .02, -.6, w, y + .1, .6, C.coping, .03); for (const x of [hole - .16, hole + .96]) post(S, x, 0, -.62, x + .2, y + .24, .62, C.trim, .035); bar(S, hole - .26, y + .22, -.66, hole + 1.26, y + .44, .66, C.trim, .04); }, 0, 0, gap + .5); }
   if (level.stairs) {
     const { z0, z1 } = level.stairs, xs = [...level.map[z0]].flatMap((c, x) => c === '/' ? [x] : []), x0 = xs[0], x1 = xs.at(-1) + 1, n = 10;
     put(S => { S.paint = .24; for (let i = 0; i < n; i++) { const a = z0 + (z1 - z0) * i / n, b = z0 + (z1 - z0) * (i + 1) / n, y = UP * (1 - (i + .5) / n); post(S, x0 + .05, 0, a, x1 - .05, y - .06, b, C.stair, .01); post(S, x0, y - .07, a, x1, y, b + .05, C.stairTop, .02); } }, 0, 0, 0);

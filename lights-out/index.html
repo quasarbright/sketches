@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="d7b1816a">
+<html lang="en" data-v="4e3159d3">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,7 +14,7 @@
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=d7b1816a","./level.mjs":"./level.mjs?v=d7b1816a","./view.mjs":"./view.mjs?v=d7b1816a","./world.mjs":"./world.mjs?v=d7b1816a","./audio.mjs":"./audio.mjs?v=d7b1816a","./models/sculpt.mjs":"./models/sculpt.mjs?v=d7b1816a","./models/guard.mjs":"./models/guard.mjs?v=d7b1816a","./models/hands.mjs":"./models/hands.mjs?v=d7b1816a","./models/props.mjs":"./models/props.mjs?v=d7b1816a"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=4e3159d3","./level.mjs":"./level.mjs?v=4e3159d3","./view.mjs":"./view.mjs?v=4e3159d3","./world.mjs":"./world.mjs?v=4e3159d3","./audio.mjs":"./audio.mjs?v=4e3159d3","./models/sculpt.mjs":"./models/sculpt.mjs?v=4e3159d3","./models/guard.mjs":"./models/guard.mjs?v=4e3159d3","./models/hands.mjs":"./models/hands.mjs?v=4e3159d3","./models/props.mjs":"./models/props.mjs?v=4e3159d3"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -94,6 +94,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=d7b1816a"></script>
+  <script type="module" src="main.mjs?v=4e3159d3"></script>
 </body>
 </html>
