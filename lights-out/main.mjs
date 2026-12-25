@@ -1,4 +1,4 @@
-import { UP, clear, makeLevel, newGame, step, lightsOut, canUse, stabbable, yawTo, turnTo, R } from './rules.mjs';
+import { LINES, UP, clear, makeLevel, newGame, step, lightsOut, canUse, stabbable, yawTo, turnTo, R } from './rules.mjs';
 import { View } from './view.mjs';
 import { Marks } from './marks.mjs';
 import * as audio from './audio.mjs';
@@ -56,6 +56,7 @@ function tick(dt) {
     if (e.type === 'noCoins') { say('No Coins Left'); pop($('coins')); }
     if (e.type === 'backup') say('Another Guard at the Exit');
     if (e.type === 'sound') marks.hear(g, e);
+    if (e.type === 'cutoff') marks.cutoff(g, e.id);
     if (e.type === 'hurt') { marks.hurt(g, e); pop($('red')); beat = .5; lost = 1; }
     if (e.type === 'healed') pop($('health'));
     if (e.type === 'stab') say('Guard Down');
@@ -121,7 +122,7 @@ function advance(dt, draw = true) {
   audio.listen(g.player); view.look(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #hurt #wounded #healing #mended #near #stab #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #hurt #wounded #healing #mended #near #stab #mutter #talking #cutoff #hidden #overheard #bodylit #bodyheard #bodynear #found #stepped #scared #scaredsearch #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); }, forgot() { settle(.1); put(5, 7.5, Math.PI + .5, -.1); away(0, 1); wait(16); held.add('KeyW'); wait(1.2); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
@@ -144,6 +145,15 @@ const jumps = {
   aiming() { duel(); until(() => g.guards[0].aim > .7); }, laser() { duel(); held.add('KeyD'); until(() => g.guards[0].aim > .8); g.player.yaw -= .05; advance(0); }, closing() { duel(); g.player.yaw += Math.PI * .75; until(() => g.guards[0].aim > .6); },
   near() { settle(.1); away(0); put(9.5, 13, W, 0); Object.assign(g.guards[2], { x: 8.2, z: 13.4, yaw: W, home: W }); wait(.1); g.pulses = []; g.figures = [{ ...g.guards[2], state: '', loud: .9, last: 5, id: 1, x: 6.8, z: 12.2, yaw: 0, near: 0, t: g.t }]; look({ x: 8, z: 12.9 }); },
   stab() { settle(.1); away(0, 1); g.guards[2].yaw = g.guards[2].home = Math.PI; put(9.5, 18.3, Math.PI, -.1); wait(.1); },
+  mutter() { settle(.1); away(1, 2); const q = g.guards[0], [x, z] = q.route[0]; put(x + 2, z + 3.4, 0, 0); Object.assign(q, { x: x + 1, z, stop: 0, wait: 0 }); until(() => said('quiet')); look(q); wait(.2); },
+  talking() { chatting(6.8, 14.5, 2); }, cutoff() { chatting(6.8, 14.5, 2); wait(.25); press.tap = true; wait(.3); look({ x: 9.5, z: 18.5 }); }, overheard() { chatting(4.5, 21, 1, false); g.player.yaw = yawTo(g.player, { x: 9.5, z: 18.5 }) + 1.9; until(() => g.chat.n === 2); wait(.4); },
+  hidden() { settle(.1); away(0, 1); const q = g.guards[2]; put(5, 12.5, 0, 0); Object.assign(q, { x: 9, z: 12.5, home: 0, yaw: 0, route: [[9, 12.5, 1e9]], wait: 1e9 }); look(q); g.figures = []; q.said.there = 0; g.events = []; marks.hear(g, { by: 2, x: q.x, z: q.z, loud: .5, text: 'Nothing back here.', state: '' }); advance(0); },
+  bodylit() { corpse(6, 7); put(10, 9, 0, 0); look(g.guards[1], -.15); const q = g.guards[0]; Object.assign(q, { x: 11.5, z: 7, known: [1] }); q.yaw = q.home = yawTo(q, g.guards[1]); Object.assign(q, { route: [[11.5, 7, 1e9]], wait: 1e9 }); wait(.05); },
+  bodyheard() { corpse(6, 7); away(0); settle(9); put(8.5, 9, 0, 0); look(g.guards[1], -.2); press.tap = true; wait(.5); },
+  bodynear() { corpse(6, 7); away(0); settle(9); put(6.9, 7.8, 0, 0); look(g.guards[1], -.75); wait(.4); },
+  found() { finding(); wait(.35); look(g.guards[0], -.05); },
+  stepped() { corpse(6, 12.5); away(0); g.guards[1].id = 1; put(9.5, 11, 0, 0); const q = g.guards[2]; Object.assign(q, { x: 3.5, z: 12.5, home: null, route: [[3, 12.5, 1], [17, 12.5, 1]], stop: 1, wait: 0 }); until(() => q.scared); wait(.35); look(q, -.05); },
+  scared() { finding(); const q = g.guards[0]; until(() => q.mode === 'patrol' && said('scared')); shine(); wait(.1); }, scaredsearch() { finding(); until(() => g.guards[0].mode === 'search' && g.t - g.guards[0].lineAt > 1.7); shine(); },
   caught() { shotAt(2); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },
 };
@@ -152,6 +162,12 @@ const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4)
 // the flashlight guard, hunting you from a few meters off
 const duel = () => { settle(.1); away(1); put(12, 8, 0, 0); const q = g.guards[0]; Object.assign(q, { x: 6.5, z: 8, notice: 1, mode: 'chase', target: { x: 12, z: 8 }, wait: 0 }); q.yaw = yawTo(q, g.player); look(q, 0); };
 const shotAt = n => { duel(); let hits = 0; until(() => { hits += g.events.filter(e => e.type === 'hurt').length; return hits >= n; }); if (!g.over) look(g.guards[0], 0); };
+const said = line => g.guards.some(q => !q.gone && LINES[line].includes(marks.said.get(q.id)?.text) && g.t < marks.said.get(q.id).until);
+// one guard dead on the floor here, the third out of the way
+const corpse = (x, z) => { settle(.1); away(2); Object.assign(g.guards[1], { down: true, downAt: g.t - 5, x, z, yaw: 1.2 }); if (x === 6 && z === 12.5) Object.assign(g.guards[2], { down: false, gone: false }); };
+const finding = () => { corpse(10, 7); const q = g.guards[0]; put(6.5, 10, 0, 0); Object.assign(q, { x: 3.4, z: 7, stop: 1, wait: 0 }); until(() => q.scared); };
+// the pair at the doorway, on their nth line
+const chatting = (x, z, n, face = true) => { settle(.1); away(0); put(x, z, 0, 0); const q = g.guards[1]; Object.assign(q, { x: 9.5, z: 17.4, stop: 2, wait: 0 }); until(() => g.chat.n === n); wait(.3); if (face) look({ x: 9.5, z: 18 }); };
 const past = s => { wait(s); $('red').classList.remove('on'); };
 // one step heard from this far off, a moment ago
 const heardAt = d => { settle(.1); g.guards.splice(2); const q = g.guards[1]; put(6, 12.5 + d, 0, -.1); g.guards[0].x = 18; g.figures = []; q.x = 4; q.wait = 0; q.stop = 1; until(() => g.figures.some(f => f.x > 5.4 && f.x < 9)); wait(.12); face(q, -.1); };

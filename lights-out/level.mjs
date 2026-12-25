@@ -32,9 +32,9 @@ CCCCCCCCCCCCCCCCCCCC
 ....................
 `.trim().split('\n');
 
-// route: [x, z, seconds to stand there]. A guard with one stop never leaves it on their own.
+// route: [x, z, seconds to stand there, who they stop to talk to]. A guard with one stop never leaves it on their own.
 export const GUARDS = [
   { name: 'flashlight', light: true, route: [[4, 7.5, 2], [16, 7.5, 2], [16, 16.5, 2], [4, 16.5, 2]] },
-  { name: 'dark', light: false, route: [[3, 12.5, 1], [17, 12.5, 1]] },
+  { name: 'dark', light: false, route: [[3, 12.5, 1], [17, 12.5, 1], [9.5, 17.5, 15, 'sentry']] },
   { name: 'sentry', light: false, route: [[9.5, 19.5, Infinity]], yaw: 0 },
 ];

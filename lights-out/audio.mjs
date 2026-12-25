@@ -33,6 +33,9 @@ const make = {
   huh: to => { tone(to, { f: 150, to: 235, type: 'sawtooth', gain: .16, len: .28 }); tone(to, { f: 600, to: 760, gain: .08, len: .24 }); },
   where: to => { tone(to, { f: 190, to: 170, type: 'sawtooth', gain: .15, len: .16 }); tone(to, { f: 170, to: 250, type: 'sawtooth', gain: .15, len: .3, at: .2 }); tone(to, { f: 700, to: 820, gain: .06, len: .28, at: .2 }); },
   calm: to => { for (const [f, at] of [[185, 0], [165, .17], [135, .34]]) { tone(to, { f, to: f * .88, type: 'sawtooth', gain: .13, len: .17, at }); tone(to, { f: f * 3.6, to: f * 3.2, gain: .05, len: .15, at }); } },
+  // a low mumble with as many beats as the words have, never the words themselves
+  talk: (to, e) => { const n = Math.min(8, Math.max(2, Math.round((e.text?.length ?? 12) / 3.2))), f0 = (e.by === 1 ? 128 : e.by === 2 ? 104 : 116) * (e.scared ? 1.35 : 1); for (let i = 0; i < n; i++) { const at = i * (e.scared ? .13 : .16), f = f0 * (1.12 - .22 * i / n + .1 * Math.sin(i * 2.3)); tone(to, { f, to: f * .92, type: 'sawtooth', gain: .15, len: .13, at }); tone(to, { f: f * [4, 5.5, 3.2, 6][i % 4], to: f * 3.6, gain: .06, len: .11, at }); } },
+  found: to => { swell(to, { f: 700, to: 1500, gain: .3, up: .09, down: .05 }); for (const [f, t, at] of [[210, 330, .12], [300, 190, .34]]) { tone(to, { f, to: t, type: 'sawtooth', gain: .3, len: .2, at }); tone(to, { f: f * 3.4, to: t * 3, gain: .08, len: .18, at }); } },
   flick: to => { tone(to, { f: 3800, gain: .16, len: .22 }); swell(to, { f: 700, to: 1500, gain: .2, up: .04, down: .12 }); },
   // metal on concrete: a hard hit that rings, and duller the second time
   coin: (to, e) => { const k = e.again ? .5 : 1; tone(to, { f: 3300, type: 'triangle', gain: .5 * k, len: .16 }); tone(to, { f: 5150, gain: .3 * k, len: e.again ? .12 : .3 }); burst(to, { f: 2400, gain: .8 * k, len: .03 }); if (e.again) for (const [at, v] of [[.07, .5], [.12, .3], [.155, .2]]) tone(to, { f: 3500 + at * 2000, type: 'triangle', gain: .3 * v, len: .06, at }); },
@@ -40,8 +43,11 @@ const make = {
   stab: to => { swell(to, { f: 900, to: 300, gain: .5, up: .04, down: .1 }); burst(to, { f: 260, type: 'lowpass', gain: .8, len: .12, at: .1 }); tone(to, { f: 90, to: 45, gain: .35, len: .2, at: .5 }); burst(to, { f: 400, gain: .25, len: .16, at: .5 }); },
   shout: to => { for (const at of [0, .2]) { tone(to, { f: 290, to: 200, type: 'sawtooth', gain: .42, len: .19, at }); tone(to, { f: 900, to: 700, type: 'square', gain: .08, len: .17, at }); } },
 };
+const lines = {};   // what each guard is saying, to cut it short
 export function play(e) {
   if (!ctx) return;
+  if (e.type === 'sound' && e.kind === 'talk') { const v = ctx.createGain(); v.connect(place(e, e.loud)); lines[e.by] = v; make.talk(v, e); return; }
+  if (e.type === 'cutoff') { lines[e.id]?.gain.setTargetAtTime(0, ctx.currentTime, .015); return; }
   if (e.type === 'sound') make[e.kind]?.(place(e.by == null && !['impact', 'thud', 'coin'].includes(e.kind) ? null : e, e.loud), e);
   if (e.type === 'hurt') { tone(out, { f: 120, to: 48, gain: 1, len: .3 }); burst(out, { f: 700, type: 'lowpass', gain: 1.2, len: .16 }); }
   if (e.type === 'swing') swell(out, { f: 900, to: 400, gain: .22, up: .05, down: .12 });

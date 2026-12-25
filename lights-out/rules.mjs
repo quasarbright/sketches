@@ -5,10 +5,13 @@ export const R = {
   walkSpeed: 3, creepSpeed: 1.8, steps: 1.2,       // steps a second, for everyone at any speed
   pulse: 14,                                // how fast a sound's pulse travels, m/s. Things show as it reaches them.
   // How far off each noise fades to nothing in your ears. Through a wall or a tall crate it's half as loud.
-  ears: { step: 8, breath: 3.5, huh: 18, where: 18, calm: 18, shout: 32, thud: 24, impact: 32, coin: 24, cock: 20, door: 50 },
+  ears: { step: 8, breath: 3.5, huh: 18, where: 18, calm: 18, talk: 18, found: 24, shout: 32, thud: 24, impact: 32, coin: 24, cock: 20, door: 50 },
   // One radius per sound: how far it draws, and how far away a guard notices it.
   creepNoise: 1.5, stepNoise: 5, tapNoise: 12, caseNoise: 14, shotNoise: 60, impactNoise: 7, thudNoise: 4,
-  guardStep: 3, hearSteps: 8, guardVoice: 5, shoutCalls: 14,
+  guardStep: 3, hearSteps: 8, guardVoice: 5, loudVoice: 8, shoutCalls: 14,
+  // Guards who talk take turns. If the other is gone this long they call out once and go look.
+  lineGap: 4, chatEvery: 3, chatLate: 8, visitLate: 45,
+  bodySeen: 8, bodyLook: .5, bodyStep: .6, scaredNotice: 1.5, scaredAim: .7, lookBack: 1.4, lookBackEvery: 8,
   tapWait: 1, bullets: 3, grab: 1.7,
   beamRange: 13, beamHalf: 0.38, sight: 10, sightHalf: 1.2, touch: 1,
   // Seconds in a guard's view before they spot you, down to closeUp of that very near. Halfway they come to look.
@@ -29,8 +32,15 @@ export const R = {
   breathEvery: 2.2, backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
 };
 export const TOP = 6, UP = 3.6;             // the outer walls, and the control room's floor
-// What guards say. Every change of mind comes with a line, and the line is a sound like any other.
-export const LINES = { huh: 'Huh?', shout: 'There!', where: 'Where’d you go?', calm: 'Must be nothing', lost: 'Lost them' };
+// What guards say: how it sounds, then the words, which take turns. Every change of mind comes with a line,
+// and a line is a sound like any other.
+export const LINES = {
+  huh: ['huh', 'Huh?', 'What was that?', 'Who’s there?'], shout: ['shout', 'There!', 'Over there!'], where: ['where', 'Where’d you go?'],
+  calm: ['calm', 'Must be nothing.', 'Just the pipes.'], lost: ['calm', 'Lost them.', 'They’re gone.'],
+  quiet: ['talk', 'All quiet here.', 'Nothing back here.'], post: ['talk', 'Back to it.'], scared: ['talk', 'I don’t like this.', 'Stay calm.', 'Someone’s in here.'],
+  body: ['found', 'Man down!', 'Oh no.'], stepped: ['found', 'What the hell?'], there: ['talk', 'Hey, you there?'], again: ['talk', 'Where were we?'],
+  chat: ['talk', 'Power’s out again.', 'Third time this month.', 'They call the electrician?', 'He quit.', 'Figures.'],
+};
 const SOLID = { '#': 2.2, T: 1.9, o: 1.15, b: 1.15, K: 1 };
 const TAU = Math.PI * 2;
 export const turnTo = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
@@ -139,7 +149,7 @@ function slide(level, p, dx, dz, r, others = []) {
 
 export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start, bullets = R.bullets } = {}) {
   const g = {
-    level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], hasCase: false,
+    level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], chat: { on: false, broken: false, n: 0 }, hasCase: false,
     player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, inLight: false },
     guards: guards.map(newGuard),
   };
@@ -148,7 +158,7 @@ export function newGame({ level = makeLevel(), guards = GUARDS, start = level.st
 }
 const newGuard = (s, id) => ({
       id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0,
-      mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false, aim: 0, fired: 0, near: 0,
+      mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false, aim: 0, fired: 0, near: 0, scared: false, known: [], spied: {}, said: {}, lineAt: -99, talkTill: -99, absent: 0, back: 0,
 });
 
 // The power goes out, and nothing you saw stays: from here on there's only light and sound.
@@ -160,7 +170,7 @@ export function lightsOut(g) {
 }
 // What a guard is up to, as the mark over them shows it.
 export const stateOf = (g, q) => q.down ? '' : { chase: 'hunting', search: 'searching', check: 'suspicious' }[q.mode] ?? (g.t < q.gaveUp ? 'calm' : q.notice > 0 ? 'noticing' : '');
-const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
+const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, scared: q.scared, talk: g.t < q.talkTill ? 1 : 0, loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
 
 // The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
@@ -223,25 +233,30 @@ function hears(g, q, src, kind, made = g.t) {
   if (q.down) return; q.news = made;
   if (q.mode === 'chase') { q.target = { x: src.x, z: src.z }; return; }
   const news = q.mode !== 'check';
-  Object.assign(q, { mode: 'check', target: { x: src.x, z: src.z }, look: 0 });
+  Object.assign(q, { mode: 'check', target: { x: src.x, z: src.z }, look: 0, body: null });
   // someone called over answers after the shout, not on top of it
   if (news) { q.pause = R.huhTime; if (kind === 'called') q.answer = g.t + .6; else speak(g, q, 'huh'); }
 }
-function speak(g, q, kind, line = kind) { q.answer = null; sound(g, kind, q.x, q.z, R.guardVoice, q.id, { text: LINES[line], state: stateOf(g, q) }); }
+function speak(g, q, line, n = q.said[line] ?? 0) {
+  const [kind, ...words] = LINES[line], text = words[n % words.length]; q.said[line] = n + 1; q.answer = null; q.lineAt = g.t; q.talkTill = g.t + Math.min(1.5, .4 + text.length * .06);
+  sound(g, kind, q.x, q.z, kind === 'shout' || kind === 'found' ? R.loudVoice : R.guardVoice, q.id, { text, state: stateOf(g, q), scared: q.scared });
+}
+// Something said out of habit, never right after another line.
+const mutter = (g, q, line) => { if (g.t - q.lineAt >= R.lineGap) speak(g, q, line); };
 function shout(g, q) {
   const target = { x: g.player.x, z: g.player.z };
-  Object.assign(q, { mode: 'chase', target, look: 0, pause: 0 });
+  Object.assign(q, { mode: 'chase', target, look: 0, pause: 0, body: null });
   speak(g, q, 'shout');
   for (const o of g.guards) if (o !== q && !o.down && o.mode !== 'chase' && dist(o, q) <= R.shoutCalls) hears(g, o, target, 'called');
 }
 // They lost you: look around here, then behind the nearest things you could be hiding behind.
-function search(g, q) {
-  Object.assign(q, { mode: 'search', look: 0, searched: 0, from: q.yaw, spots: hidingPlaces(g.level, q) }); speak(g, q, 'where');
+function search(g, q, line = 'where') {
+  Object.assign(q, { mode: 'search', look: 0, searched: 0, from: q.yaw, body: null, spots: hidingPlaces(g.level, q) }); if (line) speak(g, q, line);
 }
 function giveUp(g, q) {
   const line = q.mode === 'search' ? 'lost' : 'calm';
   // back to the stop they were on their way to, in the same order as before
-  Object.assign(q, { mode: 'patrol', wait: 0, look: 0, path: null, gaveUp: g.t + R.gaveUp }); speak(g, q, 'calm', line);
+  Object.assign(q, { mode: 'patrol', wait: 0, look: 0, path: null, gaveUp: g.t + R.gaveUp }); speak(g, q, line);
 }
 export function hidingPlaces(level, from) {
   const all = [], x0 = Math.floor(from.x), z0 = Math.floor(from.z), n = R.searchRange;
@@ -297,14 +312,15 @@ export function laserOf(g, q) {
   // does it cross you as you stand now?
   const p = g.player, flat = v.x * v.x + v.z * v.z || 1e-6, along = Math.max(0, ((p.x - from.x) * v.x + (p.z - from.z) * v.z) / flat), y = from.y + v.y * along, on = along < far && Math.hypot(from.x + v.x * along - p.x, from.z + v.z * along - p.z) < R.bodyWide && y > p.y && y < p.y + p.eye + .15;
   if (on) far = Math.max(.05, along - .3);
-  return { from, to: { x: from.x + v.x * far, y: from.y + v.y * far, z: from.z + v.z * far }, on, k: Math.min(1, q.aim / (q.fired ? R.refire : R.aimTime)) };
+  return { from, to: { x: from.x + v.x * far, y: from.y + v.y * far, z: from.z + v.z * far }, on, k: Math.min(1, q.aim / aimFor(q)) };
 }
+export const aimFor = q => q.fired ? R.refire : q.scared ? R.scaredAim : R.aimTime;
 function takeAim(g, q, s, dt) {
   const p = g.player;
   if (q.mode !== 'chase' || !s) { q.aim = Math.max(0, q.aim - dt); if (!q.aim) q.fired = 0; return; }
   if (!q.aim) sound(g, 'cock', q.x, q.z, 2, q.id);
   q.aim += dt; face(q, yawTo(q, p), dt, 6);
-  if (q.aim < (q.fired ? R.refire : R.aimTime)) return;
+  if (q.aim < aimFor(q)) return;
   const { from, to, on } = laserOf(g, q); q.fired++; q.aim = 1e-3;
   g.flash = { left: R.flash, x: from.x, y: from.y, z: from.z };
   g.events.push({ type: 'gunfire', id: q.id, x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, on });
@@ -336,7 +352,7 @@ function guard(g, q, dt) {
   // walk into each other and they know exactly where you are
   if (touching(g, q, R.touch)) { q.notice = 1; if (q.mode !== 'chase') shout(g, q); }
   const s = sees(g, q);
-  q.notice = Math.max(0, Math.min(1, q.notice + (s ? dt / (R.noticeTime * Math.max(R.closeUp, Math.min(1, dist(q, p) / R.noticeFrom))) : -dt / R.noticeTime)));
+  q.notice = Math.max(0, Math.min(1, q.notice + (s ? dt / (R.noticeTime * Math.max(R.closeUp, Math.min(1, dist(q, p) / R.noticeFrom))) * (q.scared ? R.scaredNotice : 1) : -dt / R.noticeTime)));
   if (s && q.mode === 'chase') q.target = { x: p.x, z: p.z };
   if (s && q.notice >= 1 && q.mode !== 'chase') shout(g, q);
   takeAim(g, q, s, dt); if (g.over) return;
@@ -345,7 +361,10 @@ function guard(g, q, dt) {
   else if (s && q.notice >= R.suspicious && !q.glimpsed) { q.glimpsed = true; if (q.mode !== 'chase') hears(g, q, p, 'glimpse'); }
   if (q.answer && g.t >= q.answer) { if (q.mode === 'check') speak(g, q, 'huh'); q.answer = null; }
 
+  if (q.mode !== 'chase' && findBodies(g, q, dt)) return;
+
   if (q.mode === 'search') {
+    if (q.pause > 0) { q.pause -= dt; return; }
     if ((q.searched += dt) > R.searchTime) return giveUp(g, q);
     if (q.look >= R.searchLook && q.spots.length) { if (!go(g, q, q.spots[0], R.guardCheck, dt)) return; q.spots.shift(); q.look = 0; q.from = q.yaw; }
     q.look += dt; q.yaw = q.from + Math.sin(q.look / R.searchLook * TAU) * 1.5; return;
@@ -358,18 +377,68 @@ function guard(g, q, dt) {
       if (!go(g, q, q.target, q.mode === 'chase' ? R.guardChase : R.guardCheck, dt)) return;
       if (q.mode === 'chase' && s) return;
       if (q.mode === 'chase') return search(g, q);
+      if (q.body != null) { const b = q.body; if (!q.known.includes(b)) { q.known.push(b); q.scared = true; return search(g, q, 'body'); } return search(g, q, null); }
       q.from = q.yaw;
     }
     q.look += dt; q.yaw = q.from + Math.sin(q.look / R.lookAround * TAU) * 1.9;
     if (q.look > R.lookAround) giveUp(g, q);
     return;
   }
-  const [x, z, w] = q.route[q.stop];
+  const [x, z, w, mate] = q.route[q.stop];
   if (q.wait > 0) {
-    if (q.home != null) { face(q, q.home, dt); return; }
-    q.sweep += dt; q.yaw = q.from + Math.sin(q.sweep * 1.6) * .4;
-    if ((q.wait -= dt) <= 0) q.stop = (q.stop + 1) % q.route.length;
-  } else if (go(g, q, { x, z }, R.guardWalk, dt)) { q.wait = Math.max(w, .01); q.sweep = 0; q.from = q.yaw; }
+    if (q.back > 0) { q.back -= dt; face(q, q.from + Math.PI, dt, 5); return; }
+    if (mate) return visit(g, q, dt, g.guards.find(o => o.name === mate));
+    if (q.home != null) return keepPost(g, q, dt);
+    q.sweep += dt; face(q, q.from + Math.sin(q.sweep * 1.6) * .4, dt, 5);
+    if ((q.wait -= dt) <= 0) nextStop(q);
+  } else if (go(g, q, { x, z }, R.guardWalk, dt)) {
+    Object.assign(q, { wait: Math.max(w, .01), sweep: 0, from: q.home ?? q.yaw, absent: 0, next: .4, back: q.scared ? R.lookBack : 0 });
+    if (q.scared) mutter(g, q, 'scared'); else if (q.home != null) mutter(g, q, 'post'); else if (!q.stop) mutter(g, q, 'quiet');
+  }
+}
+const nextStop = q => { q.stop = (q.stop + 1) % q.route.length; q.wait = 0; };
+
+// Two guards talk while both are there and calm, one line at a time.
+const busy = o => !o.down && o.mode !== 'patrol', there = o => !o.down && o.mode === 'patrol' && o.wait > 0;
+function visit(g, q, dt, o) {
+  const c = g.chat, [px, pz] = o.route[0]; face(q, yawTo(q, { x: px, z: pz }), dt);
+  if (there(o) && !o.notice && !q.notice) {
+    if (!c.on) { Object.assign(c, { on: true, pair: [q, o] }); q.next = .4; } q.absent = o.absent = 0; q.missed = o.missed = false;
+    if ((q.next -= dt) <= 0 && q.wait > 1.5) { q.next = R.chatEvery; const who = !c.broken && c.n % 2 ? o : q; if (c.broken) { c.broken = false; speak(g, q, 'again'); } else speak(g, who, 'chat', c.n++); c.last = who; c.at = g.t; }
+    if ((q.wait -= dt) <= 0) { Object.assign(c, { on: false, broken: false, n: 0 }); nextStop(q); }
+  } else if (there(o) || busy(o)) return;
+  else if (q.missed) { if ((q.wait = Math.min(q.wait, 1) - dt) <= 0) nextStop(q); }
+  else if ((q.absent += dt) > R.chatLate) callOut(g, q, { x: px, z: pz });
+}
+function keepPost(g, q, dt) {
+  // a scared one keeps checking behind them
+  if (q.scared) { q.sweep += dt; if (q.sweep > R.lookBackEvery) { q.sweep = 0; q.back = R.lookBack; q.from = q.home; mutter(g, q, 'scared'); } }
+  face(q, q.home, dt);
+  const v = g.guards.find(o => o.route.some(r => r[3] === q.name)), c = g.chat; if (!v || c.on || q.missed || busy(v)) return;
+  // someone alive and on the way back gets twice as long
+  if ((q.absent += v.down ? dt : dt / 2) > (c.broken ? R.chatLate : R.visitLate)) { const [x, z] = v.route.find(r => r[3] === q.name); callOut(g, q, { x, z }); }
+}
+function callOut(g, q, at) { Object.assign(q, { missed: true, absent: 0, mode: 'check', target: at, look: 0, pause: 1.4, body: null }); speak(g, q, 'there'); }
+// If either is disturbed, the line stops where it is.
+function watchChat(g) {
+  const c = g.chat; if (!c.on || c.pair.every(q => there(q) && !q.notice)) return;
+  Object.assign(c, { on: false, broken: true }); c.pair.forEach(q => { q.absent = 0; });
+  if (c.last && c.last.lineAt === c.at && g.t < c.last.talkTill) { c.last.talkTill = -99; g.events.push({ type: 'cutoff', id: c.last.id }); }
+}
+
+// Bodies: seen by flashlight, or stepped on in the dark. Each guard finds each body once, and is scared from then on.
+function findBodies(g, q, dt) {
+  for (const b of g.guards) if (b.down && !b.gone && !q.known.includes(b.id) && Math.abs(g.level.floorAt(b.x, b.z) - g.level.floorAt(q.x, q.z)) < 1) {
+    const d = dist(q, b), on = up(g.level, b, .35), seen = d < R.bodySeen && Math.abs(turnTo(q.yaw, yawTo(q, b))) < R.sightHalf && g.guards.some(o => inBeam(g, o, on)) && clear(g.level, up(g.level, q, 1.6), on);
+    q.spied[b.id] = seen ? (q.spied[b.id] ?? 0) + dt : 0;
+    if (d >= R.bodyStep && q.spied[b.id] < R.bodyLook) continue;
+    q.known.push(b.id); q.scared = true; g.events.push({ type: 'found', id: q.id, body: b.id });
+    if (d < R.bodyStep) { search(g, q, 'stepped'); q.pause = .9; }
+    else { const k = Math.max(0, d - .9) / d; Object.assign(q, { mode: 'check', target: { x: q.x + (b.x - q.x) * k, z: q.z + (b.z - q.z) * k }, look: 0, pause: .8, body: b.id }); speak(g, q, 'body'); }
+    for (const o of g.guards) if (o !== q && !o.down && o.mode !== 'chase' && dist(o, q) <= R.loudVoice) { hears(g, o, b, 'called'); o.body = b.id; }
+    return true;
+  }
+  return false;
 }
 
 // A guard standing still can only be heard breathing, from very near: at once when you come close, and then every so often.
@@ -469,6 +538,7 @@ export function step(g, dt, keys = {}) {
   g.trail.push({ x: p.x, z: p.z, h: p.y + p.eye * .8, t: g.t }); if (g.trail.length > 60) g.trail.shift(); heal(g, dt);
   backup(g);
   for (const q of g.guards) { const w = q.walked; guard(g, q, dt); if (g.dark && !q.down) breathe(g, q, q.walked > w ? 0 : dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
+  watchChat(g);
   p.inLight = !behindGlass(g) && lit(g, body(p));
   spread(g); look(g);
   if (!g.over && g.hasCase && g.level.isExit(Math.floor(p.x), Math.floor(p.z))) g.over = { won: true };

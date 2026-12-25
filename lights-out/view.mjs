@@ -10,7 +10,7 @@ import { shape, lever, loot } from './models/props.mjs';
 export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
 const WARY = { noticing: .35, suspicious: .8, searching: 1, hunting: .4 };   // how far a guard leans in and looks around
 // Aiming brings the gun up over the first fifth of a second. It stays up between shots, and kicks as each goes off.
-const poseOf = q => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.state === 'hunting' || q.mode === 'chase', fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
+const poseOf = q => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.scared || q.state === 'hunting' || q.mode === 'chase', scared: q.scared ? q.scare ?? 1 : 0, fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
 const SOUND = new THREE.Color(0xdcdfe4);
 
 // Less clear means less of the drawing, never a blur: lines break into short strokes, then nothing. c is 1 for all
@@ -249,13 +249,16 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
     g.guards.forEach((q, i) => {
       const m = this.guards[i], wary = WARY[stateOf(g, q)] ?? 0; m.wary = (m.wary || 0) + (wary - (m.wary || 0)) * Math.min(1, dt * 6); if (Math.abs(wary - m.wary) < .01) m.wary = wary;
-      m.pose({ ...q, wary: m.wary, ...(g.over ? {} : poseOf(q)), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
+      m.scare = Math.min(1, (m.scare ?? 0) + (q.scared ? dt * 3 : 0)); q.scared || (m.scare = 0);
+      m.pose({ ...q, wary: m.wary, talk: g.t < q.talkTill ? 1 : 0, scared: 0, ...(g.over ? {} : poseOf({ ...q, scare: m.scare })), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
       m.near.value = off * q.near; m.visible = !q.gone && (q.near > 0 || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
     });
     for (const b of this.beams) {
       if (b.i < 0) continue;
       const q = g.guards[b.i], l = lampOf(g, q), f = dirOf(q.yaw), dying = q.down ? Math.max(0, 1 - (g.t - q.downAt) * 4) : 1, glow = (.12 + .88 * off) * dying; b.cone.visible = b.lens.visible = glow > 0;
-      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - 1, l.z + f.z * 5); b.spot.intensity = 70 * off * dying;
+      b.spot.position.set(l.x, l.y, l.z); b.spot.target.position.set(l.x + f.x * 5, l.y - 1, l.z + f.z * 5);
+      // scared hands shake; only the picture shakes, what the light touches in the rules doesn't
+      if (q.scared && !q.down) { const s = b.spot.target.position, k = 5 * Math.PI / 180 * 1.5; s.x += k * f.z * Math.sin(g.t * 23); s.z -= k * f.x * Math.sin(g.t * 23); s.y += k * Math.sin(g.t * 31); } b.spot.intensity = 70 * off * dying;
       around(this.level, l.x, l.z, l.y, R.beamRange, this.rows, b.row * V.rays, V.rays); this.rowsTex.needsUpdate = true;
       // what the beam lands on throws a little light back into the room
       const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = 1.1 * off * dying / (1 + hit * hit * .12);

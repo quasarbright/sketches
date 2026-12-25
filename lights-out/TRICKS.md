@@ -11,3 +11,6 @@ What a player can discover, and where. Gives solutions away.
 | Let the flashlight guard light up the others for you | Not tried |
 | Throw a coin over the wall to pull the sentry off the doorway | Built, not tried |
 | Hit a guard with a coin so they look behind them | Built, not tried |
+| Listen to the pair at the doorway: each line draws them both, so you know where they stand | Built, not tried |
+| Kill the walking guard far away: the sentry calls out once, then leaves the doorway to look | Test |
+| Leave a body on a guard's route to pull them, and anyone near, to it. They notice you faster afterward | Test |

@@ -26,7 +26,7 @@ test('walking is heard nearby and creeping is not', () => {
 });
 test('you hear a guard walking nearby, even behind a wall, and not one far away', () => {
   const g = room(['S..#..............', '...#..............', '...#..............'], [{ route: [[5, 1.5, 0], [7, 1.5, 0]] }, { route: [[14, 1.5, 0], [17, 1.5, 0]] }]);
-  const heard = run(g, 5).filter(e => e.type === 'sound').map(e => e.by); assert.ok(heard.includes(0)); assert.ok(!heard.includes(1));
+  const heard = run(g, 5).filter(e => e.kind === 'step').map(e => e.by); assert.ok(heard.includes(0)); assert.ok(!heard.includes(1));
 });
 test('a guard standing still makes no sound, except breath you can hear from very near', () => {
   assert.equal(run(room(LONG, [at(4, 2)]), 5).length, 0); const g = room(LONG, [at(2.6, .5, E)]); assert.ok(run(g, 5).some(e => e.kind === 'breath')); assert.ok(!g.over);
@@ -147,7 +147,7 @@ test('a guard notices you faster up close', () => { const n = d => { const g = r
 test('a guard who loses you searches nearby hiding places, gives up out loud, and is back on the same route', () => {
   const g = newGame(); lightsOut(g); const q = g.guards[0]; g.guards.splice(1); q.x = 9; q.z = 12; q.stop = 2; Object.assign(q, { mode: 'chase', target: { x: 10, z: 14 } }); const seen = new Set(); let spots = null, ev = [];
   for (let i = 0; i < 60 * 14 && q.mode !== 'patrol'; i++) { ev.push(...step(g, 1 / 60)); seen.add(q.mode); if (q.mode === 'search') spots ??= [...q.spots]; }
-  assert.deepEqual([...seen], ['chase', 'search', 'patrol']); assert.equal(spots.length, 2); assert.ok(spots.every(o => Math.hypot(o.x - 10, o.z - 14) <= 6.1)); assert.equal(ev.filter(e => e.text).map(e => e.text).join(), 'Where’d you go?,Lost them');
+  assert.deepEqual([...seen], ['chase', 'search', 'patrol']); assert.equal(spots.length, 2); assert.ok(spots.every(o => Math.hypot(o.x - 10, o.z - 14) <= 6.1)); assert.equal(ev.filter(e => e.text).map(e => e.text).join(), 'Where’d you go?,Lost them.');
   assert.equal(q.stop, 2); const stops = []; run(g, 40, () => { if (stops.at(-1) !== q.stop) stops.push(q.stop); return {}; }); assert.deepEqual(stops.slice(0, 3), [2, 3, 0]);
 });
 test('a posted guard goes back to the post and faces the same way', () => { const g = room(LONG, [at(10, 2.5, E)]); run(g, 1 / 60, { tap: true }); g.player.x = 17.5; run(g, 30); assert.equal(g.over, null); const q = g.guards[0]; assert.ok(Math.hypot(q.x - 10, q.z - 2.5) < .1 && Math.cos(q.yaw - E) > .999 && q.mode === 'patrol'); });
@@ -164,5 +164,30 @@ test('a coin brings guards to where it fell, and one that hits a guard sends the
   const h = room(hall, [at(6.5, 10.5, E)]); h.player.yaw = E; h.player.pitch = -.05; run(h, 1 / 60, { throw: true }); run(h, 1.5); assert.equal(h.coins[0].hits, 2); assert.ok(Math.abs(h.guards[0].target.x - 3.5) < .1);
 });
 test('the picture of a guard remembers what they were up to when heard', () => { const g = room(LONG, [at(6, .5)]); run(g, 1 / 60, { tap: true }); run(g, .5); assert.ok(g.figures.some(f => f.id === 0 && f.state === 'suspicious')); });
+
+const night = f => { const g = newGame(); lightsOut(g); g.player.x = 19.5; g.player.z = 1; f?.(g); return g; };
+const lines = (g, s, keys) => { const out = []; for (let i = 0; i < s * 60 && !g.over; i++) for (const e of step(g, 1 / 60, keys?.(g) ?? {})) if (e.text) out.push([e.by, e.text]); return out; };
+const words = a => a.map(l => l[1]);
+test('the dark guard stops at the doorway each lap and the two take turns talking', () => { const g = night(g => g.guards.splice(0, 1)), a = lines(g, 33); assert.deepEqual(a.map(l => l[0]), [1, 2, 1, 2, 1]); assert.equal(a[0][1], 'Power’s out again.'); assert.ok(words(lines(g, 42)).includes('Power’s out again.')); });
+test('a noise cuts a conversation off, and it picks up again once both are calm and back', () => {
+  const g = night(g => g.guards.splice(0, 1)); lines(g, 21.7); assert.ok(g.chat.on); Object.assign(g.player, { x: 5, z: 14, y: 0 }); const ev = [...step(g, 1 / 60, { tap: true }), ...run(g, 1)]; assert.ok(!g.chat.on && ev.some(e => e.type === 'cutoff')); Object.assign(g.player, { x: 19.5, z: 1, y: 3.6 });
+  const a = lines(g, 30); assert.ok(words(a).includes('Where were we?')); assert.ok(!words(a).includes('Hey, you there?')); assert.ok(words(a).includes('They call the electrician?'));
+});
+test('kill one of the pair and the other calls once, goes to look, and never talks to nobody', () => {
+  for (const dead of [1, 2]) for (const when of [5, 40]) { const g = night(); lines(g, when); Object.assign(g.guards[dead], { down: true, downAt: g.t }); if (dead === 1) Object.assign(g.guards[1], { x: 1.5, z: 26 }); const a = lines(g, 140).filter(l => l[0] === 3 - dead); assert.equal(words(a).filter(w => w === 'Hey, you there?').length, 1, `${dead} ${when} ${words(a)}`); assert.ok(!words(a).some(w => /Power|month|electrician|quit|Figures|were we/.test(w)), words(a).join()); }
+});
+test('a guard who steps on a body reacts once and is scared from then on', () => {
+  const g = room(LONG, [{ route: [[2, 2.5, 0], [16, 2.5, 0]] }, at(9, 2.5, E)]); g.player.z = .5; g.guards[0].x = 2; Object.assign(g.guards[1], { down: true, downAt: 0 }); const a = words(lines(g, 60)); assert.equal(a.filter(w => w === 'What the hell?').length, 1); assert.ok(g.guards[0].scared); assert.ok(a.includes('Stay calm.'));
+  // a second body sets them off again
+  g.guards.push({ ...g.guards[1], id: 2, x: 12 }); assert.equal(words(lines(g, 60)).filter(w => w === 'What the hell?').length, 1);
+});
+test('a flashlight on a body brings the guard over, and guards who hear about it come and are scared too', () => {
+  const g = room(LONG, [{ light: true, route: [[2, 2.5, 0], [16, 2.5, 0]] }, at(11, 2.5, E), at(5, 1.5, E)]); g.player.x = 17.5; g.guards[0].yaw = E; Object.assign(g.guards[1], { down: true, downAt: 0 }); const a = lines(g, 14); assert.equal(a[0][1], 'Man down!'); assert.ok(g.guards[0].scared && g.guards[2].scared); assert.ok(words(a).includes('Oh no.') || a.filter(l => l[1] === 'Man down!').length === 2);
+});
+test('a body in the dark goes unnoticed by a guard who passes beside it', () => { const g = room(LONG, [{ route: [[2, .5, 0], [16, .5, 0]] }, at(9, 2.5, E)]); g.player.x = 17.5; g.player.z = 2.5; Object.assign(g.guards[1], { down: true, downAt: 0 }); lines(g, 15); assert.ok(!g.guards[0].scared); });
+test('scared guards notice you sooner and aim for less time', () => { const n = scared => { const g = room(LONG, [at(8, .5, W, true)]); g.guards[0].scared = scared; run(g, .4); return g.guards[0].notice; }; assert.ok(Math.abs(n(true) / n(false) - 1.5) < .01); });
+test('guards never say calm lines while suspicious, hunting or searching, and leave a gap between them', () => {
+  const calm = /quiet here|back here|Back to it|Power|month|electrician|quit|Figures|were we|like this|Stay calm|in here/; for (let k = 0; k < 6; k++) { const g = newGame(); lightsOut(g); Object.assign(g.player, { x: 5 + k * 2, z: 12, y: 0 }); for (let i = 0; i < 60 * 90; i++) { g.over = null; g.player.health = 100; for (const e of step(g, 1 / 60, { tap: i % (400 + k * 90) === 0 })) if (e.text && calm.test(e.text)) assert.equal(g.guards.find(q => q.id === e.by).mode, 'patrol'); } }
+});
 
 test('the page asks for the newest scripts', () => { const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); assert.equal(html, stamp(html), 'run node tools/stamp.mjs'); });
