@@ -139,7 +139,7 @@ export function lightsOut(g) {
   g.figures = [];
   g.events.push({ type: 'lightsOut' });
 }
-const figure = (g, q, loud = 1) => ({ loud, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, down: q.down, light: q.light, t: g.t });
+const figure = (g, q, loud = 1, last = lasts(loud)) => ({ loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, down: q.down, light: q.light, t: g.t });
 
 // The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
@@ -166,7 +166,9 @@ export function loudness(g, kind, src, by = null) {
 }
 // How clear a pulse still is this far from where it started, 1 to 0. The pulse and whatever it draws both go by this.
 export const clarity = (d, r) => Math.max(0, 1 - (d / r) ** 2);
-export const lasts = loud => .6 + 5.4 * loud * loud;         // seconds a picture stays
+// How long a picture stays, in seconds. d is how far off the thing is from the sound, and r how far the sound reaches.
+// The pulse shows near things first, so they go dark first too, and the dark spreads outward after it.
+export const lasts = (loud, d = 1, r = 1) => (.6 + 5.4 * loud * loud) * (.3 + .7 * Math.min(1, d / r));
 // Every sound sends out a pulse. It draws what it reaches for you, and guards it reaches come to look.
 function sound(g, kind, x, z, r, by = null) {
   const p = g.player, src = { x, z }, loud = loudness(g, kind, src, by);
@@ -187,7 +189,7 @@ function spread(g) {
     for (const q of g.guards) if (!s.hit.includes(q.id) && passed(q)) {
       s.hit.push(q.id); if (q.gone || q.down && s.kind !== 'shot' && s.kind !== 'thud') continue;
       const loud = s.loud * clarity(dist(q, s), s.r), near = g.figures.filter(f => dist(f, q) < .5); if (near.some(f => g.t - f.t < .3 && f.loud > loud)) continue;
-      g.figures = g.figures.filter(f => !near.includes(f)); g.figures.push(figure(g, q, loud));
+      g.figures = g.figures.filter(f => !near.includes(f)); g.figures.push(figure(g, q, loud, lasts(s.loud, dist(q, s), s.r)));
     }
     return front < s.r;
   });
@@ -342,7 +344,7 @@ function look(g) {
   const p = g.player, eye = { x: p.x, y: p.y + p.eye, z: p.z };
   const inView = o => Math.abs(turnTo(p.yaw, yawTo(p, o))) < .85 && clear(g.level, eye, up(g.level, o, 1.5));
   const bright = o => lit(g, [up(g.level, o, 1.4), up(g.level, o, .5)]);
-  g.figures = g.figures.filter(f => g.t - f.t < lasts(f.loud) && !(inView(f) && bright(f)));
+  g.figures = g.figures.filter(f => g.t - f.t < f.last && !(inView(f) && bright(f)));
   for (const q of g.guards) {
     const lamp = q.light && !q.down && inView(q), live = !q.gone && inView(q) && bright(q);
     // a flashlight you can see says where they are, but it doesn't show you who's holding it

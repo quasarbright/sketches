@@ -8,13 +8,14 @@ const rand = (x, z, k = 0) => { const s = Math.sin(x * 127.1 + z * 311.7 + k * 7
 
 export function buildWorld(level) {
   const pos = [], nor = [], col = [], edge = [], kind = [], color = new THREE.Color(), v3 = p => new THREE.Vector3(...p);
+  let box = null;                                         // the whole prop a block belongs to, so only the prop's own edges get outlined
   let turn = null;                                        // [cos, sin, x, z] while placing a rotated prop
   const place = p => turn ? [turn[2] + p[0] * turn[0] + p[2] * turn[1], p[1], turn[3] - p[0] * turn[1] + p[2] * turn[0]] : p;
   // points go around a face, 3 or 4 of them. lines says which sides of it get an outline. vary tints each triangle a little.
-  const face = (pts, hex, lines = [1, 1, 1, 1], isFloor = 0, vary = 0) => {
+  const face = (pts, hex, lines = [1, 1, 1, 1], isFloor = 0, vary = 0, own = null) => {
     const [a, b, c, d] = pts.map(place), four = !!d, last = d || c, A = v3(a), n = v3(b).sub(A).cross(v3(last).sub(A)).normalize();
     const u = v3(b).distanceTo(A), v = v3(last).distanceTo(A), far = lines.map(l => l ? 0 : 50);
-    const e = four ? [[0, u, v, 0], [0, 0, v, u], [v, 0, 0, u], [v, u, 0, 0]].map(q => q.map((x, i) => x + far[i])) : [[9, 9, 9, 9], [9, 9, 9, 9], [9, 9, 9, 9]];
+    const e = own ?? (four ? [[0, u, v, 0], [0, 0, v, u], [v, 0, 0, u], [v, u, 0, 0]].map(q => q.map((x, i) => x + far[i])) : [[9, 9, 9, 9], [9, 9, 9, 9], [9, 9, 9, 9]]);
     (four ? [[0, 1, 2], [0, 2, 3]] : [[0, 1, 2]]).forEach((t, k) => {
       color.setHex(hex).multiplyScalar(1 + vary * (rand(a[0] + k * 3, a[2], a[1]) - .5));
       for (const i of t) { pos.push(...[a, b, c, d][i]); nor.push(n.x, n.y, n.z); col.push(color.r, color.g, color.b); edge.push(...e[i]); kind.push(isFloor); }
@@ -23,7 +24,9 @@ export function buildWorld(level) {
   // a box with its edges cut off, which is what makes it look carved and not like a cardboard cube
   const block = (x0, y0, z0, x1, y1, z1, hex, cut = .05, bottom = false) => {
     const q = cut, X = [x0, x1], Y = [y0, y1], Z = [z0, z1], at = (sx, sy, sz, ax) => [X[sx] + (ax === 0 ? 0 : sx ? -q : q), Y[sy] + (ax === 1 ? 0 : sy ? -q : q), Z[sz] + (ax === 2 ? 0 : sz ? -q : q)];
-    const put = (pts, h = hex) => { const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], n = v3(pts[1]).sub(v3(pts[0])).cross(v3(pts.at(-1)).sub(v3(pts[0]))); if (n.dot(v3(pts[0]).sub(v3(c))) < 0) pts.reverse(); face(pts, h, [0, 0, 0, 0], 0, .1); };
+    const put = (pts, h = hex) => { const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], n = v3(pts[1]).sub(v3(pts[0])).cross(v3(pts.at(-1)).sub(v3(pts[0]))); if (n.dot(v3(pts[0]).sub(v3(c))) < 0) pts.reverse();
+      const b = box ?? [x0, y0, z0, x1, y1, z1], size = n.toArray().map(Math.abs), flat = size.indexOf(Math.max(...size)), [i, j] = [0, 1, 2].filter(a => a !== flat);
+      face(pts, h, [0, 0, 0, 0], 0, .1, pts.map(p => [p[i] - b[i], b[i + 3] - p[i], p[j] - b[j], b[j + 3] - p[j]])); };
     for (const s of [0, 1]) { put([at(s, 0, 0, 0), at(s, 1, 0, 0), at(s, 1, 1, 0), at(s, 0, 1, 0)]); if (s || bottom) put([at(0, s, 0, 1), at(1, s, 0, 1), at(1, s, 1, 1), at(0, s, 1, 1)]); put([at(0, 0, s, 2), at(1, 0, s, 2), at(1, 1, s, 2), at(0, 1, s, 2)]); }
     if (!cut) return;
     for (const i of [0, 1]) for (const j of [0, 1]) {
@@ -32,15 +35,15 @@ export function buildWorld(level) {
     }
   };
   const crate = (x, z, y, h, hex, trim, k) => {
-    const a = (rand(x, z, k) - .5) * .1, w = .47; turn = [Math.cos(a), Math.sin(a), x + .5, z + .5];
+    const a = (rand(x, z, k) - .5) * .1, w = .47; turn = [Math.cos(a), Math.sin(a), x + .5, z + .5]; box = [-w, y, -w, w, y + h, w];
     block(-w + .05, y, -w + .05, w - .05, y + h - .04, w - .05, hex, .01);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) block(Math.min(sx * w, sx * (w - .15)), y, Math.min(sz * w, sz * (w - .15)), Math.max(sx * w, sx * (w - .15)), y + h, Math.max(sz * w, sz * (w - .15)), trim, .03);
     for (const yy of [y, y + h - .15]) for (const s of [-1, 1]) { const o = [Math.min(s * w, s * (w - .13)) + s * -.012, Math.max(s * w, s * (w - .13)) + s * -.012]; block(-w + .14, yy + .01, o[0], w - .14, yy + .14, o[1], trim, .02); block(o[0], yy + .01, -w + .14, o[1], yy + .14, w - .14, trim, .02); }
-    turn = null;
+    turn = box = null;
   };
   const barrel = (x, z) => {
     turn = [1, 0, x + .5, z + .5]; const n = 8, rings = [[.4, 0], [.48, .3], [.49, .6], [.47, .85], [.4, 1.15]], p = (i, [r, y]) => [Math.cos(i / n * 6.2832) * r, y, Math.sin(i / n * 6.2832) * r];
-    for (let i = 0; i < n; i++) { rings.slice(1).forEach((t, k) => face([p(i + 1, rings[k]), p(i, rings[k]), p(i, t), p(i + 1, t)], C.barrel, [0, 0, 0, 0], 0, .16)); for (const y of [.24, .8]) face([p(i + 1, [.505, y]), p(i, [.505, y]), p(i, [.505, y + .1]), p(i + 1, [.505, y + .1])], C.hoop, [0, 0, 0, 0]); face([p(i + 1, rings[4]), p(i, rings[4]), [0, 1.11, 0]], C.hoop); }
+    for (let i = 0; i < n; i++) { rings.slice(1).forEach((t, k) => face([p(i + 1, rings[k]), p(i, rings[k]), p(i, t), p(i + 1, t)], C.barrel, [0, 0, 0, 0], 2, .16, [[9, 9, rings[k][1], 1.15 - rings[k][1]], [9, 9, rings[k][1], 1.15 - rings[k][1]], [9, 9, t[1], 1.15 - t[1]], [9, 9, t[1], 1.15 - t[1]]])); for (const y of [.24, .8]) face([p(i + 1, [.505, y]), p(i, [.505, y]), p(i, [.505, y + .1]), p(i + 1, [.505, y + .1])], C.hoop, [0, 0, 0, 0], 2); face([p(i + 1, rings[4]), p(i, rings[4]), [0, 1.11, 0]], C.hoop); }
     turn = null;
   };
   const loose = 'oTbK/';                                  // squares with a prop standing on the plain floor

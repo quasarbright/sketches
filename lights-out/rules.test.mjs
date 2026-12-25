@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeLevel, newGame, step, lightsOut, path, canUse, R, yawTo, loudness, lasts } from './rules.mjs';
 import { GUARDS } from './level.mjs';
+import { readFileSync } from 'node:fs';
+import { stamp } from './tools/stamp.mjs';
 
 const room = (rows, guards = [], extra = {}) => { const g = newGame({ level: makeLevel(rows), guards, ...extra }); lightsOut(g); return g; };
 const run = (g, s, keys = {}) => { const all = []; for (let t = 0; t < s && !g.over; t += 1 / 60) all.push(...step(g, 1 / 60, typeof keys === 'function' ? keys(g) : keys)); return all; };
@@ -33,7 +35,7 @@ test('a tap draws a silent guard, and the picture stays put when they move', () 
   g.figures = [f]; assert.equal(f.x, 11); step(g, 1 / 60); assert.equal(g.figures[0].x, 11);
 });
 test('a new sound erases old pictures it reaches, and only those', () => {
-  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1 }, { x: 17, z: 2, t: 0, loud: 1 }]; run(g, 1 / 60, { tap: true }); run(g, 1); assert.deepEqual(g.figures.map(f => f.x), [17]);
+  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1, last: 9 }, { x: 17, z: 2, t: 0, loud: 1, last: 9 }]; run(g, 1 / 60, { tap: true }); run(g, 1); assert.deepEqual(g.figures.map(f => f.x), [17]);
 });
 test('sound does not draw through walls, though guards behind them hear it', () => {
   const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; run(g, 1 / 60, { tap: true }); const ev = run(g, .6);
@@ -99,7 +101,7 @@ test('a pulse draws a guard when it gets to them and not before, and less clearl
 });
 test('no picture outlives its time, whatever happens around it, and a guard you shot is gone', () => {
   const g = newGame({}); lightsOut(g); Object.assign(g.player, { x: 9.5, z: 15, y: 0, yaw: Math.PI, pitch: -.05 }); step(g, 1 / 60, { shoot: true }); const q = g.guards[2]; assert.ok(q.down); const died = g.t;
-  for (let i = 0; i < 60 * 40; i++) { g.over = null; Object.assign(g.player, { x: 9.5 + Math.sin(i / 40), z: 16 }); step(g, 1 / 60, { forward: i % 200 < 100, tap: i % 150 === 0 }); for (const f of g.figures) { assert.ok(g.t - f.t < lasts(f.loud) + .02); if (f.down) assert.ok(g.t - died < 7); } }
+  for (let i = 0; i < 60 * 40; i++) { g.over = null; Object.assign(g.player, { x: 9.5 + Math.sin(i / 40), z: 16 }); step(g, 1 / 60, { forward: i % 200 < 100, tap: i % 150 === 0 }); for (const f of g.figures) { assert.ok(g.t - f.t < f.last + .02 && f.last <= 6); if (f.down) assert.ok(g.t - died < 7); } }
   assert.ok(q.gone);
 });
 test('creeping only as a step lands does not hide a walked one', () => { const g = room(LONG); g.player.yaw = E; const ev = run(g, 2, g => ({ forward: 1, creep: g.player.steps % 1 > .8 })); assert.ok(ev.some(e => e.kind === 'step') && !ev.some(e => e.kind === 'creep')); });
@@ -115,3 +117,10 @@ test('a shot guard with a flashlight leaves a body you can see', () => {
 test('a guard reacts when the pulse gets to them, not before', () => {
   const g = room(LONG, [at(9, .5, E)]); g.player.x = 1; run(g, 1 / 60, { tap: true }); const early = run(g, .4), then = run(g, .3); assert.ok(!early.some(e => e.type === 'huh') && then.some(e => e.type === 'huh'));
 });
+
+test('a sound\u2019s picture goes dark from its source outward', () => {
+  const gone = d => d / R.pulse + lasts(1, d, R.tapNoise); for (let d = 1; d <= 12; d++) assert.ok(gone(d) > gone(d - 1) + .2);
+  const g = room(LONG, [at(4, .5, E), at(10, .5, E)]); g.guards.forEach(q => Object.assign(q, { mode: 'chase', pause: 9, target: { x: 17, z: .5 } })); run(g, 1 / 60, { tap: true }); run(g, .7); g.pulses = []; g.guards.forEach(q => Object.assign(q, { down: true, downAt: 0, gone: true })); assert.equal(g.figures.length, 2); let left = []; for (let i = 0; i < 900 && g.figures.length; i++) { left = g.figures.map(f => f.x); step(g, 1 / 60); } assert.deepEqual(left, [10]);
+});
+
+test('the page asks for the newest scripts', () => { const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); assert.equal(html, stamp(html), 'run node tools/stamp.mjs'); });
