@@ -31,7 +31,7 @@ const reveal = kept + /* glsl */`
       // the pulse is a ball growing out of the sound, and nothing shows until it gets there
       float past = (uTime - s.w) * ${R.pulse.toFixed(1)} - length(vec3(to, vAt.y - uHigh[i])), c = uLoud[i] * (1. - d * d / (s.z * s.z)), age = past / ${R.pulse.toFixed(1)}, last = (.6 + ${V.fade - .6} * uLoud[i] * uLoud[i]) * (.3 + .7 * d / s.z);
       if (past < 0. || age > last) continue;
-      float ok = reached(i, to, d), p = ok * c * smoothstep(0., .45, 1. - age / last) * (1. + 1.4 * (1. - uLoud[i]) * smoothstep(3.5, .5, distance(s.xy, cameraPosition.xz) + d)), front = ok * ((1. - smoothstep(thick, thick * 1.6, past)) * strokes(grain, c) + exp(-past * 2.6) * .22 * smoothstep(.3, .7, fog));
+      float ok = reached(i, to, d), p = ok * c * smoothstep(0., .45, 1. - age / last) * (1. + 1.4 * (1. - uLoud[i]) * smoothstep(3.5, .5, distance(s.xy, cameraPosition.xz) + d)), front = ok * ((1. - smoothstep(thick, thick * 1.6, past)) * strokes(grain, c) + exp(-past * 2.6) * .05 * smoothstep(.3, .7, fog));
       if (p > pic) { pic = p; best = c; }
       wave = max(wave, front * (.25 + .75 * c));
     }
@@ -41,9 +41,9 @@ const reveal = kept + /* glsl */`
     if (vGround > 1.5) line = max(line, smoothstep(.72, .97, 1. - abs(dot(normalize(vUp), normalize(cameraPosition - vAt)))) * (.2 + .8 * fog) * step(.12, best));   // a barrel has no edges, so its sides glow where they turn away
     // smoke curls: thin where the noise crosses its middle, thicker right by an edge
     float curl = pow(1. - abs(2. * smoke(vAt * vec3(.9, .8, .9) + vec3(fog * 1.6, -uTime * .1, grain * .35)) - 1.), 7.) * smoothstep(.35, .7, fog);
-    float haze = (.3 * curl + .5 * exp(-near * 9.) * smoothstep(.35, .75, fog) + .22 * exp(-near * 2.5) * smoothstep(.5, .8, fog)) * smoothstep(.1, .5, best);
+    float haze = (.14 * curl * exp(-near * 2.) + .5 * exp(-near * 22.) * smoothstep(.35, .75, fog) + .05 * exp(-near * 5.) * smoothstep(.45, .8, fog)) * smoothstep(.1, .5, best);
     // dimmer than a guard, who has to stand out from the room
-    float v = pic * (.42 * line + .5 * haze) + wave * (.4 + .5 * line);
+    float v = pic * (.46 * line + .5 * haze) + wave * (.4 + .5 * line);
     return vec3(${[SOUND.r, SOUND.g, SOUND.b].map(n => n.toFixed(3))}) * v * uDark;
   }`;
 
