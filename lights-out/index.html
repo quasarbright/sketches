@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="261d56a1">
+<html lang="en" data-v="27b7e7cc">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,7 +14,7 @@
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=261d56a1","./level.mjs":"./level.mjs?v=261d56a1","./view.mjs":"./view.mjs?v=261d56a1","./world.mjs":"./world.mjs?v=261d56a1","./audio.mjs":"./audio.mjs?v=261d56a1","./marks.mjs":"./marks.mjs?v=261d56a1","./models/sculpt.mjs":"./models/sculpt.mjs?v=261d56a1","./models/guard.mjs":"./models/guard.mjs?v=261d56a1","./models/hands.mjs":"./models/hands.mjs?v=261d56a1","./models/coilgun.mjs":"./models/coilgun.mjs?v=261d56a1","./models/props.mjs":"./models/props.mjs?v=261d56a1"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=27b7e7cc","./level.mjs":"./level.mjs?v=27b7e7cc","./view.mjs":"./view.mjs?v=27b7e7cc","./world.mjs":"./world.mjs?v=27b7e7cc","./audio.mjs":"./audio.mjs?v=27b7e7cc","./marks.mjs":"./marks.mjs?v=27b7e7cc","./models/sculpt.mjs":"./models/sculpt.mjs?v=27b7e7cc","./models/guard.mjs":"./models/guard.mjs?v=27b7e7cc","./models/hands.mjs":"./models/hands.mjs?v=27b7e7cc","./models/coilgun.mjs":"./models/coilgun.mjs?v=27b7e7cc","./models/props.mjs":"./models/props.mjs?v=27b7e7cc"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -39,7 +39,7 @@
     #use { position:absolute; left:50%; top:62%; transform:translateX(-50%); font-size:18px; font-weight:600; }
     #grab { position:absolute; left:50%; top:54%; transform:translateX(-50%); font-size:18px; font-weight:600; }
     #dot { position:absolute; left:50%; top:50%; width:5px; height:5px; margin:-2.5px; border-radius:50%; background:#fff; box-shadow:0 0 0 1.5px rgba(0,0,0,.6); }
-    #hud .keys { position:absolute; left:24px; bottom:44px; font-size:15px; }
+    #hud .keys { position:absolute; left:24px; bottom:44px; font-size:15px; max-width:calc(100% - 290px); row-gap:8px; }
     #have { position:absolute; right:24px; bottom:44px; display:flex; align-items:center; gap:18px; } #have svg { height:30px; display:block; }
     #warn { position:absolute; right:0; bottom:42px; white-space:nowrap; font-size:15px; font-weight:600; color:var(--accent); } #gun.no, #coins.on { animation:shake .35s; } @keyframes shake { 20%, 60% { transform:translateX(-6px); } 40%, 80% { transform:translateX(6px); } }
     #knock, #throw, #melee, #shoot { transition:opacity .15s; } #knock.wait, #throw.wait, #melee.wait, #shoot.wait { opacity:.35; }
@@ -64,6 +64,7 @@
     #stats:empty, #why:empty { display:none; }
     #small { display:none; } @media (pointer:coarse) and (hover:none) { #small { display:block; } }
     #mute { min-width:120px; }
+    @media (min-width:761px) and (max-width:1100px) { #health { bottom:128px; } }
     @media (max-width:760px) { #hud .keys { display:none; } .over { padding-bottom:64px; } }
   </style>
 </head>
@@ -101,6 +102,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=261d56a1"></script>
+  <script type="module" src="main.mjs?v=27b7e7cc"></script>
 </body>
 </html>
