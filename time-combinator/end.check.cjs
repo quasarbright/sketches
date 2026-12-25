@@ -3,7 +3,7 @@
 // level opens on your shortest solve, with undo and restart.   node end.check.cjs <url> [folder for screenshots]
 const { chromium } = require("playwright");
 const url = process.argv[2] || "http://localhost:8765/time-combinator/", dir = process.argv[3];
-const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "), CRUSH = "right right right right right right right right down down up up right right wait wait".split(" ");
+const PARADOX = "right right wait wait wait wait down down left left up up right right right down right right down down down".split(" "), CRUSH = "right right right right right right right right down down up up right right wait wait wait wait".split(" ");
 (async () => {
   const b = await chromium.launch(); let bad = 0;
   const ok = (what, got, want = true) => { const g = JSON.stringify(got), w = JSON.stringify(want); if (g !== w) { bad++; console.log(`BAD ${what}: got ${g}, wanted ${w}`); } else console.log("ok  " + what); };

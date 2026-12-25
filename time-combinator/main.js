@@ -375,6 +375,7 @@ function act(a) {
   S.viewTurn = null; S.replay = null;
   const before = shownFrame();
   if (a !== "wait" && heldFor()) return cantLeave(a, before);
+  if (a === "wait" && !S.game.tapes[S.game.live].length && backInTime()?.key === "start") { idle = { game: S.game, n: idle?.game === S.game ? idle.n + 1 : 1 }; return; } // still pressing Space to continue: it costs no turn
   const r = press(S.L, S.game, a);
   S.tried = a;
   if (!r.event) {
@@ -996,7 +997,7 @@ function words() {
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
-  if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
+  if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
   const by = letItBy(); if (by) return { key: "by-" + by.key, html: by.html, ...on(by.pos), point: by.key === "door" ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
   if (["roadblock", "let-it-by"].includes(S.levelId) && S.game.live && !beat(S.levelId)) return { key: "who", names: whosWho(f, on) }; // new players weren't sure which one they were
   const step = onePlate();
@@ -1007,11 +1008,12 @@ const whosWho = (f, on) => f.copies.filter((c) => c.here).sort((a, b) => isYou(b
 // (you first, so your tag stays yours when your past self goes into the portal)
 // Back in time on the first portal level, new players look for themselves at the start of the room, where the past self is, or
 // sit and watch. So the two keep their names, and the sign points at you
+let idle = null; // the game as it was when you pressed wait there, and how often
 function backInTime(checking) {
   if (S.levelId !== "closing-time" || S.mode !== "play" || S.editing || !S.game.live || !checking && beat("closing-time")) return null;
   const L = S.L, d = derived(), k = S.game.live, now = S.game.tapes[k].length, me = d.live.frames[now].copies[k].pos, door = L.tiles.indexOf("door"), far = (i) => Math.abs(i % L.w - door % L.w) + Math.abs(Math.floor(i / L.w) - Math.floor(door / L.w));
   if (me % L.w > door % L.w) return null;
-  if (now + far(me) < Math.max(...L.gateT)) return { key: "out", me, line: false, html: "Get out before the door closes." };
+  if (now + far(me) < Math.max(...L.gateT)) return now ? { key: "out", me, line: false, html: "Get out before the door closes." } : { key: "start", me, shake: idle?.game === S.game && idle.n, html: "This is you now. Walk to the exit before the door closes." };
   return { key: "late", me, html: `Too late again! The door will close before you get there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you're back at the portal, then go straight to the door.</p>` };
 }
 // One Plate is the first level where you do something now for a self who comes later, so it's told a step at a time, each when

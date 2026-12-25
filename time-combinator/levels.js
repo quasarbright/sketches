@@ -38,8 +38,8 @@ export const LEVELS = [
 #########.####
 #########P####
 ##############
-@ 6`,
-    // the gate shuts at t=6, before you can walk there. The portal down the side branch sends you
+@ 8`,
+    // the gate shuts at t=8, before you can walk there, with three turns to spare for whoever comes out of the portal. The portal down the side branch sends you
     // back to t=0 close enough to make it
     solution: [
       [...rep("right", 8), "down", "down"],
