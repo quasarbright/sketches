@@ -6,6 +6,8 @@ const want = {
   lights: g => !g.dark, dark: g => g.dark && !g.over, forgot: g => g.t > 15 && !g.over, steps: g => g.dark && g.figures.length > 0, tap: g => g.taps === 1,
   beam: g => g.player.inLight && g.guards[0].notice > .5, chase: g => !g.over && g.guards[0].mode === 'chase',
   shot: g => g.shots === 1 && !!g.flash, backup: g => g.shots === 2 && g.guards.length === 4,
+  noticing: g => g.guards[0].notice > .2 && g.guards[0].mode === 'patrol', suspicious: g => g.guards[0].mode === 'check', hunting: g => g.guards[0].mode === 'chase', searching: g => g.guards[0].mode === 'search', calm: g => g.guards[0].gaveUp > g.t,
+  arc: g => !g.guards[0].lamp && g.guards[0].notice > .25, arc2: g => !g.guards[0].lamp && g.guards[0].mode === 'check', voice: g => g.guards[2].mode === 'check', coin: g => g.coins[0].hits === 1, coin2: g => g.coins[0].still, struck: g => g.coins[0].hits === 1 && g.guards[2].mode === 'check',
   close: g => g.figures.some(f => f.loud > .7), middle: g => g.figures.some(f => f.loud > .4 && f.loud < .6), far: g => g.figures.some(f => f.loud > .1 && f.loud < .3), down: g => g.guards[0].down && !g.flash && !g.over, case: g => g.hasCase && !g.over, crate: g => g.taps === 1,
   caught: g => g.over && !g.over.won, won: g => g.over && g.over.won,
 };

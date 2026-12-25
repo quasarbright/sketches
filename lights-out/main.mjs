@@ -1,11 +1,12 @@
 import { UP, clear, makeLevel, newGame, step, lightsOut, canUse, yawTo, turnTo, R } from './rules.mjs';
 import { View } from './view.mjs';
+import { Marks } from './marks.mjs';
 import * as audio from './audio.mjs';
 
-const $ = id => document.getElementById(id), level = makeLevel(), canvas = $('c'), view = new View(canvas, level);
+const $ = id => document.getElementById(id), level = makeLevel(), canvas = $('c'), view = new View(canvas, level), marks = new Marks(view, $('marks'), $('arcs'), $('smudges'));
 const LOOK = .0022, held = new Set(); let g, mode = 'title', press = {}, last = 0, acc = 0, freeze = false, drag = null;
 
-function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; alarm = ''; saying = 0; onto.clear(); $('smudges').replaceChildren(); for (const id of ['note', 'hit']) $(id).classList.remove('on'); }
+function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; marks.reset(); for (const id of ['note', 'hit']) $(id).classList.remove('on'); }
 function show(next) {
   mode = next; document.body.dataset.mode = next; held.clear();
   for (const id of ['title', 'pause', 'end']) $(id).hidden = id !== next;
@@ -38,7 +39,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && mode === 'play') { show('pause'); document.exitPointerLock?.(); return; }
   if (mode !== 'play') return;
   held.add(e.code);
-  if (e.code === 'Space') press.tap = true; if (e.code === 'KeyE') press.use = true; if (e.code === 'KeyF') press.shoot = true;
+  if (e.code === 'Space') press.tap = true; if (e.code === 'KeyE') press.use = true; if (e.code === 'KeyF') press.shoot = true; if (e.code === 'KeyQ') press.throw = true;
 });
 addEventListener('keyup', e => held.delete(e.code)); addEventListener('blur', () => { held.clear(); if (mode === 'play' && !freeze) show('pause'); });
 let sound = true; $('mute').onclick = () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' }));
@@ -51,37 +52,26 @@ function tick(dt) {
   view.events(g, ev); ev.forEach(audio.play);
   for (const e of ev) {
     if (e.type === 'lightsOut') say('Power Cut');
-    if (e.type === 'empty') { say('No Bullets Left'); pop($('have')); }
+    if (e.type === 'empty') { say('No Bullets Left'); pop($('bullets')); }
+    if (e.type === 'noCoins') { say('No Coins Left'); pop($('coins')); }
     if (e.type === 'backup') say('Another Guard at the Exit');
-    // you only learn a guard is onto you if you hear it or see it
-    if (e.type === 'sound' && e.by != null && !['step', 'breath'].includes(e.kind) && e.loud > .04) onto.add(e.by);
-    if (e.type === 'sound' && e.by != null && e.loud > .02) smudge(e);
+    if (e.type === 'sound') marks.hear(g, e);
     if (e.type === 'case') say('Got the Case');
     if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
   }
   if (g.over) finish();
 }
 const pop = el => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
-// What just happened wins over guards searching, which the small line under the goal says anyway.
-let saying = 0;
-const say = (text, soft) => { if (soft && saying > 0) return; saying = soft ? 0 : 2; $('note').textContent = text; pop($('note')); };
+const say = text => { $('note').textContent = text; pop($('note')); };
 function finish() {
   const o = g.over; show('end'); document.exitPointerLock?.();
   $('word').textContent = o.won ? 'Got Away' : 'Caught'; $('end').dataset.won = !!o.won;
   $('why').textContent = o.won ? '' : o.seen ? 'A guard spotted you and ran you down.' : 'You came within arm’s reach of a guard.';
-  const s = Math.round(g.t); $('stats').textContent = o.won ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${g.taps} ${g.taps === 1 ? 'knock' : 'knocks'} · ${R.bullets - g.player.bullets} ${R.bullets - g.player.bullets === 1 ? 'shot' : 'shots'}` : '';
+  const s = Math.round(g.t); $('stats').textContent = o.won ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${g.taps} ${g.taps === 1 ? 'knock' : 'knocks'} · ${R.coins - g.player.coins} ${R.coins - g.player.coins === 1 ? 'coin' : 'coins'} · ${R.bullets - g.player.bullets} ${R.bullets - g.player.bullets === 1 ? 'shot' : 'shots'}` : '';
   $('again').textContent = o.won ? 'Play Again' : 'Try Again';
 }
 
 const label = (el, x, y, z) => { const s = !g.dark && mode !== 'end' && view.project(x, y, z); el.hidden = !s; if (s) el.style.transform = `translate(-50%,-100%) translate(${s.x}px,${s.y}px)`; };
-// A sound from out of view shows as a white arc along that edge of the screen, shorter and thinner the fainter it is.
-function smudge(e) {
-  const off = turnTo(g.player.yaw, yawTo(g.player, e)); if (Math.abs(off) < .85) return;
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), a = .07 + .16 * e.loud, w = innerWidth / 2 - 10, h = innerHeight / 2 - 10, at = t => `${(w * Math.sin(t)).toFixed(1)} ${(-h * Math.cos(t)).toFixed(1)}`;
-  s.setAttribute('viewBox', `${-innerWidth / 2} ${-innerHeight / 2} ${innerWidth} ${innerHeight}`);
-  s.innerHTML = `<path d="M${at(-off - a)} A${w} ${h} 0 0 1 ${at(-off + a)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${3 + 6 * e.loud}" stroke-opacity="${.3 + .6 * e.loud}"/>`;
-  s.onanimationend = () => s.remove(); $('smudges').append(s);
-}
 // Once you have the case, a marker for the way out. It goes away while you can see the exit sign.
 function way() {
   const el = $('way'), at = { x: .5, z: 1 }, off = turnTo(g.player.yaw, yawTo(g.player, at)); el.hidden = !g.hasCase; if (el.hidden) return;
@@ -93,25 +83,16 @@ function way() {
   el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; el.style.flexDirection = off > 0 ? 'row' : 'row-reverse';
   el.firstElementChild.style.transform = `rotate(${seen ? 90 : off > 0 ? 180 : 0}deg)`; 
 }
-let alarm = '', calmFor = 0; const onto = new Set();
 function hud(dt) {
   const p = g.player, use = canUse(g);
   $('grab').hidden = !dragging || dragged || !!document.pointerLockElement || freeze;
   $('goal').textContent = !g.dark ? 'Look the room over. The guards won’t move until the power is off.' : !g.hasCase ? 'Take the case' : 'Get back to the exit';
   $('use').hidden = !use; if (use) $('usewhat').textContent = use === 'power' ? 'Cut the Power' : 'Take the Case';
   [...$('bullets').children].forEach((b, i) => b.classList.toggle('gone', i >= p.bullets)); $('hasCase').toggleAttribute('hidden', !g.hasCase);
-  // are they after you, only looking, or done looking?
-  for (const q of g.guards) { if (q.down || q.mode === 'patrol') onto.delete(q.id); else if (q.seen) onto.add(q.id); }
-  saying -= dt;
-  const modes = [...onto].map(i => g.guards[i].mode), now = g.over ? '' : modes.includes('chase') ? 'chase' : modes.length ? 'check' : '', words = { chase: 'Spotted', check: 'Guards Searching', calm: 'Guards Lost You' }, before = alarm;
-  if (now) alarm = now; else if (alarm && alarm !== 'calm') { alarm = 'calm'; calmFor = 2.5; } else if ((calmFor -= dt) <= 0) alarm = '';
-  if (alarm !== before && alarm && !(before === 'chase' && alarm === 'check')) say(words[alarm], alarm !== 'chase');
-  $('alarm').hidden = !alarm; $('alarm').dataset.mode = alarm; $('alarm').textContent = words[alarm] ?? '';
+  [...$('coins').children].forEach((c, i) => c.classList.toggle('gone', i >= p.coins)); $('throw').classList.toggle('wait', !p.coins);
   $('warn').hidden = !g.shots || !p.bullets; $('knock').classList.toggle('wait', g.dark && p.tapIn > 0);
   way();
-  const most = g.guards.reduce((a, q) => q.notice > a.notice ? q : a, { notice: 0 });
-  $('glare').style.opacity = p.inLight && !g.over ? .35 + most.notice * .65 : 0;
-  $('from').style.opacity = most.notice; if (most.notice) $('from').style.transform = `rotate(${-turnTo(p.yaw, yawTo(p, most))}rad)`;
+  $('glare').style.opacity = p.inLight && !g.over ? .7 : 0;
   if (use) { const s = use === 'power' ? view.project(view.switch.position.x, view.switch.position.y + .45, view.switch.position.z) : view.project(level.stand.x, 1.65, level.stand.z), el = $('use'); const ok = s && s.x > 60 && s.x < innerWidth - 60 && s.y > 60 && s.y < innerHeight - 90; el.style.left = ok ? s.x + 'px' : '50%'; el.style.top = ok ? s.y + 'px' : '62%'; }
   label($('caseLabel'), level.stand.x, 1.6, level.stand.z);
   // the lights come back and you turn to see who got you, or what you got away from
@@ -124,15 +105,21 @@ function frame(now) {
 }
 function advance(dt, draw = true) {
   if (mode === 'play' && !freeze) { acc += dt; while (acc >= 1 / 60 && mode === 'play') { acc -= 1 / 60; tick(1 / 60); } }
-  audio.listen(g.player); hud(dt); if (draw) view.draw(g, mode === 'pause' || freeze ? 0 : dt);
+  audio.listen(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); }, forgot() { settle(.1); put(5, 7.5, Math.PI + .5, -.1); away(0, 1); wait(16); held.add('KeyW'); wait(1.2); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
   tap() { settle(8); put(5, 10.3, -Math.PI * .8, -.05); wait(.1); press.tap = true; wait(.8); },
   beam() { settle(.1); put(12, 8, 0, 0); g.guards[0].x = 5; wait(1.6); g.player.yaw = yawTo(g.player, g.guards[0]); g.guards[0].notice = 0; until(() => g.guards[0].notice > .5); g.player.yaw = yawTo(g.player, g.guards[0]); wait(.02); },
+  noticing() { lone(.27); }, suspicious() { lone(.75); }, hunting() { jumps.chase(); },
+  searching() { lone(.27); chased(); until(() => g.guards[0].mode === 'search'); wait(.5); shine(); }, calm() { jumps.searching(); until(() => g.guards[0].mode === 'patrol'); wait(.3); shine(); },
+  arc() { behind(.3); }, arc2() { behind(.65); },
+  voice() { settle(.1); away(0, 1); put(9.5, 12, 0, 0); wait(.1); press.tap = true; wait(.9); },
+  coin() { settle(8); away(0, 1); put(6, 12.5, W, -.02); wait(.1); press.throw = true; until(() => g.coins[0]?.hits === 1); wait(.12); }, coin2() { settle(8); away(0, 1); put(6, 12.5, W, -.02); wait(.1); press.throw = true; until(() => g.coins[0]?.hits === 2); wait(.12); },
+  struck() { settle(1); away(0, 1); put(9.5, 16.2, Math.PI, -.05); wait(.1); press.throw = true; until(() => g.coins[0]?.hits === 1); wait(.12); },
   chase() { jumps.beam(); until(() => g.guards[0].mode === 'chase'); wait(.6); face(g.guards[0]); },
   shot() { aim(); press.shoot = true; wait(.02); },
   down() { aim(); press.shoot = true; wait(1.2); face(g.guards[0], -.3); },
@@ -143,10 +130,16 @@ const jumps = {
   caught() { settle(.1); put(9.5, 17.5, Math.PI, 0); held.add('KeyW'); until(() => g.over); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },
 };
-const face = (q, pitch = 0) => { g.player.yaw = yawTo(g.player, q); g.player.pitch = pitch; wait(.02); };
+const face = (q, pitch = 0) => { marks.edge.replaceChildren(); g.player.yaw = yawTo(g.player, q); g.player.pitch = pitch; wait(.02); };
 const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4); face(g.guards[0], -.06); };
 // one step heard from this far off, a moment ago
 const heardAt = d => { settle(.1); g.guards.splice(2); const q = g.guards[1]; put(6, 12.5 + d, 0, -.1); g.guards[0].x = 18; g.figures = []; q.x = 4; q.wait = 0; q.stop = 1; until(() => g.figures.some(f => f.x > 5.4 && f.x < 9)); wait(.12); face(q, -.1); };
+const W = Math.PI / 2, look = (at, pitch = 0) => { g.player.yaw = yawTo(g.player, at); g.player.pitch = pitch; marks.edge.replaceChildren(); wait(.02); };
+// the flashlight guard alone, noticing you this much
+const lone = n => { settle(.1); away(1); put(12, 8, 0, 0); g.guards[0].x = 5; wait(1.2); g.guards[0].notice = 0; until(() => g.guards[0].notice > n); look(g.guards[0], .05); };
+const behind = n => { lone(n); g.player.yaw += Math.PI * .8; marks.edge.replaceChildren(); wait(.02); };
+const chased = () => { const q = g.guards[0]; Object.assign(q, { mode: 'chase', target: { x: q.x + 1, z: q.z } }); put(12, 10.5, 0, 0); };
+const shine = () => { const q = g.guards[0]; for (let a = 0; a < 6.3; a += .4) { const o = { x: q.x + 4 * Math.cos(q.yaw + a), z: q.z - 4 * Math.sin(q.yaw + a) }; if (level.at(Math.floor(o.x), Math.floor(o.z)) || !clear(level, { ...o, y: 1 }, { x: q.x, y: 1, z: q.z })) continue; put(o.x, o.z, 0, 0); look(q, .05); if (q.lamp) return; } };
 // takes guards out of the picture
 const away = (...ids) => ids.forEach(i => Object.assign(g.guards[i], { down: true, gone: true, downAt: -99, x: 19.5, z: .5, yaw: 0 }));
 const put = (x, z, yaw, pitch) => { Object.assign(g.player, { x, z, yaw, pitch, y: level.floorAt(x, z) }); };
@@ -159,4 +152,4 @@ function jump() {
 }
 addEventListener('hashchange', jump);
 begin(); show('title'); jump(); requestAnimationFrame(frame);
-window.lightsOutGame = { moments: Object.keys(jumps), get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, go() { freeze = false; }, get mode() { return mode; } };
+window.lightsOutGame = { marks, moments: Object.keys(jumps), get g() { return g; }, advance, held, press: k => { press[k] = true; }, put, start, view, go() { freeze = false; }, get mode() { return mode; } };
