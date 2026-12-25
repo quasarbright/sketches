@@ -57,7 +57,9 @@ export class Figure {
     sculpt.bones.forEach((on, i) => { const e = Object.entries(on).filter(([, w]) => w > 0), sum = e.reduce((s, [, w]) => s + w, 0); e.forEach(([b, w], k) => { if (!(b in id)) throw new Error('no bone ' + b); this.bone[i * 5 + k] = id[b]; this.share[i * 5 + k] = w / sum; }); });
     this.index = new Uint16Array(sculpt.tris.flatMap(f => f.t)); this.tags = [...new Set(sculpt.tris.map(f => f.tag))]; this.tag = sculpt.tris.map(f => this.tags.indexOf(f.tag));
     const c = new THREE.Color(); this.color = new Float32Array(sculpt.tris.length * 9);
-    sculpt.tris.forEach((f, i) => { c.setHex(f.hex).multiplyScalar(1 + (noise(i, 3) - .5) * .13); for (let k = 0; k < 3; k++) this.color.set([c.r, c.g, c.b], i * 9 + k * 3); });
+    sculpt.tris.forEach((f, i) => { const [A, B, C] = f.t.map(j => sculpt.at[j]), n = cross(sub(B, A), sub(C, A)), l = Math.hypot(...n);
+      // painted light: planes facing up and to one side are lighter, so neighbors part clearly even in flat light
+      c.setHex(f.hex).multiplyScalar(1 + (sculpt.paint ?? .3) * dot(n, [-.45, .75, -.48]) / l + (noise(i, 3) - .5) * .08); for (let k = 0; k < 3; k++) this.color.set([c.r, c.g, c.b], i * 9 + k * 3); });
   }
 }
 // One figure in the scene. Turn the joints in this.b, then call bend().
