@@ -13,7 +13,8 @@ export function listen(p) {
   if (l.positionX) { [l.positionX, l.positionY, l.positionZ].forEach((a, i) => a.setValueAtTime([p.x, p.y + p.eye, p.z][i], t)); [l.forwardX, l.forwardY, l.forwardZ].forEach((a, i) => a.setValueAtTime(f[i], t)); }
   else { l.setPosition(p.x, p.y + p.eye, p.z); l.setOrientation(...f, 0, 1, 0); }
 }
-const place = at => { if (!at) return out; const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2; p.rolloffFactor = .9; p.positionX ? (p.positionX.value = at.x, p.positionY.value = 1, p.positionZ.value = at.z) : p.setPosition(at.x, 1, at.z); p.connect(out); return p; };
+// Far or quiet sounds are also muffled: only their low end gets to you.
+const place = (at, loud = 1) => { if (!at) return out; const p = ctx.createPanner(); p.panningModel = 'HRTF'; p.distanceModel = 'inverse'; p.refDistance = 2; p.rolloffFactor = .9; p.positionX ? (p.positionX.value = at.x, p.positionY.value = 1, p.positionZ.value = at.z) : p.setPosition(at.x, 1, at.z); const f = ctx.createBiquadFilter(), g = ctx.createGain(); f.type = 'lowpass'; f.frequency.value = 350 * 40 ** loud; g.gain.value = .12 + .88 * loud; p.connect(f).connect(g).connect(out); return p; };
 function burst(to, { f, q = 1, type = 'bandpass', gain, len, at = 0 }) { const t = ctx.currentTime + at, s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.0001, t + len); s.connect(b).connect(g).connect(to); s.start(t, Math.random()); s.stop(t + len); }
 function tone(to, { f, to: f2 = f, type = 'sine', gain, len, at = 0 }) { const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f2, t + len); g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + .006); g.gain.exponentialRampToValueAtTime(.0001, t + len); o.connect(g).connect(to); o.start(t); o.stop(t + len); }
 const make = {
@@ -24,14 +25,15 @@ const make = {
   shot: to => { burst(to, { f: 5000, type: 'lowpass', gain: 2.2, len: .3 }); burst(to, { f: 500, type: 'lowpass', gain: 1.6, len: 1.2 }); tone(to, { f: 160, to: 38, gain: 1.2, len: .35 }); },
   impact: to => { burst(to, { f: 3200, gain: .5, len: .12, at: .04 }); },
   thud: to => { tone(to, { f: 85, to: 40, gain: .9, len: .25, at: .35 }); burst(to, { f: 300, gain: .5, len: .2, at: .35 }); },
+  door: to => { burst(to, { f: 220, type: 'lowpass', gain: 2.4, len: .35 }); tone(to, { f: 95, to: 50, gain: 1, len: .3 }); burst(to, { f: 2400, q: 3, gain: .6, len: .1, at: .03 }); },
   huh: to => { tone(to, { f: 150, to: 235, type: 'sawtooth', gain: .16, len: .28 }); tone(to, { f: 600, to: 760, gain: .08, len: .24 }); },
   shout: to => { for (const at of [0, .2]) { tone(to, { f: 290, to: 200, type: 'sawtooth', gain: .42, len: .19, at }); tone(to, { f: 900, to: 700, type: 'square', gain: .08, len: .17, at }); } },
 };
 export function play(e) {
   if (!ctx) return;
-  if (e.type === 'sound') make[e.kind]?.(place(e.by == null && e.kind !== 'impact' && e.kind !== 'thud' ? null : e), e);
+  if (e.type === 'sound') make[e.kind]?.(place(e.by == null && e.kind !== 'impact' && e.kind !== 'thud' ? null : e, e.loud), e);
   if (e.type === 'empty') burst(out, { f: 3000, gain: .3, len: .03 });
-  if (e.type === 'lightsOut') { tone(out, { f: 95, to: 40, gain: .9, len: .4 }); burst(out, { f: 1400, gain: .7, len: .08 }); tone(out, { f: 420, to: 45, type: 'sawtooth', gain: .06, len: 1.3 }); humOn(false); }
+  if (e.type === 'lightsOut') { burst(out, { f: 700, gain: 1.1, len: .07 }); tone(out, { f: 190, to: 80, type: 'triangle', gain: .6, len: .12 }); tone(out, { f: 95, to: 40, gain: .9, len: .4 }); burst(out, { f: 1400, gain: .7, len: .08 }); tone(out, { f: 420, to: 45, type: 'sawtooth', gain: .06, len: 1.3 }); humOn(false); }
   if (e.type === 'over') { if (e.won) [392, 494, 587, 784].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .22, len: .5, at: .1 + i * .1 })); else [220, 165, 110].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .3, len: .5, at: .1 + i * .13 })); }
 }
 export function humOn(on) {

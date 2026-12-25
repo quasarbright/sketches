@@ -1,7 +1,7 @@
 // One small test per rule. If one fails, the rules changed: only edit it if that was decided.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeLevel, newGame, step, lightsOut, path, canUse, R, yawTo } from './rules.mjs';
+import { makeLevel, newGame, step, lightsOut, path, canUse, R, yawTo, loudness, lasts } from './rules.mjs';
 import { GUARDS } from './level.mjs';
 
 const room = (rows, guards = [], extra = {}) => { const g = newGame({ level: makeLevel(rows), guards, ...extra }); lightsOut(g); return g; };
@@ -31,7 +31,7 @@ test('a tap draws a silent guard, and the picture stays put when they move', () 
   g.figures = [f]; assert.equal(f.x, 11); step(g, 1 / 60); assert.equal(g.figures[0].x, 11);
 });
 test('a new sound erases old pictures it reaches, and only those', () => {
-  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0 }, { x: 17, z: 2, t: 0 }]; run(g, 1 / 60, { tap: true }); assert.deepEqual(g.figures.map(f => f.x), [17]);
+  const g = room(LONG); g.figures = [{ x: 6, z: 2, t: 0, loud: 1 }, { x: 17, z: 2, t: 0, loud: 1 }]; run(g, 1 / 60, { tap: true }); assert.deepEqual(g.figures.map(f => f.x), [17]);
 });
 test('sound does not draw through walls, though guards behind them hear it', () => {
   const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; const ev = run(g, 1 / 60, { tap: true });
@@ -49,7 +49,7 @@ test('a waist-high crate hides you from a flashlight only when you creep', () =>
 });
 test('the shot is heard by everyone and draws the whole room', () => {
   const g = room(LONG, [at(17, 1.5, E), at(17, 2.5, E)]); g.figures = []; g.player.yaw = 0; run(g, 1 / 60, { shoot: true });
-  assert.ok(g.guards.every(q => q.mode === 'check')); assert.equal(g.figures.length, 2); assert.equal(g.player.bullets, 0);
+  assert.ok(g.guards.every(q => q.mode === 'check')); assert.equal(g.figures.length, 2); assert.equal(g.player.bullets, R.bullets - 1);
 });
 test('a bullet drops the guard it hits, and a wall stops it', () => {
   for (const [row, down] of [['S........', true], ['S...#....', false]]) { const g = room([row], [at(7.5, .5, E)]); g.player.yaw = E; g.player.pitch = 0; g.guards[0].notice = .5; run(g, 1 / 60, { shoot: true }); assert.equal(g.guards[0].down, down); if (down) assert.equal(g.guards[0].notice, 0); }
@@ -73,4 +73,15 @@ test('guards walk their routes without passing through anything, and the control
 });
 test('creeping without ever making a noise cannot get past the sentry', () => {
   for (let wait = 0; wait < 60; wait += 4) { const g = newGame(); lightsOut(g); run(g, wait); run(g, 90, follow(true, { x: 9.5, z: 24.5 })); assert.ok(g.over && !g.over.won, 'wait ' + wait); }
+});
+
+test('a far step is quieter, and its picture goes sooner', () => {
+  const near = loudness(room(LONG), 'step', { x: 2, z: .5 }, 0), far = loudness(room(LONG), 'step', { x: 7, z: .5 }, 0); assert.ok(near > far && far > 0); assert.ok(lasts(near) > lasts(far));
+  assert.ok(loudness(room(['S.#...']), 'step', { x: 4.5, z: .5 }, 0) < loudness(room(['S.....']), 'step', { x: 4.5, z: .5 }, 0));
+});
+test('each shot after the first brings one guard in through the exit, and never on top of you', () => {
+  const rows = ['X.................', 'X................S', '..................'], g = room(rows, []); g.player.pitch = 1;
+  run(g, 1 / 60, { shoot: true }); run(g, 3); assert.equal(g.guards.length, 0);
+  run(g, 1 / 60, { shoot: true }); run(g, 2); assert.equal(g.guards.length, 1); assert.ok(g.guards[0].light && g.guards[0].x < 6);
+  const h = room(rows, []); h.player.x = 2; h.player.pitch = 1; run(h, 1 / 60, { shoot: true }); run(h, 1 / 60, { shoot: true }); run(h, 4); assert.equal(h.guards.length, 0); h.player.x = 9; run(h, 1); assert.equal(h.guards.length, 1);
 });

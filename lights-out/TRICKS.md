@@ -6,7 +6,7 @@ What a player can discover, and where. Gives solutions away.
 |---|---|
 | Knock, step aside, and slip through the doorway the sentry left | Not yet. The search found the same thing with walking noise. |
 | Walk loudly past the sentry instead of knocking | Search, 25 s win |
-| Shoot the sentry and run while everyone heads for the shot | Search, 19 s win |
+| Shoot the sentry and run while everyone heads for the shot | Search, 19 s win. With three bullets it still works: only the second and third shots bring another guard |
 | Shoot a far wall to see around it | Not tried |
 | Let the flashlight guard light up the others for you | Not tried |
 | A downed flashlight guard's light keeps shining along the floor | Built, not tried |

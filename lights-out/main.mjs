@@ -1,11 +1,11 @@
-import { makeLevel, newGame, step, lightsOut, canUse, yawTo, turnTo, R } from './rules.mjs';
+import { UP, clear, makeLevel, newGame, step, lightsOut, canUse, yawTo, turnTo, R } from './rules.mjs';
 import { View } from './view.mjs';
 import * as audio from './audio.mjs';
 
 const $ = id => document.getElementById(id), level = makeLevel(), canvas = $('c'), view = new View(canvas, level);
 const LOOK = .0022, held = new Set(); let g, mode = 'title', press = {}, last = 0, acc = 0, freeze = false, drag = null;
 
-function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; }
+function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; alarm = ''; onto.clear(); $('smudges').replaceChildren(); for (const id of ['note', 'hit']) $(id).classList.remove('on'); }
 function show(next) {
   mode = next; document.body.dataset.mode = next; held.clear();
   for (const id of ['title', 'pause', 'end']) $(id).hidden = id !== next;
@@ -49,23 +49,59 @@ function tick(dt) {
   const p = g.player; turn((on('ArrowRight') - on('ArrowLeft')) * dt * 2.2, (on('ArrowDown') - on('ArrowUp')) * dt * 1.4);
   const ev = step(g, dt, { forward: on('KeyW') - on('KeyS'), side: on('KeyD') - on('KeyA'), creep: on('ShiftLeft', 'ShiftRight'), ...press }); press = {};
   view.events(g, ev); ev.forEach(audio.play);
+  for (const e of ev) {
+    if (e.type === 'lightsOut') say('Power Cut');
+    if (e.type === 'empty') { say('No Bullets Left'); pop($('have')); }
+    if (e.type === 'backup') say('Another guard came in the exit');
+    // you only learn a guard is onto you if you hear it or see it
+    if (e.type === 'sound' && e.by != null && e.kind !== 'step' && e.loud > .04) onto.add(e.by);
+    if (e.type === 'sound' && e.by != null && e.loud > .02) smudge(e);
+    if (e.type === 'case') say('Got the Case');
+    if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
+  }
   if (g.over) finish();
 }
+const pop = el => { el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); };
+const say = text => { $('note').textContent = text; pop($('note')); };
 function finish() {
   const o = g.over; show('end'); document.exitPointerLock?.();
   $('word').textContent = o.won ? 'Got Away' : 'Caught'; $('end').dataset.won = !!o.won;
   $('why').textContent = o.won ? '' : o.seen ? 'A guard spotted you and ran you down.' : 'You came within arm’s reach of a guard.';
-  const s = Math.round(g.t); $('stats').textContent = o.won ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${g.taps} ${g.taps === 1 ? 'knock' : 'knocks'} · ${g.player.bullets ? 'bullet saved' : 'bullet used'}` : '';
+  const s = Math.round(g.t); $('stats').textContent = o.won ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${g.taps} ${g.taps === 1 ? 'knock' : 'knocks'} · ${R.bullets - g.player.bullets} ${R.bullets - g.player.bullets === 1 ? 'shot' : 'shots'}` : '';
   $('again').textContent = o.won ? 'Play Again' : 'Try Again';
 }
 
 const label = (el, x, y, z) => { const s = !g.dark && mode !== 'end' && view.project(x, y, z); el.hidden = !s; if (s) el.style.transform = `translate(-50%,-100%) translate(${s.x}px,${s.y}px)`; };
+// A sound from out of view shows as a smudge at that edge of the screen, fainter and wider the farther off it is.
+function smudge(e) {
+  const off = turnTo(g.player.yaw, yawTo(g.player, e)); if (Math.abs(off) < .85) return;
+  const s = document.createElement('i'), size = 200 + 260 * (1 - e.loud); s.style.cssText = `width:${size}px;height:${size}px;left:${50 - 50 * Math.max(-1, Math.min(1, Math.sin(off) * 1.15))}%;top:${50 - 50 * Math.cos(off)}%`;
+  s.style.filter = `opacity(${.1 + .4 * e.loud})`; s.onanimationend = () => s.remove(); $('smudges').append(s);
+}
+// Once you have the case, a marker for the way out. It goes away while you can see the exit sign.
+function way() {
+  const el = $('way'), at = { x: .5, z: 1 }, off = turnTo(g.player.yaw, yawTo(g.player, at)); el.hidden = !g.hasCase; if (el.hidden) return;
+  const s = Math.abs(off) < 1.3 && view.project(at.x, UP + 2.9, at.z), seen = s && s.x > 70 && s.x < innerWidth - 70 && s.y > 90, x = seen ? s.x : off > 0 ? 60 : innerWidth - 60, y = seen ? s.y : s ? Math.max(100, Math.min(innerHeight * .6, s.y)) : innerHeight * .42;
+  if (seen && clear(level, { x: g.player.x, y: g.player.y + g.player.eye, z: g.player.z }, { x: .3, y: UP + 2.33, z: 1 })) { el.hidden = true; return; }
+  el.lastElementChild.textContent = `Exit ${Math.round(Math.hypot(g.player.x - at.x, g.player.z - at.z))} m`;
+  el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; el.style.flexDirection = off > 0 ? 'row' : 'row-reverse';
+  el.firstElementChild.style.transform = `rotate(${seen ? 90 : off > 0 ? 180 : 0}deg)`; 
+}
+let alarm = '', calmFor = 0; const onto = new Set();
 function hud(dt) {
   const p = g.player, use = canUse(g);
   $('grab').hidden = !dragging || dragged || !!document.pointerLockElement || freeze;
   $('goal').textContent = !g.dark ? 'Look the room over. The guards won’t move until the power is off.' : !g.hasCase ? 'Take the case' : 'Get back to the exit';
   $('use').hidden = !use; if (use) $('usewhat').textContent = use === 'power' ? 'Cut the Power' : 'Take the Case';
-  $('bullet').classList.toggle('gone', !p.bullets);
+  [...$('bullets').children].forEach((b, i) => b.classList.toggle('gone', i >= p.bullets)); $('hasCase').hidden = !g.hasCase;
+  // are they after you, only looking, or done looking?
+  for (const q of g.guards) { if (q.down || q.mode === 'patrol') onto.delete(q.id); else if (q.seen) onto.add(q.id); }
+  const modes = [...onto].map(i => g.guards[i].mode), now = g.over ? '' : modes.includes('chase') ? 'chase' : modes.length ? 'check' : '', words = { chase: 'Spotted', check: 'Guards Searching', calm: 'Guards Lost You' }, before = alarm;
+  if (now) alarm = now; else if (alarm && alarm !== 'calm') { alarm = 'calm'; calmFor = 2.5; } else if ((calmFor -= dt) <= 0) alarm = '';
+  if (alarm !== before && alarm && !(before === 'chase' && alarm === 'check')) say(words[alarm]);
+  $('alarm').hidden = !alarm; $('alarm').dataset.mode = alarm; $('alarm').textContent = words[alarm] ?? '';
+  $('warn').hidden = !g.shots || !p.bullets; $('knock').classList.toggle('wait', g.dark && p.tapIn > 0);
+  way();
   const most = g.guards.reduce((a, q) => q.notice > a.notice ? q : a, { notice: 0 });
   $('glare').style.opacity = p.inLight && !g.over ? .35 + most.notice * .65 : 0;
   $('from').style.opacity = most.notice; if (most.notice) $('from').style.transform = `rotate(${-turnTo(p.yaw, yawTo(p, most))}rad)`;
@@ -84,7 +120,7 @@ function advance(dt, draw = true) {
   audio.listen(g.player); hud(dt); if (draw) view.draw(g, mode === 'pause' || freeze ? 0 : dt);
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #shot #down #case #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
@@ -93,12 +129,16 @@ const jumps = {
   chase() { jumps.beam(); until(() => g.guards[0].mode === 'chase'); wait(.6); face(g.guards[0]); },
   shot() { aim(); press.shoot = true; wait(.02); },
   down() { aim(); press.shoot = true; wait(1.2); face(g.guards[0], -.3); },
+  backup() { settle(.1); put(8, 9, 0, .1); g.player.yaw = yawTo(g.player, { x: 0, z: 1 }); for (const q of g.guards) { q.x = 18; q.z = 26; } press.shoot = true; wait(1.1); press.shoot = true; until(() => g.guards.length > 3); wait(.15); },
+  close() { heardAt(1.8); }, middle() { heardAt(4); }, far() { heardAt(6.3); },
   case() { settle(.1); put(10.5, 25.2, 0, -.05); wait(.1); press.use = true; wait(1.6); face(g.guards[2]); },
   caught() { settle(.1); put(9.5, 17.5, Math.PI, 0); held.add('KeyW'); until(() => g.over); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },
 };
 const face = (q, pitch = 0) => { g.player.yaw = yawTo(g.player, q); g.player.pitch = pitch; wait(.02); };
 const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4); face(g.guards[0], -.06); };
+// one step heard from this far off, a moment ago
+const heardAt = d => { settle(.1); g.guards.splice(2); const q = g.guards[1]; put(6, 12.5 + d, 0, -.1); g.guards[0].x = 18; g.figures = []; q.x = 4; q.wait = 0; q.stop = 1; until(() => g.figures.some(f => f.x > 5.4 && f.x < 9)); wait(.12); face(q, -.1); };
 const put = (x, z, yaw, pitch) => { Object.assign(g.player, { x, z, yaw, pitch, y: level.floorAt(x, z) }); };
 const wait = s => { for (let t = 0; t < s; t += 1 / 60) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };
 const until = f => { for (let i = 0; i < 1800 && !f(); i++) { advance(1 / 60 + 1e-6, false); view.age(1 / 60); } advance(0); };

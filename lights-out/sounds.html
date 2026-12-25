@@ -23,13 +23,14 @@
   <script type="module">
     // Every sound, played by the game's own code. You stand at the middle, facing up the page.
     import { startAudio, play, listen, humOn } from './audio.mjs';
-    const me = kind => ({ type: 'sound', kind, x: 0, z: 0, by: null }), guard = (kind, x, z) => ({ type: 'sound', kind, x, z, by: 0 });
+    import { R } from './rules.mjs';
+    const me = kind => ({ type: 'sound', kind, x: 0, z: 0, by: null }), guard = (kind, x, z) => ({ type: 'sound', kind, x, z, by: 0, loud: Math.max(0, 1 - Math.hypot(x, z) / R.ears[kind]) });
     const walk = (from, to) => Array.from({ length: 8 }, (_, i) => [i * .55, guard('step', from[0] + (to[0] - from[0]) * i / 7, from[1] + (to[1] - from[1]) * i / 7)]);
     const board = {
       'You': { 'Sneak step': me('creep'), 'Walk step': me('step'), 'Knock': me('tap'), 'Take the case': me('case'), 'Gunshot': me('shot'), 'Empty gun': { type: 'empty' } },
-      'Guards': { 'Step, close': guard('step', 0, -1.5), 'Step, left': guard('step', -5, 0), 'Step, right': guard('step', 5, 0), 'Step, far': guard('step', 0, -8), 'Huh?': guard('huh', 0, -4), 'Shout': guard('shout', 0, -4) },
-      'Room': { 'Power cut': { type: 'lightsOut' }, 'Bullet hits wall': { ...me('impact'), z: -6 }, 'Guard falls': { ...me('thud'), z: -6 }, 'Lights humming': 'hum', 'Caught': { type: 'over', won: false }, 'Got away': { type: 'over', won: true } },
-      'In a row': { 'Guard walks past': walk([-7, -2], [7, -2]), 'Knock, then a guard comes': [[0, me('tap')], [.15, guard('huh', 0, -8)], ...walk([0, -8], [0, -1.5]).map(([t, e]) => [t * .75 + .7, e])], 'Shot and fallout': [[0, me('shot')], [.02, { ...me('thud'), z: -6 }], [.5, guard('huh', -7, -3)], [.9, guard('shout', 6, -5)]] },
+      'Guards': { 'Step, close': guard('step', 0, -1.5), 'Step, left': guard('step', -5, 0), 'Step, right': guard('step', 5, 0), 'Step, 4 m off': guard('step', 0, -4), 'Step, far': guard('step', 0, -7), 'Huh?': guard('huh', 0, -4), 'Shout': guard('shout', 0, -4), 'Exit door bangs open': guard('door', -5, -8) },
+      'Room': { 'Power cut': { type: 'lightsOut' }, 'Bullet hits wall': { ...me('impact'), z: -6, loud: .8 }, 'Guard falls': { ...me('thud'), z: -6, loud: .8 }, 'Lights humming': 'hum', 'Caught': { type: 'over', won: false }, 'Got away': { type: 'over', won: true } },
+      'In a row': { 'Guard walks past': walk([-7, -2], [7, -2]), 'Knock, then a guard comes': [[0, me('tap')], [.15, guard('huh', 0, -8)], ...walk([0, -8], [0, -1.5]).map(([t, e]) => [t * .75 + .7, e])], 'Shot and fallout': [[0, me('shot')], [.02, { ...me('thud'), z: -6, loud: .8 }], [.5, guard('huh', -7, -3)], [.9, guard('shout', 6, -5)]] },
     };
     const later = [];
     for (const [title, sounds] of Object.entries(board)) {
