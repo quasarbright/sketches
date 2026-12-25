@@ -86,9 +86,10 @@
 @media (max-width: 560px) {
   :root[data-top="c"] {
     .tc-title { flex-direction: row; align-items: center; justify-content: flex-start; }
+    .tc-head { align-items: flex-start; } .tc-title { align-items: flex-start; }
     .btn.tc-menu#to-levels { gap: 7px; padding: 0 10px 0 7px; font-size: .95rem; }
     #to-levels .top-ico { width: 18px; height: 18px; }
     #top-digits { padding: 0 6px; height: 26px; gap: 3px; } #top-digits svg { height: 14px; }
-    .top-tools .btn.tc-menu { width: 40px; height: 40px; align-self: center; }
+    .top-tools .btn.tc-menu { width: 44px; height: 44px; }
   }
 }
