@@ -87,3 +87,7 @@ test('each shot after the first brings one guard in through the exit, and never 
   run(g, 1 / 60, { shoot: true }); run(g, 2); assert.equal(g.guards.length, 1); assert.ok(g.guards[0].light && g.guards[0].x < 6);
   const h = room(rows, []); h.player.x = 2; h.player.pitch = 1; run(h, 1 / 60, { shoot: true }); run(h, 1 / 60, { shoot: true }); run(h, 4); assert.equal(h.guards.length, 0); h.player.x = 9; run(h, 1); assert.equal(h.guards.length, 1);
 });
+
+test('creeping up on a guard who stands still, you always hear a breath at least a second before they catch you', () => {
+  for (let i = 0; i < 40; i++) { const g = room(LONG, [at(9, .5, E)]); g.player.yaw = E; run(g, i * .11); let heard = null; for (let t = 0; t < 12 && !g.over; t += 1 / 60) if (step(g, 1 / 60, { forward: 1, creep: true }).some(e => e.kind === 'breath')) heard ??= g.t; assert.ok(g.over && heard != null && g.t - heard >= 1, `start ${i}`); }
+});

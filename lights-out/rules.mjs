@@ -247,8 +247,11 @@ function guard(g, q, dt) {
   } else if (go(g, q, { x, z }, R.guardWalk, dt)) { q.wait = Math.max(w, .01); q.sweep = 0; q.from = q.yaw; }
 }
 
-// A guard standing still can only be heard breathing, from very near.
-function breathe(g, q, dt) { q.still = dt ? (q.still ?? 0) + dt : 0; if (q.still > R.breathEvery) { q.still = 0; sound(g, 'breath', q.x, q.z, 1.5, q.id); } }
+// A guard standing still can only be heard breathing, from very near: at once when you come close, and then every so often.
+function breathe(g, q, still) {
+  const near = dist(q, g.player) < R.ears.breath; q.breath = still ? (near && !q.near ? 0 : (q.breath ?? 0) - still) : R.breathEvery / 2; q.near = near && still > 0;
+  if (near && still && q.breath <= 0) { q.breath = R.breathEvery; sound(g, 'breath', q.x, q.z, 1.5, q.id); }
+}
 
 function shoot(g) {
   const p = g.player;
