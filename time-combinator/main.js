@@ -948,7 +948,7 @@ function letItBy() {
   const f = derived().live.frames.at(-1), crate = L.crates[0]; if (f.crates[0] !== crate) return null;
   if (f.t >= Math.max(...L.gateT)) return { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` };
   if (!forced && derived().expected.frames.some((q) => q.copies[0].here && q.copies[0].pos === crate - 1)) return { key: "top", pos: crate, html: "Your past self is coming through the top hall. Restart and take the bottom hall." };
-  return { key: "round", pos: crate, html: "Go up the right side and push the crate. Then go through the door." };
+  return { key: "round", pos: crate, html: "Go up the right side and push the crate left. Then go through the door." };
 }
 const APPEAR_MS = 420; let appear = null;
 function appeared() { // how far open the portal is
@@ -1087,7 +1087,7 @@ function whatsWhere() {
 function timelineTold() {
   if (S.editing || S.screen || !S.playable || wordUp() || !S.replay && S.viewTurn == null) return null;
   if (S.mode === "paradox" && !justBroke() && forced() && touch()) return `This <b class="bad">inconsistent timeline</b> can't be avoided here.`; // one line
-  if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `<span>This is a replay of the <b class="bad">inconsistent timeline</b>.</span>${forced() ? " <span>You can't avoid the paradox in this level.</span>" : ""}` : `<b class="bad">Inconsistent timeline</b>`;
+  if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `<span>This is a replay of the <b class="bad">inconsistent timeline</b>.</span>${forced() ? " <span>You can't avoid it in this level, so continue to the next one.</span>" : ""}` : `<b class="bad">Inconsistent timeline</b>`;
   if (S.mode !== "solved" || S.freeze || S.quiet && !TEACH || !builtIn()) return null;
   if (S.watch?.game === S.game && S.watch.laps >= 2) return `<span>You built this <b class="good">consistent timeline</b> with your moves.</span>`; // Mike: "you're building a consistent timeline with your actions"
   const rest = { "closing-time": "You're watching it loop.", "let-it-by": "Your past self took the other hall, so the crate wasn't in the way." }[S.levelId];
@@ -1102,7 +1102,7 @@ function saySigns() {
   const strip = caption(told, { key: at, s, room: roomRect, avoid: () => whatsWhere(), above: S.mode === "paradox" && innerWidth < 480 });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(), [strip, 60]] : whatsWhere()), room: roomRect });
+  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => [...whatsWhere(), ...(strip ? [[strip, 60]] : []), ...[...document.querySelectorAll(".tc-names b")].map((b) => [b.getBoundingClientRect(), 60])], room: roomRect });
 }
 
 // ---------- drawing ----------
