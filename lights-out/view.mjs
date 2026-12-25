@@ -163,26 +163,29 @@ export class View {
     if (!this.ghosts[i]) {
       // A heard guard is a ghost: a bright uneven outline and a little smoke, with nothing inside. The passes,
       // in order: mark the part hidden behind things, outline it faintly, then hide our own far side and outline the rest.
-      const u = { foot: { value: 0 }, k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, base: { value: 0 }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
+      const u = { foot: { value: 0 }, bare: { value: 0 }, k: { value: 1 }, fresh: { value: 1 }, blur: { value: 0 }, base: { value: 0 }, seed: { value: i * 3.7 }, uTime: this.u.uTime }, T = THREE, id = i + 1;
+      // How sharp it is here, 0 to 1. A step came from the feet, so they stay sharp however far off it was.
+      const sharp = 'float sharp(){ float up = (at.y - base) / 1.9; return max(1. - blur, foot * (1. - smoothstep(.1, .34, up))); }';
       const mk = (hull, frag, more) => new T.ShaderMaterial({ uniforms: u, transparent: true, depthWrite: false, ...more,
-        vertexShader: `uniform float foot, k, fresh, blur, base, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${kept}
+        vertexShader: `uniform float foot, k, fresh, blur, base, seed, uTime; attribute vec3 away; varying vec3 at, n, v, r; ${kept} ${sharp}
           void main(){ vec4 w = modelMatrix * vec4(position, 1.); at = w.xyz; n = normalize(mat3(modelMatrix) * normal); v = cameraPosition - w.xyz; r = normalize(mat3(modelMatrix) * away);
-            ${hull ? `float far = length(v); w.xyz += normalize(mat3(modelMatrix) * away) * (.007 + far * .0044) * (.25 + 2.1 * pow(smoke(at * 4. + seed), 1.5)) * (${hull} + 1.6 * fresh * fresh * fresh);` : ''}
+            ${hull ? `float far = length(v); w.xyz += normalize(mat3(modelMatrix) * away) * (.007 + far * .0044) * (.25 + 2.1 * pow(smoke(at * 4. + seed), 1.5)) * (.3 + .7 * sharp()) * (${hull} + 1.6 * fresh * fresh * fresh);` : ''}
             gl_Position = projectionMatrix * viewMatrix * w; }`,
-        fragmentShader: `uniform float foot, k, fresh, blur, base, seed, uTime; varying vec3 at, n, v, r; ${kept}
-          // How sharp it is here, 0 to 1. A step came from the feet, so they stay sharp however far off it was.
-          float sharp(){ float up = (at.y - base) / 1.9; return max(1. - blur, foot * (1. - smoothstep(.1, .34, up))); }
+        fragmentShader: `uniform float foot, bare, k, fresh, blur, base, seed, uTime; varying vec3 at, n, v, r; ${kept}
+          ${sharp}
           float shown(){ float s = sharp(); return s * s * (.35 + .65 * s); }\nvoid main(){ ${frag} }` });
       const line = dim => `gl_FragColor = vec4(vec3(1.), ${dim} * k * shown());`;
+      const front = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -24 };   // just in front of the guard themselves
       const passes = [
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilZPass: T.ReplaceStencilOp }),
         mk('.55', line('.4'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
-        mk(0, 'gl_FragColor = vec4(0., 0., 0., .85 * min(1., k * 1.6));', { depthWrite: true }),
+        // (if you can also half see them, their own colors show through instead of black)
+        mk(0, 'gl_FragColor = vec4(0., 0., 0., (1. - bare) * .85 * min(1., k * 1.6));', { depthWrite: true, ...front }),
         mk('1.', line('1.'), { side: T.BackSide }),
         mk(0, `float rim = 1. - abs(dot(n, normalize(v))), s = smoke(at * vec3(4., 2.6, 4.) + vec3(seed, -uTime * .35, 0.));
           // where the outline has gone soft, the body is a glow that's brightest where it turns away
           float turn = 1. - abs(dot(normalize(r), normalize(v))), far = 1. - sharp(), haze = far * (.05 + .5 * turn * turn) * (.45 + .8 * smoke(at * vec3(5., 3., 5.) + vec3(seed, -uTime * .5, 0.)));
-          gl_FragColor = vec4(vec3(1.), ((.04 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * shown() + haze) * k);`, { depthFunc: T.LessEqualDepth }),
+          gl_FragColor = vec4(vec3(1.), ((.04 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * shown() + haze) * k);`, { depthFunc: T.LessEqualDepth, ...front }),
       ];
       const body = new Guard(passes); body.traverse(o => { const n = passes.indexOf(o.material); if (n >= 0) { o.renderOrder = 10 + n; o.frustumCulled = false; } }); this.scene.add(body); this.ghosts[i] = { body, u };
     }
@@ -277,7 +280,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .1 + .5 * facing ** 8) || .001); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, hit: f.reel ?? 0, ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.foot.value = f.step ? 1 : 0; h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
+    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, hit: f.reel ?? 0, ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.foot.value = f.step ? 1 : 0; h.u.bare.value = g.guards[f.id]?.shape ? 1 : 0; h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
     g.guards.forEach((q, i) => {
       if (!(q.aim > 0) || q.down || g.over || off < .5) { if (this.lasers[i]) for (const o of Object.values(this.lasers[i])) o.visible = false; return; }

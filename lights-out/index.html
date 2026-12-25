@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="855a91f7">
+<html lang="en" data-v="cf227769">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,7 +14,7 @@
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=855a91f7","./level.mjs":"./level.mjs?v=855a91f7","./view.mjs":"./view.mjs?v=855a91f7","./world.mjs":"./world.mjs?v=855a91f7","./audio.mjs":"./audio.mjs?v=855a91f7","./marks.mjs":"./marks.mjs?v=855a91f7","./models/sculpt.mjs":"./models/sculpt.mjs?v=855a91f7","./models/guard.mjs":"./models/guard.mjs?v=855a91f7","./models/hands.mjs":"./models/hands.mjs?v=855a91f7","./models/props.mjs":"./models/props.mjs?v=855a91f7"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=cf227769","./level.mjs":"./level.mjs?v=cf227769","./view.mjs":"./view.mjs?v=cf227769","./world.mjs":"./world.mjs?v=cf227769","./audio.mjs":"./audio.mjs?v=cf227769","./marks.mjs":"./marks.mjs?v=cf227769","./models/sculpt.mjs":"./models/sculpt.mjs?v=cf227769","./models/guard.mjs":"./models/guard.mjs?v=cf227769","./models/hands.mjs":"./models/hands.mjs?v=cf227769","./models/props.mjs":"./models/props.mjs?v=cf227769"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -101,6 +101,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=855a91f7"></script>
+  <script type="module" src="main.mjs?v=cf227769"></script>
 </body>
 </html>
