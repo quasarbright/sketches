@@ -96,7 +96,9 @@ export function caption(html, where) {
   tale.innerHTML = html; tale.style.fontSize = Math.max(document.body.classList.contains("touch") ? 14.5 : 17, Math.min(where.s * .24, 40)) + "px"; tale.style.left = tale.style.top = "0";
   const room = where.room(), avoid = where.avoid(), w = tale.offsetWidth, h = tale.offsetHeight, left = Math.max(8, Math.min(innerWidth - 8 - w, room.left + room.width / 2 - w / 2));
   const spots = [room.bottom + 5, room.bottom - 1, room.top - h - 8, room.bottom - h * .5].map((top) => at(left, Math.max(4, Math.min(innerHeight - h - 4, top)), w, h)), cost = (r) => avoid.reduce((n, [q, bad]) => n + over(r, q) * bad, 0);
-  const r = spots.reduce((a, b) => (cost(b) < cost(a) - 1 ? b : a)); tale.style.left = r.left + "px"; tale.style.top = r.top + "px";
+  // a small phone has the reason under the room, so this goes over it if it's clear of the buttons and the name
+  const top = at(left, room.top - h - 1, w, h), roof = where.above && !avoid.some(([q, bad]) => bad >= 40 && over(top, q) > 0);
+  const r = roof ? top : spots.reduce((a, b) => (cost(b) < cost(a) - 1 ? b : a)); tale.style.left = r.left + "px"; tale.style.top = r.top + "px";
   strip = { key, r }; return r;
 }
 // it says no to a press, the way a sign does

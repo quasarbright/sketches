@@ -516,9 +516,14 @@ function startRewind(before, sim) {
   showStep(before, sim.frames[T], sim); if (S.anim) S.anim.dur = ROLL_IN;
   return ROLL_IN + len;
 }
+// back at t=0 at once: doors are where they were, and nobody's red (Pam)
+function atZero(f) {
+  lifts.v.forEach((d, i) => { if (d) { const k = f.open?.[Math.max(0, S.L.color[i])] ? 1 : 0; Object.assign(d, { k, want: k, k0: k, t0: 0, len: 1 }); } }); irises.v = [];
+  for (const id of [...glides.keys()]) if (String(id).startsWith("wrong")) glides.delete(id);
+}
 function endRewind() {
   const R = S.rewind; if (!R) return; const mine = R.you.map((c) => [c.k, poses.get(c.k) ?? (R.turn === R.T ? poses.get(c.k - sides()) : null)]); S.rewind = null;
-  lifts.v.forEach((d, i) => { if (d) { const k = shownFrame().open?.[Math.max(0, S.L.color[i])] ? 1 : 0; Object.assign(d, { k, want: k, k0: k, t0: 0, len: 1 }); } }); irises.v = []; // doors are where they are at t=0 by the time you can move (Pam)
+  atZero(shownFrame());
   poses.clear(); for (const [k, p] of mine) if (p) poses.set(k, p); // you go on from where you are, everyone else cuts to t=0
   S.anim = null; cutTo(shownFrame()); cameOut(shownFrame());
 }
@@ -933,14 +938,16 @@ const portalToCome = () => S.levelId === "closing-time" && !S.editing && !S.game
 function tooLate() { if (portalToCome() && S.game.tapes[0].length >= Math.max(...S.L.gateT)) S.freeze = { kind: "shut", from: performance.now() + STEP_MS + 450 }; }
 // What the two levels about paradoxes say. Right of Way is Roadblock with a door that stays open longer, and says how to stay out of a paradox (Mike)
 function letItBy() {
+  const late = () => ({ key: "late", pos: S.L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you have time to get out.</p>` });
   // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
   if (S.levelId === "roadblock" && !beat(S.levelId) && S.game.live) {
     const L = S.L, f = derived().live.frames.at(-1), crate = f.crates[0]; if (crate !== L.crates[0]) return null;
-    return f.t >= Math.max(...L.gateT) ? { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you're back at the portal.</p>` }
-      : { key: "round", pos: crate, html: "The door is still open. Go around and push the crate from the other side." };
+    return f.t >= Math.max(...L.gateT) ? late()
+      : { key: "round", pos: crate, html: "Go up the right side, through the open door, and push the crate." };
   }
   if (S.levelId !== "let-it-by" || beat(S.levelId)) return null;
-  const L = S.L, past = shownFrame().copies[0], crate = L.crates[0];
+  const L = S.L, past = shownFrame().copies[0], crate = L.crates[0], f = derived().live.frames.at(-1);
+  if (S.game.live && f.t >= Math.max(...L.gateT) && f.crates[0] === crate) return late();
   if (!S.game.live) return S.game.tapes[0].length < 9 ? { key: "door", pos: L.tiles.indexOf("cell"), html: "This time the door stays open longer." } : null;
   return past.here && (past.pos === crate - 1 || Math.floor(past.pos / L.w) < Math.floor(crate / L.w) || past.pos % L.w === 1) && !derived().live.frames.at(-1).crates.some((c) => c !== crate)
     ? { key: "wait", pos: crate, html: "Let your past self go by before you push the crate." } : null;
@@ -1067,7 +1074,7 @@ function shoved() {
 }
 // the room's walls on screen, and what a sign had better not cover
 const roomRect = () => { const r = board.getBoundingClientRect(), s = geo.s, E = extentOf(S.L); return new DOMRect(r.left + E.x0 * s, r.top + E.y0 * s, (E.x1 - E.x0) * s, (E.y1 - E.y0) * s); };
-function whatsWhere() {
+function whatsWhere(sign) {
   const L = S.L, r = board.getBoundingClientRect(), s = geo.s, sq = (i, up = 0) => { const x = r.left + i % L.w * s, y = r.top + (Math.floor(i / L.w) - up) * s; return { left: x, top: y, right: x + s, bottom: y + s + up * s }; };
   // where anybody goes, in what's playing or has been played
   const walked = new Set([shownSim(), S.mode === "paradox" ? theBreak().ref : derived().forecast].flatMap((q) => q.frames.flatMap((f) => f.copies.filter((c) => c?.here).map((c) => c.pos))));
@@ -1075,13 +1082,14 @@ function whatsWhere() {
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.guide ? (i % L.w > L.tiles.indexOf("door") % L.w ? .3 : 14) : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead ? 1 : 40]); }
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead || el.id === "hint" && !el.textContent.trim() || sign && el.id === "timeline-wrap" && S.mode === "paradox" && innerWidth < 480 ? 1 : 40]); } // (a small phone has no room for both the reason and the timeline, and seeing the room matters more)
   return out;
 }
 // Which timeline is playing (Mike): on every paradox's replay, and after the first portal level and the one about paradoxes
 function timelineTold() {
   if (S.editing || S.screen || !S.playable || wordUp() || !S.replay && S.viewTurn == null) return null;
-  if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `<span>This is a replay of the <b class="bad">inconsistent timeline</b>.</span>${forced() ? " <span>You can't avoid it in this level.</span>" : ""}` : `<b class="bad">Inconsistent timeline</b>`;
+  if (S.mode === "paradox" && !justBroke() && forced() && touch()) return `This <b class="bad">inconsistent timeline</b> can't be avoided here.`; // one line
+  if (S.mode === "paradox" && !justBroke()) return S.settle.law ? `<span>This is a replay of the <b class="bad">inconsistent timeline</b>.</span>${forced() ? " <span>You can't avoid the paradox in this level.</span>" : ""}` : `<b class="bad">Inconsistent timeline</b>`;
   if (S.mode !== "solved" || S.freeze || S.quiet && !TEACH || !builtIn()) return null;
   if (S.watch?.game === S.game && S.watch.laps >= 2) return `<span>You built this <b class="good">consistent timeline</b> with your moves.</span>`; // Mike: "you're building a consistent timeline with your actions"
   const rest = { "closing-time": "You're watching it loop.", "let-it-by": "You stayed out of your past self's way." }[S.levelId];
@@ -1093,10 +1101,10 @@ function saySigns() {
   document.body.classList.toggle("teach-move", S.levelId === LEVELS[0].id && S.mode === "play" && !S.editing && !beat(S.levelId) && !S.game.tapes.flat().length);
   const w = words(), r = board.getBoundingClientRect(), s = geo.s, told = timelineTold();
   const at = [r.left, r.top, s, innerWidth, innerHeight, S.levelId].map((v) => (typeof v === "number" ? Math.round(v) : v)).join();
-  const strip = caption(told, { key: at, s, room: roomRect, avoid: whatsWhere });
+  const strip = caption(told, { key: at, s, room: roomRect, avoid: () => whatsWhere(), above: S.mode === "paradox" && innerWidth < 480 });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(), [strip, 60]] : whatsWhere()), room: roomRect });
+  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(true), [strip, 60]] : whatsWhere(true)), room: roomRect });
 }
 
 // ---------- drawing ----------
@@ -1427,10 +1435,11 @@ function render() {
     let ms = performance.now() - S.replay.t0, t = 0;
     for (; t <= end; t++) { ms -= REPLAY_TURN + holds.reduce((n, [at, hold]) => n + (at === t ? hold : 0), 0); if (ms < 0) break; }
     const before = shownFrame();
-    if (t > end) { S.replay.t0 = performance.now(); S.replay.laps++; if (S.watch) { S.watch.laps++; if (S.watch.laps === 1 && S.mode === "solved" && !S.quiet) S.freeze = { kind: "loop", from: performance.now() + 350 }; } t = 0; }
+    if (t > end) { S.replay.t0 = performance.now(); S.replay.laps++; if (S.watch) { S.watch.laps++; if (S.watch.laps === 1 && S.mode === "solved" && !S.quiet && !TAUGHT.loop) S.freeze = { kind: "loop", from: performance.now() + 350 }; } t = 0; }
     if (S.viewTurn !== t) {
       S.viewTurn = t;
       const now = shownSim();
+      if (t === 0) atZero(now.frames[0]);
       if (brk && t === 0) cutTo(before), cameOut(now.frames[0]); // it doesn't carry on into itself, so it cuts back to the start
       else showStep(before, now.frames[t], now);
       updateHint();
