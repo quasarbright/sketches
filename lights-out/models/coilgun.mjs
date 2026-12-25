@@ -13,7 +13,7 @@ const coil = (S, z, r, w, y, turns = 2) => { const rings = [oct(z + w / 2, r * .
 const grip = S => {
   const g = (y, w, f, b) => ({ on, pts: [[-w * .5, y, f], [w * .5, y, f], [w, y, f + (b - f) * .3], [w, y, f + (b - f) * .7], [w * .5, y, b], [-w * .5, y, b], [-w, y, f + (b - f) * .7], [-w, y, f + (b - f) * .3]] });
   S.loft([g(.006, .012, -.03, .02), g(-.02, .0145, -.026, .022), g(-.05, .0148, -.018, .03), g(-.08, .0155, -.009, .04)], (i, j) => [0, 4].includes(j) ? DARK : WOOD);
-  S.loft([g(-.078, .017, -.012, .043), g(-.084, .021, -.016, .049), g(-.1, .022, -.013, .053), g(-.108, .017, -.007, .049)], i => i === 1 ? PALE : STEEL);
+  S.loft([g(-.078, .017, -.012, .043), g(-.084, .021, -.016, .049), g(-.1, .022, -.013, .053), g(-.108, .017, -.007, .049)], i => i === 1 ? 0xc3cddd : 0x93a1b8);
   S.loft([[-.072, .004], [-.075, -.02], [-.062, -.03], [-.038, -.03], [-.024, -.018]].map(([z, y], i) => ({ on, pts: [[-.004, y, z], [.004, y, z], [.004, y + (i > 1 && i < 4 ? .005 : 0), z + (i < 2 ? .006 : 0) - (i === 4 ? .005 : 0)], [-.004, y + (i > 1 && i < 4 ? .005 : 0), z + (i < 2 ? .006 : 0) - (i === 4 ? .005 : 0)]] })), DARK);
   S.loft([box(-.05, .0025, -.018, .004), box(-.043, .0025, -.016, .004)], BRASS);
 };
@@ -33,19 +33,21 @@ const EMPTY = new THREE.Color(0x03060c), FULL = new THREE.Color(0x2f86f0), READY
 // a soft round spot, drawn over each light as its bloom
 const glow = () => { const n = 64, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const r = Math.hypot(i % n - 31.5, (i / n | 0) - 31.5) / 31.5, k = Math.max(0, 1 - r); d.set([255, 255, 255, 255 * (k * k * .55 + k ** 6 * .45)], i * 4); } const t = new THREE.DataTexture(d, n, n); t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
 
+const LAMP = new THREE.Vector3(-.03, .13, -.03);
 export class CoilGun extends THREE.Group {
   constructor(mats) {
     super(); this.side = KNOCK; const body = new Body(made ??= still(gun), mats), map = glow(), halo = () => new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0x1f6fff, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false, toneMapped: false })); body.bend(); this.add(body);
     this.lights = AT.map(z => { const m = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }), b = new Body(still(S => segment(S, z), 0), [m]), s = halo(); b.bend(); s.position.set(0, TUBE, z); this.add(b, s); return { m, s }; });
     // the little light it throws on the coils and on your hand
-    this.lamp = new THREE.PointLight(0x4a9cff, 0, .6, 1.2); this.lamp.position.set(-.03, .13, -.03); this.add(this.lamp);
+    this.lamp = new THREE.PointLight(0x86bcff, 0, .6, 1.2); this.lamp.position.copy(LAMP); this.add(this.lamp);
     // the middle of the coils, for sparks and flashes
     this.glow = new THREE.Object3D(); this.glow.position.set(0, .036, -.12); this.add(this.glow); this.charge(1);
   }
   // k is 0 just after a shot and 1 when it's ready. full is how many seconds ago it got there: it blinks once.
-  charge(k, full = 9) {
+  // front, from 0 to 1, moves the lamp around to a point on the player's side, so the butt shows in the swing.
+  charge(k, full = 9, front = 0, from) {
     const n = this.lights.length, blink = Math.max(0, 1 - full / .35); let sum = 0;
     this.lights.forEach(({ m, s }, i) => { const a = Math.max(0, Math.min(1, k * n - i)); sum += a / n; m.color.copy(EMPTY).lerp(FULL, a * a).lerp(READY, .7 * blink); s.material.opacity = .2 * a * a + .2 * blink; s.scale.setScalar(.095 + .05 * blink); });
-    this.lamp.intensity = .007 + .016 * sum + .03 * blink;
+    this.lamp.intensity = .007 + .075 * sum + .03 * blink + .1 * front; this.lamp.position.copy(LAMP); if (front) this.lamp.position.lerp(from, front);
   }
 }

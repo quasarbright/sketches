@@ -42,7 +42,7 @@ const SHAPES = {
 const blend = (a, b, t) => Array.isArray(a) ? a.map((v, i) => blend(v, b[i], t)) : a + (b - a) * t;
 const step = (a, b, t) => { t = Math.max(0, Math.min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const KNUCKLE = new THREE.Vector3(), ELBOW = [-.34, -.42, -.2], ELBOW2 = [.4, -.46, -.12], FLAT = new THREE.Object3D(), UP = [.2, -.03, -.4, 1.25, -.55, -.25], HIT = [-.01, -.05, -.42, 1.15, 1.25, -.1];
+const KNUCKLE = new THREE.Vector3(), SIDE = new THREE.Vector3(), ELBOW = [-.34, -.42, -.2], ELBOW2 = [.4, -.46, -.12], FLAT = new THREE.Object3D(), UP = [.2, -.03, -.4, 1.25, -.55, -.25], HIT = [0.052, -0.038, -0.429, 0.939, -1.92, -2.663];
 
 class Hand extends Body {
   close(shape, bend = [0, 0, 0]) {
@@ -67,10 +67,11 @@ export class Hands extends THREE.Group {
   // steps: the walk. kick: 1 at a shot, down to 0. charge: 0 after a shot, up to 1 when it can fire again.
   // rap, toss, swing: seconds since each began, or 9 for not now. The butt lands at .16 s and the gun is back at .55 s.
   pose({ steps = 0, kick = 0, rap = 9, toss = 9, stab = 9, swing = stab, charge = 1, t = performance.now() / 1000 } = {}) {
-    if (charge < 1) this.since = null; else this.since ??= this.posed ? t : t - 9; this.posed = true; this.gun.charge(charge, charge < 1 ? 9 : t - this.since);
+    if (charge < 1) this.since = null; else this.since ??= this.posed ? t : t - 9; this.posed = true;
     const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, R = this.right, HOLD = [.15 + sway * .003, -.115 - dip, -.43 + kick * .05, .06 + kick * .42, .2, .16];
     // The swing: the gun tips up so the butt points ahead, hooks across the view from right to left, stops there, then goes back.
     const at = swing < .07 ? blend(HOLD, UP, step(0, .07, swing)) : swing < .16 ? blend(UP, HIT, ((swing - .07) / .09) ** 1.6) : blend(HIT, HOLD, step(.24, .55, swing)); R.position.set(at[0], at[1], at[2]); R.rotation.set(at[3], at[4], at[5]); const turned = step(0, .07, swing) * (1 - step(.24, .55, swing));
+    R.updateMatrix(); this.gun.charge(charge, charge < 1 ? 9 : t - this.since, turned, SIDE.set(-.12, .12, -.3).applyMatrix4(M.copy(R.matrix).invert()));
     this.gunHand.close(blend(SHAPES.gun, [[.25, .85, .5], ...SHAPES.gun.slice(1)], Math.min(1, kick * 2)), turned ? blend([.42, .06, 0], reach(this.gunHand, R, FLAT, ELBOW2), turned) : [.42, .06, 0]);
     const L = this.left, F = this.freeHand; this.coin.visible = toss < .22; L.visible = rap < .6 || toss < .6;
     if (toss < .6) {                                      // wound up beside the head, then the wrist flicks open

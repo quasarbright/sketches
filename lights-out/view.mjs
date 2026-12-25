@@ -284,7 +284,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true;
     this.flash.intensity = g.flash ? 55 : 0; if (g.flash) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
     this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap, toss: this.toss, stab: this.thrust }); this.hands.visible = g.dark && !g.over;
-    const glow = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0) + (this.thrust < .5 ? .8 : 0); this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow;
+    const glow = 1.5 * on + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0); this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow;
 
     this.look(p);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
