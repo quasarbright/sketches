@@ -69,3 +69,30 @@ export function loot(S) {
 }
 // a thing that moves or gets taken, as its own geometry
 export const shape = build => { const S = new Sculpt(); build(S); const f = facets(S), g = new THREE.BufferGeometry(); for (const [n, d, k] of [['position', f.pos, 3], ['normal', f.nor, 3], ['color', f.col, 3]]) g.setAttribute(n, new THREE.Float32BufferAttribute(d, k)); return g; };
+// Things on the walls. Each hangs on x = 0 and sticks out toward +x, with z = 0 at its middle. Only their outer shape gets
+// a ghost outline; slats, panes and bolts are tagged quiet.
+export function windows(S, wide, y0, y1) {
+  S.paint = .25; const frame = 0x2a626c, n = Math.round(wide / .85); S.tag = 'quiet'; bar(S, .0, y0, -wide / 2, .03, y1, wide / 2, 0x141c2b, .002);
+  for (let i = 0; i < n; i++) for (const k of [0, 1]) if (rand(i, wide, k + y0) > .55) { const a = -wide / 2 + (i + .16) * wide / n, m = (y0 + y1) / 2, b = k ? m + .08 : y0 + .12; S.chunk([[.031, b, a], [.031, b, a + .14], [.031, b + .5, a + .5], [.031, b + .5, a + .36], [.036, b, a], [.036, b, a + .14], [.036, b + .5, a + .5], [.036, b + .5, a + .36]], [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], 0x23304a, on); }
+  for (let i = 1; i < n; i++) { const z = -wide / 2 + wide * i / n; bar(S, .02, y0, z - .025, .07, y1, z + .025, frame, .005); } bar(S, .02, (y0 + y1) / 2 - .025, -wide / 2, .075, (y0 + y1) / 2 + .025, wide / 2, frame, .005);
+  S.tag = ''; for (const s of [-1, 1]) bar(S, 0, y0, s * wide / 2 - .06, .11, y1, s * wide / 2 + .06, frame, .015); bar(S, 0, y1 - .02, -wide / 2 - .1, .13, y1 + .12, wide / 2 + .1, frame, .02); bar(S, 0, y0 - .1, -wide / 2 - .16, .2, y0 + .02, wide / 2 + .16, 0xf6e3c0, .02);
+}
+export function gate(S, wide = 3.3, h = 3.2) {
+  S.paint = .3; const slat = 0xc9583c, n = 8; S.tag = 'quiet';
+  for (let i = 0; i < n; i++) { const a = .12 + (h - .12) * i / n, b = .12 + (h - .12) * (i + 1) / n - .02; bar(S, 0, a, -wide / 2, .105 + (i % 2) * .012, b, wide / 2, tone(slat, .93 + .14 * rand(i, 3)), .025); }
+  bar(S, 0, 0, -wide / 2, .13, .12, wide / 2, 0x2a3642, .02); bar(S, .1, .42, -.3, .16, .5, .3, 0xe0ab45, .015);
+  S.tag = ''; for (const s of [-1, 1]) bar(S, 0, 0, s * (wide / 2 + .09) - .1, .18, h + .02, s * (wide / 2 + .09) + .1, 0x24565f, .025); bar(S, 0, h, -wide / 2 - .22, .34, h + .42, wide / 2 + .22, 0x24565f, .06);
+}
+const tube = (S, a, b, r, hex) => { const up = Math.abs(b[1] - a[1]) > Math.abs(b[2] - a[2]), ring = p => ({ on, pts: Array.from({ length: 7 }, (_, i) => { const t = i / 7 * Math.PI * 2, u = Math.cos(t) * r, v = Math.sin(t) * r; return up ? [p[0] + u, p[1], p[2] + v] : [p[0] + u, p[1] + v, p[2]]; }) }); S.loft([ring(a), ring(b)], hex); };
+// two pipes along a wall from z = a to z = b, one of them coming down with a red valve on it
+export function pipes(S, a, b, y, drop) {
+  S.paint = .3; const hex = 0xc98f55, x = .33; tube(S, [x, y, a], [x, y, b], .085, hex); S.tag = 'quiet'; tube(S, [x, y + .24, a], [x, y + .24, b], .055, 0x7f93a8);
+  for (let z = a + .8; z < b; z += 4.5) { tube(S, [x, y, z - .07], [x, y, z + .07], .115, tone(hex, .8)); bar(S, 0, y - .16, z + .3, x + .03, y - .1, z + .36, 0x3a4d5c, .01); }
+  S.tag = ''; tube(S, [x, 2.1, drop], [x, y, drop], .075, hex); S.tag = 'quiet'; for (const h of [2.1, y - .1]) tube(S, [x, h - .06, drop], [x, h + .06, drop], .11, tone(hex, .8)); bar(S, 0, 2.04, drop - .09, x + .09, 2.12, drop + .09, tone(hex, .8), .01);
+  const wheel = (cx, r) => ({ on, pts: Array.from({ length: 8 }, (_, i) => { const t = (i + .5) / 8 * Math.PI * 2; return [cx, 2.5 + Math.sin(t) * r, drop + Math.cos(t) * r]; }) }); S.loft([wheel(x + .1, .03), wheel(x + .17, .03)], 0x3a4d5c); S.loft([wheel(x + .16, .13), wheel(x + .18, .16), wheel(x + .21, .16), wheel(x + .23, .12)], 0xe4483a);
+}
+export function shelf(S) {
+  S.paint = .3; bar(S, 0, 2.3, -1.3, .42, 2.37, 1.3, 0xd8843a, .015); S.tag = 'quiet'; for (const z of [-1, 0, 1]) { bar(S, 0, 1.98, z - .03, .06, 2.3, z + .03, 0x3a4d5c, .01); bar(S, 0, 2.23, z - .03, .38, 2.3, z + .03, 0x3a4d5c, .01); }
+  S.tag = ''; for (const [z, w, h, hex] of [[-.95, .24, .3, 0x2c8f82], [-.42, .2, .22, 0xf0a855], [.78, .3, .36, 0xc24638]]) { bar(S, .07, 2.37, z - w, .36, 2.37 + h, z + w, hex, .02); S.tag = 'quiet'; bar(S, .06, 2.37 + h * .4, z - w - .005, .37, 2.37 + h * .58, z + w + .005, tone(hex, 1.25), .005); S.tag = ''; }
+  S.loft([disc(2.37, .1, 7), disc(2.56, .1, 7), disc(2.61, .05, 7), disc(2.67, .05, 7)].map(r => ({ ...r, pts: r.pts.map(([x, y, z]) => [x + .22, y, z + .2]) })), 0xe9dcc4);
+}

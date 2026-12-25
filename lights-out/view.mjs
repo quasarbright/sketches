@@ -83,6 +83,8 @@ export class View {
     this.sun = new THREE.DirectionalLight(0xffe6bd, 2); this.sun.position.set(level.w / 2 + 11, 20, level.d / 2 - 10); this.sun.target.position.set(level.w / 2, 0, level.d / 2);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 50 }); this.sun.shadow.bias = -.002; this.sun.shadow.normalBias = .03;
     this.scene.add(this.ambient, this.sun, this.sun.target);
+    // each ceiling lamp throws a pool on the floor, only while the power is on
+    this.pools = []; for (let z = 5; z < level.d; z += 6) for (const x of [5, 15]) { const l = new THREE.SpotLight(0xffdf9f, 0, 0, .66, .5, 2); l.position.set(x, TOP - .2, z); l.target.position.set(x, 0, z); this.scene.add(l, l.target); this.pools.push(l); }
     this.dressing();
 
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -221,7 +223,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     // The lights die in a blink, and from then on nothing glows by itself but the flashlights and the exit sign.
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 9));
     const on = this.power, off = 1 - on;
-    this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? .5 : .12 + .88 * on;
+    this.ambient.intensity = .6 * on; this.sun.intensity = .75 * on; for (const l of this.pools) { l.intensity = 120 * on; l.visible = on > 0; } this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? .5 : .12 + .88 * on;
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
     this.u.uTime.value = t; this.u.uDark.value = off; this.lever.emissiveIntensity = on; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
     this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = off && this.heard(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
