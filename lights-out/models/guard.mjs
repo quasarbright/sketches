@@ -68,24 +68,24 @@ function build(S) {
   }
   S.loft([half(1.035, [[0, -.128], [.088, -.118], [.15, 0], [.088, .108], [0, .113]], mix('hips', 'spine', .4)), half(1.1, [[0, -.13], [.09, -.118], [.152, 0], [.09, .11], [0, .114]], mix('hips', 'spine', .8))], LEATHER);
   S.slab([0, 1.067, -.133], [.032, .034], [.032, .034], .01, BRASS, mix('hips', 'spine', .6));
-  for (const k of [-1, 1]) S.chunk([[k * .004, 1.11, -.125], [k * .135, 1.36, -.172], [k * .1, 1.475, -.115], [k * .02, 1.5, -.085], [k * .022, 1.33, -.186], [k * .06, 1.35, -.08]], [[0, 1, 4], [1, 2, 3, 4], [0, 1, 5], [1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 0, 5]], CAPE, { chest: 1 });
+  for (const k of [-1, 1]) S.chunk([[k * .004, 1.11, -.125], [k * .135, 1.36, -.172], [k * .1, 1.475, -.115], [k * .02, 1.5, -.085], [k * .022, 1.33, -.186], [k * .06, 1.35, -.08]], [[0, 1, 4], [1, 2, 3, 4], [1, 0, 5], [2, 1, 5], [3, 2, 5], [4, 3, 5], [0, 4, 5]], CAPE, { chest: 1 });
   // A short cape over the shoulders hides where the sleeves start, and lifts with the arms.
   const drape = t => ([x]) => { const r = clamp((Math.abs(x) - .12) / .18) * t; return { chest: 1 - r + 1e-6, ['arm' + (x > 0 ? 'R' : 'L')]: r }; };
   cloth(S, [row(1.525, [[.05, -.075], [.085, -.045], [.105, .015], [.07, .085], [0, .1]], { chest: 1 }), row(1.468, [[.09, -.15], [.18, -.118], [.3, .012, -.008], [.18, .135], [0, .155]], drape(.5)), row(1.37, [[.11, -.178, .02], [.212, -.165], [.35, .012, -.008], [.2, .168, -.02], [0, .18, -.04]], drape(.85)), row(1.24, [[.13, -.2, .05], [.24, -.205, 0], [.39, .012, -.03], [.22, .205, -.05], [0, .205, -.1]], drape(.95))], .018, CAPE, LINING, true);
   const N = mix('chest', 'neck', .3); cloth(S, [row(1.63, [[.05, -.142, -.05], [.12, -.085, -.01], [.142, .02, .015], [.088, .115, .03], [0, .135, .035]], N), row(1.49, [[.034, -.108, .022], [.085, -.07, .02], [.108, .015, .012], [.07, .09, .012], [0, .106, .012]], N)], .018, RED, REDIN, true);
 }
 
-const AXIS = .6;                                            // how far the flashlight lies across the fist
+const AIM = [1.293, -.54], AXIS = .6;                                            // how far the flashlight lies across the fist
 function flashlight(S, s) {
   const x = (s === 'R' ? 1 : -1) * .213, on = { ['hand' + s]: 1 }, R = (z, r) => ({ on, pts: Array.from({ length: 6 }, (_, i) => { const a = (i + .5) / 6 * 6.2832, Y = Math.sin(a) * r, c = Math.cos(-AXIS), n = Math.sin(-AXIS); return [x + Math.cos(a) * r, .8 + Y * c - z * n, z * c + Y * n]; }) });
   S.tag = 'torch'; S.loft([R(.12, .017), R(.105, .023), R(-.15, .022), R(-.19, .042), R(-.27, .05), R(-.278, .042)], i => i === 3 ? BRASS : i === 4 ? 0xfff3cf : 0x2a2f3d); S.tag = '';
 }
 function pistol(S, s) {                                    // the barrel points where the fingers would, the grip sits in the fist
-  const x = (s === 'R' ? 1 : -1) * .216, on = { ['hand' + s]: 1 }, box = (y0, y1, z0, z1, w, hex) => S.chunk([[x - w, y0, z0], [x + w, y0, z0], [x + w, y0, z1], [x - w, y0, z1], [x - w * .8, y1, z0], [x + w * .8, y1, z0], [x + w * .8, y1, z1], [x - w * .8, y1, z1]], [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], hex, on);
-  S.tag = 'gun'; box(.88, .62, -.115, -.066, .018, 0x66748c); box(.86, .68, -.07, -.045, .014, 0x2b3344); box(.85, .8, -.06, .07, .016, 0x9a5530); S.tag = '';
+  const x = (s === 'R' ? 1 : -1) * .216, tag = 'gun' + s, on = { ['hand' + s]: 1 }, box = (y0, y1, z0, z1, w, hex) => S.chunk([[x - w, y0, z0], [x + w, y0, z0], [x + w, y0, z1], [x - w, y0, z1], [x - w * .8, y1, z0], [x + w * .8, y1, z0], [x + w * .8, y1, z1], [x - w * .8, y1, z1]], [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], hex, on);
+  S.tag = tag; box(.88, .62, -.115, -.066, .018, 0x66748c); box(.86, .68, -.07, -.045, .014, 0x2b3344); box(.85, .8, -.06, .07, .016, 0x9a5530); S.tag = '';
 }
 
-let made; const figure = () => made ??= (() => { const S = new Sculpt(); S.paint = .34; build(S); flashlight(S, 'R'); pistol(S, 'R'); return new Figure(S, TREE); })();
+let made; const figure = () => made ??= (() => { const S = new Sculpt(); S.paint = .34; build(S); flashlight(S, 'R'); pistol(S, 'R'); pistol(S, 'L'); return new Figure(S, TREE); })();
 const V = (x, y, z) => new THREE.Vector3(x, y, z), ease = t => t * t * (3 - 2 * t), DOWN = V(0, -1, 0), FWD = V(0, 0, -1);
 
 export class Guard extends Body {
@@ -112,9 +112,9 @@ export class Guard extends Body {
     if (q.down) this.lie(q.downFor ?? 9); else {
       const turn = steps * Math.PI, c = Math.cos(turn), g = gait, low = .02 + .05 * wary + .09 * scared + .05 * held + .02 * aim, shake = scared * Math.sin(t * 47) * .006;
       B.hips.position.y += -low - .035 * g * c * c; B.hips.position.x = -Math.sin(turn) * .022 * g + shake; B.hips.position.z = .05 * scared + .05 * held - .02 * wary;
-      B.hips.rotation.set(-.03 * g, c * .12 * g - .25 * aim * (1 - g), Math.sin(turn) * .035 * g);
+      B.hips.rotation.set(-.03 * g, c * .12 * g - .1 * aim * (1 - g), Math.sin(turn) * .035 * g);
       B.spine.rotation.set(-.06 - .05 * g - .12 * wary + .16 * scared + .16 * held - .05 * aim + .12 * hit, -c * .1 * g, -Math.sin(turn) * .03 * g);
-      B.chest.rotation.set(-.04 * g - .1 * wary + .1 * scared + .22 * held + .03 - .05 * aim + .2 * hit, -c * .13 * g + (q.light ? .16 : 0) + .1 * aim, .12 * hit);
+      B.chest.rotation.set(-.04 * g - .1 * wary + .1 * scared + .22 * held + .03 - .05 * aim + .2 * hit, -c * .13 * g + (q.light ? .16 - .22 * aim : 0) + .1 * aim, .12 * hit);
       const scan = glance + wary * Math.sin(t * 1.7) * .55; B.neck.rotation.set(-.07 - .08 * wary + .05 * scared, scan * .4, 0); B.head.rotation.set(.1 + .1 * g + .1 * wary - .16 * scared + .4 * held + .1 * aim, scan * .6 - (q.light ? .12 : 0) + .1 * aim, .08 * wary);
       B.clavL.rotation.z = -.12 * (scared + held) - .05 * wary; B.clavR.rotation.z = .12 * (scared + held) + .05 * wary;
       this.rig.updateMatrixWorld(true);
@@ -130,7 +130,9 @@ export class Guard extends Body {
         this.arm(s, k, q, { g, c, aim, fire, wary, scared, held, talk, t, room });
       }
     }
-    if (q.light && !q.down || aim > .01 || q.armed) this.grip('R', .95); this.hide.clear(); if (!q.light) this.hide.add('torch'); if (q.light || !(aim > .01 || q.armed)) this.hide.add('gun'); this.bend();
+    // The pistol is in the right hand, or in the left when the right one has the flashlight. They keep hold of it while dying.
+    const gun = aim > .01 || q.armed, side = q.light ? 'L' : 'R'; if (gun) this.grip(side, .95); if (q.light && !q.down) this.grip('R', .95);
+    this.hide.clear(); if (!q.light) this.hide.add('torch'); for (const s of 'LR') if (!gun || s !== side) this.hide.add('gun' + s); this.bend();
   }
   grip(s, amount, k = s === 'R' ? -1 : 1) { this.b['curl' + s].rotation.z = k * 1.45 * amount; this.b['tip' + s].rotation.z = k * 1.55 * amount; }
   arm(s, k, q, m) {
@@ -140,7 +142,11 @@ export class Guard extends Body {
     let to = null, out, down, front, much = 0;
     const want = (p, elbow, d, f, amount) => { if (amount <= .01) return; to = p; out = elbow; down = d; front = f; much = amount; };
     if (torch) want(V(.37 * m.room + .18 * (1 - m.room), 1.215 - m.g * .008 * Math.abs(m.c), -.47 * m.room - .05 * (1 - m.room)), V(.6, -.5, .6), V(-.03, -Math.cos(AXIS), -Math.sin(AXIS)), V(.0, Math.sin(AXIS), -Math.cos(AXIS)), 1);
-    if (m.aim && !torch) { const kick = m.fire * .05; want(k > 0 ? V(.035, 1.42 + kick, -.5 + kick) : V(-.012, 1.39 + kick, -.53 + kick), V(k * .7, -.7, 0), V(k > 0 ? 0 : .5, -.04 + m.fire * .3, -1), k > 0 ? V(0, 1, m.fire * .3) : V(.25, 1, .2), ease(m.aim)); if (k < 0) this.grip(s, .8 * m.aim); }
+    // Aiming puts the muzzle 1.4 high and .8 ahead: in the middle with both hands on it, or .24 to the left beside the flashlight.
+    if (m.aim && !torch) {
+      const kick = m.fire * .05, one = q.light; if (k > 0 || one) want(V(one ? -.283 : .035, AIM[0] + kick, AIM[1] + kick), V(k * .7, -.7, 0), V(0, m.fire * .3, -1), V(0, 1, m.fire * .3), ease(m.aim));
+      else { want(V(-.012, AIM[0] - .03 + kick, AIM[1] - .03 + kick), V(-.7, -.7, 0), V(.5, -.04 + m.fire * .3, -1), V(.25, 1, .2), ease(m.aim)); this.grip(s, .8 * m.aim); }
+    }
     if (m.scared && !torch) want(V(k * .13, 1.56 + (k > 0 ? .04 : -.08), -.3), V(k * .9, -.5, .1), V(-k * .15, .9, -.4), V(-k * 1, .1, 0), ease(m.scared)), this.grip(s, .12);
     if (m.held) want(V(k * .07, 1.44 + Math.sin(m.t * 21 + k) * .02, -.15), V(k, -.35, -.1), V(-k * .8, .5, .1), V(0, .9, -.2), ease(m.held)), this.grip(s, .7);
     if (m.talk && k < 0) want(V(-.26 + Math.sin(m.t * 5) * .05, 1.2 + Math.sin(m.t * 7.3) * .06, -.36), V(-.6, -.7, .3), V(-.2, .5, -.8), V(.6, .7, 0), ease(m.talk)), this.grip(s, .2);
