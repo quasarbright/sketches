@@ -771,6 +771,7 @@ function showFailure(s, attempted, before) {
   const own = (i) => (life(i) >= S.game.live ? "your" : lifeName(i) + "'s"), Now = (what) => `Now ${what}, which is a paradox.`;
   const does = (one, more) => `${who} ${many ? more : one}`, inway = s.owed ? null : inTheWay(L, sim, turn, k), other = me?.gone && was && (me.keys !== was.keys || me.batts !== was.batts);
   const offThen = !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]];
+  const pusher = inway?.crate ? whoPushed(sim, turn, inway.at) : -1;
   const why = s.reason === "empty" ? "nobody put a battery in the locker"
     : me?.fell ? does("falls", "fall")
     : me?.boom ? does("explodes", "explode")
@@ -778,7 +779,7 @@ function showFailure(s, attempted, before) {
     : blocker >= 0 ? `${lifeName(blocker)} already used ${own(k)} portal`
     : inway?.pushed ? `${lifeName(inway.who)} pushed ${lifeName(k)} off course`
     : inway?.who != null ? `${lifeName(inway.who)} got in ${life(inway.who) === life(k) ? "your own" : own(k)} way`
-    : inway?.crate && life(whoPushed(sim, turn, inway.at)) > life(k) ? `${lifeName(whoPushed(sim, turn, inway.at))} pushed a crate into ${own(k)} way`
+    : pusher >= 0 && life(pusher) > life(k) ? `${own(pusher)} crate blocked ${who}`
     : inway?.crate ? `there's a crate in ${own(k)} way`
     : inway?.door ? `the door is closed when ${does("gets", "get")} there`
     : offThen ? `the portal is off when ${does("gets", "get")} there`
@@ -790,7 +791,7 @@ function showFailure(s, attempted, before) {
     : s.reason === "nogoal" ? Now("you never make it to the exit")
     : other ? Now(`you never come out with ${was.batts ? "the battery you were carrying" : "what you were carrying"}`)
     : me?.gone ? Now(`${who} never ${many ? "do" : "does"} what you did`)
-    : forced() && blocker < 0 ? "Now your past self never goes through the portal, so you never came back to push the crate. That's a paradox."
+    : forced() && blocker < 0 ? "Now your past self never goes through the portal, so you never came back to push the crate.<span class='roomy'> That's a paradox.</span>"
     : Now(`${who} never ${many ? "go" : "goes"} through ${blocker >= 0 ? "it" : "the portal"}`);
   S.mode = "paradox"; S.settle = { ...s, sim, why, because, tried: a, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
   if (before) showStep(before, a.frames.at(-1), a);
@@ -1076,7 +1077,7 @@ function shoved() {
 }
 // the room's walls on screen, and what a sign had better not cover
 const roomRect = () => { const r = board.getBoundingClientRect(), s = geo.s, E = extentOf(S.L); return new DOMRect(r.left + E.x0 * s, r.top + E.y0 * s, (E.x1 - E.x0) * s, (E.y1 - E.y0) * s); };
-function whatsWhere(sign) {
+function whatsWhere() {
   const L = S.L, r = board.getBoundingClientRect(), s = geo.s, sq = (i, up = 0) => { const x = r.left + i % L.w * s, y = r.top + (Math.floor(i / L.w) - up) * s; return { left: x, top: y, right: x + s, bottom: y + s + up * s }; };
   // where anybody goes, in what's playing or has been played
   const walked = new Set([shownSim(), S.mode === "paradox" ? theBreak().ref : derived().forecast].flatMap((q) => q.frames.flatMap((f) => f.copies.filter((c) => c?.here).map((c) => c.pos))));
@@ -1084,7 +1085,7 @@ function whatsWhere(sign) {
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.guide ? (i % L.w > L.tiles.indexOf("door") % L.w ? .3 : 14) : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead || el.id === "hint" && !el.textContent.trim() || sign && el.id === "timeline-wrap" && S.mode === "paradox" && innerWidth < 480 ? 1 : 40]); } // (a small phone has no room for both the reason and the timeline, and seeing the room matters more)
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead || el.id === "hint" && !el.textContent.trim() ? 1 : 40]); }
   return out;
 }
 // Which timeline is playing (Mike): on every paradox's replay, and after the first portal level and the one about paradoxes
@@ -1106,7 +1107,7 @@ function saySigns() {
   const strip = caption(told, { key: at, s, room: roomRect, avoid: () => whatsWhere(), above: S.mode === "paradox" && innerWidth < 480 });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(true), [strip, 60]] : whatsWhere(true)), room: roomRect });
+  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => (strip ? [...whatsWhere(), [strip, 60]] : whatsWhere()), room: roomRect });
 }
 
 // ---------- drawing ----------

@@ -292,8 +292,9 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch .tc-head, body.touch #board-wrap { grid-column: 1 / -1; }
   body.touch #board-wrap { place-items: center; }
   body.touch .tc-bar { display: contents; }
-  body.touch #timeline-wrap { grid-column: 1; grid-row: 3; }
-  body.touch #stage { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+  body.touch #timeline-wrap { grid-column: 1; grid-row: 3; align-self: end; }
+  body.touch #stage { grid-template-rows: auto minmax(0, 1fr) auto 48px; } /* the timeline sits right on the buttons, so a paradox's reason fits over it (Pam) */
+  .tc-says .roomy { display: none; }
   body.touch .tc-acts { grid-column: 1; grid-row: 4; display: flex; gap: 6px; align-self: end; }
   /* three in a row: the icon over its name */
   body.touch .tc-acts .btn { flex: 1 1 0; min-width: 0; height: 48px; padding: 0 2px; pointer-events: auto; }
