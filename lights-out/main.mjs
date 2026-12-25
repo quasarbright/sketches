@@ -122,7 +122,7 @@ function advance(dt, draw = true) {
 
 // Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
-  lights() {}, dark() { settle(3); },
+  lights() {}, dark() { settle(3); }, forgot() { settle(.1); put(5, 7.5, Math.PI + .5, -.1); g.guards.splice(0, 2); wait(16); held.add('KeyW'); wait(1.2); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
   tap() { settle(8); put(5, 10.3, -Math.PI * .8, -.05); wait(.1); press.tap = true; wait(.8); },
   beam() { settle(.1); put(12, 8, 0, 0); g.guards[0].x = 5; wait(1.6); g.player.yaw = yawTo(g.player, g.guards[0]); g.guards[0].notice = 0; until(() => g.guards[0].notice > .5); g.player.yaw = yawTo(g.player, g.guards[0]); wait(.02); },
