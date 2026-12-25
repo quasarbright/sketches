@@ -5,7 +5,7 @@ export const R = {
   walkSpeed: 3, creepSpeed: 1.8, steps: 1.2,       // steps a second, for everyone at any speed
   pulse: 14,                                // how fast a sound's pulse travels, m/s. Things show as it reaches them.
   // How far off each noise fades to nothing in your ears. Through a wall or a tall crate it's half as loud.
-  ears: { step: 8, breath: 3.5, huh: 18, where: 18, calm: 18, shout: 32, thud: 24, impact: 32, coin: 24, door: 50 },
+  ears: { step: 8, breath: 3.5, huh: 18, where: 18, calm: 18, shout: 32, thud: 24, impact: 32, coin: 24, cock: 20, door: 50 },
   // One radius per sound: how far it draws, and how far away a guard notices it.
   creepNoise: 1.5, stepNoise: 5, tapNoise: 12, caseNoise: 14, shotNoise: 60, impactNoise: 7, thudNoise: 4,
   guardStep: 3, hearSteps: 8, guardVoice: 5, shoutCalls: 14,
@@ -18,6 +18,13 @@ export const R = {
   // A coin leaves your hand a little upward. Walls take most of its speed, and floors all of it.
   coins: 3, coinWait: .5, coinSpeed: 12, coinLift: 2.2, coinBounce: .15, coinNoise: [10, 5], coinBack: 3, flickNoise: .8,
   guardWalk: 1.5, guardCheck: 2, guardChase: 2.8, guardTurn: 3.2, huhTime: 0.5, lookAround: 4,
+  // A guard's bullet takes hit off your health. It comes back slowly, and not at once.
+  health: 100, hit: 60, healWait: 8, heal: 3,
+  // Guards aim before they fire, at where you were lag seconds ago: less with each shot until their aim drains.
+  aimTime: 1, refire: 1.2, lags: [.4, .3, .1], bodyWide: .35,
+  // This near, a guard can make you out in the dark, and you them. From feelFrom they start to show.
+  feel: 1.5, feelFrom: 2,
+  stab: 1.3, stabBehind: 100, stabNoise: 3,
   flash: 0.14,
   breathEvery: 2.2, backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
 };
@@ -114,13 +121,15 @@ export function path(level, from, to) {
   return out;
 }
 
-function slide(level, p, dx, dz, r) {
-  const hit = (x, z) => { const here = level.floorAt(x, z); for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) {
+function slide(level, p, dx, dz, r, others = []) {
+  let hit = (x, z) => { const here = level.floorAt(x, z); for (let cz = Math.floor(z - r); cz <= Math.floor(z + r); cz++) for (let cx = Math.floor(x - r); cx <= Math.floor(x + r); cx++) {
     const nx = Math.max(cx, Math.min(x, cx + 1)), nz = Math.max(cz, Math.min(z, cz + 1));
     // a stair square's height depends on where along it you'd touch it
     const high = level.char(cx, cz) === '/' ? level.floorAt(cx + .5, Math.min(cz + .999, nz)) : level.cellFloor(cx, cz);
     if (!level.solid(cx, cz) && Math.abs(high - here) < .5) continue;
     if ((nx - x) ** 2 + (nz - z) ** 2 < r * r - 1e-9) return true; } return false; };
+  // you can't walk through a guard, only away from one
+  const wall = hit, near = (x, z) => others.some(q => Math.hypot(q.x - x, q.z - z) < .55 && Math.hypot(q.x - x, q.z - z) < Math.hypot(q.x - p.x, q.z - p.z)); hit = (x, z) => wall(x, z) || near(x, z);
   const x0 = p.x, z0 = p.z;
   if (!hit(p.x + dx, p.z + dz)) { p.x += dx; p.z += dz; }
   else { if (!hit(p.x + dx, p.z)) p.x += dx; if (!hit(p.x, p.z + dz)) p.z += dz; }
@@ -130,8 +139,8 @@ function slide(level, p, dx, dz, r) {
 
 export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start, bullets = R.bullets } = {}) {
   const g = {
-    level, t: 0, dark: false, over: null, events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], hasCase: false,
-    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, inLight: false },
+    level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], hasCase: false,
+    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, inLight: false },
     guards: guards.map(newGuard),
   };
   for (const q of g.guards) q.from = q.yaw = q.home ?? (q.route[1] ? yawTo(q, { x: q.route[1][0], z: q.route[1][1] }) : 0);
@@ -139,7 +148,7 @@ export function newGame({ level = makeLevel(), guards = GUARDS, start = level.st
 }
 const newGuard = (s, id) => ({
       id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0,
-      mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false,
+      mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false, aim: 0, fired: 0, near: 0,
 });
 
 // The power goes out, and nothing you saw stays: from here on there's only light and sound.
@@ -151,7 +160,7 @@ export function lightsOut(g) {
 }
 // What a guard is up to, as the mark over them shows it.
 export const stateOf = (g, q) => q.down ? '' : { chase: 'hunting', search: 'searching', check: 'suspicious' }[q.mode] ?? (g.t < q.gaveUp ? 'calm' : q.notice > 0 ? 'noticing' : '');
-const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, down: q.down, light: q.light, t: g.t });
+const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
 
 // The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
@@ -176,6 +185,7 @@ const AWAY = ['thud', 'impact', 'coin'];
 // How loud a sound is where you stand, 0 to 1. Quiet ones draw small, dim and blurry pictures that don't last.
 export function loudness(g, kind, src, by = null) {
   if (by == null && !AWAY.includes(kind)) return { creep: .3, flick: .3, step: .6 }[kind] ?? 1;
+  if (kind === 'shot') return 1;
   const p = g.player; return Math.max(0, 1 - dist(p, src) / R.ears[kind]) * (soundReaches(g.level, src, p) ? 1 : .5);
 }
 // How clear a pulse still is this far from where it started, 1 to 0. The pulse and whatever it draws both go by this.
@@ -187,7 +197,7 @@ export const lasts = (loud, d = 1, r = 1) => (.6 + 5.4 * loud * loud) * (.3 + .7
 function sound(g, kind, x, z, r, by = null, more = {}) {
   const p = g.player, src = { x, z }, loud = loudness(g, kind, src, by) * (more.soft ?? 1);
   if (by == null || !['step', 'breath'].includes(kind) || dist(p, src) < R.ears[kind]) {
-    const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [], heard: more.deaf ? [more.deaf.id] : [] };
+    const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [], heard: [].concat(more.deaf ?? []) };
     const maker = g.guards.find(q => q.id === by);
     if (maker) { const clear = kind === 'step' || kind === 'breath' ? 0 : Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, maker) < .5).map(f => f.loud)); g.figures = g.figures.filter(f => dist(f, maker) > .5); g.figures.push(figure(g, maker, Math.max(clear, loud))); pulse.hit.push(by); }
     g.pulses.push(pulse);
@@ -244,9 +254,13 @@ export function hidingPlaces(level, from) {
   return out;
 }
 
+// Close enough to make each other out without light, with nothing in between.
+const touching = (g, q, r) => { const p = g.player; return dist(q, p) < r && Math.abs(g.level.floorAt(q.x, q.z) - p.y) < 1 && clear(g.level, up(g.level, q, 1.4), { x: p.x, y: p.y + p.eye * .8, z: p.z }); };
 export function sees(g, q) {
   const p = g.player, d = dist(q, p);
-  if (!g.dark || behindGlass(g) || d > R.sight || Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.sightHalf) return false;
+  if (!g.dark || behindGlass(g)) return false;
+  if (touching(g, q, R.feel) && (q.mode === 'chase' || Math.abs(turnTo(q.yaw, yawTo(q, p))) < R.sightHalf)) return true;
+  if (d > R.sight || Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.sightHalf) return false;
   const eye = up(g.level, q, 1.6), pts = body(p).filter(b => clear(g.level, eye, b));
   return pts.length > 0 && lit(g, pts);
 }
@@ -272,14 +286,56 @@ function straight(level, a, b) {
 }
 function face(q, yaw, dt, rate = R.guardTurn) { const o = turnTo(q.yaw, yaw), s = rate * dt; q.yaw += Math.max(-s, Math.min(s, o)); }
 
+// The gun is in their left hand. It points at where you were a moment ago, and so does its laser.
+export const gunOf = (g, q) => { const f = dirOf(q.yaw), y = g.level.floorAt(q.x, q.z) + 1.36, from = { x: q.x, y, z: q.z }, to = { x: q.x + f.x * .8 + f.z * .24, y, z: q.z + f.z * .8 - f.x * .24 }, t = reach(g.level, from, to) * (dist(q, g.player) < 1.2 ? .5 : 1); return { x: from.x + (to.x - from.x) * t, y, z: from.z + (to.z - from.z) * t }; };
+export function laserOf(g, q) {
+  const lag = R.lags[Math.min(q.fired, R.lags.length - 1)], want = g.t - lag; let at = g.player, k = g.trail.length - 1; while (k > 0 && g.trail[k].t > want) k--; at = g.trail[k] ?? { ...at, h: at.y + at.eye * .8 };
+  const from = gunOf(g, q), l = Math.hypot(at.x - from.x, at.h - from.y, at.z - from.z) || 1, v = { x: (at.x - from.x) / l, y: (at.h - from.y) / l, z: (at.z - from.z) / l };
+  let far = 40; if (v.y < 0) far = Math.min(far, -from.y / v.y); if (v.y > 0) far = Math.min(far, (TOP - from.y) / v.y);
+  far *= reach(g.level, from, { x: from.x + v.x * far, y: from.y + v.y * far, z: from.z + v.z * far });
+  // does it cross you as you stand now?
+  const p = g.player, flat = v.x * v.x + v.z * v.z || 1e-6, along = Math.max(0, ((p.x - from.x) * v.x + (p.z - from.z) * v.z) / flat), y = from.y + v.y * along, on = along < far && Math.hypot(from.x + v.x * along - p.x, from.z + v.z * along - p.z) < R.bodyWide && y > p.y && y < p.y + p.eye + .15;
+  if (on) far = Math.max(.05, along - .3);
+  return { from, to: { x: from.x + v.x * far, y: from.y + v.y * far, z: from.z + v.z * far }, on, k: Math.min(1, q.aim / (q.fired ? R.refire : R.aimTime)) };
+}
+function takeAim(g, q, s, dt) {
+  const p = g.player;
+  if (q.mode !== 'chase' || !s) { q.aim = Math.max(0, q.aim - dt); if (!q.aim) q.fired = 0; return; }
+  if (!q.aim) sound(g, 'cock', q.x, q.z, 2, q.id);
+  q.aim += dt; face(q, yawTo(q, p), dt, 6);
+  if (q.aim < (q.fired ? R.refire : R.aimTime)) return;
+  const { from, to, on } = laserOf(g, q); q.fired++; q.aim = 1e-3;
+  g.flash = { left: R.flash, x: from.x, y: from.y, z: from.z };
+  g.events.push({ type: 'gunfire', id: q.id, x: from.x, y: from.y, z: from.z, tx: to.x, ty: to.y, tz: to.z, on });
+  sound(g, 'shot', q.x, q.z, R.shotNoise, q.id);
+  for (const o of g.guards) if (o !== q && !o.down && o.mode !== 'chase') hears(g, o, p, 'called');
+  if (!on) { sound(g, 'impact', to.x, to.z, R.impactNoise, null, { deaf: g.guards.map(o => o.id) }); return; }
+  p.health = Math.max(0, p.health - R.hit); p.hurtAt = g.t; p.healing = false; g.events.push({ type: 'hurt', id: q.id, x: q.x, z: q.z });
+  if (!p.health) g.over = { won: false, by: q.id };
+}
+function heal(g, dt) {
+  const p = g.player; if (p.health >= R.health || g.t - p.hurtAt < R.healWait) return;
+  if (!p.healing) { p.healing = true; g.events.push({ type: 'healing' }); }
+  if ((p.health += R.heal * dt) >= R.health) { p.health = R.health; p.healing = false; g.events.push({ type: 'healed' }); }
+}
+// Who you could kill quietly right now: close, facing away from you, and not already after you.
+export function stabbable(g) {
+  const p = g.player; if (!g.dark || g.over) return null;
+  return g.guards.filter(q => !q.down && q.mode !== 'chase' && touching(g, q, R.stab) && Math.abs(turnTo(p.yaw, yawTo(p, q))) < .8 && Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.stabBehind * Math.PI / 180).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? null;
+}
+function drop(g, q) { Object.assign(q, { down: true, downAt: g.t, notice: 0, aim: 0, fired: 0 }); }
+function stab(g) { const q = stabbable(g); if (!q) return; drop(g, q); g.stabs = (g.stabs ?? 0) + 1; g.events.push({ type: 'stab', id: q.id }); sound(g, 'stab', g.player.x, g.player.z, R.stabNoise); }
+
 function guard(g, q, dt) {
   if (q.down) return;
-  const p = g.player, up1 = Math.abs(g.level.floorAt(q.x, q.z) - p.y) < 1;
-  if (dist(q, p) < R.touch && up1 && clear(g.level, up(g.level, q, 1.4), { x: p.x, y: p.y + p.eye * .8, z: p.z })) { g.over = { won: false, by: q.id, seen: q.mode === 'chase' }; return; }
+  const p = g.player;
+  // walk into each other and they know exactly where you are
+  if (touching(g, q, R.touch)) { q.notice = 1; if (q.mode !== 'chase') shout(g, q); }
   const s = sees(g, q);
   q.notice = Math.max(0, Math.min(1, q.notice + (s ? dt / (R.noticeTime * Math.max(R.closeUp, Math.min(1, dist(q, p) / R.noticeFrom))) : -dt / R.noticeTime)));
   if (s && q.mode === 'chase') q.target = { x: p.x, z: p.z };
   if (s && q.notice >= 1 && q.mode !== 'chase') shout(g, q);
+  takeAim(g, q, s, dt); if (g.over) return;
   // a glimpse brings only this guard over to look, and only once until it wears off
   if (q.notice < R.suspicious / 2) q.glimpsed = false;
   else if (s && q.notice >= R.suspicious && !q.glimpsed) { q.glimpsed = true; if (q.mode !== 'chase') hears(g, q, p, 'glimpse'); }
@@ -294,6 +350,7 @@ function guard(g, q, dt) {
   if (q.mode === 'chase' || q.mode === 'check') {
     if (q.pause > 0) { q.pause -= dt; face(q, yawTo(q, q.target), dt, 6); return; }
     if (!q.look) {
+      if (q.mode === 'chase' && s && dist(q, p) < R.feel) { face(q, yawTo(q, p), dt, 6); return; }
       if (!go(g, q, q.target, q.mode === 'chase' ? R.guardChase : R.guardCheck, dt)) return;
       if (q.mode === 'chase' && s) return;
       if (q.mode === 'chase') return search(g, q);
@@ -331,7 +388,7 @@ function shoot(g) {
   }
   const x = p.x + v.x * far, z = p.z + v.z * far;
   g.flash = { left: R.flash, x: p.x, y: from.y, z: p.z };
-  if (hit) { hit.down = true; hit.downAt = g.t; hit.notice = 0; }
+  if (hit) drop(g, hit);
   g.events.push({ type: 'shot', x: p.x, z: p.z, tx: x, ty: from.y + v.y * far, tz: z, hit: hit?.id ?? null });
   // whoever has a clear look at the flash knows it was you, and shouts
   if (!behindGlass(g)) for (const q of g.guards) if (!q.down && sees(g, q)) q.notice = Math.max(q.notice, .7);
@@ -365,7 +422,7 @@ function fly(g, c, dt) {
     }
   }
 }
-const land = (g, c, q = null) => { const again = c.hits++ > 0; sound(g, 'coin', c.x, c.z, R.coinNoise[again ? 1 : 0], null, { y: c.y, again, soft: again ? .6 : 1, deaf: q ?? (c.struck != null ? g.guards.find(o => o.id === c.struck) : null) }); };
+const land = (g, c, q = null) => { const again = c.hits++ > 0; sound(g, 'coin', c.x, c.z, R.coinNoise[again ? 1 : 0], null, { y: c.y, again, soft: again ? .6 : 1, deaf: q?.id ?? c.struck }); };
 
 // They come in where you'll have to leave, but never on top of you.
 function backup(g) {
@@ -382,7 +439,7 @@ export const canUse = g => {
   return null;
 };
 
-// keys: forward and side from -1 to 1, creep, and the one-press keys tap, use, throw and shoot
+// keys: forward and side from -1 to 1, creep, and the one-press keys tap, use, throw, stab and shoot
 export function step(g, dt, keys = {}) {
   g.events = [];
   if (g.over) return g.events;
@@ -393,7 +450,7 @@ export function step(g, dt, keys = {}) {
   if (l > 1) { f /= l; s /= l; }
   if (l > .05) {
     const v = (p.creep ? R.creepSpeed : R.walkSpeed) * dt, a = dirOf(p.yaw), before = Math.floor(p.steps);
-    const m = slide(g.level, p, (a.x * f - a.z * s) * v, (a.z * f + a.x * s) * v, .3); p.walked += m; if (m > v * .1) p.steps += dt * R.steps;
+    const m = slide(g.level, p, (a.x * f - a.z * s) * v, (a.z * f + a.x * s) * v, .3, g.guards.filter(q => !q.down && !q.gone && Math.abs(g.level.floorAt(q.x, q.z) - p.y) < 1)); p.walked += m; if (m > v * .1) p.steps += dt * R.steps;
     p.y = g.level.floorAt(p.x, p.z); p.heavy ||= !p.creep;
     // walking any of the way since your last step makes this one loud
     if (g.dark && Math.floor(p.steps) > before) { sound(g, p.heavy ? 'step' : 'creep', p.x, p.z, p.heavy ? R.stepNoise : R.creepNoise); p.heavy = false; }
@@ -402,8 +459,10 @@ export function step(g, dt, keys = {}) {
   if (keys.tap && p.tapIn <= 0) { p.tapIn = R.tapWait; g.taps++; sound(g, 'tap', p.x, p.z, R.tapNoise); }
   if (keys.use && canUse(g) === 'case') { g.hasCase = true; g.events.push({ type: 'case' }); sound(g, 'case', p.x, p.z, R.caseNoise); }
   if (keys.shoot) shoot(g);
+  if (keys.stab) stab(g);
   if (keys.throw) toss(g);
   for (const c of g.coins) if (!c.still) fly(g, c, dt);
+  g.trail.push({ x: p.x, z: p.z, h: p.y + p.eye * .8, t: g.t }); if (g.trail.length > 60) g.trail.shift(); heal(g, dt);
   backup(g);
   for (const q of g.guards) { const w = q.walked; guard(g, q, dt); if (g.dark && !q.down) breathe(g, q, q.walked > w ? 0 : dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
   p.inLight = !behindGlass(g) && lit(g, body(p));
@@ -421,7 +480,8 @@ function look(g) {
   const bright = o => lit(g, partsOf(g, o));
   g.figures = g.figures.filter(f => g.t - f.t < f.last && !(inView(f) && bright(f)));
   for (const q of g.guards) {
-    const lamp = q.light && !q.down && inView(q), live = !q.gone && inView(q) && bright(q); q.lamp = lamp;
+    q.near = q.gone ? 0 : touching(g, q, R.feelFrom) ? Math.min(1, (R.feelFrom - dist(q, p)) / (R.feelFrom - R.feel)) : 0;
+    const lamp = q.light && !q.down && inView(q), live = !q.gone && inView(q) && (bright(q) || q.near > 0); q.lamp = lamp;
     // a flashlight you can see says where they are, but it doesn't show you who's holding it
     if (live || lamp) g.figures = g.figures.filter(f => dist(f, q) > .8);
     else if (q.seen && !q.down) { g.figures = g.figures.filter(f => dist(f, q) > .8); g.figures.push(figure(g, q)); }

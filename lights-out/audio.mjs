@@ -36,11 +36,17 @@ const make = {
   flick: to => { tone(to, { f: 3800, gain: .16, len: .22 }); swell(to, { f: 700, to: 1500, gain: .2, up: .04, down: .12 }); },
   // metal on concrete: a hard hit that rings, and duller the second time
   coin: (to, e) => { const k = e.again ? .5 : 1; tone(to, { f: 3300, type: 'triangle', gain: .5 * k, len: .16 }); tone(to, { f: 5150, gain: .3 * k, len: e.again ? .12 : .3 }); burst(to, { f: 2400, gain: .8 * k, len: .03 }); if (e.again) for (const [at, v] of [[.07, .5], [.12, .3], [.155, .2]]) tone(to, { f: 3500 + at * 2000, type: 'triangle', gain: .3 * v, len: .06, at }); },
+  cock: to => { burst(to, { f: 2600, q: 3, gain: 1.2, len: .035 }); burst(to, { f: 1900, q: 3, gain: 1.4, len: .05, at: .09 }); tone(to, { f: 1250, gain: .12, len: .06, at: .09 }); },
+  stab: to => { swell(to, { f: 900, to: 300, gain: .5, up: .04, down: .1 }); burst(to, { f: 260, type: 'lowpass', gain: .8, len: .12, at: .1 }); tone(to, { f: 90, to: 45, gain: .35, len: .2, at: .5 }); burst(to, { f: 400, gain: .25, len: .16, at: .5 }); },
   shout: to => { for (const at of [0, .2]) { tone(to, { f: 290, to: 200, type: 'sawtooth', gain: .42, len: .19, at }); tone(to, { f: 900, to: 700, type: 'square', gain: .08, len: .17, at }); } },
 };
 export function play(e) {
   if (!ctx) return;
   if (e.type === 'sound') make[e.kind]?.(place(e.by == null && !['impact', 'thud', 'coin'].includes(e.kind) ? null : e, e.loud), e);
+  if (e.type === 'hurt') { tone(out, { f: 120, to: 48, gain: 1, len: .3 }); burst(out, { f: 700, type: 'lowpass', gain: 1.2, len: .16 }); }
+  if (e.type === 'heart') for (const [at, k] of [[0, 1], [.2, .7]]) tone(out, { f: 62, to: 42, gain: .55 * k, len: .13, at });
+  if (e.type === 'healing') { tone(out, { f: 330, to: 440, gain: .08, len: .35 }); }
+  if (e.type === 'healed') swell(out, { f: 900, to: 400, gain: .16, up: .15, down: .8 });
   if (e.type === 'empty' || e.type === 'noCoins') burst(out, { f: 3000, gain: .3, len: .03 });
   if (e.type === 'lightsOut') { burst(out, { f: 700, gain: 1.1, len: .07 }); tone(out, { f: 190, to: 80, type: 'triangle', gain: .6, len: .12 }); tone(out, { f: 95, to: 40, gain: .9, len: .4 }); burst(out, { f: 1400, gain: .7, len: .08 }); tone(out, { f: 420, to: 45, type: 'sawtooth', gain: .06, len: 1.3 }); humOn(false); }
   if (e.type === 'over') { if (e.won) [392, 494, 587, 784].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .22, len: .5, at: .1 + i * .1 })); else [220, 165, 110].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .3, len: .5, at: .1 + i * .13 })); }

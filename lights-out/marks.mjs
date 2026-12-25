@@ -1,6 +1,6 @@
 // The signs over guards that say what they're up to, the arcs around the crosshair for guards you're not looking at,
 // and the arcs along the screen edge for sounds from out of view. A guard's mark is in one of those places at a time.
-import { lampOf, stateOf, turnTo, yawTo } from './rules.mjs';
+import { R, lampOf, stateOf, turnTo, yawTo } from './rules.mjs';
 
 const YELLOW = '#ffd27a', RED = '#ff6a55', GRAY = '#b9c8d6';
 export const COLORS = { noticing: '#fff', suspicious: YELLOW, hunting: RED, searching: YELLOW, calm: GRAY };
@@ -21,7 +21,7 @@ const svg = (box, inner) => { const s = document.createElementNS('http://www.w3.
 
 export class Marks {
   constructor(view, over, arcs, edge) { Object.assign(this, { view, over, arcs, edge }); this.reset(); }
-  reset() { for (const el of [this.over, this.arcs, this.edge]) el.replaceChildren(); this.marks = new Map(); this.around = new Map(); this.said = new Map(); }
+  reset() { for (const el of [this.over, this.arcs, this.edge]) el.replaceChildren(); this.marks = new Map(); this.around = new Map(); this.said = new Map(); this.wedges = []; }
   inView(g, o) { const c = this.view.camera; return Math.abs(turnTo(g.player.yaw, yawTo(g.player, o))) < Math.atan(Math.tan(c.fov * Math.PI / 360) * c.aspect) * .97; }
 
   // Where a guard's mark goes: on them or their flashlight if you can see either, or else on their newest ghost.
@@ -61,7 +61,10 @@ export class Marks {
       }
       this.place(g, q, s?.state ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down ? q.notice : 0);
     }
+    this.wedges = this.wedges.filter(w => { w.el.style.transform = `rotate(${-turnTo(g.player.yaw, yawTo(g.player, w))}rad)`; if (g.t < w.until && !g.over) return true; w.el.remove(); return false; });
   }
+  // where a bullet that hit you came from
+  hurt(g, e) { const el = svg('-200 -200 400 400', '<path d="M-26 -140L0 -176L26 -140Q0 -148 -26 -140Z" fill="#ff3b28" stroke="#05080e" stroke-width="3" stroke-linejoin="round"/>'); el.classList.add('wedge'); this.arcs.append(el); this.wedges.push({ x: e.x, z: e.z, until: g.t + 1.5, el }); }
   place(g, q, s) {
     let m = this.marks.get(q.id); if (!s) { m?.el.remove(); this.marks.delete(q.id); return; }
     this.voice(q.id)?.remove();      // you turned, so it isn't at the edge anymore
@@ -76,6 +79,8 @@ export class Marks {
     const state = stateOf(g, q), ARC = 'M-34 -84A91 91 0 0 1 34 -84', c = COLORS[state];
     if (!a || a.state !== state) { a?.el.remove(); const el = svg('-140 -140 280 280', `<g fill="none" stroke-linecap="round"><path d="${ARC}" stroke="#05080e" stroke-opacity=".75" stroke-width="13"/><path d="${ARC}" stroke="${c}" stroke-opacity=".3" stroke-width="7"/><path class="full" d="${ARC}" pathLength="1" stroke="${c}" stroke-width="7"/></g><g class="sign">${GLYPHS[state]}</g>`); this.arcs.append(el); this.around.set(q.id, a = { el, state }); }
     const turned = -turnTo(g.player.yaw, yawTo(g.player, q)), full = a.el.querySelector('.full'); a.el.style.transform = `rotate(${turned}rad)`;
+    // aiming at you: the arc closes to a point as the shot gets near
+    if (q.aim > 0) n = Math.max(.02, 1 - q.aim / (q.fired ? R.refire : R.aimTime));
     full.setAttribute('stroke-dasharray', `${n} 2`); full.setAttribute('stroke-dashoffset', (n - 1) / 2); const sign = a.el.querySelector('.sign'); sign.style.display = this.voice(q.id) ? 'none' : ''; sign.setAttribute('transform', `translate(0 -117) rotate(${-turned * 180 / Math.PI})`);
   }
 }

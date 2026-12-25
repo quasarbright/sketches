@@ -1,4 +1,4 @@
-import { UP, clear, makeLevel, newGame, step, lightsOut, canUse, yawTo, turnTo, R } from './rules.mjs';
+import { UP, clear, makeLevel, newGame, step, lightsOut, canUse, stabbable, yawTo, turnTo, R } from './rules.mjs';
 import { View } from './view.mjs';
 import { Marks } from './marks.mjs';
 import * as audio from './audio.mjs';
@@ -6,7 +6,7 @@ import * as audio from './audio.mjs';
 const $ = id => document.getElementById(id), level = makeLevel(), canvas = $('c'), view = new View(canvas, level), marks = new Marks(view, $('marks'), $('arcs'), $('smudges'));
 const LOOK = .0022, held = new Set(); let g, mode = 'title', press = {}, last = 0, acc = 0, freeze = false, drag = null;
 
-function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; marks.reset(); for (const id of ['note', 'hit']) $(id).classList.remove('on'); }
+function begin() { g = newGame({ level }); view.reset(g); audio.humOn(true); press = {}; acc = 0; marks.reset(); beat = lost = 0; $('health').hidden = true; $('gone').style.width = '100%'; for (const id of ['note', 'hit', 'red', 'health']) $(id).classList.remove('on'); }
 function show(next) {
   mode = next; document.body.dataset.mode = next; held.clear();
   for (const id of ['title', 'pause', 'end']) $(id).hidden = id !== next;
@@ -39,7 +39,7 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape' && mode === 'play') { show('pause'); document.exitPointerLock?.(); return; }
   if (mode !== 'play') return;
   held.add(e.code);
-  if (e.code === 'Space') press.tap = true; if (e.code === 'KeyE') press.use = true; if (e.code === 'KeyF') press.shoot = true; if (e.code === 'KeyQ') press.throw = true;
+  if (e.code === 'Space') press.tap = true; if (e.code === 'KeyE') press.use = true; if (e.code === 'KeyF') press.shoot = true; if (e.code === 'KeyQ') press.throw = true; if (e.code === 'KeyV') press.stab = true;
 });
 addEventListener('keyup', e => held.delete(e.code)); addEventListener('blur', () => { held.clear(); if (mode === 'play' && !freeze) show('pause'); });
 let sound = true; $('mute').onclick = () => dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyM' }));
@@ -56,6 +56,9 @@ function tick(dt) {
     if (e.type === 'noCoins') { say('No Coins Left'); pop($('coins')); }
     if (e.type === 'backup') say('Another Guard at the Exit');
     if (e.type === 'sound') marks.hear(g, e);
+    if (e.type === 'hurt') { marks.hurt(g, e); pop($('red')); beat = .5; lost = 1; }
+    if (e.type === 'healed') pop($('health'));
+    if (e.type === 'stab') say('Guard Down');
     if (e.type === 'case') say('Got the Case');
     if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
   }
@@ -65,8 +68,8 @@ const pop = el => { el.classList.remove('on'); void el.offsetWidth; el.classList
 const say = text => { $('note').textContent = text; pop($('note')); };
 function finish() {
   const o = g.over; show('end'); document.exitPointerLock?.();
-  $('word').textContent = o.won ? 'Got Away' : 'Caught'; $('end').dataset.won = !!o.won;
-  $('why').textContent = o.won ? '' : o.seen ? 'A guard spotted you and ran you down.' : 'You came within arm’s reach of a guard.';
+  $('word').textContent = o.won ? 'Got Away' : 'Killed'; $('end').dataset.won = !!o.won;
+  $('why').textContent = o.won ? '' : 'A guard shot you.';
   const s = Math.round(g.t); $('stats').textContent = o.won ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} · ${g.taps} ${g.taps === 1 ? 'knock' : 'knocks'} · ${R.coins - g.player.coins} ${R.coins - g.player.coins === 1 ? 'coin' : 'coins'} · ${R.bullets - g.player.bullets} ${R.bullets - g.player.bullets === 1 ? 'shot' : 'shots'}` : '';
   $('again').textContent = o.won ? 'Play Again' : 'Try Again';
 }
@@ -83,8 +86,18 @@ function way() {
   el.style.transform = `translate(-50%,-50%) translate(${x}px,${y}px)`; el.style.flexDirection = off > 0 ? 'row' : 'row-reverse';
   el.firstElementChild.style.transform = `rotate(${seen ? 90 : off > 0 ? 180 : 0}deg)`; 
 }
+let beat = 0, lost = 0;
+function health(dt) {
+  const p = g.player, h = p.health / R.health, el = $('health'), low = p.health <= R.hit;
+  if (h >= 1 && !el.classList.contains('on')) { el.hidden = true; return; } if (h < 1) { el.hidden = false; el.classList.remove('on'); }
+  $('left').style.width = h * 100 + '%'; el.classList.toggle('low', low); $('plus').hidden = !p.healing;
+  // what the hit took shows red for half a second, then drops away
+  lost -= dt; if (lost < .5) $('gone').style.width = h * 100 + '%';
+  if (low && !g.over && mode === 'play' && !freeze && (beat -= dt) <= 0) { beat = 1.1; audio.play({ type: 'heart' }); }
+}
 function hud(dt) {
-  const p = g.player, use = canUse(g);
+  const p = g.player, use = canUse(g), prey = stabbable(g); health(dt);
+  $('stab').hidden = !prey; if (prey) { const s = view.project(prey.x, g.level.floorAt(prey.x, prey.z) + 1.2, prey.z); $('stab').style.left = (s ? Math.max(90, Math.min(innerWidth - 90, s.x)) : innerWidth / 2) + 'px'; $('stab').style.top = (s ? Math.max(120, Math.min(innerHeight - 160, s.y)) : innerHeight / 2) + 'px'; }
   $('grab').hidden = !dragging || dragged || !!document.pointerLockElement || freeze;
   $('goal').textContent = !g.dark ? 'Look the room over. The guards won’t move until the power is off.' : !g.hasCase ? 'Take the case' : 'Get back to the exit';
   $('use').hidden = !use; if (use) $('usewhat').textContent = use === 'power' ? 'Cut the Power' : 'Take the Case';
@@ -108,7 +121,7 @@ function advance(dt, draw = true) {
   audio.listen(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #hurt #wounded #healing #mended #near #stab #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); }, forgot() { settle(.1); put(5, 7.5, Math.PI + .5, -.1); away(0, 1); wait(16); held.add('KeyW'); wait(1.2); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
@@ -127,11 +140,19 @@ const jumps = {
   close() { heardAt(1.8); }, middle() { heardAt(4); }, far() { heardAt(6.3); },
   crate() { settle(16); away(0, 1); put(16.3, 22.8, 1.1, -.1); press.tap = true; wait(.7); },
   case() { settle(.1); put(10.5, 25.2, 0, -.05); wait(.1); press.use = true; wait(1.6); face(g.guards[2]); },
-  caught() { settle(.1); put(9.5, 17.5, Math.PI, 0); held.add('KeyW'); until(() => g.over); wait(1); },
+  hurt() { shotAt(1); wait(.12); }, wounded() { shotAt(1); away(0, 1, 2); past(3); }, healing() { shotAt(1); away(0, 1, 2); past(10); }, mended() { shotAt(1); away(0, 1, 2); past(15.4); },
+  aiming() { duel(); until(() => g.guards[0].aim > .7); }, laser() { duel(); held.add('KeyD'); until(() => g.guards[0].aim > .8); g.player.yaw -= .05; advance(0); }, closing() { duel(); g.player.yaw += Math.PI * .75; until(() => g.guards[0].aim > .6); },
+  near() { settle(.1); away(0); put(9.5, 13, W, 0); Object.assign(g.guards[2], { x: 8.2, z: 13.4, yaw: W, home: W }); wait(.1); g.pulses = []; g.figures = [{ ...g.guards[2], state: '', loud: .9, last: 5, id: 1, x: 6.8, z: 12.2, yaw: 0, near: 0, t: g.t }]; look({ x: 8, z: 12.9 }); },
+  stab() { settle(.1); away(0, 1); g.guards[2].yaw = g.guards[2].home = Math.PI; put(9.5, 18.3, Math.PI, -.1); wait(.1); },
+  caught() { shotAt(2); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },
 };
 const face = (q, pitch = 0) => { marks.edge.replaceChildren(); g.player.yaw = yawTo(g.player, q); g.player.pitch = pitch; wait(.02); };
 const aim = () => { settle(.1); put(11, 7.2, 0, 0); g.guards[0].x = 5; wait(1.4); face(g.guards[0], -.06); };
+// the flashlight guard, hunting you from a few meters off
+const duel = () => { settle(.1); away(1); put(12, 8, 0, 0); const q = g.guards[0]; Object.assign(q, { x: 6.5, z: 8, notice: 1, mode: 'chase', target: { x: 12, z: 8 }, wait: 0 }); q.yaw = yawTo(q, g.player); look(q, 0); };
+const shotAt = n => { duel(); let hits = 0; until(() => { hits += g.events.filter(e => e.type === 'hurt').length; return hits >= n; }); if (!g.over) look(g.guards[0], 0); };
+const past = s => { wait(s); $('red').classList.remove('on'); };
 // one step heard from this far off, a moment ago
 const heardAt = d => { settle(.1); g.guards.splice(2); const q = g.guards[1]; put(6, 12.5 + d, 0, -.1); g.guards[0].x = 18; g.figures = []; q.x = 4; q.wait = 0; q.stop = 1; until(() => g.figures.some(f => f.x > 5.4 && f.x < 9)); wait(.12); face(q, -.1); };
 const W = Math.PI / 2, look = (at, pitch = 0) => { g.player.yaw = yawTo(g.player, at); g.player.pitch = pitch; marks.edge.replaceChildren(); wait(.02); };

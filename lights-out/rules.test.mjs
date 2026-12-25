@@ -9,6 +9,7 @@ import { stamp } from './tools/stamp.mjs';
 const room = (rows, guards = [], extra = {}) => { const g = newGame({ level: makeLevel(rows), guards, ...extra }); lightsOut(g); return g; };
 const run = (g, s, keys = {}) => { const all = []; for (let t = 0; t < s && !g.over; t += 1 / 60) all.push(...step(g, 1 / 60, typeof keys === 'function' ? keys(g) : keys)); return all; };
 const LONG = ['S.................', '..................', '..................'];
+const hall = Array.from({ length: 21 }, (_, z) => z === 10 ? 'S...................' : '.'.repeat(20));
 const E = -Math.PI / 2, W = Math.PI / 2;
 const at = (x, z, yaw = W, light = false) => ({ light, yaw, route: [[x, z, Infinity]] });
 
@@ -46,7 +47,23 @@ test('stepping out of the light in time goes unnoticed', () => {
   const g = room(LONG, [at(8, .5, W, true)]); run(g, .25); g.guards[0].home = E; g.guards[0].yaw = E; assert.ok(!run(g, 2).some(e => e.kind === 'shout'));
 });
 test('in the dark a guard cannot see you, even close up', () => { const g = room(LONG, [at(2.5, .5)]); run(g, 5); assert.equal(g.over, null); assert.equal(g.guards[0].mode, 'patrol'); });
-test('a guard within reach catches you from any side', () => { for (const yaw of [E, W]) { const g = room(LONG, [at(1.4, .5, yaw)]); run(g, .1); assert.equal(g.over?.won, false); } });
+test('bumping into a guard from any side makes them hunt you, and never ends the try by itself', () => { for (const yaw of [E, W]) { const g = room(LONG, [at(1.4, .5, yaw)]); const ev = run(g, .1); assert.equal(g.over, null); assert.equal(g.guards[0].mode, 'chase'); assert.ok(ev.some(e => e.kind === 'shout')); } });
+const duel = (x = 8) => { const g = room(hall, [at(x, 10.5, W, true)]); Object.assign(g.guards[0], { mode: 'chase', notice: 1, target: { x: .5, z: 10.5 } }); return g; };
+const facing = g => { const q = g.guards[0]; q.yaw = yawTo(q, g.player); return g; };
+test('a guard aims for a second before the first shot, and the second hit kills', () => {
+  const g = duel(12), cocked = [], shots = [], left = []; for (let i = 0; i < 360 && !g.over; i++) for (const e of step(g, 1 / 60)) { if (e.kind === 'cock') cocked.push(g.t); if (e.type === 'gunfire') shots.push(g.t); if (e.type === 'hurt') left.push(g.player.health); }
+  assert.equal(cocked.length, 1); assert.ok(shots[0] - cocked[0] > .95); assert.deepEqual(left, [40, 0]); assert.equal(g.over?.won, false);
+});
+test('stepping sideways dodges the first two shots and not the rest', () => {
+  const g = duel(8); g.player.z = 5; facing(g); g.player.yaw = E; const on = []; for (let i = 0; i < 480 && !g.over; i++) for (const e of step(g, 1 / 60, { side: g.player.z > 18 ? 0 : 1 })) if (e.type === 'gunfire') on.push(e.on); assert.deepEqual(on.slice(0, 2), [false, false]); assert.ok(on.slice(2).includes(true));
+});
+test('a guard who loses sight of you lowers the gun, and the next aim starts over', () => { const g = duel(8); run(g, .8); const q = g.guards[0]; assert.ok(q.aim > .5); q.light = false; run(g, 1); assert.ok(!q.aim && !q.fired && g.player.health === 100); });
+test('health comes back slowly, and only 8 seconds after a hit', () => { const g = room(LONG); g.player.health = 40; g.player.hurtAt = g.t; run(g, 7.9); assert.equal(g.player.health, 40); run(g, 7.3); assert.ok(g.player.health > 60 && g.player.health < 64); const ev = run(g, 14); assert.equal(g.player.health, 100); assert.ok(ev.some(e => e.type === 'healed')); });
+test('a gunshot from a guard brings the others', () => { const g = room(hall, [at(8, 10.5, W, true), at(19, 2, E)]); Object.assign(g.guards[0], { mode: 'chase', notice: 1, target: { x: .5, z: 10.5 } }); run(g, 1.3); assert.equal(g.guards[1].mode, 'check'); });
+test('the quiet kill works only from behind and up close, and is heard within 3 meters', () => {
+  for (const [yaw, x, dead] of [[E, 1.6, true], [W, 1.6, false], [E, 2.2, false]]) { const g = room(LONG, [at(x, .5, yaw), at(1.5, 2.9, E), at(9, .5, E)]); g.player.x = .4; g.player.yaw = E; run(g, 1 / 60, { stab: true }); assert.equal(g.guards[0].down, dead, `${yaw} ${x}`); if (!dead) continue; run(g, .5); assert.equal(g.guards[1].mode, 'check'); assert.equal(g.guards[2].mode, 'patrol'); assert.equal(g.player.bullets, 3); assert.equal(g.backup.length, 0); }
+});
+test('a guard very close shows in the dark, and one farther off does not', () => { for (const [x, near] of [[1.9, 1], [2.3, .4], [3, 0]]) { const g = room(LONG, [at(x, .5, E)]); g.player.yaw = E; run(g, 1 / 60); assert.ok(Math.abs(g.guards[0].near - near) < .01, `${g.guards[0].near}`); assert.equal(g.guards[0].seen, !!near); } });
 test('a shout calls the other guards nearby', () => { const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]); run(g, 1.5); assert.equal(g.guards[1].mode, 'check'); });
 test('a waist-high crate hides you from a flashlight only when you creep', () => {
   for (const creep of [true, false]) { const g = room(['S.o.....'], [at(7, .5, W, true)]); g.player.eye = creep ? .95 : 1.62; assert.equal(run(g, 2, { creep }).some(e => e.kind === 'shout'), !creep); }
@@ -90,8 +107,8 @@ test('each shot after the first brings one guard in through the exit, and never 
   const h = room(rows, []); h.player.x = 2; h.player.pitch = 1; run(h, 1 / 60, { shoot: true }); run(h, 1 / 60, { shoot: true }); run(h, 4); assert.equal(h.guards.length, 0); h.player.x = 9; run(h, 1); assert.equal(h.guards.length, 1);
 });
 
-test('creeping up on a guard who stands still, you always hear a breath at least a second before they catch you', () => {
-  for (let i = 0; i < 40; i++) { const g = room(LONG, [at(9, .5, E)]); g.player.yaw = E; run(g, i * .11); let heard = null; for (let t = 0; t < 12 && !g.over; t += 1 / 60) if (step(g, 1 / 60, { forward: 1, creep: true }).some(e => e.kind === 'breath')) heard ??= g.t; assert.ok(g.over && heard != null && g.t - heard >= 1, `start ${i}`); }
+test('creeping up on a guard who stands still, you always hear a breath at least a second before you bump into them', () => {
+  for (let i = 0; i < 40; i++) { const g = room(LONG, [at(9, .5, E)]); g.player.yaw = E; run(g, i * .11); let heard = null; for (let t = 0; t < 12 && g.guards[0].mode !== 'chase'; t += 1 / 60) if (step(g, 1 / 60, { forward: 1, creep: true }).some(e => e.kind === 'breath')) heard ??= g.t; assert.ok(g.guards[0].mode === 'chase' && heard != null && g.t - heard >= 1, `start ${i}`); }
 });
 
 test('when the power goes out nothing is left to see', () => { const g = newGame({}); lightsOut(g); assert.equal(g.figures.length, 0); });
@@ -134,7 +151,6 @@ test('a guard who loses you searches nearby hiding places, gives up out loud, an
   assert.equal(q.stop, 2); const stops = []; run(g, 40, () => { if (stops.at(-1) !== q.stop) stops.push(q.stop); return {}; }); assert.deepEqual(stops.slice(0, 3), [2, 3, 0]);
 });
 test('a posted guard goes back to the post and faces the same way', () => { const g = room(LONG, [at(10, 2.5, E)]); run(g, 1 / 60, { tap: true }); g.player.x = 17.5; run(g, 30); assert.equal(g.over, null); const q = g.guards[0]; assert.ok(Math.hypot(q.x - 10, q.z - 2.5) < .1 && Math.cos(q.yaw - E) > .999 && q.mode === 'patrol'); });
-const hall = Array.from({ length: 21 }, (_, z) => z === 10 ? 'S...................' : '.'.repeat(20));
 test('a coin thrown level goes 8 to 12 meters, stays where it lands, and you have three', () => {
   const g = room(hall); g.player.yaw = E; g.player.pitch = 0; const ev = run(g, 3, { throw: true }); assert.equal(g.coins.length, 3); assert.ok(ev.some(e => e.type === 'noCoins'));
   for (const c of g.coins) { assert.ok(c.still && c.x > 8.5 && c.x < 12.5, `${c.x}`); } assert.equal(ev.filter(e => e.kind === 'coin').length, 3);

@@ -99,6 +99,7 @@ const trunk = [
   part(cyl(.27, .19, .14, 7), COAT, 0, 1.79), part(cyl(.195, .195, .07, 7), RED, 0, 1.71), part(new THREE.BoxGeometry(.3, .03, .17).rotateX(.22), DARK, 0, 1.68, -.23),
 ];
 const torch = [part(cyl(.05, .045, .34, 6), DARK, 0, -.36), part(cyl(.05, .085, .1, 6), GOLD, 0, -.55), part(cyl(.07, .07, .02, 6), 0xfff3cf, 0, -.605)];
+const pistol = [part(new THREE.BoxGeometry(.05, .3, .07), 0x59657a, 0, -.44, -.03), part(new THREE.BoxGeometry(.045, .07, .16), 0x2b2f3a, 0, -.33, .03)];
 const HELD = .7;                                          // how far forward the flashlight arm reaches
 
 export class Guard extends THREE.Group {
@@ -108,7 +109,7 @@ export class Guard extends THREE.Group {
     this.all = new THREE.Group(); this.add(this.all); add(trunk, this.all);
     const limb = (top, end, x, y, at) => { const a = add(top, this.all), b = add(end, a); a.position.set(x, y, 0); b.position.y = -at; return [a, b]; };
     this.legs = [-.14, .14].map(x => limb(thigh, shin, x, HIP, THIGH)); this.boots = this.legs.map(([, knee]) => { const b = add(boot, knee); b.position.y = -SHIN; return b; }); this.arms = [-.4, .4].map(x => limb(upperArm, foreArm, x, 1.36, UPPER));
-    this.torch = add(torch, this.arms[1][1]);
+    this.torch = add(torch, this.arms[1][1]); add(pistol, this.arms[0][1]);
   }
   // A step lands each time steps passes a whole number, which is when the legs are furthest apart.
   // room is 1, or less when there's a wall close ahead and the flashlight has to be pulled in.
@@ -124,6 +125,8 @@ export class Guard extends THREE.Group {
     this.arms.forEach(([shoulder, elbow], i) => {
       const side = i ? 1 : -1, grip = holds && i, reach = grip ? HELD * room - .5 * (1 - room) : side * s * .5;
       shoulder.rotation.set(reach, 0, grip ? 0 : side * .13); elbow.rotation.x = grip ? Math.PI / 2 - reach : .28 + Math.max(0, side * s) * .4;
+      // the gun comes up in the other hand
+      const up = i || q.down || !q.aim ? 0 : q.fired ? 1 : Math.min(1, q.aim * 5); if (up) { shoulder.rotation.x += (1.45 - reach) * up; shoulder.rotation.z *= 1 - up; elbow.rotation.x += (.12 - elbow.rotation.x) * up; }
     });
     this.position.set(q.x, floor + (q.down ? .28 : -low - HIP), q.z); this.rotation.set(0, q.yaw, 0); this.all.rotation.x = q.down ? Math.PI / 2 : 0;
     this.torch.visible = !!holds;

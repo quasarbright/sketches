@@ -1,7 +1,7 @@
 // Draws the game. Light is ordinary light. A sound is drawn by the world's own shader: it looks up how
 // far that sound got in every direction before something stopped it, and lights up the outlines it reached.
 import * as THREE from 'three';
-import { clarity, lasts, R, TOP, UP, around, lampOf, lit, dirOf, earOf, partsOf } from './rules.mjs';
+import { clarity, lasts, R, TOP, UP, around, lampOf, lit, dirOf, earOf, partsOf, laserOf } from './rules.mjs';
 import { buildWorld, Guard } from './world.mjs';
 
 export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
@@ -83,7 +83,7 @@ export class View {
 
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     solid.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', soft + '\n#include <opaque_fragment>'); };
-    this.solid = solid; this.guards = []; this.beams = []; this.ghosts = []; this.coins = [];
+    this.solid = solid; this.lasers = []; this.guards = []; this.beams = []; this.ghosts = []; this.coins = [];
     this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.shaded(this.flash); this.scene.add(this.flash);
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ color: 0xffe2ad, transparent: true, blending: THREE.AdditiveBlending })); this.tracer.frustumCulled = false; this.tracer.visible = false; this.scene.add(this.tracer);
     this.bits = []; this.hits = [];
@@ -139,10 +139,13 @@ export class View {
   reset(g) {
     for (const o of [...this.guards, ...this.beams.flatMap(b => b.objects), ...this.ghosts.map(x => x.body), ...this.coins]) this.scene.remove(o);
     this.guards = []; this.beams = []; this.ghosts = []; this.coins = []; for (let i = 0; i < V.beams; i++) this.beam(); g.guards.forEach(q => this.enter(q)); this.bang = 9;
-    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false; this.bits.forEach(b => this.scene.remove(b.p)); this.bits = []; this.hits = []; this.kick = 0; this.rap = this.toss = 9;
+    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false; this.bits.forEach(b => this.scene.remove(b.p)); this.bits = []; this.hits = []; this.kick = 0; this.rap = this.toss = this.thrust = 9;
     this.mat.needsUpdate = true;
   }
-  enter(q) { const m = new Guard([this.solid], true); this.scene.add(m); this.guards.push(m); const b = q.light && this.beams.find(b => b.i < 0); if (b) { b.i = this.guards.length - 1; b.spot.shadow.autoUpdate = true; } }
+  enter(q) { // very near, a guard shows in their own colors by themselves, evenly dim, whatever the light
+    const near = { value: 0 }, mat = this.solid.clone(); mat.onBeforeCompile = s => { s.uniforms.uNear = near; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <opaque_fragment>', soft + `
+      outgoingLight = max(outgoingLight, diffuseColor.rgb * uNear * (.027 + .014 * normal.y));\n#include <opaque_fragment>`); }; mat.customProgramCacheKey = () => 'guard';
+    const m = new Guard([mat], true); m.near = near; this.scene.add(m); this.guards.push(m); const b = q.light && this.beams.find(b => b.i < 0); if (b) { b.i = this.guards.length - 1; b.spot.shadow.autoUpdate = true; } }
   // All the flashlights exist from the start, unlit, because adding a light mid-game makes the picture stall.
   beam(i = -1) {
     const spot = new THREE.SpotLight(0xffe3ae, 0, R.beamRange + 3, R.beamHalf + .05, .7, 2); spot.castShadow = true; spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = .25; spot.shadow.bias = -.003; spot.shadow.normalBias = .02;
@@ -204,6 +207,14 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     this.u.uLoud.value[slot] = e.loud; this.u.uHigh.value[slot] = e.y ?? this.level.floorAt(e.x, e.z) + (['step', 'creep', 'thud'].includes(e.kind) ? .1 : 1.2);
   }
   // sparks where something hit: yellow for a bullet, white for a coin
+  // a thin red line from a guard's gun to where they're aiming, with a dot at the end
+  laser(i) {
+    if (!this.lasers[i]) { const mat = o => new THREE.MeshBasicMaterial({ color: 0xff2a1c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, ...o }); // as thin on screen up close as far away
+      const line = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 5, 40, true).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, uniforms: { k: { value: 0 } },
+        vertexShader: 'uniform float k; void main(){ vec3 c = (modelMatrix * vec4(0., 0., position.z, 1.)).xyz, side = normalize(mat3(modelMatrix) * vec3(position.xy, 0.)); gl_Position = projectionMatrix * viewMatrix * vec4(c + side * distance(c, cameraPosition) * (.0012 + .0012 * k), 1.); }',
+        fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(1., .16, .1) * (.3 + .7 * k), 1.); }' })), dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), mat()); line.frustumCulled = false; this.scene.add(line, dot); this.lasers[i] = { line, dot }; }
+    return this.lasers[i];
+  }
   spark(x, y, z, hex, n, speed, size, life) {
     const p = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(n * 3, 3)), new THREE.PointsMaterial({ color: hex, size, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     p.frustumCulled = false; p.position.set(x, y, z); this.scene.add(p); this.bits.push({ p, t: 0, life, fly: Array.from({ length: n }, () => [Math.random() * 4 - 2, Math.random() * 3, Math.random() * 4 - 2].map(v => v * speed)) });
@@ -220,6 +231,8 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.type === 'throw') this.toss = 0;
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
       if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (e.hit == null) this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
+      if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
+      if (e.type === 'stab') this.thrust = 0;
       if (e.type === 'backup') this.bang = 0;
       if (e.type === 'over') this.powerTo = 1;
     }
@@ -229,7 +242,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
   age(dt) {
     this.clock += dt; this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt; this.bang += dt;
     if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
-    this.toss += dt; this.bits = this.bits.filter(b => { const a = b.p.geometry.attributes.position; b.t += dt; b.fly.forEach(([x, y, z], i) => a.setXYZ(i, x * b.t, y * b.t - 4.9 * b.t * b.t, z * b.t)); a.needsUpdate = true; b.p.material.opacity = 1 - b.t / b.life; if (b.t < b.life) return true; this.scene.remove(b.p); b.p.geometry.dispose(); b.p.material.dispose(); return false; });
+    this.toss += dt; this.thrust += dt; this.bits = this.bits.filter(b => { const a = b.p.geometry.attributes.position; b.t += dt; b.fly.forEach(([x, y, z], i) => a.setXYZ(i, x * b.t, y * b.t - 4.9 * b.t * b.t, z * b.t)); a.needsUpdate = true; b.p.material.opacity = 1 - b.t / b.life; if (b.t < b.life) return true; this.scene.remove(b.p); b.p.geometry.dispose(); b.p.material.dispose(); return false; });
   }
   draw(g, dt) {
     this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
@@ -245,7 +258,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
     g.guards.forEach((q, i) => {
       const m = this.guards[i]; m.pose(q, floor(q), q.light ? lampOf(g, q).room : 1);
-      m.visible = !q.gone && (on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
+      m.near.value = off * q.near; m.visible = !q.gone && (q.near > 0 || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
     });
     for (const b of this.beams) {
       if (b.i < 0) continue;
@@ -260,6 +273,11 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     }
     g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
+    g.guards.forEach((q, i) => {
+      if (!(q.aim > 0) || q.down || g.over || off < .5) { if (this.lasers[i]) this.lasers[i].line.visible = this.lasers[i].dot.visible = false; return; }
+      const { from, to, k } = laserOf(g, q), { line, dot } = this.laser(i), l = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), far = Math.hypot(to.x - p.x, to.z - p.z);
+      line.visible = dot.visible = true; line.position.set(from.x, from.y, from.z); line.lookAt(to.x, to.y, to.z); line.scale.set(1, 1, l); line.material.uniforms.k.value = k; dot.position.set(to.x, to.y, to.z); dot.scale.setScalar(.012 + far * .005); dot.material.opacity = .4 + .6 * k;
+    });
     this.hits = this.hits.filter(h => t - h.t < h.last);
     g.coins.forEach((c, i) => {
       const o = this.coins[i] ?? this.coin(), d = Math.hypot(c.x - p.x, c.z - p.z), h = this.hits.filter(h => Math.hypot(h.x - c.x, h.z - c.z) < .7).at(-1); o.position.set(c.x, c.y + .01, c.z); if (!c.still) o.rotation.set(t * 17, 0, t * 5); else o.rotation.set(0, i, 0);
@@ -273,8 +291,9 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     this.gun.position.set(.27 + sway * .003, -.2 - Math.abs(sway) * .004, -.68 + this.kick * .06); this.gun.rotation.set(this.kick * .5, .07, 0);
     this.fist.position.set(.205 - away, -.18 - away * .5, -.74); this.fist.visible = g.dark && !g.over && away < .8;
     // the same hand flicks a coin: up from below, forward, and away
-    if (this.toss < .45) { const a = this.toss / .45, go = Math.sin(Math.min(1, a * 1.6) * Math.PI); this.fist.visible = g.dark && !g.over; this.fist.position.set(-.12 + .05 * go, -.42 + .3 * go, -.62 - .16 * go); this.fist.rotation.set(-1.1 * a, 0, 0); } else this.fist.rotation.set(0, 0, 0);
-    this.gun.visible = g.dark && !g.over; this.frontLight.intensity = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0);
+    if (this.toss < .45) { const a = this.toss / .45, go = Math.sin(Math.min(1, a * 1.6) * Math.PI); this.fist.visible = g.dark && !g.over; this.fist.position.set(-.12 + .05 * go, -.42 + .3 * go, -.62 - .16 * go); this.fist.rotation.set(-1.1 * a, 0, 0); } else if (this.thrust < .4) { const go = Math.sin(this.thrust / .4 * Math.PI); this.fist.visible = !g.over; this.fist.position.set(-.05 + .06 * go, -.3 + .14 * go, -.5 - .42 * go); this.fist.rotation.set(-.3, -.5, 0); }
+    else this.fist.rotation.set(0, 0, 0);
+    this.gun.visible = g.dark && !g.over; this.frontLight.intensity = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0) + (this.thrust < .4 ? .8 : 0);
 
     this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
