@@ -130,7 +130,7 @@ test('a guard notices you faster up close', () => { const n = d => { const g = r
 test('a guard who loses you searches nearby hiding places, gives up out loud, and is back on the same route', () => {
   const g = newGame(); lightsOut(g); const q = g.guards[0]; g.guards.splice(1); q.x = 9; q.z = 12; q.stop = 2; Object.assign(q, { mode: 'chase', target: { x: 10, z: 14 } }); const seen = new Set(); let spots = null, ev = [];
   for (let i = 0; i < 60 * 14 && q.mode !== 'patrol'; i++) { ev.push(...step(g, 1 / 60)); seen.add(q.mode); if (q.mode === 'search') spots ??= [...q.spots]; }
-  assert.deepEqual([...seen], ['chase', 'search', 'patrol']); assert.equal(spots.length, 2); assert.ok(spots.every(o => Math.hypot(o.x - 10, o.z - 14) <= 6.1)); assert.equal(ev.filter(e => e.text).map(e => e.text).join(), 'Where’d you go?,Lost him');
+  assert.deepEqual([...seen], ['chase', 'search', 'patrol']); assert.equal(spots.length, 2); assert.ok(spots.every(o => Math.hypot(o.x - 10, o.z - 14) <= 6.1)); assert.equal(ev.filter(e => e.text).map(e => e.text).join(), 'Where’d you go?,Lost them');
   assert.equal(q.stop, 2); const stops = []; run(g, 40, () => { if (stops.at(-1) !== q.stop) stops.push(q.stop); return {}; }); assert.deepEqual(stops.slice(0, 3), [2, 3, 0]);
 });
 test('a posted guard goes back to the post and faces the same way', () => { const g = room(LONG, [at(10, 2.5, E)]); run(g, 1 / 60, { tap: true }); g.player.x = 17.5; run(g, 30); assert.equal(g.over, null); const q = g.guards[0]; assert.ok(Math.hypot(q.x - 10, q.z - 2.5) < .1 && Math.cos(q.yaw - E) > .999 && q.mode === 'patrol'); });

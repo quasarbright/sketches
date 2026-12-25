@@ -49,8 +49,17 @@ export class Marks {
   }
   voice(id) { return this.edge.querySelector(`[data-by="${id}"]`); }
   draw(g) {
-    for (const q of g.guards) {
-      const s = g.dark && !g.over ? this.seat(g, q) : null; this.place(g, q, s?.state ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down ? q.notice : 0);
+    const seats = g.guards.map(q => [q, g.dark && !g.over ? this.seat(g, q) : null]), taken = [];
+    // nearest first; one that would cover a nearer guard's mark or words goes above it
+    for (const [q, s] of seats.sort((a, b) => (a[1]?.d ?? 99) - (b[1]?.d ?? 99))) {
+      if (s?.state) {
+        const said = this.said.get(q.id), wide = said && g.t < said.until ? 34 + said.text.length * 8.5 : 22; s.left = s.x + wide > innerWidth - 12;
+        const x0 = s.x - (s.left ? wide : 22), x1 = s.x + (s.left ? 22 : wide);
+        for (const t of [...taken].sort((a, b) => b.y - a.y)) if (x0 < t.x1 && x1 > t.x0 && Math.abs(s.y - t.y) < 44) s.y = t.y - 44;
+        if (s.y < 86) { s.y = 86; for (const t of [...taken].sort((a, b) => a.y - b.y)) if (x0 < t.x1 && x1 > t.x0 && Math.abs(s.y - t.y) < 44) s.y = t.y + 44; }
+        taken.push({ x0, x1, y: s.y });
+      }
+      this.place(g, q, s?.state ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down ? q.notice : 0);
     }
   }
   place(g, q, s) {
@@ -58,7 +67,7 @@ export class Marks {
     this.voice(q.id)?.remove();      // you turned, so it isn't at the edge anymore
     if (!m || m.state !== s.state) { m?.el.remove(); const el = document.createElement('div'); el.className = 'mark'; el.dataset.state = s.state; el.append(svg('-20 -20 40 40', mark(s.state)), document.createElement('b')); this.over.append(el); this.marks.set(q.id, m = { el, state: s.state }); }
     const size = Math.max(28, Math.min(36, 230 / s.d)) * (s.state === 'hunting' ? 4 / 3 : 1), said = this.said.get(q.id), [pic, words] = m.el.children;
-    m.el.style.transform = `translate(${s.x}px,${s.y}px)`; m.el.style.opacity = s.alpha; pic.style.width = pic.style.height = size + 'px'; words.style.left = (s.state === 'hunting' ? 16 : size / 2 + 6) + 'px';
+    m.el.style.transform = `translate(${s.x}px,${s.y}px)`; m.el.style.opacity = s.alpha; pic.style.width = pic.style.height = size + 'px'; const gap = (s.state === 'hunting' ? 16 : size / 2 + 6) + 'px'; words.style.left = s.left ? 'auto' : gap; words.style.right = s.left ? gap : 'auto';
     words.textContent = said && g.t < said.until ? said.text : ''; fill(m.el.querySelector('.full'), s.notice);
   }
   // Someone you're not looking at can see you: an arc by the crosshair points at them and fills up.

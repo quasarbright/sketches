@@ -23,7 +23,7 @@ export const R = {
 };
 export const TOP = 6, UP = 3.6;             // the outer walls, and the control room's floor
 // What guards say. Every change of mind comes with a line, and the line is a sound like any other.
-export const LINES = { huh: 'Huh?', shout: 'There!', where: 'Where’d you go?', calm: 'Must be nothing', lost: 'Lost him' };
+export const LINES = { huh: 'Huh?', shout: 'There!', where: 'Where’d you go?', calm: 'Must be nothing', lost: 'Lost them' };
 const SOLID = { '#': 2.2, T: 1.9, o: 1.15, b: 1.15, K: 1 };
 const TAU = Math.PI * 2;
 export const turnTo = (a, b) => { let d = (b - a) % TAU; if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU; return d; };
