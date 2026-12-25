@@ -287,8 +287,8 @@ function straight(level, a, b) {
 }
 function face(q, yaw, dt, rate = R.guardTurn) { const o = turnTo(q.yaw, yaw), s = rate * dt; q.yaw += Math.max(-s, Math.min(s, o)); }
 
-// The gun is in their left hand. It points at where you were a moment ago, and so does its laser.
-export const gunOf = (g, q) => { const f = dirOf(q.yaw), y = g.level.floorAt(q.x, q.z) + 1.36, from = { x: q.x, y, z: q.z }, to = { x: q.x + f.x * .8 + f.z * .24, y, z: q.z + f.z * .8 - f.x * .24 }, t = reach(g.level, from, to) * (dist(q, g.player) < 1.2 ? .5 : 1); return { x: from.x + (to.x - from.x) * t, y, z: from.z + (to.z - from.z) * t }; };
+// The gun is in both hands, or in the left one if the right holds a flashlight. It points at where you were a moment ago, and so does its laser.
+export const gunOf = (g, q) => { const f = dirOf(q.yaw), y = g.level.floorAt(q.x, q.z) + 1.4, side = q.light ? .24 : 0, from = { x: q.x, y, z: q.z }, to = { x: q.x + f.x * .8 + f.z * side, y, z: q.z + f.z * .8 - f.x * side }, t = reach(g.level, from, to) * (dist(q, g.player) < 1.2 ? .5 : 1); return { x: from.x + (to.x - from.x) * t, y, z: from.z + (to.z - from.z) * t }; };
 export function laserOf(g, q) {
   const lag = R.lags[Math.min(q.fired, R.lags.length - 1)], want = g.t - lag; let at = g.player, k = g.trail.length - 1; while (k > 0 && g.trail[k].t > want) k--; at = g.trail[k] ?? { ...at, h: at.y + at.eye * .8 };
   const from = gunOf(g, q), l = Math.hypot(at.x - from.x, at.h - from.y, at.z - from.z) || 1, v = { x: (at.x - from.x) / l, y: (at.h - from.y) / l, z: (at.z - from.z) / l };

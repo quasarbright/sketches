@@ -1,0 +1,17 @@
+// The shapes, checked without drawing them: a face wound the wrong way is a hole you can see through.
+import { test } from 'node:test';
+import assert from 'node:assert';
+import { registerHooks } from 'node:module';
+
+registerHooks({ resolve: (name, at, next) => next(name === 'three' ? new URL('./vendor/three.module.min.js', import.meta.url).href : name, at) });
+const { Sculpt } = await import('./models/sculpt.mjs'), props = await import('./models/props.mjs');
+let holes = 0; const solid = Sculpt.prototype.solid;
+Sculpt.prototype.solid = function (quads, tris = []) {
+  const sides = new Set(); for (const f of [...quads, ...tris]) f.slice(0, -1).forEach((a, i, v) => { const k = `${a}>${v[(i + 1) % v.length]}`; if (sides.has(k)) holes++; sides.add(k); });
+  return solid.call(this, quads, tris);
+};
+const { crate, barrel, column, beam, stand, door, cabinet, lever, lamp, loot } = props;
+const all = { crate: S => crate(S, 1.15, 0, 3), 'tall crate': S => crate(S, .96, 1, 4), barrel: S => barrel(S, 1), column: S => column(S, 6, 0x111111, 0x222222), beam: S => beam(S, 20, 6, 0, 0x111111), stand, door, cabinet, lever, lamp, loot };
+for (const [name, build] of Object.entries(all)) test(`the ${name} has no see-through faces`, () => { holes = 0; build(new Sculpt()); assert.equal(holes, 0); });
+test('the hands, gun, knife and guard have no see-through faces', async () => { holes = 0; await import('./models/hands.mjs'); await import('./models/guard.mjs'); assert.equal(holes, 0); });
+test('the page loads the game and every file of it', async () => { const { readFileSync } = await import('node:fs'), page = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); for (const f of ['src="main.mjs?v=', './models/props.mjs?v=', './marks.mjs?v=']) assert.ok(page.includes(f), f); });
