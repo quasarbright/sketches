@@ -930,8 +930,14 @@ function meetYourself(ms) {
 // and whoever has been through a portal before never sees any of this
 const portalToCome = () => S.levelId === "closing-time" && !S.editing && !S.game.live && !TAUGHT.portal && !TAUGHT.trip && !beat("closing-time");
 function tooLate() { if (portalToCome() && S.game.tapes[0].length >= Math.max(...S.L.gateT)) S.freeze = { kind: "shut", from: performance.now() + STEP_MS + 450 }; }
-// Right of Way is Roadblock with a door that stays open longer, and says how to stay out of a paradox (Mike)
+// What the two levels about paradoxes say. Right of Way is Roadblock with a door that stays open longer, and says how to stay out of a paradox (Mike)
 function letItBy() {
+  // Roadblock is there to be a paradox, not to be worked out, so it says how to get out
+  if (S.levelId === "roadblock" && !beat(S.levelId) && S.game.live) {
+    const L = S.L, f = derived().live.frames.at(-1), crate = f.crates[0]; if (crate !== L.crates[0]) return null;
+    return f.t >= Math.max(...L.gateT) ? { key: "late", pos: L.tiles.indexOf("door"), html: `Too late! The door closed before you got there.<p>${touch() ? "Tap <b>undo</b>" : "Press <kbd>Z</kbd> to undo"} until you're back at the portal.</p>` }
+      : { key: "round", pos: crate, html: "The door is still open. Go around and push the crate from the other side." };
+  }
   if (S.levelId !== "let-it-by" || beat(S.levelId)) return null;
   const L = S.L, past = shownFrame().copies[0], crate = L.crates[0];
   if (!S.game.live) return S.game.tapes[0].length < 9 ? { key: "door", pos: L.tiles.indexOf("cell"), html: "This time the door stays open longer." } : null;
@@ -988,7 +994,7 @@ function words() {
   const shove = shoved();
   if (shove) return { key: "shove" + shove.t, html: `You got in your past self's way.<p>It still has to get to the portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
-  if (S.levelId === "closing-time" && !S.game.live && TAUGHT.portal && !TAUGHT.trip && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
+  if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key, html: dash.html, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
   const by = letItBy(); if (by) return { key: "by-" + by.key, html: by.html, ...on(by.pos), point: by.key === "door" ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
