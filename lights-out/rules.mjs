@@ -4,7 +4,7 @@ import { MAP, GUARDS } from './level.mjs';
 export const R = {
   walkSpeed: 3, creepSpeed: 1.8, stride: 0.85,
   // How far off each noise fades to nothing in your ears. Through a wall or a tall crate it's half as loud.
-  ears: { step: 8, huh: 18, shout: 32, thud: 24, impact: 32, door: 50 },
+  ears: { step: 8, breath: 3.5, huh: 18, shout: 32, thud: 24, impact: 32, door: 50 },
   // One radius per sound: how far it draws, and how far away a guard notices it.
   creepNoise: 1.5, stepNoise: 5, tapNoise: 12, caseNoise: 14, shotNoise: 60, impactNoise: 7, thudNoise: 4,
   guardStep: 3, hearSteps: 8, guardVoice: 5, shoutCalls: 14,
@@ -12,7 +12,7 @@ export const R = {
   beamRange: 13, beamHalf: 0.38, sight: 10, sightHalf: 1.2, noticeTime: 0.7, touch: 1,
   guardWalk: 1.5, guardCheck: 2, guardChase: 2.8, guardTurn: 3.2, huhTime: 0.5, lookAround: 4,
   flash: 0.14,
-  backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
+  breathEvery: 2.2, backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
 };
 export const TOP = 6, UP = 3.6;             // the outer walls, and the control room's floor
 const SOLID = { '#': 2.2, T: 1.9, o: 1.15, b: 1.15, K: 1 };
@@ -166,12 +166,12 @@ export const lasts = loud => 1 + 9 * loud * loud;         // seconds a picture s
 // Every sound does two things. It draws a picture for you, and guards within reach come to look.
 function sound(g, kind, x, z, r, by = null) {
   const p = g.player, src = { x, z }, loud = loudness(g, kind, src, by);
-  if (by == null || kind !== 'step' || dist(p, src) <= R.hearSteps) {
+  if (by == null || !['step', 'breath'].includes(kind) || dist(p, src) < R.ears[kind]) {
     // a guard you just heard clearly stays clear when they make a quieter noise in the same spot
     const was = q => Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, q) < .5).map(f => f.loud)), old = g.guards.map(was);
     const inside = o => dist(o, src) <= r && soundReaches(g.level, src, o);
     g.figures = g.figures.filter(f => !inside(f));
-    for (const q of g.guards) if (q.id === by || inside(q)) { g.figures = g.figures.filter(f => dist(f, q) > .5); g.figures.push(figure(g, q, Math.max(kind === 'step' ? 0 : old[q.id], q.id === by ? loud : loud * (1 - .15 * dist(q, src) / r)))); }
+    for (const q of g.guards) if (q.id === by || inside(q)) { g.figures = g.figures.filter(f => dist(f, q) > .5); g.figures.push(figure(g, q, Math.max(['step', 'breath'].includes(kind) ? 0 : old[q.id], q.id === by ? loud : loud * (1 - .15 * dist(q, src) / r)))); }
     g.events.push({ type: 'sound', kind, x, z, r, by, loud });
   }
   if (by == null) for (const q of g.guards) if (dist(q, src) <= r) hears(g, q, src, kind);
@@ -247,6 +247,9 @@ function guard(g, q, dt) {
   } else if (go(g, q, { x, z }, R.guardWalk, dt)) { q.wait = Math.max(w, .01); q.sweep = 0; q.from = q.yaw; }
 }
 
+// A guard standing still can only be heard breathing, from very near.
+function breathe(g, q, dt) { q.still = dt ? (q.still ?? 0) + dt : 0; if (q.still > R.breathEvery) { q.still = 0; sound(g, 'breath', q.x, q.z, 1.5, q.id); } }
+
 function shoot(g) {
   const p = g.player;
   if (!p.bullets) { g.events.push({ type: 'empty' }); return; }
@@ -304,7 +307,7 @@ export function step(g, dt, keys = {}) {
   if (keys.use && canUse(g) === 'case') { g.hasCase = true; g.events.push({ type: 'case' }); sound(g, 'case', p.x, p.z, R.caseNoise); }
   if (keys.shoot) shoot(g);
   backup(g);
-  for (const q of g.guards) { const w = q.walked; guard(g, q, dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
+  for (const q of g.guards) { const w = q.walked; guard(g, q, dt); if (g.dark && !q.down) breathe(g, q, q.walked > w ? 0 : dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
   p.inLight = !behindGlass(g) && lit(g, body(p));
   look(g);
   if (!g.over && g.hasCase && g.level.isExit(Math.floor(p.x), Math.floor(p.z))) g.over = { won: true };

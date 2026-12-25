@@ -11,14 +11,15 @@ const reveal = /* glsl */`
   uniform float uTime, uDark; uniform sampler2D uRows, uMemory; uniform vec2 uSize; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uMine[${V.slots}];
   varying vec3 vAt, vTint; varying vec4 vEdge; varying float vGround; varying vec3 vUp;
   float reached(int row, vec2 to, float d) {
-    float a = (atan(to.y, to.x) / 6.2831853 + .5) * ${V.rays}. - .5, i = floor(a), limit = d - .12 - d * .03;
+    float a = (atan(to.y, to.x) / 6.2831853 + .5) * ${V.rays}. - .5, i = floor(a), limit = d - .24 - d * .03;
     float r0 = texelFetch(uRows, ivec2(int(mod(i, ${V.rays}.)), row), 0).r, r1 = texelFetch(uRows, ivec2(int(mod(i + 1., ${V.rays}.)), row), 0).r;
-    return mix(step(limit, r0), step(limit, r1), a - i);
+    return mix(smoothstep(limit - .06, limit + .03, r0), smoothstep(limit - .06, limit + .03, r1), a - i);
   }
   vec3 heard() {
-    float pic = 0., wave = 0., ring = 0.;
+    // Crate panels are set back into the crate, so measure from just outside the surface.
+    vec2 out2 = vAt.xz + vUp.xz * .15; float pic = 0., wave = 0., ring = 0.;
     for (int i = 0; i < ${V.slots}; i++) {
-      vec4 s = uSound[i]; vec2 to = vAt.xz - s.xy; float d = length(to);
+      vec4 s = uSound[i]; vec2 to = out2 - s.xy; float d = length(to);
       if (d > s.z) continue;
       float age = uTime - s.w, front = age * ${V.waveSpeed}., loud = uLoud[i], last = 1. + ${V.fade - 1}. * loud * loud;
       if (age > last || d > front) continue;
@@ -105,7 +106,7 @@ export class View {
     // the control room's rail, with a gap at the stairs
     const rail = (x0, x1) => { outline(box(x1 - x0, .07, .07, 0x2c3a44, (x0 + x1) / 2, UP + .58, 2.94)); for (let x = x0; x <= x1 + .01; x += (x1 - x0) / Math.max(1, Math.round((x1 - x0) / 1.7))) outline(box(.06, .58, .06, 0x2c3a44, x, UP + .29, 2.94)); };
     rail(.05, 1); rail(3, w - .05);
-    const cx = this.level.start.x + 1.2; outline(box(.5, .8, .32, 0x34434e, cx, UP + .4, 2.62));
+    const cx = this.level.start.x + .95; outline(box(.5, .8, .32, 0x34434e, cx, UP + .4, 2.62));
     this.switch = new THREE.Group(); this.switch.position.set(cx, UP + .84, 2.62); const lever = new THREE.Mesh(new THREE.BoxGeometry(.1, .34, .07).translate(0, .15, 0), new THREE.MeshLambertMaterial({ color: 0xe4483a, emissive: 0x5a120b })); this.switch.add(lever); this.switch.rotation.x = -.6; s.add(this.switch);
     // the door out, with a sign that runs on its own battery
     this.door = outline(box(.08, 2.1, 1.3, 0x2f8f5b, .05, UP + 1.05, 1)).material; this.props.pop();
@@ -177,14 +178,14 @@ export class View {
             ${hull ? `float far = length(v); w.xyz += normalize(mat3(modelMatrix) * away) * (.006 + far * .0034) * (.25 + 2.1 * pow(smoke(at * 4. + seed), 1.5)) * (${hull} + 1.6 * fresh * fresh * fresh);` : ''}
             gl_Position = projectionMatrix * viewMatrix * w; }`,
         fragmentShader: `uniform float k, fresh, blur, seed, uTime; varying vec3 at, n, v, r; ${noise}\nvoid main(){ ${frag} }` });
-      const line = dim => `float s = smoke(at * 7. + seed); gl_FragColor = vec4(vec3(1.), ${dim} * k * (1. - smoothstep(.1, .5, blur)) * smoothstep(0., .25, s + k - .45));`;
+      const line = dim => `float s = smoke(at * 7. + seed); gl_FragColor = vec4(vec3(1.), ${dim} * k * (1. - smoothstep(.28, .52, blur)) * smoothstep(0., .25, s + k - .45));`;
       const passes = [
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilZPass: T.ReplaceStencilOp }),
         mk('.55', line('.4'), { side: T.BackSide, depthFunc: T.GreaterDepth, stencilWrite: true, stencilRef: id, stencilFunc: T.NotEqualStencilFunc }),
         mk(0, 'gl_FragColor = vec4(0.);', { colorWrite: false, depthWrite: true }),
         mk('1.', line('1.'), { side: T.BackSide }),
         mk(0, `float rim = 1. - abs(dot(n, normalize(v))), s = smoke(at * vec3(4., 2.6, 4.) + vec3(seed, -uTime * .35, 0.));
-          gl_FragColor = vec4(vec3(1.), mix((.05 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k, k * (.25 + .9 * s) * pow(abs(dot(normalize(r), normalize(v))), 2.2) * (1. - smoothstep(.45, .72, blur)), smoothstep(.1, .5, blur)));`, { depthFunc: T.LessEqualDepth }),
+          gl_FragColor = vec4(vec3(1.), mix((.05 + .9 * smoothstep(.42, .68, s) * smoothstep(.08, .6, rim)) * k * k, k * (.25 + .9 * s) * pow(abs(dot(normalize(r), normalize(v))), 2.2) * (1. - smoothstep(.45, .72, blur)), smoothstep(.28, .52, blur)));`, { depthFunc: T.LessEqualDepth }),
       ];
       const body = new Guard(passes); body.traverse(o => { const n = passes.indexOf(o.material); if (n >= 0) { o.renderOrder = 10 + n; o.frustumCulled = false; } }); this.scene.add(body);
       const smudge = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.smoke ??= smokeTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })); smudge.renderOrder = 9; this.scene.add(smudge); this.ghosts[i] = { body, u, smudge };
@@ -213,7 +214,7 @@ export class View {
     around(this.level, e.x, e.z, this.level.floorAt(e.x, e.z) + EAR, r, this.rows, slot * V.rays, V.rays); this.rowsTex.needsUpdate = true;
     this.remember(e.x, e.z, r * .9, slot, .25 + .75 * e.loud ** 3);
     this.u.uSound.value[slot].set(e.x, e.z, r, this.clock);
-    this.u.uLoud.value[slot] = e.loud; this.u.uMine.value[slot] = e.by == null ? { step: .5, tap: 1, creep: .35, case: 1 }[e.kind] ?? 0 : 0;
+    this.u.uLoud.value[slot] = e.loud; this.u.uMine.value[slot] = e.by == null ? { step: .5, tap: 1, creep: .2, case: 1 }[e.kind] ?? 0 : 0;
   }
   mark({ id, x: mx, z: mz }, text, hex) {
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d'); x.font = '800 116px Barlow, Arial, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineWidth = 12; x.strokeStyle = 'rgba(5,8,14,.85)'; x.strokeText(text, 64, 68); x.fillStyle = hex; x.fillText(text, 64, 68);
@@ -264,9 +265,9 @@ export class View {
       if (g.dark && t - (b.looked ?? -1) > .15) { b.looked = t; this.remember(l.x, l.z, R.beamRange * .8, b.row, 1, q.yaw, R.beamHalf); }
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); b.cone.material.uniforms.uOn.value = off;
       b.lens.position.set(l.x, l.y, l.z);
-      const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar((.25 + 1.1 * facing ** 4) * glow); b.lens.material.opacity = glow;
+      const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (.25 + 1.1 * facing ** 4) * glow); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f), R.stride); const age = g.t - f.t, blur = h.u.blur.value = Math.min(1, (1 - f.loud) * 1.15 + .45 * age / lasts(f.loud)), far = Math.max(0, Math.min(1, (blur - .45) / .27)); h.smudge.visible = h.body.visible && far > 0; h.body.visible &&= far < 1; h.u.k.value = (.12 + .68 * f.loud) * Math.max(0, 1 - age / lasts(f.loud)) ** 1.3; h.u.fresh.value = Math.max(0, 1 - age * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; h.smudge.position.set(f.x, floor(f) + .95, f.z); h.smudge.scale.set(1.3 + .5 * blur, 2.3, 1); h.smudge.material.opacity = far * Math.min(1, (.35 + f.loud) * 1.1) * Math.max(0, 1 - age / lasts(f.loud)); });
+    g.figures.forEach((f, i) => { const h = this.ghost(i); h.body.visible = off > .5 && !g.over; h.body.pose(f, floor(f), R.stride); const age = g.t - f.t, blur = h.u.blur.value = Math.min(1, (1 - f.loud) * 1.15 + .45 * age / lasts(f.loud)), far = Math.max(0, Math.min(1, (blur - .45) / .27)); h.smudge.visible = h.body.visible && far > 0; h.body.visible &&= far < 1; h.u.k.value = Math.min(1, .12 + .68 * f.loud + Math.max(0, f.loud - .55) * 1.4) * Math.max(0, 1 - age / lasts(f.loud)) ** 1.3; h.u.fresh.value = Math.max(0, 1 - age * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; h.smudge.position.set(f.x, floor(f) + .95, f.z); h.smudge.scale.set(1.3 + .5 * blur, 2.3, 1); h.smudge.material.opacity = far * Math.min(1, (.35 + f.loud) * 1.1) * Math.max(0, 1 - age / lasts(f.loud)); });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = this.ghosts[i].smudge.visible = false;
     this.marks = this.marks.filter(m => { const age = t - m.t, q = g.guards[m.id]; if (age > 1.8 || g.over) { this.scene.remove(m.sprite); return false; } if (q.seen) { m.x = q.x; m.z = q.z; } /* otherwise it stays where the voice came from */ m.sprite.position.set(m.x, floor(m) + 2.3 + Math.min(age, .2), m.z); const d = Math.hypot(m.x - p.x, m.z - p.z); m.sprite.scale.setScalar(Math.max(.6, d * .07) * Math.min(1, age * 9)); m.sprite.material.opacity = Math.min(1, (1.8 - age) * 3); return true; });
 

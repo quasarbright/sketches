@@ -20,6 +20,7 @@ function tone(to, { f, to: f2 = f, type = 'sine', gain, len, at = 0 }) { const t
 const make = {
   creep: to => burst(to, { f: 500, gain: .07, len: .07 }),
   step: (to, e) => { const k = e.by == null ? .5 : 1.3; tone(to, { f: 110, to: 55, gain: .35 * k, len: .09 }); burst(to, { f: e.by == null ? 900 : 1300, gain: .28 * k, len: .06 }); },
+  breath: to => { burst(to, { f: 700, q: .8, gain: .3, len: .45 }); burst(to, { f: 450, q: .8, gain: .22, len: .6, at: .7 }); },
   tap: to => { for (const [at, k] of [[0, 1], [.07, .45]]) { tone(to, { f: 1500, to: 1100, type: 'triangle', gain: .4 * k, len: .09, at }); burst(to, { f: 2600, q: 2, gain: .5 * k, len: .05, at }); } },
   case: to => { for (const [f, l] of [[520, .7], [787, .5], [1310, .35]]) tone(to, { f, type: 'triangle', gain: .22, len: l }); burst(to, { f: 1800, gain: .6, len: .12 }); },
   shot: to => { burst(to, { f: 5000, type: 'lowpass', gain: 2.2, len: .3 }); burst(to, { f: 500, type: 'lowpass', gain: 1.6, len: 1.2 }); tone(to, { f: 160, to: 38, gain: 1.2, len: .35 }); },

@@ -25,7 +25,9 @@ test('you hear a guard walking nearby, even behind a wall, and not one far away'
   const g = room(['S..#..............', '...#..............', '...#..............'], [{ route: [[5, 1.5, 0], [7, 1.5, 0]] }, { route: [[14, 1.5, 0], [17, 1.5, 0]] }]);
   const heard = run(g, 5).filter(e => e.type === 'sound').map(e => e.by); assert.ok(heard.includes(0)); assert.ok(!heard.includes(1));
 });
-test('a guard standing still makes no sound', () => { const g = room(LONG, [at(4, 2)]); assert.equal(run(g, 5).length, 0); });
+test('a guard standing still makes no sound, except breath you can hear from very near', () => {
+  assert.equal(run(room(LONG, [at(4, 2)]), 5).length, 0); const g = room(LONG, [at(2.6, .5, E)]); assert.ok(run(g, 5).some(e => e.kind === 'breath')); assert.ok(!g.over);
+});
 test('a tap draws a silent guard, and the picture stays put when they move', () => {
   const g = room(LONG, [at(11, 2)]); g.figures = []; run(g, 1 / 60, { tap: true }); const f = g.figures[0];
   g.figures = [f]; assert.equal(f.x, 11); step(g, 1 / 60); assert.equal(g.figures[0].x, 11);
