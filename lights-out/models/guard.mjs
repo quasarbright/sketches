@@ -68,11 +68,11 @@ function build(S) {
   }
   S.loft([half(1.035, [[0, -.128], [.088, -.118], [.15, 0], [.088, .108], [0, .113]], mix('hips', 'spine', .4)), half(1.1, [[0, -.13], [.09, -.118], [.152, 0], [.09, .11], [0, .114]], mix('hips', 'spine', .8))], LEATHER);
   S.slab([0, 1.067, -.133], [.032, .034], [.032, .034], .01, BRASS, mix('hips', 'spine', .6));
-  for (const k of [-1, 1]) S.chunk([[k * .004, 1.11, -.125], [k * .135, 1.36, -.172], [k * .1, 1.47, -.12], [k * .02, 1.47, -.11], [k * .022, 1.33, -.186], [k * .06, 1.35, -.1]], [[0, 1, 4], [1, 2, 3, 4], [0, 1, 5], [1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 0, 5]], CAPE, { chest: 1 });
+  for (const k of [-1, 1]) S.chunk([[k * .004, 1.11, -.125], [k * .135, 1.36, -.172], [k * .1, 1.475, -.115], [k * .02, 1.5, -.085], [k * .022, 1.33, -.186], [k * .06, 1.35, -.08]], [[0, 1, 4], [1, 2, 3, 4], [0, 1, 5], [1, 2, 5], [2, 3, 5], [3, 4, 5], [4, 0, 5]], CAPE, { chest: 1 });
   // A short cape over the shoulders hides where the sleeves start, and lifts with the arms.
   const drape = t => ([x]) => { const r = clamp((Math.abs(x) - .12) / .18) * t; return { chest: 1 - r + 1e-6, ['arm' + (x > 0 ? 'R' : 'L')]: r }; };
-  cloth(S, [row(1.525, [[.05, -.075], [.085, -.045], [.105, .015], [.07, .085], [0, .1]], { chest: 1 }), row(1.468, [[.09, -.15], [.18, -.118], [.3, .012, -.012], [.18, .135], [0, .155]], drape(.4)), row(1.24, [[.13, -.2, .05], [.24, -.2, 0], [.375, .012, -.03], [.21, .2, -.05], [0, .205, -.1]], drape(.8))], .018, CAPE, LINING, true);
-  const N = mix('chest', 'neck', .3); cloth(S, [row(1.63, [[.05, -.142, -.05], [.12, -.085, -.01], [.142, .02, .015], [.088, .115, .03], [0, .135, .035]], N), row(1.47, [[.028, -.115, -.03], [.09, -.085, 0], [.115, .015], [.075, .095], [0, .112]], N)], .018, RED, REDIN, true);
+  cloth(S, [row(1.525, [[.05, -.075], [.085, -.045], [.105, .015], [.07, .085], [0, .1]], { chest: 1 }), row(1.468, [[.09, -.15], [.18, -.118], [.3, .012, -.008], [.18, .135], [0, .155]], drape(.5)), row(1.37, [[.11, -.178, .02], [.212, -.165], [.35, .012, -.008], [.2, .168, -.02], [0, .18, -.04]], drape(.85)), row(1.24, [[.13, -.2, .05], [.24, -.205, 0], [.39, .012, -.03], [.22, .205, -.05], [0, .205, -.1]], drape(.95))], .018, CAPE, LINING, true);
+  const N = mix('chest', 'neck', .3); cloth(S, [row(1.63, [[.05, -.142, -.05], [.12, -.085, -.01], [.142, .02, .015], [.088, .115, .03], [0, .135, .035]], N), row(1.49, [[.034, -.108, .022], [.085, -.07, .02], [.108, .015, .012], [.07, .09, .012], [0, .106, .012]], N)], .018, RED, REDIN, true);
 }
 
 const AXIS = .6;                                            // how far the flashlight lies across the fist
@@ -152,8 +152,12 @@ export class Guard extends Body {
   lie(s) {
     const B = this.b, a = ease(clamp(s / .28)), f = clamp((s - .14) / .5) ** 1.8, land = clamp((s - .64) / .25), thud = Math.sin(land * Math.PI) * .05, set = (b, x, y = 0, z = 0) => B[b].rotation.set(x, y, z), to = (p, r, k) => p + (r - p) * k;
     B.hips.position.set(0, to(.98 - .3 * a, .125 + thud, f), .1 * a + .15 * f); set('hips', to(-.1 * a, 1.5, f), .1 * f, .12 * f); set('spine', to(.35 * a, .06, f), .1 * f, .05 * f); set('chest', to(.3 * a, -.02 - thud * 2, f), .06 * f, .1 * f); set('neck', to(-.3 * a, .1, f), .2 * f); set('head', to(-.4 * a, .12, f), .75 * f, .1 * f);
-    set('thighL', to(.95 * a, .55 + thud, f), 0, -.22 * f); set('shinL', to(-1.5 * a, -1.05, f)); set('footL', -.45 * f, .2 * f); set('thighR', to(.6 * a, -.02, f), -.3 * f, .3 * f); set('shinR', to(-1.3 * a, -.12, f)); set('footR', -.5 * f, -.5 * f);
-    set('armL', to(.2 * a, -.12, f), 1.5 * f, to(-.4 * a, -1.9, f)); set('foreL', to(.7 * a, .8, f), 0, 0); set('armR', to(.5 * a, -.16, f), 1.4 * f, to(.3 * a, .8, f)); set('foreR', to(1.2 * a, .5, f), 0, 0); set('handL', -.2, 0, .3); set('handR', -.2, 0, -.3); this.grip('L', .35); this.grip('R', .4);
-    for (const n of ['tailFL', 'tailFR']) set(n, .12 * f); for (const n of ['tailBL', 'tailBR']) set(n, .02 * f); set('tailFL', .4 * f);
+    this.rig.updateMatrixWorld(true);
+    // Feet and hands are put on the floor, wherever the body is by then.
+    for (const [n, k] of [['L', -1], ['R', 1]]) {
+      const foot = V(k * to(.11, k < 0 ? .2 : .26, f), .1, k < 0 ? to(0, -.44, f) : to(-.04, -.6, f)); this.limb(B['thigh' + n], B['shin' + n], B['foot' + n], foot, V(k * (.2 + .7 * f), .7 * f, f - 1), true); const flat = k < 0 ? 0 : f; this.turn(B['foot' + n], V(k * .7 * f, -1 + flat * .9, -flat), V(k * .5 * f, flat, -1 + flat * .6));
+      const knee = B['shin' + n].getWorldPosition(V(0, 0, 0)).sub(B['thigh' + n].getWorldPosition(V(0, 0, 0))), swing = this.b.hips.rotation.x, lean = Math.atan2(-knee.z, -knee.y) - swing; set('tailF' + n, Math.max(.02, Math.min(to(.75, .42, f), lean * .9))); set('tailB' + n, to(Math.min(0, lean), .03, f));
+      const wind = V(k * (.42 - .1 * a), 1.15 - .15 * a, -.3), rest = k < 0 ? V(-.62, .075, 1.0) : V(.6, .075, .5); this.limb(B['arm' + n], B['fore' + n], B['hand' + n], wind.lerp(rest, f), V(k, -.5 + .5 * f, k < 0 ? -.5 : .5)); set('hand' + n, -.2, 0, 0); this.grip(n, .4);
+    }
   }
 }
