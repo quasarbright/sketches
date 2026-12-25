@@ -415,8 +415,8 @@ function keepPost(g, q, dt) {
   if (q.scared) { q.sweep += dt; if (q.sweep > R.lookBackEvery) { q.sweep = 0; q.back = R.lookBack; q.from = q.home; mutter(g, q, 'scared'); } }
   face(q, q.home, dt);
   const v = g.guards.find(o => o.route.some(r => r[3] === q.name)), c = g.chat; if (!v || c.on || q.missed || busy(v)) return;
-  // someone alive and on the way back gets twice as long
-  if ((q.absent += v.down ? dt : dt / 2) > (c.broken ? R.chatLate : R.visitLate)) { const [x, z] = v.route.find(r => r[3] === q.name); callOut(g, q, { x, z }); }
+  // someone alive and on the way back gets twice as long. They look at the stop before this one, so the post is left open
+  if ((q.absent += v.down ? dt : dt / 2) > (c.broken ? R.chatLate : R.visitLate)) { const i = v.route.findIndex(r => r[3] === q.name), [x, z] = v.route.at(i - 1); callOut(g, q, { x, z }); }
 }
 function callOut(g, q, at) { Object.assign(q, { missed: true, absent: 0, mode: 'check', target: at, look: 0, pause: 1.4, body: null }); speak(g, q, 'there'); }
 // If either is disturbed, the line stops where it is.

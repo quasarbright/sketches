@@ -176,6 +176,7 @@ test('a noise cuts a conversation off, and it picks up again once both are calm 
 test('kill one of the pair and the other calls once, goes to look, and never talks to nobody', () => {
   for (const dead of [1, 2]) for (const when of [5, 40]) { const g = night(); lines(g, when); Object.assign(g.guards[dead], { down: true, downAt: g.t }); if (dead === 1) Object.assign(g.guards[1], { x: 1.5, z: 26 }); const a = lines(g, 140).filter(l => l[0] === 3 - dead); assert.equal(words(a).filter(w => w === 'Hey, you there?').length, 1, `${dead} ${when} ${words(a)}`); assert.ok(!words(a).some(w => /Power|month|electrician|quit|Figures|were we/.test(w)), words(a).join()); }
 });
+test('a sentry who gets no answer walks well away from the doorway to look', () => { const g = night(); lines(g, 5); Object.assign(g.guards[1], { down: true, downAt: g.t, x: 1.5, z: 26 }); let far = 0; for (let i = 0; i < 90 * 60; i++) { step(g, 1 / 60); far = Math.max(far, Math.hypot(g.guards[2].x - 9.5, g.guards[2].z - 19.5)); } assert.ok(far > 7, `${far}`); });
 test('a guard who steps on a body reacts once and is scared from then on', () => {
   const g = room(LONG, [{ route: [[2, 2.5, 0], [16, 2.5, 0]] }, at(9, 2.5, E)]); g.player.z = .5; g.guards[0].x = 2; Object.assign(g.guards[1], { down: true, downAt: 0 }); const a = words(lines(g, 60)); assert.equal(a.filter(w => w === 'What the hell?').length, 1); assert.ok(g.guards[0].scared); assert.ok(a.includes('Stay calm.'));
   // a second body sets them off again
