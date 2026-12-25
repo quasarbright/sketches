@@ -66,7 +66,7 @@ export class Hands extends THREE.Group {
   }
   // steps: the walk. kick: 1 at a shot, down to 0. charge: 0 after a shot, up to 1 when it can fire again.
   // rap, toss, swing: seconds since each began, or 9 for not now. The butt lands at .16 s and the gun is back at .55 s.
-  pose({ steps = 0, kick = 0, rap = 9, toss = 9, stab = 9, swing = stab, charge = 1, t = performance.now() / 1000 } = {}) {
+  pose({ steps = 0, kick = 0, rap = 9, toss = 9, swing = 9, charge = 1, t = performance.now() / 1000 } = {}) {
     if (charge < 1) this.since = null; else this.since ??= this.posed ? t : t - 9; this.posed = true;
     const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, R = this.right, HOLD = [.15 + sway * .003, -.115 - dip, -.43 + kick * .05, .06 + kick * .42, .2, .16];
     // The swing: the gun tips up so the butt points ahead, hooks across the view from right to left, stops there, then goes back.

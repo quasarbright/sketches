@@ -7,12 +7,13 @@ export const R = {
   // How far off each noise fades to nothing in your ears. Through a wall or a tall crate it's half as loud.
   ears: { step: 8, breath: 3.5, huh: 18, where: 18, calm: 18, talk: 18, found: 24, shout: 32, thud: 24, impact: 32, coin: 24, cock: 20, door: 50 },
   // One radius per sound: how far it draws, and how far away a guard notices it.
+  stepShows: 1.1,                          // a step you hear always draws its guard, for at least this long
   creepNoise: 1.5, stepNoise: 5, tapNoise: 12, caseNoise: 14, shotNoise: 60, impactNoise: 7, thudNoise: 4,
   guardStep: 3, hearSteps: 8, guardVoice: 5, loudVoice: 8, shoutCalls: 14,
   // Guards who talk take turns. If the other is gone this long they call out once and go look.
   lineGap: 4, chatEvery: 3, chatLate: 8, visitLate: 45,
   bodySeen: 8, bodyLook: .5, bodyStep: .6, scaredNotice: 1.5, scaredAim: .7, lookBack: 1.4, lookBackEvery: 8,
-  tapWait: 1, bullets: 3, grab: 1.7,
+  tapWait: 1, shotWait: 8, humFar: [2, 6], grab: 1.7,
   beamRange: 13, beamHalf: 0.38, sight: 10, sightHalf: 1.2, touch: 1,
   // Seconds in a guard's view before they spot you, down to closeUp of that very near. Halfway they come to look.
   noticeTime: 1.4, noticeFrom: 6, closeUp: .8, suspicious: .5,
@@ -27,9 +28,11 @@ export const R = {
   aimTime: 1, refire: 1.2, lags: [.4, .3, .1], bodyWide: .35,
   // This near, a guard who is hunting you can make you out in the dark, and you can always make them out. From feelFrom they start to show.
   feel: 1.5, feelFrom: 2,
-  stab: 1.3, stabBehind: 100, stabNoise: 3, stabWait: .8,
+  stab: 1.3, stabNoise: 3, stabWait: .8,
+  // A guard who is hunting you takes the hit and reels for a moment, then can't be sent reeling again for a while.
+  reel: 1.5, reelAgain: 5, reelBack: .5,
   flash: 0.14,
-  breathEvery: 2.2, backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
+  breathEvery: 2.2, backupWait: 1.6, backupRoom: 3, crowd: 5, lights: 3,           // each shot after the first brings a guard through the exit door, up to a crowd of them, and so many flashlights
 };
 export const TOP = 6, UP = 3.6;             // the outer walls, and the control room's floor
 // What guards say: how it sounds, then the words, which take turns. Every change of mind comes with a line,
@@ -147,17 +150,17 @@ function slide(level, p, dx, dz, r, others = []) {
 }
 
 
-export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start, bullets = R.bullets } = {}) {
+export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start } = {}) {
   const g = {
     level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], chat: { on: false, broken: false, n: 0 }, hasCase: false,
-    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, inLight: false },
+    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), shotIn: 0, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, inLight: false },
     guards: guards.map(newGuard),
   };
   for (const q of g.guards) q.from = q.yaw = q.home ?? (q.route[1] ? yawTo(q, { x: q.route[1][0], z: q.route[1][1] }) : 0);
   return g;
 }
 const newGuard = (s, id) => ({
-      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0,
+      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0, shapeTill: -99, reeledAt: -99, shape: false,
       mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false, aim: 0, fired: 0, near: 0, scared: false, known: [], spied: {}, said: {}, lineAt: -99, talkTill: -99, absent: 0, back: 0,
 });
 
@@ -170,7 +173,7 @@ export function lightsOut(g) {
 }
 // What a guard is up to, as the mark over them shows it.
 export const stateOf = (g, q) => q.down ? '' : { chase: 'hunting', search: 'searching', check: 'suspicious' }[q.mode] ?? (g.t < q.gaveUp ? 'calm' : q.notice > 0 ? 'noticing' : '');
-const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, scared: q.scared, talk: g.t < q.talkTill ? 1 : 0, loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
+const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, scared: q.scared, talk: g.t < q.talkTill ? 1 : 0, reel: reeling(g, q), loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
 
 // The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
@@ -203,13 +206,19 @@ export const clarity = (d, r) => Math.max(0, 1 - (d / r) ** 2);
 // How long a picture stays, in seconds. d is how far off the thing is from the sound, and r how far the sound reaches.
 // The pulse shows near things first, so they go dark first too, and the dark spreads outward after it.
 export const lasts = (loud, d = 1, r = 1) => (.6 + 5.4 * loud * loud) * (.3 + .7 * Math.min(1, d / r));
+// how clear a picture still is
+const now = (g, f) => f.loud * Math.max(0, 1 - (g.t - f.t) / f.last);
 // Every sound sends out a pulse. It draws what it reaches for you, and guards it reaches come to look.
 function sound(g, kind, x, z, r, by = null, more = {}) {
   const p = g.player, src = { x, z }, loud = loudness(g, kind, src, by) * (more.soft ?? 1);
   if (by == null || !['step', 'breath'].includes(kind) || dist(p, src) < R.ears[kind]) {
     const far = by == null ? r : r * (.3 + .7 * loud), pulse = { x, z, r: far, t: g.t, loud, by, kind, hit: [], heard: [].concat(more.deaf ?? []) };
     const maker = g.guards.find(q => q.id === by);
-    if (maker) { const clear = kind === 'step' || kind === 'breath' ? 0 : Math.max(0, ...g.figures.filter(f => g.t - f.t < 1 && dist(f, maker) < .5).map(f => f.loud)); g.figures = g.figures.filter(f => dist(f, maker) > .5); g.figures.push(figure(g, maker, Math.max(clear, loud))); pulse.hit.push(by); }
+    if (maker) {
+      // one picture for each guard, at the newest place you heard them. A faint sound doesn't undo a clear picture all at once.
+      const old = g.figures.find(f => f.id === by && !f.down), clear = old ? .8 * now(g, old) : 0, k = Math.max(loud, clear);
+      g.figures = g.figures.filter(f => f.id !== by); g.figures.push({ ...figure(g, maker, k), last: Math.max(kind === 'step' ? R.stepShows : 0, lasts(k)), step: kind === 'step' }); pulse.hit.push(by);
+    }
     g.pulses.push(pulse);
     g.events.push({ type: 'sound', kind, x, z, r: far, by, loud, ...more });
   }
@@ -219,11 +228,13 @@ function spread(g) {
   for (const s of [...g.pulses]) if (s.by == null) for (const q of g.guards) if (!s.heard.includes(q.id) && dist(q, s) <= Math.min((g.t - s.t) * R.pulse, s.r)) { s.heard.push(q.id); if (s.t >= (q.news ?? 0)) hears(g, q, s, s.kind, s.t); }
   g.pulses = g.pulses.filter(s => {
     const front = (g.t - s.t) * R.pulse, passed = o => dist(o, s) <= Math.min(front, s.r) && soundReaches(g.level, s, o);
-    g.figures = g.figures.filter(f => f.t > s.t || dist(f, s) < .01 || !passed(f));
+    // a faint pulse never wipes a picture that's clearer than what it would draw
+    const here = o => s.loud * clarity(dist(o, s), s.r);
+    g.figures = g.figures.filter(f => f.t >= s.t || !passed(f) || now(g, f) > here(f));
     for (const q of g.guards) if (!s.hit.includes(q.id) && passed(q)) {
       s.hit.push(q.id); if (q.gone) continue;
-      const loud = s.loud * clarity(dist(q, s), s.r), near = g.figures.filter(f => dist(f, q) < .5); if (near.some(f => g.t - f.t < .3 && f.loud > loud)) continue;
-      g.figures = g.figures.filter(f => !near.includes(f)); g.figures.push(figure(g, q, loud, lasts(s.loud, dist(q, s), s.r)));
+      const loud = s.loud * clarity(dist(q, s), s.r), old = g.figures.filter(f => f.id === q.id); if (old.some(f => dist(f, q) < .5 && (now(g, f) > loud || f.step && g.t - f.t < f.last * .7))) continue;
+      g.figures = g.figures.filter(f => !old.includes(f)); g.figures.push(figure(g, q, loud, lasts(s.loud, dist(q, s), s.r)));
     }
     return front < s.r;
   });
@@ -335,19 +346,26 @@ function heal(g, dt) {
   if (!p.healing) { p.healing = true; g.events.push({ type: 'healing' }); }
   if ((p.health += R.heal * dt) >= R.health) { p.health = R.health; p.healing = false; g.events.push({ type: 'healed' }); }
 }
-// Who you could kill quietly right now: close, facing away from you, and not already after you.
+// Who you could hit with the gun's butt right now: close and in front of you, whichever way they face.
 export function stabbable(g) {
   const p = g.player; if (!g.dark || g.over) return null;
-  return g.guards.filter(q => !q.down && q.mode !== 'chase' && touching(g, q, R.stab) && Math.abs(turnTo(p.yaw, yawTo(p, q))) < .8 && Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.stabBehind * Math.PI / 180).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? null;
+  return g.guards.filter(q => !q.down && touching(g, q, R.stab) && Math.abs(turnTo(p.yaw, yawTo(p, q))) < .8).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? null;
 }
 function drop(g, q) { Object.assign(q, { down: true, downAt: g.t, notice: 0, aim: 0, fired: 0 }); }
 function stab(g) {
-  if (g.player.stabIn > 0) return; g.player.stabIn = R.stabWait;
+  const p = g.player; if (p.stabIn > 0) return; p.stabIn = R.stabWait;
   const q = stabbable(g); if (!q) { g.events.push({ type: 'swing' }); return; }
+  if (q.mode === 'chase') {
+    q.aim = q.fired = 0; const again = g.t - q.reeledAt < R.reelAgain; if (!again) { q.reeledAt = g.t; const l = dist(p, q) || 1; slide(g.level, q, (q.x - p.x) / l * R.reelBack, (q.z - p.z) / l * R.reelBack, .3); }
+    g.events.push({ type: 'shove', id: q.id, again }); sound(g, 'stab', p.x, p.z, R.stabNoise, null, { shove: true }); return;
+  }
   drop(g, q); g.stabs = (g.stabs ?? 0) + 1; g.events.push({ type: 'stab', id: q.id }); sound(g, 'stab', g.player.x, g.player.z, R.stabNoise); }
 
+// 1 as the hit lands, down to 0 when they have their feet back.
+export const reeling = (g, q) => q.down ? 0 : Math.max(0, 1 - (g.t - q.reeledAt) / R.reel);
+
 function guard(g, q, dt) {
-  if (q.down) return;
+  if (q.down || reeling(g, q) > 0) return;
   const p = g.player;
   // walk into each other and they know exactly where you are
   if (touching(g, q, R.touch)) { q.notice = 1; if (q.mode !== 'chase') shout(g, q); }
@@ -447,10 +465,17 @@ function breathe(g, q, still) {
   if (near && still && q.breath <= 0) { q.breath = R.breathEvery; sound(g, 'breath', q.x, q.z, 1.5, q.id); }
 }
 
+// The gun hums louder while it charges, and a guard near enough comes to see what it is, once per charge.
+// How far off the hum is heard right now, or 0.
+export const humOf = p => p.shotIn > 0 && p.shotIn <= R.shotWait - 1 ? R.humFar[0] + (R.humFar[1] - R.humFar[0]) * (1 - p.shotIn / (R.shotWait - 1)) : 0;
+function hum(g) {
+  const p = g.player, far = humOf(p); if (!far) return;
+  for (const q of g.guards) if (!q.down && !p.heardHum.includes(q.id) && dist(q, p) < far && Math.abs(g.level.floorAt(q.x, q.z) - p.y) < 1 && soundReaches(g.level, p, q)) { p.heardHum.push(q.id); hears(g, q, p, 'hum'); }
+}
 function shoot(g) {
   const p = g.player;
-  if (!p.bullets) { g.events.push({ type: 'empty' }); return; }
-  p.bullets--; if (++g.shots > 1 && g.level.door) g.backup.push({ at: g.t + R.backupWait, x: p.x, z: p.z });
+  if (p.shotIn > 0) { g.events.push({ type: 'empty' }); return; }
+  p.shotIn = R.shotWait; p.heardHum = []; if (++g.shots > 1 && g.level.door) g.backup.push({ at: g.t + R.backupWait, x: p.x, z: p.z });
   const c = Math.cos(p.pitch), f = dirOf(p.yaw), v = { x: f.x * c, y: Math.sin(p.pitch), z: f.z * c }, from = { x: p.x, y: p.y + p.eye, z: p.z };
   let far = 60; if (v.y < 0) far = Math.min(far, from.y / -v.y); if (v.y > 0) far = Math.min(far, (TOP - from.y) / v.y);
   far *= reach(g.level, from, { x: from.x + v.x * far, y: from.y + v.y * far, z: from.z + v.z * far });
@@ -499,8 +524,8 @@ const land = (g, c, q = null) => { const again = c.hits++ > 0; sound(g, 'coin', 
 
 // They come in where you'll have to leave, but never on top of you.
 function backup(g) {
-  const next = g.backup[0], d = g.level.door; if (!next || g.t < next.at || dist(g.player, d) < R.backupRoom) return;
-  g.backup.shift(); const q = newGuard({ name: 'backup', light: true, route: g.guards.find(o => o.light)?.route ?? [[d.x, d.z, 1]] }, g.guards.length);
+  const next = g.backup[0], d = g.level.door, alive = g.guards.filter(q => !q.down); if (!next || g.t < next.at || dist(g.player, d) < R.backupRoom) return;
+  g.backup.shift(); if (alive.length >= R.crowd) return; const q = newGuard({ name: 'backup', light: alive.filter(q => q.light).length < R.lights, route: g.guards.find(o => o.light)?.route ?? [[d.x, d.z, 1]] }, g.guards.length);
   Object.assign(q, { x: d.x, z: d.z, yaw: -Math.PI / 2, mode: 'check', target: { x: next.x, z: next.z } }); g.guards.push(q);
   g.events.push({ type: 'backup', id: q.id }); sound(g, 'door', d.x, d.z, R.guardVoice, q.id);
 }
@@ -516,7 +541,7 @@ export const canUse = g => {
 export function step(g, dt, keys = {}) {
   g.events = [];
   if (g.over) return g.events;
-  const p = g.player; g.t += dt; p.tapIn -= dt; p.throwIn -= dt; p.stabIn -= dt;
+  const p = g.player; g.t += dt; p.tapIn -= dt; p.throwIn -= dt; p.stabIn -= dt; if (p.shotIn > 0 && (p.shotIn -= dt) <= 0) { p.shotIn = 0; g.events.push({ type: 'ready' }); }
   if (g.flash && (g.flash.left -= dt) <= 0) g.flash = null;
   p.creep = !!keys.creep; p.eye += ((p.creep ? .95 : 1.62) - p.eye) * Math.min(1, dt * 11);
   let f = keys.forward || 0, s = keys.side || 0; const l = Math.hypot(f, s);
@@ -536,7 +561,7 @@ export function step(g, dt, keys = {}) {
   if (keys.throw) toss(g);
   for (const c of g.coins) if (!c.still) fly(g, c, dt);
   g.trail.push({ x: p.x, z: p.z, h: p.y + p.eye * .8, t: g.t }); if (g.trail.length > 60) g.trail.shift(); heal(g, dt);
-  backup(g);
+  hum(g); backup(g);
   for (const q of g.guards) { const w = q.walked; guard(g, q, dt); if (g.dark && !q.down) breathe(g, q, q.walked > w ? 0 : dt); q.gait = Math.max(0, Math.min(1, q.gait + (q.walked > w ? 5 : -5) * dt)); if (g.over) break; }
   watchChat(g);
   p.inLight = !behindGlass(g) && lit(g, body(p));
@@ -547,18 +572,38 @@ export function step(g, dt, keys = {}) {
 }
 
 export const partsOf = (g, q) => (q.down ? [.35] : [1.4, .5]).map(y => up(g.level, q, y));
+// The exit sign runs on its own battery, so it's a light too.
+export const signOf = level => level.door && { x: .8, y: UP + 1.95, z: level.door.z, r: 4.5 };
+const signed = (g, p) => { const s = signOf(g.level); return !!s && Math.hypot(p.x - s.x, p.y - s.y, p.z - s.z) < s.r && clear(g.level, s, p); };
+// A guard blocks the light behind them, so you see their shape against anything lit: looks past them, left, right and middle.
+const SIDES = [-.22, 0, .22], TALL = [.5, 1.1, 1.7];
+export function against(g, q) {
+  const p = g.player, eye = { x: p.x, y: p.y + p.eye, z: p.z }, yaw = yawTo(p, q), side = { x: Math.cos(yaw), z: -Math.sin(yaw) }, floor = g.level.floorAt(q.x, q.z);
+  for (const s of SIDES) for (const h of TALL) {
+    const at = { x: q.x + side.x * s, y: floor + h, z: q.z + side.z * s }, dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z, l = Math.hypot(dx, dy, dz) || 1; if (!clear(g.level, eye, at)) continue;
+    let far = 24 / l; if (dy < 0) far = Math.min(far, (g.level.floorAt(at.x, at.z) - eye.y) / dy); if (dy > 0) far = Math.min(far, (TOP - eye.y) / dy);
+    const end = { x: eye.x + dx * far, y: eye.y + dy * far, z: eye.z + dz * far }, t = Math.max(0, far * reach(g.level, eye, end) - .12 / l); if (t < 1) continue;
+    const spot = { x: eye.x + dx * t, y: eye.y + dy * t, z: eye.z + dz * t };
+    if (signed(g, spot) || flashed(g, spot) || g.guards.some(o => inBeam(g, o, spot))) return true;
+  }
+  return false;
+}
 // Light is live. It wipes old pictures it shines on, and whoever steps out of it leaves one behind.
 function look(g) {
   const p = g.player, eye = { x: p.x, y: p.y + p.eye, z: p.z };
-  const inView = o => Math.abs(turnTo(p.yaw, yawTo(p, o))) < .85 && clear(g.level, eye, up(g.level, o, o.down ? .4 : 1.5));
+  const inView = o => Math.abs(turnTo(p.yaw, yawTo(p, o))) < 1 && clear(g.level, eye, up(g.level, o, o.down ? .4 : 1.5));
   const bright = o => lit(g, partsOf(g, o));
   g.figures = g.figures.filter(f => g.t - f.t < f.last && !(inView(f) && bright(f)));
   for (const q of g.guards) {
     q.near = q.gone ? 0 : touching(g, q, R.feelFrom) ? Math.min(1, (R.feelFrom - dist(q, p)) / (R.feelFrom - R.feel)) : 0;
-    const lamp = q.light && !q.down && inView(q), live = !q.gone && inView(q) && (bright(q) || q.near > 0); q.lamp = lamp;
-    // a flashlight you can see says where they are, but it doesn't show you who's holding it
-    if (live || lamp) g.figures = g.figures.filter(f => dist(f, q) > .8);
-    else if (q.seen && !q.down) { g.figures = g.figures.filter(f => dist(f, q) > .8); g.figures.push(figure(g, q)); }
-    q.seen = live;
+    const view = !q.gone && inView(q), lamp = q.light && !q.down && view, live = view && (bright(q) || q.near > 0);
+    // whoever holds a flashlight shows in its glow, and anyone with light on them or behind them has a shape
+    if (view && !live && (lamp || partsOf(g, q).some(o => signed(g, o)) || against(g, q))) q.shapeTill = g.t + .15;
+    const shape = view && !live && g.t < q.shapeTill; q.lamp = lamp; q.shape = shape;
+    if (live) g.figures = g.figures.filter(f => dist(f, q) > .8);
+    // what you hear of someone you can half see is drawn on them, not where they were
+    else if (shape) { g.figures = g.figures.filter(f => f.id !== q.id || g.t - f.t < 1.5 || dist(f, q) > 3); for (const f of g.figures) if (f.id === q.id && dist(f, q) < 3) Object.assign(f, { x: q.x, z: q.z, yaw: q.yaw, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired }); }
+    else if (q.seen && !q.down) { const loud = q.wasLive ? 1 : .5; g.figures = g.figures.filter(f => dist(f, q) > .8); g.figures.push(figure(g, q, loud)); }
+    if (live || shape) q.wasLive = live; q.seen = live || shape;
   }
 }
