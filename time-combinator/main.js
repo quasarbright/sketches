@@ -1003,7 +1003,7 @@ function words() {
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
-  const by = letItBy(); if (by) return { key: "by-" + by.key, html: by.html, ...on(by.pos), point: by.key === "door" ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
+  const by = letItBy(); if (by) return { key: "by-" + by.key, html: by.html, ...on(by.pos), point: by.key === "in" ? on(by.pos) : null, names: S.game.live ? whosWho(f, on) : [] };
   if (["roadblock", "let-it-by"].includes(S.levelId) && S.game.live && !beat(S.levelId)) return { key: "who", names: whosWho(f, on) }; // new players weren't sure which one they were
   const step = onePlate();
   if (step) return { key: "plate-" + step.key, html: step.html, shake: step.shake, ...on(step.pos), point: on(step.pos), home: { x: S.L.tiles.indexOf("door") % S.L.w + 1.18, y: 1.1, w: S.L.w - S.L.tiles.indexOf("door") % S.L.w - 2.3 } }; // always in the empty half of the room
