@@ -44,8 +44,8 @@ export function lookAt(age, build = "grow") {
     if (a < 12) { const k = a / 12; P.head = .57 + (P.head - .57) * k ** .8; P.leg *= k; }
     Object.assign(P, { stoop: 0, paci, tooth: 0, fringe: 0, side: 0, spike: 0, top: 0, specs: 0, wrinkle: 0, wr: up(28, 100) * .82, old: up(78, 100), clock: Math.min(1, .8 + a / 60) });
     P.browIn = up(7, 13); P.brow = Math.max(P.brow, .6); P.brow += .9 * P.old; P.eye *= 1 - .25 * P.old; P.gray = D.steady === "beard" ? up(54, 76) : up(34, 70); P.cane = up(71, 72);
-    P.curl = 1 - up(4, 5); P.grown = up(3, 7); P.recede = D.steady === "beard" ? up(31, 50) : 0; // his beard comes first, then his hair goes, still brown, and only then what is left turns gray (Mike)
-    P.beardIn = D.steady === "beard" ? up(16, 20) : 0; P.beard = P.beardIn && .5 + up(20, 32) * .15 + up(40, 100) * .9; P.stash = P.beardIn && .85;
+    P.curl = 1 - up(4, 5); P.grown = up(3, 8); P.recede = D.steady === "beard" ? up(31, 50) : 0; // his beard comes first, then his hair goes, still brown, and only then what is left turns gray (Mike)
+    P.beardIn = D.steady === "beard" ? up(21, 30) : 0; P.beard = P.beardIn && .1 + .4 * P.beardIn + up(30, 40) * .15 + up(40, 100) * .9; P.stash = D.steady === "beard" ? .85 * up(24, 29) : 0;
   }
   return P;
 }
@@ -70,16 +70,12 @@ export const DESIGNS = {
 };
 let SKIN, SHADE, BLUSH, D;
 
-// They come in one after another, round his eyes and across his forehead only: lines by the mouth made his cheeks look puffy (Mike, Pam)
+// Only four in all, two on his forehead and one by each eye: more was "too crazy", and lines by the mouth made his cheeks look puffy (Mike, Pam)
 const FOLD = "#b87850";
 function wrinkles(c, k, sx, eyeY, hw) {
   const fold = (from, [a, b, e], w = .013) => { const q = Math.max(0, Math.min(1, (k - from) / .14)); if (q <= 0) return; c.strokeStyle = mix(SKIN, FOLD, q); c.lineWidth = w; c.lineCap = "round"; c.beginPath(); c.moveTo(...a); c.quadraticCurveTo(...b, ...e); c.stroke(); };
-  for (const s of [-1, 1]) {
-    fold(.2, [[s * .136 + sx, eyeY + .004], [s * .15 + sx, eyeY - .006], [s * .166 + sx, eyeY - .026]]);
-    fold(.42, [[s * .055 + sx, eyeY + .048], [s * .09 + sx, eyeY + .07], [s * .13 + sx, eyeY + .044]]);
-  }
-  const top = eyeY - .108; for (const [from, y, w] of [[.12, 0, .1], [.34, -.03, .115], [.56, -.06, .1]]) fold(from, [[-w + sx, top + y], [sx, top + y - .02], [w + sx, top + y]]);
-  fold(.5, [[-.012 + sx, eyeY - .045], [-.017 + sx, eyeY - .03], [-.012 + sx, eyeY - .012]], .011); fold(.5, [[.014 + sx, eyeY - .045], [.019 + sx, eyeY - .03], [.014 + sx, eyeY - .012]], .011);
+  for (const s of [-1, 1]) fold(.2, [[s * .138 + sx, eyeY + .012], [s * .152 + sx, eyeY + .004], [s * .168 + sx, eyeY - .014]]);
+  const top = eyeY - .112; for (const [from, y, w] of [[.12, 0, .1], [.45, -.036, .11]]) fold(from, [[-w + sx, top + y], [sx, top + y - .02], [w + sx, top + y]]);
 }
 
 // The head, drawn round (0, 0) at the middle of the chin, about .42 tall. ex, ey: where he's looking
@@ -97,7 +93,7 @@ function head(c, P, o, ex, ey) {
     c.lineTo(w, bandY + .05); };
   // ears, then the head: a dome with a rounded jaw
   if (D.hat !== "hood") for (const s of [-1, 1]) O(c, s * (hw + .004) + sx * -.4, -.15, .034, .045, SHADE);
-  const skull = (f, d) => blob(c, f, (c) => { const j = hw * (.80 + .15 * P.cheek); if (D.square) { c.roundRect(-hw, up + .02 + d, hw * 2, -up - .02, .09); return; } c.moveTo(-hw, mid + d); c.bezierCurveTo(-hw, up - .015 + d, hw, up - .015 + d, hw, mid + d); c.bezierCurveTo(hw + .012 * P.cheek, -.05 + d, j * .75, d, 0, d); c.bezierCurveTo(-j * .75, d, -hw - .012 * P.cheek, -.05 + d, -hw, mid + d); });
+  const jaw = (c, d) => { const j = hw * (.80 + .15 * P.cheek); if (D.square) { c.roundRect(-hw, up + .02 + d, hw * 2, -up - .02, .09); return; } c.moveTo(-hw, mid + d); c.bezierCurveTo(-hw, up - .015 + d, hw, up - .015 + d, hw, mid + d); c.bezierCurveTo(hw + .012 * P.cheek, -.05 + d, j * .75, d, 0, d); c.bezierCurveTo(-j * .75, d, -hw - .012 * P.cheek, -.05 + d, -hw, mid + d); }, skull = (f, d) => blob(c, f, (c) => jaw(c, d));
   skull(SHADE, .012); skull(SKIN, 0);
   c.save(); if (D.hat === "helmet") { c.beginPath(); c.ellipse(0, -.2, .27, .26, 0, 0, 7); c.clip(); }
   if (P.top > .2 && !covered && !D.curls && !D.square) { const k = Math.min(1, (P.top - .2) / .25); c.save(); c.translate(0, bandY); c.scale(1, k); c.translate(0, -bandY); blob(c, dark, tuft(.014)); blob(c, hair, tuft(0)); c.restore(); }
@@ -105,7 +101,11 @@ function head(c, P, o, ex, ey) {
   if (P.top < .4) { const k = Math.min(1, (.4 - P.top) / .2) * Math.min(1, P.top / .1); if (k > .05 && P.gray < .1 && !covered && !D.steady) { c.strokeStyle = hair; c.lineWidth = .028 * k; c.lineCap = "round"; c.beginPath(); c.moveTo(0, up + .02); c.bezierCurveTo(-.05, up - .075 * k, .075, up - .1 * k, .035, up - .03); c.stroke(); } }
   if (P.wr > 0) wrinkles(c, P.wr, sx, eyeY, hw);
   // the beard goes round the jaw, over the wrinkles and under everything else on the face
-  if (P.beard > .01) { const b = P.beard, q = D.steady ? 1 : Math.min(1, b / .5), tint = (f) => (D.steady ? mix(SKIN, f, P.beardIn) : f), m = (a, z) => a + (z - a) * q, L = .012 + .075 * b, top = m(-.02, -.13 + .03 * (1 - Math.min(1, b))), x = m(hw * .66, hw + .006); for (const [f, d] of [[dark, .012 * q], [hair, 0]]) blob(c, tint(f), (c) => { c.moveTo(-x, top); c.bezierCurveTo(m(-hw * .5, -hw - .02), m(0, -.03) + d, -hw * m(.4, .62), L * .75 + d, -.035, L + d); c.quadraticCurveTo(0, L + .008 + d, .035, L + d); c.bezierCurveTo(hw * m(.4, .62), L * .75 + d, m(hw * .5, hw + .02), m(0, -.03) + d, x, top); c.quadraticCurveTo(hw * .72, m(-.005, -.088), hw * .5 + sx, m(0, -.09)); c.lineTo(-hw * .5 + sx, m(0, -.09)); c.quadraticCurveTo(-hw * .72, m(-.005, -.088), -x, top); }); }
+  if (P.beard > .01) { const b = P.beard, full = D.steady ? Math.max(0, (P.beardIn - .3) / .7) : 1, out = -.012 + .032 * full, q = D.steady ? 1 : Math.min(1, b / .5), m = (a, z) => a + (z - a) * q, L = (.012 + .075 * b) * full, top = m(-.02, -.13 + .03 * (1 - Math.min(1, b))), x = m(hw * .66, hw - .008 + .014 * full); const shape = (c, d) => { c.moveTo(-x, top); c.bezierCurveTo(m(-hw * .5, -hw - out), m(0, -.03) + d, -hw * m(.4, .62), L * .75 + d, -.035, L + d); c.quadraticCurveTo(0, L + .008 + d, .035, L + d); c.bezierCurveTo(hw * m(.4, .62), L * .75 + d, m(hw * .5, hw + out), m(0, -.03) + d, x, top); c.quadraticCurveTo(hw * .72, m(-.005, -.088), hw * .5 + sx, m(0, -.09)); c.lineTo(-hw * .5 + sx, m(0, -.09)); c.quadraticCurveTo(-hw * .72, m(-.005, -.088), -x, top); };
+    // it comes in as stubble: dots all over its shape, which run together
+    if (!D.steady || full > 0) for (const [f, d] of [[dark, .012 * q], [hair, 0]]) blob(c, D.steady ? mix(SKIN, f, full) : f, (c) => shape(c, d));
+    if (D.steady && P.beardIn < 1) { c.save(); for (const cut of [jaw, shape]) { c.beginPath(); cut(c, 0); c.closePath(); c.clip(); } for (let r = 0; r < 11; r++) for (let n = -8; n <= 8; n++) O(c, (n + (r % 2) / 2) * .03, -.1 + r * .017, .0035 + .009 * P.beardIn, .0045 + .009 * P.beardIn, mix(SKIN, hair, Math.min(1, P.beardIn * 3))); c.restore(); }
+  }
   if (P.cheek > 0) for (const s of [-1, 1]) O(c, s * hw * .66 + sx, -.098, .034 * P.cheek, .022 * P.cheek, BLUSH);
   // forehead lines
   if (P.wrinkle > .25) for (const s of [-1, 1]) line(c, [[s * (hw - .035) + sx * .6, eyeY + .035], [s * (hw - .06) + sx * .6, eyeY + .05]], .011 * P.wrinkle, SHADE);
@@ -115,7 +115,7 @@ function head(c, P, o, ex, ey) {
   if (P.fringe > .05 && !D.square && !D.curls) for (const [f, d] of [[dark, .012], [hair, 0]]) for (const [x, w, h] of [[-.135, .055, .058], [-.06, .06, .044], [.075, .06, .05], [.145, .05, .062]]) blob(c, f, (c) => { const X = x * hw / .235; c.moveTo(X - w, bandY - .02); c.quadraticCurveTo(X - w * .5, bandY + h * P.fringe * .8 + d, X - .012, bandY + .02 + h * P.fringe + d); c.quadraticCurveTo(X + w * .7, bandY + h * P.fringe * .5 + d, X + w, bandY - .02); });
   if (D.steady && P.grown > 0) {
     // the hairline: it climbs at the temples first and in the middle last, until only the sides are left
-    const w = hw + .01, k = P.recede, m = (a, b, q) => a + (b - a) * q, t = Math.min(1, k * 1.5), u = Math.max(0, k * 1.5 - .5), T = up - .05, tint = (f) => mix(SKIN, f, P.grown);
+    const w = hw + .01, k = Math.max(P.recede, .72 * (1 - P.grown)), m = (a, b, q) => a + (b - a) * q, t = Math.min(1, k * 1.5), u = Math.max(0, k * 1.5 - .5), T = up - .05, tint = (f) => mix(SKIN, f, Math.min(1, P.grown * 5));
     const face = (d) => { c.beginPath(); c.rect(-1, -1, 2, 2); c.moveTo(-w, -.165 + d); c.quadraticCurveTo(-w + .034, -.18 + d, m(-w + .038, -w + .03, t), m(-.25, -.262, t) + d); c.quadraticCurveTo(m(-hw * .62, -hw * .8, t), m(-.268, -.40, t) + d, -hw * .42, m(-.318, -.35, t) - .08 * u + d);
       c.bezierCurveTo(-hw * .1, m(-.268, -.29, t) - .14 * u + d, m(hw * .55, hw * .8, t), m(-.292, -.43, t) - .02 * u + d, m(w - .038, w - .03, t), m(-.25, -.262, t) + d); c.quadraticCurveTo(w - .034, -.18 + d, w, -.165 + d); c.lineTo(w, .4); c.lineTo(-w, .4); c.closePath(); };
     for (const [f, d] of [[dark, .012], [hair, 0]]) { c.save(); face(d); c.clip("evenodd"); blob(c, tint(f), (c) => { c.moveTo(-w, -.165 + d); c.bezierCurveTo(-w - .012, T, w + .012, T, w, -.165 + d); }); c.restore(); }
@@ -145,7 +145,7 @@ function head(c, P, o, ex, ey) {
     else if (P.stash < .5) { if (P.tooth > .3) { blob(c, INK, (c) => { c.moveTo(sx - .05, my - .012); c.quadraticCurveTo(sx, my - .004, sx + .05, my - .012); c.quadraticCurveTo(sx, my + .06, sx - .05, my - .012); }); R(c, sx - .024, my - .01, .022, .02, .004, "#fff"); } else { c.strokeStyle = INK; c.lineWidth = .016; c.lineCap = "round"; c.beginPath(); c.moveTo(sx - .036, my - .004); c.quadraticCurveTo(sx + .004, my + .024, sx + .038, my - .01); c.stroke(); } }
     else if (P.beard > .3) O(c, sx, my + .012, .03, .014, "#7d3a30"); }
   else { O(c, sx, my + .004, .062, .042, "#ffffff"); O(c, sx, my + .004, .03, .024, "#7fc7ff"); c.strokeStyle = "#7fc7ff"; c.lineWidth = .012; c.beginPath(); c.arc(sx, my + .022, .022, 0, Math.PI); c.stroke(); }
-  if (P.stash > (D.steady ? .02 : .15)) { const m = P.stash; for (const [f, d] of [[dark, .01], [hair, 0]]) for (const s of [-1, 1]) blob(c, D.steady ? mix(SKIN, f, P.beardIn) : f, (c) => { c.moveTo(sx, -.092 + d); c.quadraticCurveTo(sx + s * .05 * m, -.105 + d, sx + s * .085 * m, -.055 - .037 * (1 - Math.min(1, m)) + d); c.quadraticCurveTo(sx + s * .04 * m, -.048 - .044 * (1 - Math.min(1, m)) + d, sx, -.066 - .026 * (1 - Math.min(1, m)) + d); }); }
+  if (P.stash > (D.steady ? .02 : .15)) { const m = D.steady ? .85 : P.stash, t = D.steady ? P.stash / .85 : Math.min(1, m); for (const [f, d] of [[dark, .01], [hair, 0]]) for (const s of [-1, 1]) blob(c, f, (c) => { c.moveTo(sx, -.092 + d); c.quadraticCurveTo(sx + s * .05 * m, -.105 + d, sx + s * .085 * m, -.055 - .037 * (1 - t) + d); c.quadraticCurveTo(sx + s * .04 * m, -.048 - .044 * (1 - t) + d, sx, -.066 - .026 * (1 - t) + d); }); }
   // ---- what's on his head ----
   const strapOf = (color) => { c.save(); c.beginPath(); c.rect(-hw - .004, bandY - .03, hw * 2 + .008, .06); c.clip(); blob(c, color, (c) => { c.moveTo(-hw - .01, bandY - .012); c.quadraticCurveTo(0, bandY - .032, hw + .01, bandY - .012); c.lineTo(hw + .01, bandY + .026); c.quadraticCurveTo(0, bandY + .008, -hw - .01, bandY + .026); }); c.restore(); };
   if (D.hat === "lamp") { strapOf("#39455a");
@@ -218,7 +218,7 @@ export function person(c, o, age, [ex, ey]) {
   const top = hip - P.torso + .02, w = P.wide, lean = P.stoop * .012, L = .5 - w / 2;
   // cane, in the hand that never holds a battery
   const handY = Math.min(foot - .09, top + P.torso * .8), hx = w / 2 + .035;
-  if (P.cane > .02) { const k = 1, a = .5 - (hx + .035) * P.cane, y = handY - .05; c.strokeStyle = "#a5673a"; c.lineWidth = .036; c.lineCap = "round"; c.beginPath(); c.moveTo(a, handY + (foot + bob - handY) * k); c.lineTo(a, y); c.arc(a - .04 * k, y, .04 * k, 0, Math.PI, true); c.stroke(); }
+  if (P.cane > .02) { const k = 1, a = .5 - hx - .035, y = handY - .05; c.save(); if (D.steady && P.cane < 1) { c.beginPath(); c.rect(-1, -.12, 3, 3); c.clip(); c.translate(0, -1.1 * (1 - P.cane)); } c.strokeStyle = "#a5673a"; c.lineWidth = .036; c.lineCap = "round"; c.beginPath(); c.moveTo(a, handY + (foot + bob - handY) * k); c.lineTo(a, y); c.arc(a - .04 * k, y, .04 * k, 0, Math.PI, true); c.stroke(); c.restore(); }
   // sleeves and hands
   for (const s of [-1, 1]) { const x = .5 + s * (w / 2 + .012), sw = s * step * .012; O(c, x + s * .025, handY + sw, .04, .042, hand ?? SKIN); R(c, x - .048 + s * .012, top + .025, .096, handY - top - .035 + sw, .045, sleeve); if (D.wear === "track") line(c, [[x + s * .02, top + .06], [x + s * .02, handY - .05 + sw]], .02, white); }
   clothes(c, P, o, col, L, top, w); cords(c, top, P);
