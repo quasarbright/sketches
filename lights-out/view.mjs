@@ -31,7 +31,7 @@ const reveal = kept + /* glsl */`
       // the pulse is a ball growing out of the sound, and nothing shows until it gets there
       float past = (uTime - s.w) * ${R.pulse.toFixed(1)} - length(vec3(to, vAt.y - uHigh[i])), c = uLoud[i] * (1. - d * d / (s.z * s.z)), age = past / ${R.pulse.toFixed(1)}, last = .6 + ${V.fade - .6} * c * c;
       if (past < 0. || age > last) continue;
-      float ok = reached(i, to, d), p = ok * c * pow(1. - age / last, 1.4), front = ok * ((1. - smoothstep(thick, thick * 1.6, past)) * strokes(grain, c) + .3 * (1. - smoothstep(.2, 2.2, past)) * smoothstep(.12, .5, c));
+      float ok = reached(i, to, d), p = ok * c * pow(1. - age / last, 1.4) * (1. + 1.4 * (1. - uLoud[i]) * smoothstep(3.5, .5, distance(s.xy, cameraPosition.xz) + d)), front = ok * ((1. - smoothstep(thick, thick * 1.6, past)) * strokes(grain, c) + .3 * (1. - smoothstep(.2, 2.2, past)) * smoothstep(.12, .5, c));
       if (p > pic) { pic = p; best = c; }
       wave = max(wave, front * (.25 + .75 * c));
     }

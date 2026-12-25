@@ -74,12 +74,13 @@ function finish() {
 }
 
 const label = (el, x, y, z) => { const s = !g.dark && mode !== 'end' && view.project(x, y, z); el.hidden = !s; if (s) el.style.transform = `translate(-50%,-100%) translate(${s.x}px,${s.y}px)`; };
-// A sound from out of view shows as a white arc on that side, shorter and thinner the fainter it is.
+// A sound from out of view shows as a white arc along that edge of the screen, shorter and thinner the fainter it is.
 function smudge(e) {
   const off = turnTo(g.player.yaw, yawTo(g.player, e)); if (Math.abs(off) < .85) return;
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), a = .07 + .16 * e.loud, x = 95 * Math.sin(a), y = -95 * Math.cos(a); s.setAttribute('viewBox', '-100 -100 200 200');
-  s.innerHTML = `<path d="M${-x} ${y} A95 95 0 0 1 ${x} ${y}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${.7 + 1.5 * e.loud}" stroke-opacity="${.3 + .6 * e.loud}"/>`;
-  s.style.transform = `translate(-50%,-50%) rotate(${-off}rad)`; s.onanimationend = () => s.remove(); $('smudges').append(s);
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), a = .07 + .16 * e.loud, w = innerWidth / 2 - 10, h = innerHeight / 2 - 10, at = t => `${(w * Math.sin(t)).toFixed(1)} ${(-h * Math.cos(t)).toFixed(1)}`;
+  s.setAttribute('viewBox', `${-innerWidth / 2} ${-innerHeight / 2} ${innerWidth} ${innerHeight}`);
+  s.innerHTML = `<path d="M${at(-off - a)} A${w} ${h} 0 0 1 ${at(-off + a)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${3 + 6 * e.loud}" stroke-opacity="${.3 + .6 * e.loud}"/>`;
+  s.onanimationend = () => s.remove(); $('smudges').append(s);
 }
 // Once you have the case, a marker for the way out. It goes away while you can see the exit sign.
 function way() {

@@ -106,3 +106,8 @@ test('creeping only as a step lands does not hide a walked one', () => { const g
 test('everyone steps at the same rate', () => {
   const g = room(LONG, [{ route: [[2, 2.5, 0], [17, 2.5, 0]] }]); g.guards[0].yaw = E; g.player.yaw = E; g.player.pitch = 0; const count = (ev, by) => ev.filter(e => e.type === 'sound' && e.kind.match(/step|creep/) && e.by === by).length, ev = run(g, 4, { forward: 1, creep: true }); assert.ok(Math.abs(count(ev, null) - count(ev, 0)) <= 1, `${count(ev, null)} ${count(ev, 0)}`);
 });
+
+test('a shot guard with a flashlight leaves a body you can see', () => {
+  const g = room(LONG, [{ ...at(8, .5, W), light: true }]); g.player.yaw = E; g.player.pitch = 0; run(g, 1 / 60, { shoot: true }); assert.ok(g.guards[0].down);
+  run(g, 1.5); assert.ok(g.figures.some(f => f.down));
+});

@@ -343,7 +343,7 @@ function look(g) {
   const bright = o => lit(g, [up(g.level, o, 1.4), up(g.level, o, .5)]);
   g.figures = g.figures.filter(f => g.t - f.t < lasts(f.loud) && !(inView(f) && bright(f)));
   for (const q of g.guards) {
-    const lamp = q.light && !q.gone && inView(q), live = !q.gone && inView(q) && bright(q);
+    const lamp = q.light && !q.down && inView(q), live = !q.gone && inView(q) && bright(q);
     // a flashlight you can see says where they are, but it doesn't show you who's holding it
     if (live || lamp) g.figures = g.figures.filter(f => dist(f, q) > .8);
     else if (q.seen && !q.down) { g.figures = g.figures.filter(f => dist(f, q) > .8); g.figures.push(figure(g, q)); }
