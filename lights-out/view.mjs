@@ -10,7 +10,7 @@ import { shape, lever, loot } from './models/props.mjs';
 export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
 const WARY = { noticing: .35, suspicious: .8, searching: 1, hunting: .4 };   // how far a guard leans in and looks around
 // Aiming brings the gun up over the first fifth of a second. It stays up between shots, and kicks as each goes off.
-const poseOf = (q, t) => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.state === 'hunting' || q.mode === 'chase', fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
+const poseOf = q => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.state === 'hunting' || q.mode === 'chase', fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
 const SOUND = new THREE.Color(0xdcdfe4);
 
 // Less clear means less of the drawing, never a blur: lines break into short strokes, then nothing. c is 1 for all
@@ -85,6 +85,8 @@ export class View {
     this.sun = new THREE.DirectionalLight(0xffe6bd, 2); this.sun.position.set(level.w / 2 + 11, 20, level.d / 2 - 10); this.sun.target.position.set(level.w / 2, 0, level.d / 2);
     this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); Object.assign(this.sun.shadow.camera, { left: -19, right: 19, top: 19, bottom: -19, near: 1, far: 50 }); this.sun.shadow.bias = -.002; this.sun.shadow.normalBias = .03;
     this.scene.add(this.ambient, this.sun, this.sun.target);
+    // each ceiling lamp throws a pool on the floor, only while the power is on
+    this.pools = []; for (let z = 5; z < level.d; z += 6) for (const x of [5, 15]) { const l = new THREE.SpotLight(0xffdf9f, 0, 0, .66, .5, 2); l.position.set(x, TOP - .2, z); l.target.position.set(x, 0, z); this.scene.add(l, l.target); this.pools.push(l); }
     this.dressing();
 
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
@@ -131,7 +133,7 @@ export class View {
   }
   enter(q) { // very near, a guard shows in their own colors by themselves, evenly dim, whatever the light
     const near = { value: 0 }, mat = this.solid.clone(); mat.onBeforeCompile = s => { s.uniforms.uNear = near; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uNear;').replace('#include <opaque_fragment>', soft + `
-      outgoingLight = max(outgoingLight, diffuseColor.rgb * uNear * (.027 + .014 * normal.y));\n#include <opaque_fragment>`); }; mat.customProgramCacheKey = () => 'guard';
+      outgoingLight = max(outgoingLight, diffuseColor.rgb * uNear * (.11 + .05 * normal.y));\n#include <opaque_fragment>`); }; mat.customProgramCacheKey = () => 'guard';
     const m = new Guard([mat], true); m.near = near; this.scene.add(m); this.guards.push(m); const b = q.light && this.beams.find(b => b.i < 0); if (b) { b.i = this.guards.length - 1; b.spot.shadow.autoUpdate = true; } }
   // All the flashlights exist from the start, unlit, because adding a light mid-game makes the picture stall.
   beam(i = -1) {
@@ -199,7 +201,10 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     if (!this.lasers[i]) { const mat = o => new THREE.MeshBasicMaterial({ color: 0xff2a1c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, ...o }); // as thin on screen up close as far away
       const line = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 5, 40, true).rotateX(Math.PI / 2).translate(0, 0, .5), new THREE.ShaderMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, uniforms: { k: { value: 0 } },
         vertexShader: 'uniform float k; void main(){ vec3 c = (modelMatrix * vec4(0., 0., position.z, 1.)).xyz, side = normalize(mat3(modelMatrix) * vec3(position.xy, 0.)); gl_Position = projectionMatrix * viewMatrix * vec4(c + side * distance(c, cameraPosition) * (.0012 + .0012 * k), 1.); }',
-        fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(1., .16, .1) * (.3 + .7 * k), 1.); }' })), dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), mat()); line.frustumCulled = false; this.scene.add(line, dot); this.lasers[i] = { line, dot }; }
+        fragmentShader: 'uniform float k; void main(){ gl_FragColor = vec4(vec3(1., .16, .1) * (.3 + .7 * k), 1.); }' })), dot = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), mat()); line.frustumCulled = false;
+      const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, '#ffe0d8'); gr.addColorStop(.16, '#ff4a34'); gr.addColorStop(.4, 'rgba(255,40,24,.35)'); gr.addColorStop(1, 'rgba(255,30,16,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); x.globalCompositeOperation = 'lighter'; x.fillStyle = 'rgba(255,70,50,.55)'; x.fillRect(2, 31, 60, 2); x.fillRect(31, 10, 2, 44);
+      const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false })); glint.renderOrder = 8;
+      this.scene.add(line, dot, glint); this.lasers[i] = { line, dot, glint }; }
     return this.lasers[i];
   }
   spark(x, y, z, hex, n, speed, size, life) {
@@ -219,7 +224,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
       if (e.type === 'shot') { this.kick = 1; const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (e.hit == null) this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
       if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
-      if (e.type === 'stab') this.thrust = 0;
+      if (e.type === 'stab' || e.type === 'swing') this.thrust = 0;
       if (e.type === 'backup') this.bang = 0;
       if (e.type === 'over') this.powerTo = 1;
     }
@@ -236,7 +241,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     // The lights die in a blink, and from then on nothing glows by itself but the flashlights and the exit sign.
     this.power += Math.sign(this.powerTo - this.power) * Math.min(Math.abs(this.powerTo - this.power), dt * (this.powerTo ? 1.6 : 9));
     const on = this.power, off = 1 - on;
-    this.ambient.intensity = 1.3 * on; this.sun.intensity = 1.6 * on; this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? .5 : .12 + .88 * on;
+    this.ambient.intensity = .6 * on; this.sun.intensity = .75 * on; for (const l of this.pools) { l.intensity = 120 * on; l.visible = on > 0; } this.sun.visible = on > 0; this.signGlow.intensity = g.hasCase ? .5 : .12 + .88 * on;
     for (const l of this.lamps) l.material.emissiveIntensity = on * 1.4;
     this.u.uTime.value = t; this.u.uDark.value = off; this.lever.emissiveIntensity = on; this.switch.rotation.x = -.6 + 1.2 * (g.dark ? 1 : 0);
     this.case.visible = !g.hasCase; if (this.caseLine) { this.caseLine.opacity = off && this.heard(this.level.stand.x, this.level.stand.z); this.case.children[0].material.emissiveIntensity = on; }
@@ -244,7 +249,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     while (this.guards.length < g.guards.length) this.enter(g.guards[this.guards.length]);
     g.guards.forEach((q, i) => {
       const m = this.guards[i], wary = WARY[stateOf(g, q)] ?? 0; m.wary = (m.wary || 0) + (wary - (m.wary || 0)) * Math.min(1, dt * 6); if (Math.abs(wary - m.wary) < .01) m.wary = wary;
-      m.pose({ ...q, wary: m.wary, ...poseOf(q, g.t), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
+      m.pose({ ...q, wary: m.wary, ...(g.over ? {} : poseOf(q)), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
       m.near.value = off * q.near; m.visible = !q.gone && (q.near > 0 || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
     });
     for (const b of this.beams) {
@@ -258,12 +263,13 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .16 + 1.2 * facing ** 6) || .001); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, ...poseOf(f, f.t), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
+    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
     g.guards.forEach((q, i) => {
-      if (!(q.aim > 0) || q.down || g.over || off < .5) { if (this.lasers[i]) this.lasers[i].line.visible = this.lasers[i].dot.visible = false; return; }
-      const { from, to, k } = laserOf(g, q), { line, dot } = this.laser(i), l = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), far = Math.hypot(to.x - p.x, to.z - p.z);
-      line.visible = dot.visible = true; line.position.set(from.x, from.y, from.z); line.lookAt(to.x, to.y, to.z); line.scale.set(1, 1, l); line.material.uniforms.k.value = k; dot.position.set(to.x, to.y, to.z); dot.scale.setScalar(.012 + far * .005); dot.material.opacity = .4 + .6 * k;
+      if (!(q.aim > 0) || q.down || g.over || off < .5) { if (this.lasers[i]) for (const o of Object.values(this.lasers[i])) o.visible = false; return; }
+      const { from, to, k, on } = laserOf(g, q), { line, dot, glint } = this.laser(i), eye = Math.hypot(from.x - p.x, from.z - p.z), l = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z), far = Math.hypot(to.x - p.x, to.z - p.z);
+      // pointed at you, it's a glint at the gun that grows until the shot, and only the start of the line
+      line.visible = glint.visible = true; dot.visible = !on; glint.position.set(from.x, from.y, from.z); glint.scale.setScalar(eye * (.07 + .13 * k * k) * (on ? 1 : .6)); line.position.set(from.x, from.y, from.z); line.lookAt(to.x, to.y, to.z); line.scale.set(1, 1, on ? Math.min(.5, l * .3) : l); line.material.uniforms.k.value = k; dot.position.set(to.x, to.y, to.z); dot.scale.setScalar(.012 + far * .005); dot.material.opacity = .4 + .6 * k;
     });
     this.hits = this.hits.filter(h => t - h.t < h.last);
     g.coins.forEach((c, i) => {
@@ -277,9 +283,11 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap, toss: this.toss, stab: this.thrust }); this.hands.visible = g.dark && !g.over;
     const glow = 1.5 * on + .45 * this.heard(p.x, p.z) + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0) + (this.thrust < .5 ? .8 : 0); this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow;
 
-    this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0);
+    this.look(p);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
   }
+  // Stands the camera where you are, so signs on screen line up with this frame's picture and not the last one.
+  look(p) { this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0); this.camera.updateMatrixWorld(); }
   // where a point lands on screen, in CSS pixels
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(w, h, false); for (const c of [this.camera, this.frontCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }

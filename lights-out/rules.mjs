@@ -12,7 +12,7 @@ export const R = {
   tapWait: 1, bullets: 3, grab: 1.7,
   beamRange: 13, beamHalf: 0.38, sight: 10, sightHalf: 1.2, touch: 1,
   // Seconds in a guard's view before they spot you, down to closeUp of that very near. Halfway they come to look.
-  noticeTime: 1.4, noticeFrom: 6, closeUp: .4, suspicious: .5,
+  noticeTime: 1.4, noticeFrom: 6, closeUp: .8, suspicious: .5,
   // After losing you they look around where you were, then behind things nearby.
   searchTime: 8, searchLook: 2, searchRange: 6, searchSpots: 2, gaveUp: 1.5,
   // A coin leaves your hand a little upward. Walls take most of its speed, and floors all of it.
@@ -22,9 +22,9 @@ export const R = {
   health: 100, hit: 60, healWait: 8, heal: 3,
   // Guards aim before they fire, at where you were lag seconds ago: less with each shot until their aim drains.
   aimTime: 1, refire: 1.2, lags: [.4, .3, .1], bodyWide: .35,
-  // This near, a guard can make you out in the dark, and you them. From feelFrom they start to show.
+  // This near, a guard who is hunting you can make you out in the dark, and you can always make them out. From feelFrom they start to show.
   feel: 1.5, feelFrom: 2,
-  stab: 1.3, stabBehind: 100, stabNoise: 3,
+  stab: 1.3, stabBehind: 100, stabNoise: 3, stabWait: .8,
   flash: 0.14,
   breathEvery: 2.2, backupWait: 1.6, backupRoom: 3,           // each shot after the first brings a guard through the exit door
 };
@@ -140,7 +140,7 @@ function slide(level, p, dx, dz, r, others = []) {
 export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start, bullets = R.bullets } = {}) {
   const g = {
     level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], hasCase: false,
-    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, inLight: false },
+    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), bullets, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, inLight: false },
     guards: guards.map(newGuard),
   };
   for (const q of g.guards) q.from = q.yaw = q.home ?? (q.route[1] ? yawTo(q, { x: q.route[1][0], z: q.route[1][1] }) : 0);
@@ -260,7 +260,7 @@ export function sees(g, q) {
   const p = g.player, d = dist(q, p);
   // the glass hides you from the floor below, not from a guard who came up the stairs
   if (!g.dark || behindGlass(g) && g.level.floorAt(q.x, q.z) < UP - 1) return false;
-  if (touching(g, q, R.feel) && (q.mode === 'chase' || Math.abs(turnTo(q.yaw, yawTo(q, p))) < R.sightHalf)) return true;
+  if (q.mode === 'chase' && touching(g, q, R.feel)) return true;
   if (d > R.sight || Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.sightHalf) return false;
   const eye = up(g.level, q, 1.6), pts = body(p).filter(b => clear(g.level, eye, b));
   return pts.length > 0 && lit(g, pts);
@@ -325,7 +325,10 @@ export function stabbable(g) {
   return g.guards.filter(q => !q.down && q.mode !== 'chase' && touching(g, q, R.stab) && Math.abs(turnTo(p.yaw, yawTo(p, q))) < .8 && Math.abs(turnTo(q.yaw, yawTo(q, p))) > R.stabBehind * Math.PI / 180).sort((a, b) => dist(a, p) - dist(b, p))[0] ?? null;
 }
 function drop(g, q) { Object.assign(q, { down: true, downAt: g.t, notice: 0, aim: 0, fired: 0 }); }
-function stab(g) { const q = stabbable(g); if (!q) return; drop(g, q); g.stabs = (g.stabs ?? 0) + 1; g.events.push({ type: 'stab', id: q.id }); sound(g, 'stab', g.player.x, g.player.z, R.stabNoise); }
+function stab(g) {
+  if (g.player.stabIn > 0) return; g.player.stabIn = R.stabWait;
+  const q = stabbable(g); if (!q) { g.events.push({ type: 'swing' }); return; }
+  drop(g, q); g.stabs = (g.stabs ?? 0) + 1; g.events.push({ type: 'stab', id: q.id }); sound(g, 'stab', g.player.x, g.player.z, R.stabNoise); }
 
 function guard(g, q, dt) {
   if (q.down) return;
@@ -444,7 +447,7 @@ export const canUse = g => {
 export function step(g, dt, keys = {}) {
   g.events = [];
   if (g.over) return g.events;
-  const p = g.player; g.t += dt; p.tapIn -= dt; p.throwIn -= dt;
+  const p = g.player; g.t += dt; p.tapIn -= dt; p.throwIn -= dt; p.stabIn -= dt;
   if (g.flash && (g.flash.left -= dt) <= 0) g.flash = null;
   p.creep = !!keys.creep; p.eye += ((p.creep ? .95 : 1.62) - p.eye) * Math.min(1, dt * 11);
   let f = keys.forward || 0, s = keys.side || 0; const l = Math.hypot(f, s);

@@ -44,6 +44,7 @@ export function play(e) {
   if (!ctx) return;
   if (e.type === 'sound') make[e.kind]?.(place(e.by == null && !['impact', 'thud', 'coin'].includes(e.kind) ? null : e, e.loud), e);
   if (e.type === 'hurt') { tone(out, { f: 120, to: 48, gain: 1, len: .3 }); burst(out, { f: 700, type: 'lowpass', gain: 1.2, len: .16 }); }
+  if (e.type === 'swing') swell(out, { f: 900, to: 400, gain: .22, up: .05, down: .12 });
   if (e.type === 'heart') for (const [at, k] of [[0, 1], [.2, .7]]) tone(out, { f: 62, to: 42, gain: .55 * k, len: .13, at });
   if (e.type === 'healing') { tone(out, { f: 330, to: 440, gain: .08, len: .35 }); }
   if (e.type === 'healed') swell(out, { f: 900, to: 400, gain: .16, up: .15, down: .8 });

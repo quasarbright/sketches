@@ -143,7 +143,7 @@ test('a sound\u2019s picture goes dark from its source outward', () => {
 test('halfway to noticing you a guard comes to look alone, and only a full meter brings others', () => {
   const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]), ev = run(g, .9); assert.equal(g.guards[0].mode, 'check'); assert.equal(g.guards[1].mode, 'patrol'); assert.ok(ev.some(e => e.text === 'Huh?')); assert.ok(run(g, 1.2).some(e => e.kind === 'shout')); assert.notEqual(g.guards[1].mode, 'patrol');
 });
-test('a guard notices you faster up close', () => { const n = d => { const g = room(LONG, [at(.5 + d, .5, W, true)]); run(g, .3); return g.guards[0].notice; }; assert.ok(n(2.4) > 1.9 * n(7)); assert.ok(Math.abs(n(7) - n(9)) < .01); });
+test('a guard notices you faster up close', () => { const n = d => { const g = room(LONG, [at(.5 + d, .5, W, true)]); run(g, .3); return g.guards[0].notice; }; assert.ok(n(2.4) > 1.2 * n(7)); assert.ok(Math.abs(n(7) - n(9)) < .01); });
 test('a guard who loses you searches nearby hiding places, gives up out loud, and is back on the same route', () => {
   const g = newGame(); lightsOut(g); const q = g.guards[0]; g.guards.splice(1); q.x = 9; q.z = 12; q.stop = 2; Object.assign(q, { mode: 'chase', target: { x: 10, z: 14 } }); const seen = new Set(); let spots = null, ev = [];
   for (let i = 0; i < 60 * 14 && q.mode !== 'patrol'; i++) { ev.push(...step(g, 1 / 60)); seen.add(q.mode); if (q.mode === 'search') spots ??= [...q.spots]; }

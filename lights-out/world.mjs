@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { TOP, UP } from './rules.mjs';
 import { Sculpt, facets } from './models/sculpt.mjs';
-import { rand, crate, barrel, stand, column, beam, door, cabinet, lamp, post, bar } from './models/props.mjs';
+import { rand, crate, barrel, stand, column, beam, door, cabinet, lamp, post, bar, windows, gate, pipes, shelf } from './models/props.mjs';
 
 const C = { floor: 0x8a7496, hall: 0x93809c, wall: 0xe3bd8e, coping: 0xf6e3c0, band: 0x2f7f86, bandTop: 0x56b0ac, base: 0x1f4d57, outer: 0xeccb9c, trim: 0x2a626c, foot: 0x6f7f92, beam: 0x4a5b78, room: 0x5f7093, stair: 0x9aa7c0, stairTop: 0xb7c3d8, rail: 0x3a4d5c };
 
@@ -26,23 +26,25 @@ export function buildWorld(level) {
   };
   const loose = 'oTbK/';                                  // squares with a prop, or the stairs, standing on the plain floor
   const top = (x, z) => loose.includes(level.char(x, z) || ' ') ? 0 : level.at(x, z);
-  // Floor slabs meet at crooked corners, except along a wall or a step.
-  const corner = (x, z) => { const h = top(x, z), free = top(x - 1, z) === h && top(x, z - 1) === h && top(x - 1, z - 1) === h; return free ? [x + (rand(x, z, 1) - .5) * .34, h, z + (rand(x, z, 2) - .5) * .34] : [x, null, z]; };
-  // A wall leans in and out a little between its ends, so its big planes catch the light differently.
-  const wall = (p, q, out, y0, y1, hex, ends) => {
-    const bump = (a, y, k, free) => free ? rand(a[0] * 1.3, a[1] * 1.7, y * 3 + k) * .09 : 0, at = (a, y, o) => [a[0] + out[0] * o, y, a[1] + out[1] * o], tall = y1 - y0 > 2.4;
+  const shade = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+  // Walls are flat: a dado at the bottom, then wide boards, each a slightly different color from one column to the next.
+  const bay = (a, b) => { const side = Math.abs(a[0] - b[0]) < .01, m = side ? (a[1] + b[1]) / 2 : (a[0] + b[0]) / 2; return side ? Math.floor((m - 6) / 4.5) + (a[0] > 10 ? 40 : 0) : Math.floor(m / 5) + Math.round(a[1]) * 7 + 90; };
+  const wall = (p, q, out, y0, y1, hex) => {
+    const at = (a, y, o) => [a[0] + out[0] * o, y, a[1] + out[1] * o], b = bay(p, q);
     const strip = (ya, oa, yb, ob, h, lines, vary) => face([at(p, ya, oa[0]), at(q, ya, oa[1]), at(q, yb, ob[0 + 1]), at(p, yb, ob[0])], h, lines, 0, vary, ya);
     strip(y0, [.07, .07], y0 + .14, [.07, .07], C.base, [1, 0, 0, 0], .05); strip(y0 + .14, [.07, .07], y0 + .17, [.045, .045], C.bandTop, undefined, .05); strip(y0 + .17, [.045, .045], y0 + .88, [.045, .045], C.band, undefined, .13); strip(y0 + .88, [.045, .045], y0 + .9, [.08, .08], C.base); strip(y0 + .9, [.08, .08], y0 + .97, [.08, .08], C.bandTop, undefined, .05); strip(y0 + .97, [.08, .08], y0 + 1, [0, 0], C.bandTop);
-    const rows = [y0 + 1, ...tall ? [y0 + 1 + (y1 - y0 - 1) * .48] : [], y1];
-    rows.slice(1).forEach((y, i) => { const a = rows[i], o = (yy, k) => yy === rows[0] || yy === y1 ? 0 : bump(k ? q : p, yy, 0, ends[k]), wave = (yy, k) => yy === rows[0] || yy === y1 ? yy : yy + (rand((k ? q : p)[0], (k ? q : p)[1], 7) - .5) * .7 * (ends[k] ? 1 : 0); face([at(p, wave(a, 0), o(a, 0)), at(q, wave(a, 1), o(a, 1)), at(q, wave(y, 1), o(y, 1)), at(p, wave(y, 0), o(y, 0))], hex, [0, 0, y === y1 ? 1 : 0, 0], 0, .07, i); });
+    const rows = [y0 + 1, ...[2.25, 3.5, 4.75].filter(y => y > y0 + 1.5 && y < y1 - .5), y1];
+    rows.slice(1).forEach((y, i) => { const a = rows[i], seam = y === y1 ? 0 : .045, tint = shade(hex, .9 + .2 * rand(b, i, 5)); strip(a, [0, 0], y - seam, [0, 0], tint, [0, 0, y === y1 ? 1 : 0, 0], 0); if (seam) strip(y - seam, [0, 0], y, [0, 0], shade(hex, .66), undefined, 0); });
   };
   for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) {
     const c = level.char(x, z), h = top(x, z), stone = c === '#', differs = (dx, dz) => top(x + dx, z + dz) !== h ? 1 : 0, k = x * 31 + z * 17;
-    if (!stone) face([[x, z + 1], [x + 1, z + 1], [x + 1, z], [x, z]].map(([a, b]) => { const p = corner(a, b); return [p[0], h, p[2]]; }), h ? C.room : z > 19 ? C.floor : C.hall, [differs(0, 1), differs(1, 0), differs(0, -1), differs(-1, 0)], 1, .1);
+    // big floor slabs, five meters by three, each row shifted by half of one
+    const row = Math.floor((z + (h ? 0 : 1)) / 3), slab = Math.floor((x + (row % 2) * 2.5) / 5), tile = h ? C.room : z > 19 ? C.floor : C.hall;
+    if (!stone) face([[x, h, z + 1], [x + 1, h, z + 1], [x + 1, h, z], [x, h, z]], shade(tile, .8 + .38 * rand(slab, row, 9)), [differs(0, 1), differs(1, 0), differs(0, -1), differs(-1, 0)], 1, 0);
     for (const [dx, dz, a, b] of [[0, 1, [x, z + 1], [x + 1, z + 1]], [0, -1, [x + 1, z], [x, z]], [1, 0, [x + 1, z + 1], [x + 1, z]], [-1, 0, [x, z], [x, z + 1]]]) {
-      const n = top(x + dx, z + dz), same = (tx, tz) => top(x + tx, z + tz) === h && top(x + tx + dx, z + tz + dz) === n, [tx, tz] = [b[0] - a[0], b[1] - a[1]];
-      if (n < h) wall(a, b, [dx, dz], n, h, stone ? C.wall : C.outer, [same(-tx, -tz), same(tx, tz)]);
-      else if (n === TOP) wall(b, a, [-dx, -dz], h, TOP, C.outer, [same(tx, tz), same(-tx, -tz)]);
+      const n = top(x + dx, z + dz);
+      if (n < h) wall(a, b, [dx, dz], n, h, stone ? C.wall : C.outer);
+      else if (n === TOP) wall(b, a, [-dx, -dz], h, TOP, C.outer);
     }
     const turn = (rand(x, z) - .5) * .12, mid = [x + .5, 0, z + .5];
     if (c === 'o') put(S => crate(S, 1.15, 0, k), ...mid, { turn });
@@ -63,6 +65,12 @@ export function buildWorld(level) {
       for (const [a, b] of [[.05, x0], [x1, w - .05]]) { bar(S, a, UP + .54, 2.89, b, UP + .62, 2.99, C.rail, .025); bar(S, a, UP + .28, 2.92, b, UP + .32, 2.96, C.rail, .01); const many = Math.max(1, Math.round((b - a) / 1.7)); for (let i = 0; i <= many; i++) { const x = Math.min(b - .04, Math.max(a + .04, a + (b - a) * i / many)); post(S, x - .04, UP, 2.9, x + .04, UP + .56, 2.98, C.rail, .015); } } }, 0, 0, 0);
     put(cabinet, level.start.x + .95, UP, 2.62); put(door, 0, UP, 1);
   }
+  // What's on the walls. Nothing here is in anyone's way: it's flat against the wall or above head height, and the
+  // windows are black, since no light may come in once the power is off.
+  const right = { turn: Math.PI };
+  for (const z of [12.75, 17.25, 21.75]) put(S => windows(S, 2.9, 3.75, 5.05), 0, 0, z); for (const z of [8.25, 17.25]) put(S => windows(S, 2.9, 3.75, 5.05), w, 0, z, right);
+  for (const x of [7.5, 12.5]) put(S => windows(S, 3.3, 3.75, 5.05), x, 0, d, { turn: Math.PI / 2 });
+  put(gate, w, 0, 12.75, right); put(S => pipes(S, 9, d, 3.1, 21.6), 0, 0, 0); put(shelf, w, 0, 21.9, right);
   for (let z = 5; z < d; z += 6) for (const x of [5, 15]) put(lamp, x, TOP, z);
   const g = new THREE.BufferGeometry();
   for (const [name, data, size] of [['position', pos, 3], ['normal', nor, 3], ['color', col, 3], ['edge', edge, 4], ['ground', kind, 1]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));

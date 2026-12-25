@@ -118,7 +118,7 @@ function frame(now) {
 }
 function advance(dt, draw = true) {
   if (mode === 'play' && !freeze) { acc += dt; while (acc >= 1 / 60 && mode === 'play') { acc -= 1 / 60; tick(1 / 60); } }
-  audio.listen(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
+  audio.listen(g.player); view.look(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
 }
 
 // Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #hurt #wounded #healing #mended #near #stab #shot #backup #down #close #middle #far #case #caught #won. The game holds still.

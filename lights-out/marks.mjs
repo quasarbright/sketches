@@ -42,9 +42,11 @@ export class Marks {
   // A sound from out of view shows as a white arc along that edge of the screen, shorter and thinner the fainter it is.
   beside(g, e) {
     const off = turnTo(g.player.yaw, yawTo(g.player, e)), W = innerWidth, H = innerHeight, a = .07 + .16 * e.loud, w = W / 2 - 10, h = H / 2 - 10, at = (t, k = 0) => [(w - k) * Math.sin(t), -(h - k) * Math.cos(t)], pt = t => at(t).map(v => v.toFixed(1)).join(' ');
-    let words = ''; if (e.text) { const [x, y0] = at(-off, 46), y = Math.max(-H / 2 + 110, Math.min(H / 2 - 110, y0)), s = Math.sign(x) || 1; words = `<g transform="translate(${x} ${y})">${mark(e.state)}</g><text x="${x - s * 28}" y="${y + 6}" text-anchor="${s > 0 ? 'end' : 'start'}">${e.text}</text>`; }
+    let words = '', place; if (e.text) { const [x, y0] = at(-off, 46), s = Math.sign(x) || 1; let y = Math.max(-H / 2 + 110, Math.min(H / 2 - 160, y0));
+      this.voice(e.by)?.remove(); for (const o of this.edge.querySelectorAll('.voice')) if (Math.sign(o.dataset.x) === s && Math.abs(o.dataset.y - y) < 40) y = o.dataset.y - 40;
+      place = { x: s, y }; words = `<g transform="translate(${x} ${y})">${mark(e.state)}</g><text x="${x - s * 28}" y="${y + 6}" text-anchor="${s > 0 ? 'end' : 'start'}">${e.text}</text>`; }
     const s = svg(`${-W / 2} ${-H / 2} ${W} ${H}`, `<path d="M${pt(-off - a)} A${w} ${h} 0 0 1 ${pt(-off + a)}" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="${3 + 6 * e.loud}" stroke-opacity="${.3 + .6 * e.loud}"/>${words}`);
-    if (e.text) { s.classList.add('voice'); fill(s.querySelector('.full'), g.guards.find(q => q.id === e.by)?.notice ?? 0); this.voice(e.by)?.remove(); s.dataset.by = e.by; }
+    if (e.text) { s.classList.add('voice'); Object.assign(s.dataset, place); fill(s.querySelector('.full'), g.guards.find(q => q.id === e.by)?.notice ?? 0); s.dataset.by = e.by; }
     s.onanimationend = () => s.remove(); this.edge.append(s);
   }
   voice(id) { return this.edge.querySelector(`[data-by="${id}"]`); }
