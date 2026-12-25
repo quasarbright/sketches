@@ -1798,7 +1798,7 @@ function drawTimeline(sim, turn, nowT) {
     for (const c of sim.copies) if (!isYou(c.k)) busy = Math.max(busy, c.gone >= 0 ? c.gone : c.emerged + (S.game.tapes[life(c.k)]?.length || 0));
     end = Math.min(end, busy + 1);
   }
-  const chip = tight ? 13 : 20, th = tight ? 8 : 10, barAt = (k) => laneTop + (k + 1) * rowH - th / 2 - (tight ? 0 : 1), lab = chip + 10 + th / 2, rightPad = th / 2 + 2;
+  const chip = tight ? 13 : 20, th = tight ? 8 : 10, barAt = (k) => laneTop + (k + 1) * rowH - th / 2 - (tight ? 0 : 1), wide = !touch() && !tight, lab = chip + (wide ? 21 : 10) + th / 2, /* on a computer there's room for a bigger number beside the head */ rightPad = th / 2 + 2;
   // How many turns fit across. It starts with room to spare, so moves don't shift anything, and once now gets close to
   // the end it grows by half, in one glide (Mike). It never shrinks in a level, so undo and restart don't shift it either
   const scale = (S.tl ??= {}), clock = performance.now(); if (scale.L !== S.L) { const n = roomFor(S.levelId, S.L); Object.assign(scale, { L: S.L, last: n, want: n, at: clock, head: turn, from: turn }); }
@@ -1822,7 +1822,7 @@ function drawTimeline(sim, turn, nowT) {
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const age = here?.here && poses.get(c.k)?.L === S.L ? poses.get(c.k).age : lifeOffset(c.k) + (here?.local ?? 0);
     robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), age, face: "down", live: isLive && S.mode !== "solved", small: true });
-    if (numbered(c.k)) { ctx.save(); ctx.fillStyle = C.text; ctx.font = `700 ${tight ? 8 : 10}px Figtree, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(life(c.k) + 1, tight ? 20 : 26.5, mid + (tight ? 3 : 5)); ctx.restore(); } // which one is #2 (Pam); it fits between the head and the bar, so nothing moves
+    if (numbered(c.k) && !tight) { ctx.save(); ctx.fillStyle = C.text; ctx.font = `700 ${wide ? 15 : 10}px Figtree, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(life(c.k) + 1, wide ? 32 : 26.5, mid + (wide ? 4 : 5)); ctx.restore(); } // which one is #2 (Pam); it fits between the head and the bar, so nothing moves
     const mine = isLive && nowT != null; // your own row: the turns ahead aren't played yet
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;
     const from = Math.max(0, c.emerged), to = mine ? nowT : stop >= 0 ? Math.min(stop, end) : end;
