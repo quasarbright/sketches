@@ -44,7 +44,10 @@ const make = {
   breath: to => { const v = .88 + Math.random() * .24; swell(to, { f: 500 * v, to: 900 * v, gain: .3, up: .35 * v, down: .15 }); swell(to, { f: 700 * v, to: 350 * v, gain: .22, up: .1, down: .8 * v, at: .5 * v + .15 }); },
   tap: to => { for (const [at, k] of [[0, 1], [.07, .45]]) { tone(to, { f: 1500, to: 1100, type: 'triangle', gain: .4 * k, len: .09, at }); burst(to, { f: 2600, q: 2, gain: .5 * k, len: .05, at }); } },
   case: to => { for (const [f, l] of [[520, .7], [787, .5], [1310, .35]]) tone(to, { f, type: 'triangle', gain: .22, len: l }); burst(to, { f: 1800, gain: .6, len: .12 }); },
-  shot: to => { burst(to, { f: 5000, type: 'lowpass', gain: 2.2, len: .3 }); burst(to, { f: 500, type: 'lowpass', gain: 1.6, len: 1.2 }); tone(to, { f: 160, to: 38, gain: 1.2, len: .35 }); },
+  shot: (to, e) => {
+    // yours is a coil gun: a hard electric crack, a falling whine, and the thump of it
+    if (e.by == null) { burst(to, { f: 6500, type: 'highpass', gain: 1.6, len: .05 }); burst(to, { f: 2600, q: .7, gain: 1.8, len: .22 }); tone(to, { f: 2400, to: 90, type: 'sawtooth', gain: .55, len: .32 }); tone(to, { f: 130, to: 34, gain: 1.3, len: .4 }); burst(to, { f: 420, type: 'lowpass', gain: 1.2, len: .9 }); return; }
+    burst(to, { f: 5000, type: 'lowpass', gain: 2.2, len: .3 }); burst(to, { f: 500, type: 'lowpass', gain: 1.6, len: 1.2 }); tone(to, { f: 160, to: 38, gain: 1.2, len: .35 }); },
   impact: to => { burst(to, { f: 3200, gain: .5, len: .12, at: .04 }); },
   thud: to => { tone(to, { f: 85, to: 40, gain: .9, len: .25, at: .35 }); burst(to, { f: 300, gain: .5, len: .2, at: .35 }); },
   door: to => { burst(to, { f: 220, type: 'lowpass', gain: 2.4, len: .35 }); tone(to, { f: 95, to: 50, gain: 1, len: .3 }); burst(to, { f: 2400, q: 3, gain: .6, len: .1, at: .03 }); },

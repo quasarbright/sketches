@@ -1,9 +1,10 @@
-// What you see of yourself: two hands with real finger joints, sleeves and the gun.
+// What you see of yourself: two hands with real finger joints, sleeves, the coil gun and a coin.
 // view.mjs puts one Hands in its front scene and calls pose() every frame.
 import * as THREE from 'three';
 import { Sculpt, Figure, Body } from './sculpt.mjs';
+import { CoilGun } from './coilgun.mjs';
 
-const GLOVE = 0xa8683f, GLOVE2 = 0x8a5232, SLEEVE = 0x443263, CUFF = 0x7a5cab, STEEL = 0x5b6880, DARK = 0x2c3444, WOOD = 0x4a2f2c, BRASS = 0xe0ab45;
+const GLOVE = 0xa8683f, GLOVE2 = 0x8a5232, SLEEVE = 0x443263, CUFF = 0x7a5cab, BRASS = 0xe0ab45;
 // The right hand at rest: fingers along -z, palm down, thumb on the left. The left hand is the same one mirrored.
 const FINGERS = [['a', -.031, -.09, .08, .0122], ['b', -.0098, -.096, .088, .0126], ['c', .0112, -.093, .082, .0122], ['d', .031, -.085, .066, .0112]], TREE = { hand: [null, 0, 0, 0], arm: ['hand', 0, 0, .008], t1: ['hand', -.026, -.008, -.022], t2: ['t1', -.054, -.014, -.052], t3: ['t2', -.066, -.016, -.082] };
 for (const [f, x, z, l] of FINGERS) Object.assign(TREE, { [f + 1]: ['hand', x, .002, z], [f + 2]: [f + 1, x, .002, z - l * .44], [f + 3]: [f + 2, x, .002, z - l * .75] });
@@ -29,22 +30,6 @@ const handShape = (() => {
 })();
 
 const still = build => { const S = new Sculpt(); build(S, { all: 1 }); return new Figure(S, { all: [null, 0, 0, 0] }); };
-// The pistol. The barrel runs along -z, 0 is where the web of the hand meets the grip.
-const gunShape = still((S, on) => {
-  const box = (z, w, y0, y1, cut = .3) => ({ on, pts: [[-w, y0, z], [w, y0, z], [w, y1 - (y1 - y0) * cut, z], [w * .6, y1, z], [-w * .6, y1, z], [-w, y1 - (y1 - y0) * cut, z]] });
-  S.loft([box(-.172, .0125, .021, .046), box(-.168, .0145, .018, .048), box(-.03, .0145, .018, .049), box(-.026, .016, .017, .051), box(.022, .016, .017, .051), box(.03, .0125, .02, .043)], (i, j) => i >= 3 && j !== 3 ? 0x4e5a70 : STEEL);
-  for (const z of [-.012, -.002, .008]) for (const s of [-1, 1]) S.slab([s * .0162, .032, z], [.001, .011], [.001, .011], .0022, DARK, on);   // the ridges you pull the slide back by
-  S.slab([.0148, .036, -.055], [.0008, .006], [.0008, .006], .02, DARK, on);
-  S.loft([box(-.15, .009, .006, .02), box(-.145, .012, .003, .02), box(-.05, .0125, .002, .02), box(-.03, .0135, -.006, .02), box(.02, .0125, -.004, .02), box(.036, .008, .006, .018)], DARK);
-  S.loft(Array.from({ length: 2 }, (_, i) => ({ on, pts: Array.from({ length: 6 }, (_, k) => { const a = k / 6 * 6.2832; return [Math.cos(a) * .0062, .034 + Math.sin(a) * .0062, -.166 - i * .009]; }) })), DARK);
-  // grip, leaning back, with wooden sides
-  const g = (y, w, f, b) => ({ on, pts: [[-w * .5, y, f], [w * .5, y, f], [w, y, f + (b - f) * .3], [w, y, f + (b - f) * .7], [w * .5, y, b], [-w * .5, y, b], [-w, y, f + (b - f) * .7], [-w, y, f + (b - f) * .3]] });
-  S.loft([g(.006, .012, -.03, .02), g(-.02, .0145, -.026, .022), g(-.05, .0148, -.018, .03), g(-.08, .0155, -.009, .04), g(-.088, .0145, -.007, .042)], (i, j) => i === 3 ? DARK : [0, 4].includes(j) ? DARK : WOOD);
-  // trigger and its guard
-  S.loft([[-.072, .004], [-.075, -.02], [-.062, -.03], [-.038, -.03], [-.024, -.018]].map(([z, y], i) => ({ on, pts: [[-.004, y, z], [.004, y, z], [.004, y + (i > 1 && i < 4 ? .005 : 0), z + (i < 2 ? .006 : 0) - (i === 4 ? .005 : 0)], [-.004, y + (i > 1 && i < 4 ? .005 : 0), z + (i < 2 ? .006 : 0) - (i === 4 ? .005 : 0)]] })), DARK);
-  S.chunk([[-.0025, .004, -.05], [.0025, .004, -.05], [.0025, .004, -.043], [-.0025, .004, -.043], [-.0025, -.018, -.055], [.0025, -.018, -.055], [.0025, -.017, -.05], [-.0025, -.017, -.05]], [[3, 2, 1, 0], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]], BRASS, on);
-  S.slab([0, .0525, -.16], [.0018, .003], [.0025, .005], .006, BRASS, on); for (const s of [-1, 1]) S.slab([s * .007, .054, .014], [.003, .004], [.003, .004], .004, DARK, on); S.slab([0, .037, .037], [.0035, .005], [.0035, .009], .007, DARK, on, [-.4, 0, 0]);
-});
 const coinShape = still((S, on) => { const r = (y, w) => ({ on, pts: Array.from({ length: 9 }, (_, i) => { const a = i / 9 * 6.2832; return [Math.cos(a) * w, y, Math.sin(a) * w]; }) }); S.loft([r(-.0018, .0125), r(-.0008, .0145), r(.0008, .0145), r(.0018, .0125)], (i) => i === 1 ? 0xb67f2a : BRASS); });
 
 // how far each joint closes: pointing, middle, ring, little finger, then the thumb's three joints as turns
@@ -57,7 +42,7 @@ const SHAPES = {
 const blend = (a, b, t) => Array.isArray(a) ? a.map((v, i) => blend(v, b[i], t)) : a + (b - a) * t;
 const step = (a, b, t) => { t = Math.max(0, Math.min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const KNUCKLE = new THREE.Vector3(), ELBOW = [-.34, -.42, -.2];
+const KNUCKLE = new THREE.Vector3(), SIDE = new THREE.Vector3(), ELBOW = [-.34, -.42, -.2], ELBOW2 = [.4, -.46, -.12], FLAT = new THREE.Object3D(), UP = [.2, -.03, -.4, 1.25, -.55, -.25], HIT = [0.052, -0.038, -0.429, 0.939, -1.92, -2.663];
 
 class Hand extends Body {
   close(shape, bend = [0, 0, 0]) {
@@ -73,20 +58,21 @@ const thing = (shape, mats) => { const b = new Body(shape, mats); b.bend(); retu
 
 export class Hands extends THREE.Group {
   constructor(mats) {
-    super(); this.right = new THREE.Group(); this.left = new THREE.Group(); this.add(this.right, this.left);
-    this.gunHand = new Hand(handShape, mats); this.gun = thing(gunShape, mats); this.right.add(this.gun, this.gunHand);
+    super(); this.right = new THREE.Group(); this.left = new THREE.Group(); this.add(this.right, this.left); this.right.rotation.order = 'YXZ';
+    this.gunHand = new Hand(handShape, mats); this.gun = new CoilGun(mats); this.glow = this.gun.glow; this.right.add(this.gun, this.gunHand);
     this.gunHand.position.set(.027, -.024, .069); this.gunHand.rotation.set(-.1, .09, -1.3, 'YXZ');
     this.freeHand = new Hand(handShape, mats); this.mirror = new THREE.Group(); this.mirror.scale.x = -1; this.mirror.updateMatrix(); this.mirror.add(this.freeHand); this.coin = thing(coinShape, mats); this.left.add(this.mirror, this.coin);
     this.traverse(o => { o.frustumCulled = false; });
   }
-  // steps: the walk. kick: 1 at a shot, down to 0. rap, swing, toss: seconds since each began, or 9 for not now.
-  // swing is the hit with the gun's butt. charge: 0 just after a shot, up to 1 when the gun can fire again.
-  pose({ steps = 0, kick = 0, rap = 9, swing = 9, toss = 9, charge = 1 } = {}) {
-    const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, up = step(0, .08, swing), hit = step(.08, .16, swing), back = step(.3, .55, swing);
-    this.right.position.set(.15 + sway * .003, -.115 - dip - (1 - charge) * .02, -.43 + kick * .05); this.right.rotation.set(.06 + kick * .42 - (1 - charge) * .12, .2, .16);
-    // the butt of the gun: cocked back beside the head with the muzzle up, then driven forward and down
-    if (swing < .55) { const k = 1 - back, u = up * k, h = hit * k; this.right.position.x += -.03 * u - .07 * h; this.right.position.y += .13 * u - .1 * h; this.right.position.z += .1 * u - .3 * h; this.right.rotation.x += 1.25 * u - .15 * h; this.right.rotation.z += .25 * u + .25 * h; this.right.rotation.y += .25 * h; }
-    this.gunHand.close(blend(SHAPES.gun, [[.25, .85, .5], ...SHAPES.gun.slice(1)], Math.min(1, kick * 2)), [.42, .06, 0]);
+  // steps: the walk. kick: 1 at a shot, down to 0. charge: 0 after a shot, up to 1 when it can fire again.
+  // rap, toss, swing: seconds since each began, or 9 for not now. The butt lands at .16 s and the gun is back at .55 s.
+  pose({ steps = 0, kick = 0, rap = 9, toss = 9, swing = 9, charge = 1, t = performance.now() / 1000 } = {}) {
+    if (charge < 1) this.since = null; else this.since ??= this.posed ? t : t - 9; this.posed = true;
+    const sway = Math.sin(steps * Math.PI), dip = Math.abs(sway) * .004, R = this.right, HOLD = [.15 + sway * .003, -.115 - dip, -.43 + kick * .05, .06 + kick * .42, .2, .16];
+    // The swing: the gun tips up so the butt points ahead, hooks across the view from right to left, stops there, then goes back.
+    const at = swing < .07 ? blend(HOLD, UP, step(0, .07, swing)) : swing < .16 ? blend(UP, HIT, ((swing - .07) / .09) ** 1.6) : blend(HIT, HOLD, step(.24, .55, swing)); R.position.set(at[0], at[1], at[2]); R.rotation.set(at[3], at[4], at[5]); const turned = step(0, .07, swing) * (1 - step(.24, .55, swing));
+    R.updateMatrix(); this.gun.charge(charge, charge < 1 ? 9 : t - this.since, turned, SIDE.set(-.12, .12, -.3).applyMatrix4(M.copy(R.matrix).invert()));
+    this.gunHand.close(blend(SHAPES.gun, [[.25, .85, .5], ...SHAPES.gun.slice(1)], Math.min(1, kick * 2)), turned ? blend([.42, .06, 0], reach(this.gunHand, R, FLAT, ELBOW2), turned) : [.42, .06, 0]);
     const L = this.left, F = this.freeHand; this.coin.visible = toss < .22; L.visible = rap < .6 || toss < .6;
     if (toss < .6) {                                      // wound up beside the head, then the wrist flicks open
       const wind = step(0, .12, toss), go = step(.12, .24, toss), out = step(.32, .6, toss); L.position.set(-.24 + .1 * go, -.42 + .28 * wind + .06 * go - .4 * out, -.42 + .08 * wind - .2 * go); L.rotation.set(.9 * wind - 1.1 * go, -.1, .25);
@@ -95,7 +81,7 @@ export class Hands extends THREE.Group {
       const away = rap < .1 ? .03 * Math.abs(Math.sin(rap / .08 * Math.PI)) : .03 + (rap - .1) * (rap - .1) * 6;
       F.position.set(0, 0, 0); F.rotation.set(0, 0, -1.4, 'YXZ'); L.rotation.set(.1, -1.05, 0);
       // put the knuckles exactly on the metal, then back them off
-      this.right.updateMatrix(); L.position.set(-.0155, .03, -.1).applyMatrix4(this.right.matrix).sub(KNUCKLE.set(0, .012, -.113).applyEuler(L.rotation)); L.position.x -= away; L.position.y -= away * .5; L.position.z += away * .3; F.close(SHAPES.fist, reach(F, L, this.mirror, ELBOW));
+      this.right.updateMatrix(); L.position.set(-this.gun.side, .036, -.115).applyMatrix4(this.right.matrix).sub(KNUCKLE.set(0, .012, -.113).applyEuler(L.rotation)); L.position.x -= away; L.position.y -= away * .5; L.position.z += away * .3; F.close(SHAPES.fist, reach(F, L, this.mirror, ELBOW));
     }
   }
 }
