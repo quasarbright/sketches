@@ -14,7 +14,7 @@ const at = (x, z, yaw = W, light = false) => ({ light, yaw, route: [[x, z, Infin
 
 test('a guard hears a tap, says huh and comes to where it was made', () => {
   const g = room(LONG, [at(10, 2)]); run(g, 1 / 60, { tap: true }); const ev = run(g, .8);
-  assert.ok(ev.some(e => e.type === 'huh')); assert.equal(g.guards[0].mode, 'check'); assert.deepEqual(g.guards[0].target, { x: .5, z: .5 });
+  assert.ok(ev.some(e => e.kind === 'huh')); assert.equal(g.guards[0].mode, 'check'); assert.deepEqual(g.guards[0].target, { x: .5, z: .5 });
 });
 test('a guard past the reach of a tap does nothing', () => { const g = room(LONG, [at(14, 2)]); run(g, .1, { tap: true }); run(g, 1.2); assert.equal(g.guards[0].mode, 'patrol'); });
 test('the newest noise wins', () => {
@@ -39,17 +39,17 @@ test('a new sound erases old pictures it reaches, and only those', () => {
 });
 test('sound does not draw through walls, though guards behind them hear it', () => {
   const g = room(['S..#....', '...#....'], [at(6.5, 1.5)]); g.figures = []; run(g, 1 / 60, { tap: true }); const ev = run(g, .6);
-  assert.equal(ev.filter(e => e.type === 'huh').length, 1); assert.equal(g.guards[0].mode, 'check');
+  assert.equal(ev.filter(e => e.kind === 'huh').length, 1); assert.equal(g.guards[0].mode, 'check');
 });
-test('a guard who sees you in a flashlight shouts and chases', () => { const g = room(LONG, [at(8, .5, W, true)]); assert.ok(run(g, 1).some(e => e.type === 'shout')); assert.equal(g.guards[0].mode, 'chase'); });
+test('a guard who sees you in a flashlight shouts and chases', () => { const g = room(LONG, [at(8, .5, W, true)]); assert.ok(run(g, 2).some(e => e.kind === 'shout')); assert.equal(g.guards[0].mode, 'chase'); });
 test('stepping out of the light in time goes unnoticed', () => {
-  const g = room(LONG, [at(8, .5, W, true)]); run(g, .25); g.guards[0].home = E; g.guards[0].yaw = E; assert.ok(!run(g, 2).some(e => e.type === 'shout'));
+  const g = room(LONG, [at(8, .5, W, true)]); run(g, .25); g.guards[0].home = E; g.guards[0].yaw = E; assert.ok(!run(g, 2).some(e => e.kind === 'shout'));
 });
 test('in the dark a guard cannot see you, even close up', () => { const g = room(LONG, [at(2.5, .5)]); run(g, 5); assert.equal(g.over, null); assert.equal(g.guards[0].mode, 'patrol'); });
 test('a guard within reach catches you from any side', () => { for (const yaw of [E, W]) { const g = room(LONG, [at(1.4, .5, yaw)]); run(g, .1); assert.equal(g.over?.won, false); } });
-test('a shout calls the other guards nearby', () => { const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]); run(g, 1); assert.equal(g.guards[1].mode, 'check'); });
+test('a shout calls the other guards nearby', () => { const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]); run(g, 1.5); assert.equal(g.guards[1].mode, 'check'); });
 test('a waist-high crate hides you from a flashlight only when you creep', () => {
-  for (const creep of [true, false]) { const g = room(['S.o.....'], [at(7, .5, W, true)]); g.player.eye = creep ? .95 : 1.62; assert.equal(run(g, 1, { creep }).some(e => e.type === 'shout'), !creep); }
+  for (const creep of [true, false]) { const g = room(['S.o.....'], [at(7, .5, W, true)]); g.player.eye = creep ? .95 : 1.62; assert.equal(run(g, 2, { creep }).some(e => e.kind === 'shout'), !creep); }
 });
 test('the shot is heard by everyone and draws the whole room', () => {
   const g = room(LONG, [at(17, 1.5, E), at(17, 2.5, E)]); g.figures = []; g.player.yaw = 0; run(g, 1 / 60, { shoot: true }); run(g, 1.3);
@@ -99,10 +99,10 @@ test('a pulse draws a guard when it gets to them and not before, and less clearl
   const g = room(LONG, [at(4, .5, E), at(10, .5, E)]); run(g, 1 / 60, { tap: true }); g.figures = []; g.guards.forEach(q => { q.mode = 'patrol'; }); g.pulses = g.pulses.filter(s => s.by == null); g.pulses.forEach(s => { s.hit = []; });
   run(g, .35); assert.equal(g.figures.length, 1); const near = g.figures[0].loud; run(g, .5); assert.equal(g.figures.length, 2); assert.ok(near > g.figures[1].loud);
 });
-test('no picture outlives its time, whatever happens around it, and a guard you shot is gone', () => {
+test('no picture outlives its time, whatever happens around it, and a body stays on the floor', () => {
   const g = newGame({}); lightsOut(g); Object.assign(g.player, { x: 9.5, z: 15, y: 0, yaw: Math.PI, pitch: -.05 }); step(g, 1 / 60, { shoot: true }); const q = g.guards[2]; assert.ok(q.down); const died = g.t;
-  for (let i = 0; i < 60 * 40; i++) { g.over = null; Object.assign(g.player, { x: 9.5 + Math.sin(i / 40), z: 16 }); step(g, 1 / 60, { forward: i % 200 < 100, tap: i % 150 === 0 }); for (const f of g.figures) { assert.ok(g.t - f.t < f.last + .02 && f.last <= 6); if (f.down) assert.ok(g.t - died < 7); } }
-  assert.ok(q.gone);
+  for (let i = 0; i < 60 * 40; i++) { g.over = null; Object.assign(g.player, { x: 9.5 + Math.sin(i / 40), z: 16 }); step(g, 1 / 60, { forward: i % 200 < 100, tap: i % 150 === 0 }); for (const f of g.figures) { assert.ok(g.t - f.t < f.last + .02 && f.last <= 6);} }
+  assert.ok(q.down && !q.gone && g.t - died > 30);
 });
 test('creeping only as a step lands does not hide a walked one', () => { const g = room(LONG); g.player.yaw = E; const ev = run(g, 2, g => ({ forward: 1, creep: g.player.steps % 1 > .8 })); assert.ok(ev.some(e => e.kind === 'step') && !ev.some(e => e.kind === 'creep')); });
 test('everyone steps at the same rate', () => {
@@ -115,12 +115,38 @@ test('a shot guard with a flashlight leaves a body you can see', () => {
 });
 
 test('a guard reacts when the pulse gets to them, not before', () => {
-  const g = room(LONG, [at(9, .5, E)]); g.player.x = 1; run(g, 1 / 60, { tap: true }); const early = run(g, .4), then = run(g, .3); assert.ok(!early.some(e => e.type === 'huh') && then.some(e => e.type === 'huh'));
+  const g = room(LONG, [at(9, .5, E)]); g.player.x = 1; run(g, 1 / 60, { tap: true }); const early = run(g, .4), then = run(g, .3); assert.ok(!early.some(e => e.kind === 'huh') && then.some(e => e.kind === 'huh'));
 });
 
 test('a sound\u2019s picture goes dark from its source outward', () => {
   const gone = d => d / R.pulse + lasts(1, d, R.tapNoise); for (let d = 1; d <= 12; d++) assert.ok(gone(d) > gone(d - 1) + .2);
   const g = room(LONG, [at(4, .5, E), at(10, .5, E)]); g.guards.forEach(q => Object.assign(q, { mode: 'chase', pause: 9, target: { x: 17, z: .5 } })); run(g, 1 / 60, { tap: true }); run(g, .7); g.pulses = []; g.guards.forEach(q => Object.assign(q, { down: true, downAt: 0, gone: true })); assert.equal(g.figures.length, 2); let left = []; for (let i = 0; i < 900 && g.figures.length; i++) { left = g.figures.map(f => f.x); step(g, 1 / 60); } assert.deepEqual(left, [10]);
 });
+
+test('halfway to noticing you a guard comes to look alone, and only a full meter brings others', () => {
+  const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]), ev = run(g, .9); assert.equal(g.guards[0].mode, 'check'); assert.equal(g.guards[1].mode, 'patrol'); assert.ok(ev.some(e => e.text === 'Huh?')); assert.ok(run(g, 1.2).some(e => e.kind === 'shout')); assert.notEqual(g.guards[1].mode, 'patrol');
+});
+test('a guard notices you faster up close', () => { const n = d => { const g = room(LONG, [at(.5 + d, .5, W, true)]); run(g, .3); return g.guards[0].notice; }; assert.ok(n(2.4) > 1.9 * n(7)); assert.ok(Math.abs(n(7) - n(9)) < .01); });
+test('a guard who loses you searches nearby hiding places, gives up out loud, and is back on the same route', () => {
+  const g = newGame(); lightsOut(g); const q = g.guards[0]; g.guards.splice(1); q.x = 9; q.z = 12; q.stop = 2; Object.assign(q, { mode: 'chase', target: { x: 10, z: 14 } }); const seen = new Set(); let spots = null, ev = [];
+  for (let i = 0; i < 60 * 14 && q.mode !== 'patrol'; i++) { ev.push(...step(g, 1 / 60)); seen.add(q.mode); if (q.mode === 'search') spots ??= [...q.spots]; }
+  assert.deepEqual([...seen], ['chase', 'search', 'patrol']); assert.equal(spots.length, 2); assert.ok(spots.every(o => Math.hypot(o.x - 10, o.z - 14) <= 6.1)); assert.equal(ev.filter(e => e.text).map(e => e.text).join(), 'Where’d you go?,Lost him');
+  assert.equal(q.stop, 2); const stops = []; run(g, 40, () => { if (stops.at(-1) !== q.stop) stops.push(q.stop); return {}; }); assert.deepEqual(stops.slice(0, 3), [2, 3, 0]);
+});
+test('a posted guard goes back to the post and faces the same way', () => { const g = room(LONG, [at(10, 2.5, E)]); run(g, 1 / 60, { tap: true }); g.player.x = 17.5; run(g, 30); assert.equal(g.over, null); const q = g.guards[0]; assert.ok(Math.hypot(q.x - 10, q.z - 2.5) < .1 && Math.cos(q.yaw - E) > .999 && q.mode === 'patrol'); });
+const hall = Array.from({ length: 21 }, (_, z) => z === 10 ? 'S...................' : '.'.repeat(20));
+test('a coin thrown level goes 8 to 12 meters, stays where it lands, and you have three', () => {
+  const g = room(hall); g.player.yaw = E; g.player.pitch = 0; const ev = run(g, 3, { throw: true }); assert.equal(g.coins.length, 3); assert.ok(ev.some(e => e.type === 'noCoins'));
+  for (const c of g.coins) { assert.ok(c.still && c.x > 8.5 && c.x < 12.5, `${c.x}`); } assert.equal(ev.filter(e => e.kind === 'coin').length, 3);
+});
+test('a coin drops within about a meter of the wall it hits, and the second pulse is smaller', () => {
+  for (const pitch of [-.1, 0, .2, .5]) for (const x of [2, 5, 8]) for (const yaw of [E, E + .5]) { const g = room(['S.........#...', '..........#...', '..........#...', '..........#...', '..........#...', '..........#...', '..........#...']); Object.assign(g.player, { x, z: 6, yaw, pitch }); const ev = run(g, 1 / 60, { throw: true }).concat(run(g, 3)).filter(e => e.kind === 'coin'), c = g.coins[0];
+    assert.ok(c.still); const first = ev[0]; if (ev.length < 2) continue; assert.ok(!first.again && ev.at(-1).again && ev.at(-1).r < first.r); if (Math.abs(first.x - 10) < .1) assert.ok(first.x - c.x < 1.4, `${first.x - c.x} at ${pitch} ${x}`); }
+});
+test('a coin brings guards to where it fell, and one that hits a guard sends them the way it came from', () => {
+  const g = room(hall, [at(12, 14, E)]); g.player.yaw = E; g.player.pitch = 0; run(g, 1 / 60, { throw: true }); run(g, 2); const c = g.coins[0]; assert.deepEqual(g.guards[0].target, { x: c.x, z: c.z });
+  const h = room(hall, [at(6.5, 10.5, E)]); h.player.yaw = E; h.player.pitch = -.05; run(h, 1 / 60, { throw: true }); run(h, 1.5); assert.equal(h.coins[0].hits, 2); assert.ok(Math.abs(h.guards[0].target.x - 3.5) < .1);
+});
+test('the picture of a guard remembers what they were up to when heard', () => { const g = room(LONG, [at(6, .5)]); run(g, 1 / 60, { tap: true }); run(g, .5); assert.ok(g.figures.some(f => f.id === 0 && f.state === 'suspicious')); });
 
 test('the page asks for the newest scripts', () => { const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); assert.equal(html, stamp(html), 'run node tools/stamp.mjs'); });

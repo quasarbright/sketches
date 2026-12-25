@@ -31,12 +31,17 @@ const make = {
   thud: to => { tone(to, { f: 85, to: 40, gain: .9, len: .25, at: .35 }); burst(to, { f: 300, gain: .5, len: .2, at: .35 }); },
   door: to => { burst(to, { f: 220, type: 'lowpass', gain: 2.4, len: .35 }); tone(to, { f: 95, to: 50, gain: 1, len: .3 }); burst(to, { f: 2400, q: 3, gain: .6, len: .1, at: .03 }); },
   huh: to => { tone(to, { f: 150, to: 235, type: 'sawtooth', gain: .16, len: .28 }); tone(to, { f: 600, to: 760, gain: .08, len: .24 }); },
+  where: to => { tone(to, { f: 190, to: 170, type: 'sawtooth', gain: .15, len: .16 }); tone(to, { f: 170, to: 250, type: 'sawtooth', gain: .15, len: .3, at: .2 }); tone(to, { f: 700, to: 820, gain: .06, len: .28, at: .2 }); },
+  calm: to => { for (const [f, at] of [[185, 0], [165, .17], [135, .34]]) { tone(to, { f, to: f * .88, type: 'sawtooth', gain: .13, len: .17, at }); tone(to, { f: f * 3.6, to: f * 3.2, gain: .05, len: .15, at }); } },
+  flick: to => { tone(to, { f: 3800, gain: .16, len: .22 }); swell(to, { f: 700, to: 1500, gain: .2, up: .04, down: .12 }); },
+  // metal on concrete: a hard hit that rings, and duller the second time
+  coin: (to, e) => { const k = e.again ? .5 : 1; tone(to, { f: 3300, type: 'triangle', gain: .5 * k, len: .16 }); tone(to, { f: 5150, gain: .3 * k, len: e.again ? .12 : .3 }); burst(to, { f: 2400, gain: .8 * k, len: .03 }); if (e.again) for (const [at, v] of [[.07, .5], [.12, .3], [.155, .2]]) tone(to, { f: 3500 + at * 2000, type: 'triangle', gain: .3 * v, len: .06, at }); },
   shout: to => { for (const at of [0, .2]) { tone(to, { f: 290, to: 200, type: 'sawtooth', gain: .42, len: .19, at }); tone(to, { f: 900, to: 700, type: 'square', gain: .08, len: .17, at }); } },
 };
 export function play(e) {
   if (!ctx) return;
-  if (e.type === 'sound') make[e.kind]?.(place(e.by == null && e.kind !== 'impact' && e.kind !== 'thud' ? null : e, e.loud), e);
-  if (e.type === 'empty') burst(out, { f: 3000, gain: .3, len: .03 });
+  if (e.type === 'sound') make[e.kind]?.(place(e.by == null && !['impact', 'thud', 'coin'].includes(e.kind) ? null : e, e.loud), e);
+  if (e.type === 'empty' || e.type === 'noCoins') burst(out, { f: 3000, gain: .3, len: .03 });
   if (e.type === 'lightsOut') { burst(out, { f: 700, gain: 1.1, len: .07 }); tone(out, { f: 190, to: 80, type: 'triangle', gain: .6, len: .12 }); tone(out, { f: 95, to: 40, gain: .9, len: .4 }); burst(out, { f: 1400, gain: .7, len: .08 }); tone(out, { f: 420, to: 45, type: 'sawtooth', gain: .06, len: 1.3 }); humOn(false); }
   if (e.type === 'over') { if (e.won) [392, 494, 587, 784].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .22, len: .5, at: .1 + i * .1 })); else [220, 165, 110].forEach((f, i) => tone(out, { f, type: 'triangle', gain: .3, len: .5, at: .1 + i * .13 })); }
 }
