@@ -383,6 +383,40 @@ rule("a crate breaks crumbling floor too, and falls into a pit without filling i
   assert.ok(room(map, over + "r").fell);
 });
 
+// ---- your younger self gets out ----
+
+// only the older you can get to the plate, and it's the younger one who's by the door
+const LET_OUT = (exit) => `
+    #######
+    #S..Pp#
+    ##D####
+    ##${exit}####
+    #######`;
+rule("an exit for your younger self: they get out, you go back into the portal you came from, and it's solved", (room) => {
+  const r = room(LET_OUT("Y"), "rddrr", "r...l");
+  assert.deepEqual([r.solved, r.last.copies[0].done, r.me.gone], [true, true, true]);
+  // but not before they've really got out
+  assert.deepEqual([room(LET_OUT("Y"), "rddrr", "rl").solved, room(LET_OUT("Y"), "rrr", "r...l").solved], [false, false]);
+});
+
+rule("with an ordinary exit that holds together too, but you never get out, so it isn't solved", (room) => {
+  const r = room(LET_OUT("G"), "rddrr", "r...l");
+  assert.deepEqual([r.solved, r.why], [false, "stuck"]);
+});
+
+rule("going back in, you have to carry what you came out with", (room) => {
+  const map = `
+    ########
+    #S..PpB#
+    ##D#####
+    ##Y#####
+    ########
+    @ 5`;
+  assert.ok(room(map, "rddrr", "r...l").solved);
+  const r = room(map, "rddrr", "rr.ll");
+  assert.equal(r.solved, false);
+});
+
 // ---- old age ----
 
 rule("you explode on the turn your age hits 100, not one before", (room) => {

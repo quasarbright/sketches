@@ -47,6 +47,9 @@ export const CONCEPTS = {
   "brake a belt with yourself": { taught: "brake" },
   "step off a plate as your past self steps onto it": { taught: "jailbreak" }, // Mike's trick list: on the same turn, so it stays held and its door stays open
   "power your own door": { taught: "short-fuse" }, // the one who puts the battery in is also the one who goes through, which Battery rules out
+  "ride a belt round": { taught: "roundabout" }, // a belt that goes in a circle never jams, so there's no braking it
+  "push your past self somewhere": { taught: "shove" }, // they couldn't get there on their own
+  "let your past self out": { taught: "old-man-jinnkins" }, // they get out, you go round for good
   "carry a battery back": { taught: "keepsake-battery" },
   "take a battery back out": { taught: "loan-battery" },
   "duplicate a battery": { taught: "loan-battery" }, // Mike's "jinn" trick: the same battery in two sockets at once
@@ -97,14 +100,18 @@ export const USES = {
   "day-pass": ["wait for your future self", "plan a sequence ahead"],
   "jailbreak": ["step off a plate as your past self steps onto it"],
   "pileup": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
+  "roundabout": ["ride a belt round"],
   "short-fuse": ["brake a belt", "brake a belt with yourself", "a belt makes you faster", "wait for your future self", "plan a sequence ahead", "power your own door"],
+  "shove": ["wait for your past self", "a past self does something odd for later", "step off a plate as your past self steps onto it", "push your past self somewhere"],
   "keepsake-battery": ["carry a battery back"],
   "loan-battery": ["carry a battery back", "take a battery back out", "duplicate a battery", "wait for your future self"],
   "handoff": ["a past self powers the door", "plan a sequence ahead", "take a battery back out", "wait for your future self"],
   "spare": ["carry a battery back", "take a battery back out", "duplicate a battery"],
+  "eco-mode": ["carry a battery back", "take a battery back out", "duplicate a battery", "power your own door"],
   "jinn-battery": ["carry a battery back", "duplicate a battery"],
   "overcast": ["a past self has a deadline too", "a past self does something odd for later"],
   "hold-the-door-battery": ["a past self powers the door", "come back out behind a door", "a past self does something odd for later", "open something for your past self", "wait for your past self"],
+  "old-man-jinnkins": ["open something for your past self", "wait for your past self", "a past self does something odd for later", "let your past self out"],
   "sprint": ["a past self powers the door", "take a battery back out", "a past self does something odd for later", "leave a battery for your past self to use"],
   "ballast": ["brake a belt", "brake a belt with yourself", "carry a battery back", "wait for your future self", "plan a sequence ahead"],
   "plug-in": [],
@@ -127,6 +134,7 @@ export const USES = {
   "jinn-twins": ["carry a battery back", "take a battery back out", "pay the locker back", "pay the locker back with a different battery", "wait for your future self", "plan a sequence ahead"],
   "all-hands": ["a burnt-out portal blocks the way", "brake a belt", "brake a belt with yourself", "carry a battery back", "duplicate a battery", "wait for your future self", "plan a sequence ahead"],
   "daisy-chain": ["a burnt-out portal blocks the way", "wait for your future self", "a past self does something odd for later", "open something for your past self", "wait for your past self", "a middle self helps the first one, who helps you"],
+  "passing-the-torch": ["a past self does something odd for later", "step off a plate as your past self steps onto it", "push your past self somewhere", "let your past self out"],
   "muscle-memory": ["wait for your future self", "a past self does something odd for later", "take over from what your past self set up", "a past self takes the crate's place"],
   "courier-battery": ["wait for your future self", "come back out behind a door", "carry a battery back"],
   "all-hands-locker": ["a burnt-out portal blocks the way", "brake a belt", "brake a belt with yourself", "carry a battery back", "take a battery back out", "duplicate a battery", "pay the locker back", "wait for your future self", "plan a sequence ahead"],
@@ -143,6 +151,9 @@ export const AFTER = {
   "brake": { "logjam": "the same belt with one crate too few" },
   "jailbreak": { "threshold": "the same hall with the plate on the way out: waiting there is what fails here" },
   "short-fuse": { "battery": "the door is as far from the socket, and what fails there is what works here" },
+  "eco-mode": { "spare": "the same battery trick with less charge" },
+  "roundabout": { "logjam": "it looks like one, and what works there doesn't here" },
+  "passing-the-torch": { "shove": "the same room with one spot less", "old-man-jinnkins": "the same kind of ending" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
   "storeroom": { "thin-ice": "the same trick, with more crates" },
   "muscle-memory": { "daisy-chain": "Mike: it uses the Daisy Chain trick" },

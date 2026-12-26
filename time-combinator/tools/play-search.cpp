@@ -8,18 +8,23 @@
 // level needs it. gooc: a crate goes over a used portal; goos: a self does; pit: a crate falls in (PIT2=1: at least two do);
 // hands: someone walks over a full socket with a battery in their hands; carry: a past self holds a battery it didn't have at that
 // moment the first time; ride: a powered belt runs under a past self that didn't then; cjam: a self holds a crate back on a belt;
+// nudge: one self shoves another; brake: a self on a running belt is held in place by a crate or a self behind it;
 // back: a past self is somewhere else than the first time; cour (with COUR=1; then goos means the same): a past self takes a battery
 // out of a socket that the last of you put there. NOBST=1 changes a rule instead: a battery on the floor no longer stops a crate.
 // Compared with ../engine.js on 40,000 random games with these machines. mine.cpp looks for rooms that need a trick.
 //   g++ -O3 -march=native -std=c++17 -pthread -o /tmp/play tools/play-search.cpp && /tmp/play 3 < map.txt     (most selves)
+// TORCH=1 looks for timelines where a past self gets out instead of the last of you, who goes back into the portal they came
+// out of with the same hands (Old Man Jinnkins).
+// On by itself for a level with a Y; TORCH=0 then looks for a way out for you.
 // SUPER=1 looks at the finished timeline only: far quicker with three selves, and "none" is still a proof, but what it
 // finds may not be playable. FROM=3 skips fewer selves. GOO tries other rules for used portals, see below.
 #include <bits/stdc++.h>
 using namespace std; typedef unsigned long long u64; typedef signed char i8;
 const int MT=127, INF=99;
 enum{FL,WA,DO,PO,GO,SO,BE,PL,CE,CR};
+bool TORCH=getenv("TORCH")&&*getenv("TORCH")!='0'; // the last of you doesn't get out: a past self does, and the last goes back into the portal they came out of
 struct Lv{int w,h,n; int nx=0;int kind[MT],col[MT],bd[MT],id[MT],NB[MT][4]; int st=-1,goal=-1; vector<int>P,sock,plate,fb,fbq,cell,cellT; vector<int> sq; int nc=0; int cr[4]; int maxT=-1; string err;};
-struct W{i8 pos[3],b[3],s[3],via[3]; i8 cr[4]; i8 pw[5]; i8 fl; i8 sealed; i8 dead; i8 open; i8 held; unsigned char br; unsigned char tk; unsigned char ow;}; // 28 bytes. held, only used with HOLD: 2 bits per self for the plate color it holds or held the doors open with, 64: somebody used that
+struct W{i8 pos[3],b[3],s[3],via[3]; i8 cr[4]; i8 pw[5]; i8 fl; i8 sealed; i8 dead; i8 open; i8 held; unsigned char br; unsigned char ow; unsigned short tk;}; // 30 bytes. held, only used with HOLD: 2 bits per self for the plate color it holds or held the doors open with, 64: somebody used that
 inline bool operator==(const W&a,const W&b){return !memcmp(&a,&b,sizeof(W));}
 const int opp[]={1,0,3,2,9};
 string flat(string r){const char*A[]={"↑","↓","←","→","⇑","⇓","⇐","⇒"};if(r.size()&&r[0]=='@'){size_t p;while((p=r.find("∞"))!=string::npos)r.replace(p,3,"I");return r;}for(int i=0;i<8;i++){size_t p;while((p=r.find(A[i]))!=string::npos)r.replace(p,strlen(A[i]),string(1,char('1'+i)));}return r;}
@@ -27,7 +32,7 @@ string arrows(char c){const char*A[]={"↑","↓","←","→","⇑","⇓","⇐",
 bool parse(vector<string> R,Lv&L){for(auto&r:R)r=flat(r);L=Lv();vector<int>nums;vector<string>G;for(auto&r:R){if(r[0]=='@'){stringstream ss(r.substr(1));string q;while(ss>>q)nums.push_back(isdigit(q[0])?atoi(q.c_str()):INF);}else G.push_back(r);}
  L.h=G.size();L.w=G[0].size();L.n=L.w*L.h;if(L.n>=MT){L.err="big";return 0;}size_t ni=0;auto num=[&](int d){return ni<nums.size()?nums[ni++]:d;};
  for(int i=0;i<L.n;i++){char c=G[i/L.w][i%L.w];int&k=L.kind[i];k=FL;L.col[i]=-1;L.bd[i]=-1;L.id[i]=-1;auto f=[&](const char*s){const char*p=strchr(s,c);return p&&*p?int(p-s):-1;};int q;
-  if(c=='#')k=WA;else if(c=='S')L.st=i;else if(c=='G'){k=GO;L.goal=i;}
+  if(c=='#')k=WA;else if(c=='S')L.st=i;else if(c=='G'||c=='Y'){k=GO;L.goal=i;if(c=='Y'&&!getenv("TORCH"))TORCH=1;}
   else if((q=f("PTUVW"))>=0){k=PO;L.col[i]=q-1;L.id[i]=L.P.size();L.P.push_back(i);}
   else if((q=f("DEF"))>=0){k=DO;L.col[i]=q;}else if((q=f("pq"))>=0){k=PL;L.col[i]=q;L.plate.push_back(i);}
   else if(c=='C'){k=PL;L.col[i]=0;L.plate.push_back(i);L.cr[L.nc++]=i;}
@@ -41,7 +46,7 @@ const string HOLD=getenv("HOLD")?getenv("HOLD"):""; const bool MUST=HOLD=="must"
 const string POWER=getenv("POWER")?getenv("POWER"):""; const bool PMUST=POWER=="must",PNEVER=POWER=="never";
 int GOO=getenv("GOO")?atoi(getenv("GOO")):3; // 3: the game's rules: open to anyone until used, then a plain one can be walked over and a powered one blocks; 2: every one can be walked over; 1: every one blocks; 0: a past self's portal is a wall from t=0
 bool NOBST=getenv("NOBST"),COUR=getenv("COUR"),PIT2=getenv("PIT2"); int NEVERM=0,MUSTM=0; // tricks: bits of W::tk
-enum{T_GOOC=1,T_PIT=2,T_HANDS=4,T_CARRY=8,T_RIDE=16,T_CJAM=32,T_BACK=64,T_GOOS=128,T_COUR=128};
+enum{T_GOOC=1,T_PIT=2,T_HANDS=4,T_CARRY=8,T_RIDE=16,T_CJAM=32,T_BACK=64,T_GOOS=128,T_COUR=128,T_NUDGE=256,T_BRAKE=512};
 struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,own+6,-1);}
  bool here(const W&a,int k)const{return !a.s[k]&&!(a.dead>>k&1);}
  int occ(const W&a,int i)const{for(int k=0;k<N;k++)if(a.pos[k]==i&&here(a,k))return k;return -1;}
@@ -67,7 +72,7 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
     for(int i=0;i<n;i++)for(int j=0;j<n;j++)if(i!=j&&ds[i]==ds[j])kill[i]=1;for(int i=0;i<n;i++)if(kill[i])al[i]=0;
     auto riderAt=[&](int t){for(int i=0;i<n;i++)if(al[i]&&ps[i]==t)return true;return false;};
     bool any=1;while(any){bool pr=0;any=0;for(int i=0;i<n;i++)if(al[i]){int to=ds[i];bool ok=1;if(id[i]<3){belt[id[i]]=L.bd[ps[i]];if(blocked(a,to,id[i])){ok=0;wall[id[i]]=1;}}else if(!fits(a,to,1))ok=0;
-      if(ok&&(occ(a,to)>=0||crat(a,to)>=0)){if(riderAt(to)){any=1;continue;}ok=0;if(id[i]>=3&&occ(a,to)>=0)a.tk|=T_CJAM;}
+      if(ok&&(occ(a,to)>=0||crat(a,to)>=0)){if(riderAt(to)){any=1;continue;}ok=0;if(id[i]>=3&&occ(a,to)>=0)a.tk|=T_CJAM;if(id[i]<3)a.tk|=T_BRAKE;}
       if(ok){if(id[i]<3){a.pos[id[i]]=to;enter(a,id[i]);}else{a.cr[id[i]-3]=to;if(L.kind[to]==PO)a.tk|=T_GOOC;}}al[i]=0;pr=1;}if(!pr)break;}}}
   if(L.nx){drop(a);see(s1);}
   bool pd[3]={0,0,0};for(int k=0;k<N;k++)if(here(a,k)&&act[k]!=4&&!(wall[k]&&belt[k]==opp[act[k]]))pd[k]=1;
@@ -75,7 +80,7 @@ struct Sim{const Lv&L;int N;int own[6];Sim(const Lv&l,int n):L(l),N(n){fill(own,
    bool kl[3]={};for(int i=0;i<n;i++)for(int j=0;j<n;j++)if(who[i]!=who[j]&&cl[i]==cl[j])kl[who[i]]=1;for(int k=0;k<N;k++)if(kl[k])pd[k]=0;}
   auto tr=[&](int k){int to=L.NB[a.pos[k]][act[k]];if(blocked(a,to,k))return 0;int o=occ(a,to),bx=crat(a,to),by=L.NB[to][act[k]];auto lv=[&](int q){return q>=0&&q!=k&&pd[q];};
    if(bx>=0){if(by<0)return 0;if(!fits(a,by,0))return lv(occ(a,by))?2:0;a.cr[bx]=by;if(L.kind[by]==PO)a.tk|=T_GOOC;}
-   else if(o>=0){if(lv(o))return 2;if(by<0||blocked(a,by,o)||crat(a,by)>=0)return 0;int o2=occ(a,by);if(o2>=0)return lv(o2)?2:0;a.pos[o]=by;enter(a,o);}
+   else if(o>=0){if(lv(o))return 2;if(by<0||blocked(a,by,o)||crat(a,by)>=0)return 0;int o2=occ(a,by);if(o2>=0)return lv(o2)?2:0;a.pos[o]=by;a.tk|=T_NUDGE;enter(a,o);}
    a.pos[k]=to;enter(a,k);return 1;};
   while(pd[0]||pd[1]||pd[2]){bool pr=0;bool was[3]={pd[0],pd[1],pd[2]};for(int k=0;k<N;k++)if(was[k]&&pd[k]){if(tr(k)==2)continue;pd[k]=0;pr=1;}if(!pr)break;}
   if(L.nx){for(int*q:{s0,s1})for(int j=0;j<7;j++)if(q[j]>=0&&(j<3?a.pos[j]:a.cr[j-3])!=q[j])a.br|=1<<L.id[q[j]];drop(a);}}
@@ -116,7 +121,8 @@ Res play(const Lv&L,int N,size_t cap,int maxTurns=60){Res R;vector<int>vals{0};{
    auto expand=[&](size_t from,size_t to,vector<pair<u64,St>>&out,vector<char>&dn){for(size_t q=from;q<to;q++){const St&s0=Q[q];int na[3];for(int j=0;j<3;j++)na[j]=j<N&&!s0.w[SUPER?N-1:j].s[j]?5:1;
      // world n only depends on what selves 0..n press, so each is worked out once
      auto one=[&](St&s,int n,const i8*A,bool&done){if(SUPER&&n<N-1)return true;W&w=s.w[n];const W pw0=s0.w[n];const W*po=s0.w;bool all=1;for(int k=0;k<=n;k++)all&=w.s[k]!=0;if(all)return true;sm[n].turn(w,A,t);if(w.dead)return false;
-      for(int k=0;k<=n;k++){if(k==n&&n==N-1){if(w.s[k]==1)return false;if(!w.s[k])done=0;}else if(w.s[k]==2)return false;else if(w.s[k]==1){if(w.via[k]!=oo[k]||w.b[k]!=bb[k])return false;}else done=0;}
+      for(int k=0;k<=n;k++){if(TORCH&&n==N-1&&N>1){if(!w.s[k])done=0;else if(w.s[k]==2){if(k==n)return false;for(int z=0;z<n;z++)if(z!=k&&w.s[z]==2)return false;}else{int j=0;while(j<n&&oo[j]!=w.via[k])j++;if(j==n||w.b[k]!=bb[j])return false;}}
+       else if(k==n&&n==N-1){if(w.s[k]==1)return false;if(!w.s[k])done=0;}else if(w.s[k]==2)return false;else if(w.s[k]==1){if(w.via[k]!=oo[k]||w.b[k]!=bb[k])return false;}else done=0;}
       if((MUST||PMUST)&&n==N-1){bool fin=1;for(int k=0;k<=n;k++)fin&=w.s[k]!=0;if(fin&&!(w.held&64))return false;}if(n==N-1){if(n>0)for(int k=0;k<n;k++)if(sm[n].here(w,k)&&!s.w[k].s[k]&&!SUPER){const W&o=s.w[k];if(w.b[k]&&!o.b[k])w.tk|=T_CARRY;if(w.pos[k]!=o.pos[k])w.tk|=T_BACK;
        int q=pw0.pos[k];if(!pw0.s[k]&&q==po[k].pos[k]&&L.kind[q]==BE&&L.col[q]>=0&&(pw0.open>>L.col[q]&1)&&!(po[k].open>>L.col[q]&1))w.tk|=T_RIDE;}
        if(w.tk&NEVERM)return false;if(MUSTM){bool fin=1;for(int k=0;k<=n;k++)fin&=w.s[k]!=0;if(fin&&(w.tk&MUSTM)!=MUSTM)return false;}if(!KEEPTK)w.tk&=MUSTM;}else w.tk=0;sm[n].tidy(w);return true;};
@@ -134,7 +140,7 @@ Res play(const Lv&L,int N,size_t cap,int maxTurns=60){Res R;vector<int>vals{0};{
   if(R.capped)break;}
  best.states=R.states;best.capped=R.capped&&!best.found;if(!best.found)best.turns=0;return best;}
 #ifndef LIB
-int main(int c,char**v){auto mask=[](const char*e){int m=0;const char*N[]={"gooc","pit","hands","carry","ride","cjam","back","goos"};if(e)for(int i=0;i<8;i++)if(strstr(e,N[i]))m|=1<<i;if(e&&strstr(e,"cour"))m|=T_COUR;return m;};NEVERM=mask(getenv("NEVER"));MUSTM=mask(getenv("MUST"));SUPER=getenv("SUPER");THREADS=getenv("TH")?atoi(getenv("TH")):3;int N=atoi(v[1]);size_t cap=c>2?atof(v[2]):3e7;string l;vector<string>R;while(getline(cin,l))if(l.size())R.push_back(l);Lv L;if(!parse(R,L)){puts(L.err.c_str());return 1;}
+int main(int c,char**v){auto mask=[](const char*e){int m=0;const char*N[]={"gooc","pit","hands","carry","ride","cjam","back","goos"};if(e&&strstr(e,"nudge"))m|=T_NUDGE;if(e&&strstr(e,"brake"))m|=T_BRAKE;if(e)for(int i=0;i<8;i++)if(strstr(e,N[i]))m|=1<<i;if(e&&strstr(e,"cour"))m|=T_COUR;return m;};NEVERM=mask(getenv("NEVER"));MUSTM=mask(getenv("MUST"));SUPER=getenv("SUPER");THREADS=getenv("TH")?atoi(getenv("TH")):3;int N=atoi(v[1]);size_t cap=c>2?atof(v[2]):3e7;string l;vector<string>R;while(getline(cin,l))if(l.size())R.push_back(l);Lv L;if(!parse(R,L)){puts(L.err.c_str());return 1;}
  for(int n=getenv("FROM")?atoi(getenv("FROM")):1;n<=N;n++){Res r=play(L,n,cap,90);printf("%d: %s turns %d states %zu",n,r.found?"SOLVED":r.capped?"capped":"none",r.turns,r.states);for(auto&s:r.tape)printf(" %s",s.c_str());puts("");if(r.found)break;}}
 
 #endif

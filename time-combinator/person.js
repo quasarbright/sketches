@@ -2,8 +2,8 @@
 // he has lived, and he's a little older every turn: every whole age has to hold up as a drawing of its own, so hair, beard, brows and
 // wrinkles are always full size and come in by growing or by color, never see-through. Only his suit takes the color of the moment.
 // The border of the clock on his chest is lit on the one you're moving, and only there (Mike)
-import { K } from "./look.js?v=1798315772";
-import { digitsOf } from "./turns.js?v=1798315772";
+import { K } from "./look.js?v=1798315977";
+import { digitsOf } from "./turns.js?v=1798315977";
 
 const TAU = Math.PI * 2, SKIN = "#f3c19a", SHADE = "#d99a70", BLUSH = "#ef8f7e", FOLD = "#b87850", INK = "#2a1a16", BROWN = "#8a4b22", WHITE = "#f1f5fb", DARK = "#0e1624";
 const R = (c, x, y, w, h, r, f) => { if (w <= 0 || h <= 0) return; c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); c.fill(); };
@@ -114,10 +114,12 @@ export const LIT = { on: "#fff6d6", off: "#5f6c83" };
 // its light: only a hair's width of it shows, as more was too much (Mike), and it goes under his head
 function glow(c, x, y, z) { const B = K.robot, m = c.getTransform(); c.save(); c.translate(x, y); c.scale(z, z); c.shadowColor = B.lamp; c.shadowBlur = Math.hypot(m.a, m.b) * .03; R(c, -.172, -.106, .344, .212, .055, B.lamp); c.restore(); }
 export function chestClock(c, x, y, show, live, z = 1) {
-  const S = K.screen, str = show == null ? null : digitsOf(show);
+  const S = K.screen, str = show == null || show === "∞" ? null : digitsOf(show);
   c.save(); c.translate(x, y); c.scale(z, z);
   R(c, -.18, -.114, .36, .228, .06, DARK); R(c, -.169, -.103, .338, .206, .05, live ? LIT.on : LIT.off); R(c, -.14, -.074, .28, .148, .026, DARK);
-  if (str) digits(c, str, 0, 0, str.length > 2 ? .092 : .115, S.lit, S.unlit);
+  // a clock that has stopped counting (Old Man Jinnkins): a figure eight on its side
+  if (show === "∞") { c.strokeStyle = S.lit; c.lineWidth = .024; c.lineCap = c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 20 * Math.PI, d = 1 + Math.sin(a) ** 2; c[i ? "lineTo" : "moveTo"](.082 * Math.cos(a) / d, .125 * Math.sin(a) * Math.cos(a) / d); } c.closePath(); c.stroke(); }
+  else if (str) digits(c, str, 0, 0, str.length > 2 ? .092 : .115, S.lit, S.unlit);
   c.restore();
 }
 

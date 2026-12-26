@@ -43,10 +43,12 @@ export function solve(L, { copies: N = 1, secs = 20, maxDepth = 80, how = {} } =
   return { found: false, timedOut, nodes };
 }
 
-function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = false }) {
+function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = false, torch = L.torch && N > 1 }) {
   // it's your first self who took each locker's battery out of the future, so in the finished loop it only gets what
   // somebody put there. unpaid: look only for ways round that, where it never gets one from some locker. missed: also
   // allow it to have found the locker empty
+  // a level whose exit is for your younger self (Y): one of them gets out, and whoever goes into a portal carries what came out
+  // of it. torch: false looks for a way out for yourself there instead
   const lent = Object.fromEntries(L.tiles.flatMap((t, i) => (t === "locker" ? [[i, 0]] : [])));
   const lockers = Object.keys(lent).map(Number);
   const W0 = new World(L, arr, N, false, N > 1 ? lent : {});
@@ -76,7 +78,10 @@ function bfs(L, arr, N, maxGate, deadline, maxDepth, { unpaid = false, missed = 
         let bad = false, done = true;
         for (const c of W.copies) {
           if (c.dead >= 0) { bad = true; break; }
-          if (c.life < N - 1) {
+          if (torch) {
+            if (c.goal >= 0) { if (c.k === N - 1 || W.copies.some((o) => o !== c && o.goal >= 0)) { bad = true; break; } }
+            else if (c.gone >= 0) { const a = arr.find((a) => a.via === c.via); if (!a || c.goneKeys !== a.keys || c.goneBatts !== a.batts) { bad = true; break; } } else done = false;
+          } else if (c.life < N - 1) {
             if (c.goal >= 0) { bad = true; break; } // a past self that stops at the goal never goes in
             if (c.gone >= 0) {
               const a = arr[c.k];

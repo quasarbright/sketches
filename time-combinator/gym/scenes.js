@@ -102,6 +102,8 @@ export const GROUPS = [
   { name: "Endings", scenes: [
     { id: "exit", name: "The exit", map: "#######\n#S...G#\n#######", moves: "RRRR", ends: "solved" },
     { id: "exit-battery", name: "The exit, holding a battery", map: "#######\n#S.b.G#\n#######\n@ ∞", moves: "RRRR", ends: "solved" },
+    { id: "exit-younger", name: "Your younger self gets out", note: "In a level whose exit is for them. From the second time round, the older you is an old man whose clock has stopped", map: "#######\n#....P#\n#S...Y#\n#######", moves: "RRRUR-LWWWWR", ends: "solved" },
+    { id: "stuck", name: "Your younger self gets out of an ordinary level", note: "You go back into the portal you came from, and that's all you ever do", map: "#######\n#....P#\n#S...G#\n#######", moves: "RRRUR-LWWWWR", ends: "Stuck: your younger self got out, but you'll go round in this loop forever" },
     { id: "exit-loop", name: "Solved with a younger self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [
