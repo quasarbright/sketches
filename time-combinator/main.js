@@ -2544,7 +2544,7 @@ if (fromHash) {
   if (moves && !edit) playMoves(moves);
 }
 else if (go === "editor") { const lv = LEVELS.find((l) => slugOf(l) === location.hash.slice(1)); lv ? editLevel(lv) : openEditor(); }
-else if (go && /^#moves=[UDLRW-]+$/.test(location.hash) && LEVELS.some((l) => slugOf(l) === go)) { playLevel(LEVELS.find((l) => slugOf(l) === go), true); playMoves(location.hash.slice(7)); } // /battery#moves=RRD-UL: a level with moves already played, to show somebody one moment
+else if (go && /^#moves=[UDLRW-]+$/.test(location.hash) && LEVELS.some((l) => l.id === go || slugOf(l) === go)) { const moves = location.hash.slice(7); playLevel(LEVELS.find((l) => l.id === go || slugOf(l) === go), true); playMoves(moves); } // /battery#moves=RRD-UL: a level with moves already played, to show somebody one moment
 else if (go) openPlace({ level: go });
 else showScreen("title");
 arriving = false;
