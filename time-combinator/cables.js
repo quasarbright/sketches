@@ -1,8 +1,10 @@
 import { K, STAND } from "./look.js?v=1798183392";
+import { placed } from "./nets.js?v=1798183392";
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
-// Where two cables join, the one going on from there waits for both, so you can see what's missing.
-const SOURCE = ["plate", "lock", "socket", "cell"], CORNER = .3, FADE_MS = 170;
+// Where two cables join, either one lights the way on from there. Things that all have to be on get a cable and a plug
+// each, side by side where they share the way, so you can see which is missing (nets.js works out which is which).
+const CORNER = .3, FADE_MS = 170;
 const REACH = { cell: .43, plate: .43, socket: .44, lock: .44, door: .47, belt: .47, portal: .47, goal: .47 };
 
 const plans = new WeakMap(), live = new WeakMap();
@@ -12,12 +14,12 @@ function plan(L, segs) {
   if (plans.has(L)) return plans.get(L);
   const runs = [], isPiece = (i) => !["wall", "floor"].includes(L.tiles[i]), colOf = (i) => Math.max(0, L.color[i] ?? 0);
   const touched = [0, 1, 2, 3].map((c) => new Set(segs.filter((s) => s[0] === c).flatMap(([, a, b]) => [a, b])));
-  for (const col of [0, 1, 2, 3]) {
+  for (const [net, { col, sources, off }] of segs.nets.entries()) {
     const next = new Map(), add = (a, b) => next.set(a, [...(next.get(a) || []), b]);
-    for (const [c, a, b] of segs) if (c === col) { add(a, b); add(b, a); }
+    for (const [, a, b, n] of segs) if (n === net) { add(a, b); add(b, a); }
     if (!next.size) continue;
-    const isSource = (i) => SOURCE.includes(L.tiles[i]) && colOf(i) === col, isSink = (i) => ["door", "belt", "portal"].includes(L.tiles[i]) && L.color[i] === col || (L.tiles[i] === "door" && colOf(i) === col);
-    const all = [...next.keys()].filter(isSource), end = (i) => isPiece(i) || next.get(i).length !== 2;
+    const isSource = (i) => sources.includes(i), isSink = (i) => ["door", "belt", "portal"].includes(L.tiles[i]) && L.color[i] === col || (L.tiles[i] === "door" && colOf(i) === col);
+    const end = (i) => isPiece(i) || next.get(i).length !== 2;
     // everything on b's side of the step a → b
     const side = (a, b) => { const seen = new Set([a, b]), q = [b], out = [b]; while (q.length) for (const n of next.get(q.pop())) if (!seen.has(n)) { seen.add(n); q.push(n); out.push(n); } return out; };
     const done = new Set();
@@ -26,21 +28,21 @@ function plan(L, segs) {
       const id = [path[0], path[1], path.at(-1), path.at(-2)].sort((x, y) => x - y).join(); if (done.has(id)) continue; done.add(id);
       let up = side(path[1], path[0]), down = side(path[0], path[1]);
       if (!down.some(isSink) || (up.some(isSink) && !up.some(isSource))) { path.reverse(); [up, down] = [down, up]; }
-      const waits = up.filter(isSource), whole = waits.length === all.length || up.some(isSink);
-      runs.push({ col, path, from: path[0], to: path.at(-1), waits, whole });
+      const waits = up.filter(isSource);
+      runs.push({ col, net, path, from: path[0], to: path.at(-1), waits });
     }
     // a color only leaves the middle of the tile where another color's cable shares the way
     const crowded = [...touched[col]].some((i) => touched.some((o, c) => c !== col && o.has(i))), lane = crowded ? (col - 1) * .17 : 0;
-    const at = spots(L, segs.filter((s) => s[0] === col), lane); for (const r of runs) if (r.col === col) shape(L, r, at, isPiece, lane);
+    const plain = spots(L, segs.filter((s) => s[0] === col), lane), at = off?.size ? placed(plain, off) : plain; for (const r of runs) if (r.net === net) shape(L, r, at, isPiece, lane);
   }
   // upstream first, so light can carry on from one run into the next within a frame
-  const depth = (r, n = 0) => (n > 40 ? n : Math.max(0, ...runs.filter((q) => q.col === r.col && q.to === r.from).map((q) => 1 + depth(q, n + 1))));
+  const depth = (r, n = 0) => (n > 40 ? n : Math.max(0, ...runs.filter((q) => q.net === r.net && q.to === r.from).map((q) => 1 + depth(q, n + 1))));
   runs.forEach((r) => { r.depth = depth(r); }); runs.sort((a, b) => a.depth - b.depth);
   plans.set(L, runs); return runs;
 }
 // Where each cable crosses each tile: the middle, except that a stretch along an outer wall keeps to the
 // top of the wall. A whole straight stretch moves over together, so cables never wiggle.
-function spots(L, segs, lane) {
+export function spots(L, segs, lane) {
   const open = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && !["wall", "cell"].includes(L.tiles[y * L.w + x]);
   const up = new Map(), root = (k) => { while (up.has(k)) k = up.get(k); return k; }, join = (a, b) => { a = root(a); b = root(b); if (a !== b) up.set(a, b); };
   const flat = new Set(), LOW = STAND.track - .5; // tiles a cable crosses sideways: it runs on the line the wheels do
@@ -102,16 +104,16 @@ function frayed(c, r, d, ms, S) {
 export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60, snap = () => 0) {
   const runs = plan(L, segs); if (!runs.length) return [];
   const now = performance.now(); let st = live.get(L);
-  const want = runs.map((r) => (r.whole ? open(r.col) : r.waits.length > 0 && r.waits.every(isOn)));
+  const want = runs.map((r) => (!r.waits.length ? open(r.col) : r.waits.some(isOn)));
   if (!st || now - st.at > 400) live.set(L, st = { at: now, v: want.map((w) => (w ? 1 : 0)), a: want.map((w) => (w ? 1 : 0)) });
   const dt = now - st.at; st.at = now;
-  for (const col of [0, 1, 2, 3]) {
-    const total = runs.reduce((n, r) => n + (r.col === col ? r.long : 0), 0); if (!total) continue;
+  for (const net of segs.nets.keys()) {
+    const total = runs.reduce((n, r) => n + (r.net === net ? r.long : 0), 0); if (!total) continue;
     const speed = total / fillMs, left = new Map(); // light still to spend at each joint this frame
     runs.forEach((r, i) => {
-      if (r.col !== col) return;
+      if (r.net !== net) return;
       if (!want[i]) { st.a[i] = Math.max(0, st.a[i] - dt / FADE_MS); if (!st.a[i]) st.v[i] = 0; return; }
-      st.a[i] = 1; const fed = runs.map((q, j) => j).filter((j) => runs[j].col === col && runs[j].to === r.from && want[j]);
+      st.a[i] = 1; const fed = runs.map((q, j) => j).filter((j) => runs[j].net === net && runs[j].to === r.from && want[j]);
       if (fed.some((j) => st.v[j] < 1)) return;
       const go = fed.length ? Math.min(...fed.map((j) => left.get(j) ?? dt)) : dt, need = (1 - st.v[i]) * r.long / speed;
       st.v[i] = Math.min(1, st.v[i] + go * speed / r.long); left.set(i, Math.max(0, go - need));
@@ -137,7 +139,7 @@ export function cables(ctx, L, s, segs, sets, isOn, open, fillMs = 60, snap = ()
     if (pass === 2) {
       if (cut(r) < r.long) frayed(c, r, cut(r), snap(r.to), S);
       for (const p of r.plugs) { const q = r.pts[p], on = (p ? v === 1 && cut(r) === r.long : v > 0) && a > .5; plug(c, q, S, on); plugs.push({ q, S, on, tile: p ? r.to : r.from }); }
-      for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.col + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.col + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
+      for (const e of [0, 1]) { const t = e ? r.to : r.from; if (["wall", "floor"].includes(L.tiles[t])) joints.set(r.net + "," + t, [r.pts[e ? r.pts.length - 1 : 0], S, (joints.get(r.net + "," + t)?.[2] ?? false) || (!e && v > 0 && a > .5)]); }
     }
   });
   // where cables join: lit once everything it waits for is on

@@ -27,6 +27,7 @@ export const SOUNDS = {
   "plate": "step plateDown open plateUp close",
   "plate-blue": "step plateDown open plateUp close",
   "plates-both": "step plateDown open plateUp close",
+  "either": "step key plateDown open plateUp close battery",
   "door-through": "step plateDown open plateUp close portal back",
   "timed": "step close gate",
   "crushed": "step close gate crush",

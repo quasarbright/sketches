@@ -8,6 +8,7 @@ import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallCl
 import { sinking, sunkCrate } from "./crumble.js?v=1798183392";
 import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798183392";
 import { cables, plug } from "./cables.js?v=1798183392";
+import { netsOf, route } from "./nets.js?v=1798183392";
 import { hueOf } from "./turns.js?v=1798183392";
 import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798183392";
 import { DEV, levelFilters } from "./dev.js?v=1798183392";
@@ -1165,11 +1166,12 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
 // Like the dotted lines on the floor in Portal: each color's plates, locks, sockets and battery cells
 // are wired to the doors and powered belts they run. The wiring is worked out from the map: a tree
 // that joins every piece of one color, grown by always adding the nearest piece not yet joined.
-// It runs along the floor where it can, and under walls where it has to.
+// It runs along the floor where it can, and under walls where it has to. When several pieces run one thing, nets.js says
+// which cables join and which get a plug of their own. Gives back the pairs of tiles joined up, [color, a, b, net], with the nets.
 const wireCache = new WeakMap();
 function wiresOf(L) {
   if (wireCache.has(L)) return wireCache.get(L);
-  const out = [], usedBy = new Map(); // tile → the color whose wire runs over it
+  const out = [], nets = (out.nets = []), usedBy = new Map(); // tile → the color whose wire runs over it
   const isSource = (i) => ["plate", "lock", "socket", "cell"].includes(L.tiles[i]);
   const isSink = (i) => L.tiles[i] === "door" || (["belt", "portal"].includes(L.tiles[i]) && L.color[i] >= 0);
   for (const col of [0, 1, 2, 3]) {
@@ -1186,6 +1188,16 @@ function wiresOf(L) {
     // And a crate that starts on the way would hide the cable's end
     const outside = (i) => isWall(i) && ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => { const x = i % L.w + dx, y = Math.floor(i / L.w) + dy; return x >= 0 && y >= 0 && x < L.w && y < L.h && !isWall(y * L.w + x); }));
     const cost = (i) => (clockAt.has(i) ? 9 : barred(i) || outside(i) || (L.tiles[i] === "floor" && L.crates?.includes(i)) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    const sources = nodes.filter(isSource), sinks = nodes.filter(isSink);
+    if (sources.length > 1 && col !== 3) {
+      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
+      const found = route(L, netsOf(L, sources), sinks, step);
+      if (found) {
+        for (const n of found) { for (const [a, b] of n.edges) { out.push([col, a, b, nets.length]); for (const j of [a, b]) if (!usedBy.has(j)) usedBy.set(j, col); } nets.push({ col, ...n }); }
+        continue;
+      }
+    }
+    const net = nets.push({ col, sources }) - 1;
     // a battery that's always on only runs the portal nearest to it, so those don't join up
     const alone = col === 3, trees = alone ? nodes.filter(isSink).map((i) => [i, ...nodes.filter(isSource)]) : [nodes];
     for (const [first, ...rest] of trees) for (const inTree = new Set([first]), left = new Set(rest); left.size;) {
@@ -1210,7 +1222,7 @@ function wiresOf(L) {
         }
       }
       if (hit < 0) break;
-      for (let j = hit; !inTree.has(j); j = prev.get(j)) { out.push([col, prev.get(j), j]); inTree.add(j); }
+      for (let j = hit; !inTree.has(j); j = prev.get(j)) { out.push([col, prev.get(j), j, net]); inTree.add(j); }
       for (const j of inTree) if (!usedBy.has(j)) usedBy.set(j, col);
       left.delete(hit);
       for (const j of inTree) left.delete(j);
@@ -1226,7 +1238,7 @@ function drawWires(ctx, L, s, f) {
   const segs = wiresOf(L);
   if (!segs.length) return [];
   const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
-  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
+  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 || f.latched?.[i] : f.power?.[i] > 0); };
   return cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill, (i) => (L.tiles[i] === "portal" ? snapped.get(i) ?? 0 : 0));
 }
 
@@ -2512,4 +2524,4 @@ else showScreen("title");
 arriving = false;
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { onePlate, backInTime, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { wiresOf, onePlate, backInTime, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };

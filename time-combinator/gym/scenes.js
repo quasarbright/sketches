@@ -48,7 +48,8 @@ export const GROUPS = [
   { name: "Doors and plates", scenes: [
     { id: "plate", name: "On and off a plate", map: "########\n#S.p..D#\n########", moves: "RRWRWLWR" },
     { id: "plate-blue", name: "A blue plate and door", map: "########\n#S.q..E#\n########", moves: "RRWRWLWR" },
-    { id: "plates-both", name: "Every plate at once", note: "The crate holds one, and the door waits for the other", map: "#########\n#C..S.pD#\n#########", moves: "RRWLR" },
+    { id: "plates-both", name: "Every plate at once", note: "A plug each on the door: the crate holds one plate, and the door waits for the other", map: "#########\n#C..S.pD#\n#########", moves: "RRWLR" },
+    { id: "either", name: "A plate or a battery, either one", note: "Their cables join into one plug, so one of them is enough", map: "###########\n#S.b.p.s.D#\n###########\n@ ∞", moves: "RRRRWWRWRWW" },
     { id: "door-through", name: "Through as it opens", note: "Your younger self steps on the plate on the same turn", map: "########\n#S..p.P#\n#####.D#\n######.#\n########", moves: "RRRWWRR-WWDDW" },
     { id: "timed", name: "A door on a timer", map: "###u####\n#S..F..#\n########\n@ 5", moves: "WRRRRW" },
     { id: "crushed", name: "Crushed by a door", map: "##u####\n#S.F..#\n#######\n@ 3", moves: "RRW", ends: "Crushed: the door closed on you", hold: 2400 },
