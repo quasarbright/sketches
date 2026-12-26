@@ -63,7 +63,7 @@ function tick(dt) {
     if (e.type === 'hurt') { marks.hurt(g, e); pop($('red')); beat = .5; lost = 1; }
     if (e.type === 'healed') pop($('health'));
     if (e.type === 'stab') { say('Guard Down'); pop($('hit')); }
-    if (e.type === 'stun') { say(e.still ? 'Already Stunned' : e.again ? 'Blocked' : 'Guard Stunned'); pop($('hit')); }
+    if (e.type === 'stun') { if (e.again) say(e.still ? 'Already Stunned' : 'Blocked'); pop($('hit')); }
     if (e.type === 'case') say('Got the Case');
     if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
   }

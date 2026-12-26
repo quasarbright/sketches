@@ -32,10 +32,10 @@ export class Marks {
 
   // Where a guard's mark goes: on them or their flashlight if you can see either, or else on their newest ghost.
   seat(g, q) {
-    const spot = o => { if (!this.inView(g, o)) return null; const s = this.view.project(o.x, g.level.floorAt(o.x, o.z) + 2.25, o.z); return s && s.x > 14 && s.x < innerWidth - 14 && s.y < innerHeight ? { x: s.x, y: Math.max(86, s.y), d: Math.hypot(o.x - g.player.x, o.z - g.player.z) } : null; };
+    const spot = (o, high = 2.25) => { if (!this.inView(g, o)) return null; const s = this.view.project(o.x, g.level.floorAt(o.x, o.z) + high, o.z); return s && s.x > 14 && s.x < innerWidth - 14 && s.y < innerHeight ? { x: s.x, y: Math.max(86, s.y), d: Math.hypot(o.x - g.player.x, o.z - g.player.z) } : null; };
     if (q.down || q.gone) return null;
     // you know where you left them
-    const dazed = stunned(g, q); if (dazed) { const s = spot(q); return s && { ...s, state: 'stunned', notice: dazed, scared: q.scared, alpha: 1 }; }
+    const dazed = stunned(g, q); if (dazed) { const s = spot(q, 1.95); return s && { ...s, state: 'stunned', notice: dazed, scared: q.scared, alpha: 1 }; }
     if (q.seen || q.lamp) { const s = spot(q.seen ? q : lampOf(g, q)); return s && { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }
     // their gun's red glint shows where they are
     if (q.aim > 0 && clear(g.level, eyeOf(g), gunOf(g, q))) { const s = spot(q); if (s) return { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }

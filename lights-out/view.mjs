@@ -13,7 +13,7 @@ const WARY = { noticing: .35, suspicious: .8, searching: 1, hunting: .4 };   // 
 // Stunned: bent over, hands to the face, swaying, and straightening up at the end. k is 1 at the hit and 0 when they come to.
 const dazed = (k, t) => { const up = Math.min(1, k * 8), held = up * Math.min(1, (1 - k) * 12); return k > 0 ? { hit: up * (.75 + .5 * Math.sin(t * 2.6)), held, glance: held * .5 * Math.sin(t * 3.1) } : {}; };
 const poseOf = q => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.scared || q.state === 'hunting' || q.mode === 'chase', scared: q.scared ? q.scare ?? 1 : 0, fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
-const RAY = .6;
+const RAY = .6, TORCH = new THREE.Vector3(-.049, -.25, -.24);
 const SOUND = new THREE.Color(0xdcdfe4);
 
 // drifting noise, for smoke
@@ -32,7 +32,7 @@ const reveal = kept + /* glsl */`
   // the coil gun's ray lights what's close to it, all the way along
   vec3 rayed() {
     if (uRay <= 0.) return vec3(0.); vec3 ab = uRayB - uRayA, to = uRayA + ab * clamp(dot(vAt - uRayA, ab) / dot(ab, ab), 0., .985) - vAt; float d = length(to);
-    return vTint * vec3(.22, .5, 1.) * uRay * 1.5 * max(0., dot(normalize(vUp), to / d)) * smoothstep(3.4, 0., d) / (.35 + d * d);
+    return vTint * vec3(.22, .5, 1.) * uRay * uRay * .8 * max(0., dot(normalize(vUp), to / d)) * smoothstep(3.4, 0., d) / (.35 + d * d);
   }
   vec3 heard() {
     // Crate panels are set back into the crate, so measure from just outside the surface.
@@ -47,7 +47,8 @@ const reveal = kept + /* glsl */`
       if (past < 0. || age > last) continue;
       float ok = max(over, reached(i, to.xz, flat2)), p = ok * c * smoothstep(0., .6, 1. - age / last) * (1. + 1.4 * (1. - uLoud[i]) * smoothstep(3.5, .5, distance(s.xy, cameraPosition.xz) + d));
       // a bright front, and a glow trailing off behind it
-      float front = ok * (smoothstep(0., thick * .4, past) * (1. - smoothstep(thick * .4, thick * 2.2, past)) + .22 * exp(-past * 1.6));
+      // it draws a rim where it sweeps along something, and no disc where it lands flat
+      float flatOn = abs(dot(normalize(vUp), to / max(length(to), .001))), front = ok * (1. - .85 * smoothstep(.75, 1., flatOn)) * (smoothstep(0., thick * .4, past) * (1. - smoothstep(thick * .4, thick * 2.2, past)) + .07 * exp(-past * 1.6));
       if (p > pic) { pic = p; best = c; }
       // sides that face the sound catch more of it, the way they would catch light
       face = max(face, p * (.15 + .85 * max(0., dot(normalize(vUp), -normalize(to)))) * exp(-length(to) * .22));
@@ -117,22 +118,22 @@ export class View {
   rays() {
     const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
     this.ray = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: this.u.uRayA, b: this.u.uRayB, k: this.u.uRay, uTime: this.u.uTime },
-      vertexShader: `uniform vec3 a, b; varying float vOff, vLen; varying vec3 vP; void main() { vec3 p = mix(a, b, position.x), s = normalize(cross(b - a, p - cameraPosition)); float w = .06 + .03 * distance(p, cameraPosition); vLen = position.x * distance(a, b); vOff = position.y * w; vP = p + s * vOff; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+      vertexShader: `uniform vec3 a, b; varying float vOff, vLen; varying vec3 vP; void main() { vec3 p = mix(a, b, position.x), s = normalize(cross(b - a, p - cameraPosition)); float w = .14 + .05 * distance(p, cameraPosition); vLen = position.x * distance(a, b); vOff = position.y * w; vP = p + s * vOff; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
       fragmentShader: `uniform float k, uTime; uniform vec3 a, b; varying float vOff, vLen; varying vec3 vP;
         float h(float n) { return fract(sin(n * 91.7) * 4375.5) - .5; }
         float zig(float s, float seed) { float i = floor(s); return mix(h(i + seed), h(i + 1. + seed), fract(s)); }
         void main() {
-          float d = distance(vP, cameraPosition), w = .0022 + .0017 * d, ends = smoothstep(0., .5, vLen) * smoothstep(0., .3, distance(a, b) - vLen), beat = uTime * 22., f = floor(beat), v = abs(vOff);
-          float core = exp(-pow(v / w, 2.)), glow = exp(-v / (w * 4.5)) * .3, sparks = 0.;
-          for (int i = 0; i < 2; i++) { float n = float(i) * 37., s = vLen * (3.1 + float(i)); float o = mix(zig(s, f * 13. + n) + .5 * zig(s * 3.3, f * 7. + n), zig(s, (f + 1.) * 13. + n) + .5 * zig(s * 3.3, (f + 1.) * 7. + n), fract(beat)) * (.09 + .02 * d) * ends; sparks += exp(-pow((vOff - o) / (w * .55), 2.)) * (.8 + h(floor(s) + n + f)); }
-          float edge = 1. - smoothstep(.75, 1., v / (.06 + .03 * d));
-          gl_FragColor = vec4((vec3(.45, .72, 1.) * core * (.35 + .65 * k) + vec3(.12, .4, 1.) * (glow + sparks * .8)) * sqrt(k) * edge, 1.); }` }));
+          float d = distance(vP, cameraPosition), w = (.0036 + .0028 * d) * (.45 + .55 * k), ends = smoothstep(0., .5, vLen) * smoothstep(0., .3, distance(a, b) - vLen), beat = uTime * 22., f = floor(beat), v = abs(vOff);
+          float core = exp(-pow(v / w, 2.)), glow = exp(-v / (w * 4.)) * .45, sparks = 0.;
+          for (int i = 0; i < 2; i++) { float n = float(i) * 37., s = vLen * (3.1 + float(i)); float o = mix(zig(s, f * 13. + n) + .5 * zig(s * 3.3, f * 7. + n), zig(s, (f + 1.) * 13. + n) + .5 * zig(s * 3.3, (f + 1.) * 7. + n), fract(beat)) * (.08 + .02 * d) * (1. + 1.4 * exp(-vLen * 1.2) + 1.4 * exp((vLen - distance(a, b)) * 1.2)) * ends; sparks += exp(-pow((vOff - o) / (w * .3), 2.)) * (.8 + h(floor(s) + n + f)); }
+          float edge = 1. - smoothstep(.75, 1., v / (.14 + .05 * d));
+          gl_FragColor = vec4((vec3(.78, .92, 1.) * core + vec3(.12, .4, 1.) * (glow + sparks * .8)) * sqrt(k) * edge, 1.); }` }));
     this.ray.frustumCulled = false; this.ray.visible = false; this.rayAt = 9; this.scene.add(this.ray);
     this.struck = new THREE.PointLight(0x4f96ff, 0, 5, 1.5); this.scene.add(this.struck);
   }
   // follows the gun, whose own camera sees a narrower picture than the room's
   aimRay() {
-    const k = Math.max(0, 1 - this.rayAt / RAY) ** 1.6, a = this.u.uRayA.value, b = this.u.uRayB.value; this.ray.visible = k > 0; this.u.uRay.value = k; this.struck.intensity = 5 * k; if (!k) return 0;
+    const k = Math.max(0, 1 - this.rayAt / RAY) ** 1.6, a = this.u.uRayA.value, b = this.u.uRayB.value; this.ray.visible = k > 0; this.u.uRay.value = k; this.struck.intensity = 2 * k * k; if (!k) return 0;
     const wide = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(this.frontCam.fov * Math.PI / 360); this.hands.updateMatrixWorld(true);
     a.set(0, .03, -.25).applyMatrix4(this.hands.gun.matrixWorld); a.x *= wide; a.y *= wide; a.applyMatrix4(this.camera.matrixWorld); this.struck.position.copy(b).lerp(a, Math.min(.5, .35 / a.distanceTo(b))); return k;
   }
@@ -268,7 +269,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'throw') this.toss = 0;
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
-      if (e.type === 'shot') { this.kick = 1; this.rayAt = 0; this.u.uRayB.value.set(e.tx, e.ty, e.tz); const me = g.player; if (e.hit == null) this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 16, 1, .07, .6); }
+      if (e.type === 'shot') { this.kick = 1; this.rayAt = 0; this.u.uRayB.value.set(e.tx, e.ty, e.tz); const me = g.player; this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 22, 1, .035, .5); }
       if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
       if (e.type === 'swing') this.thrust = 0;
       if (e.type === 'backup') this.bang = 0;
@@ -297,7 +298,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       const m = this.guards[i], wary = WARY[stateOf(g, q)] ?? 0; m.wary = (m.wary || 0) + (wary - (m.wary || 0)) * Math.min(1, dt * 6); if (Math.abs(wary - m.wary) < .01) m.wary = wary;
       m.scare = Math.min(1, (m.scare ?? 0) + (q.scared ? dt * 3 : 0)); q.scared || (m.scare = 0);
       m.pose({ ...q, wary: m.wary, talk: g.t < q.talkTill ? 1 : 0, ...dazed(stunned(g, q), g.t), scared: 0, ...(g.over ? {} : poseOf({ ...q, scare: m.scare })), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
-      m.near.value = off * q.near; { const l = q.light && lampOf(g, q); m.glow.value.set(l.x || 0, l.y || 0, l.z || 0, l && !q.down ? off * .5 : 0); } m.visible = !q.gone && (q.near > 0 || q.shape || q.lamp || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
+      m.near.value = off * q.near; { const l = q.light && lampOf(g, q); m.glow.value.set(l.x || 0, l.y || 0, l.z || 0, l && !q.down ? off * .5 : 0); } m.visible = !q.gone && (q.near > 0 || q.shape || q.lamp || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || this.rayAt < RAY && Math.hypot(q.x - this.u.uRayB.value.x, q.z - this.u.uRayB.value.z) < 4 || lit(g, partsOf(g, q)));
     });
     for (const b of this.beams) {
       if (b.i < 0) continue;
@@ -312,7 +313,8 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       const hit = Math.min(R.beamRange, this.rows[(b.row + ((Math.atan2(f.z, f.x) / 6.2831853 + .5) % 1)) * V.rays | 0]) - .45; b.near.position.set(l.x + f.x * hit, l.y, l.z + f.z * hit); b.near.intensity = .7 * off * dying / (1 + hit * hit * .12);
       b.cone.position.set(l.x, l.y, l.z); b.cone.rotation.y = q.yaw; b.cone.material.uniforms.uLamp.value.set(l.x, l.y, l.z); // from inside the beam its haze would gray the whole picture
       b.haze = (b.haze ?? 1) + ((p.inLight ? .15 : 1) - (b.haze ?? 1)) * Math.min(1, dt * 8 || 1); b.cone.material.uniforms.uOn.value = off * dying * b.haze;
-      b.lens.position.set(l.x, l.y, l.z);
+      // the glow sits on the flashlight as it's drawn, wherever the arm has it
+      if (q.down) b.lens.position.set(l.x, l.y, l.z); else { const m = this.guards[b.i]; m.updateMatrix(); b.lens.position.copy(TORCH).applyMatrix4(m.b.handR.matrixWorld).applyMatrix4(m.matrix); }
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .1 + .5 * facing ** 8) || .001); b.lens.material.opacity = glow;
     }
     g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, ...dazed(f.stun, f.t), ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.foot.value = f.step ? 1 : 0; h.u.bare.value = g.guards[f.id]?.shape ? 1 : 0; h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
