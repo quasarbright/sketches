@@ -401,7 +401,7 @@ function act(a) {
       S.shifted = s.rounds.length > 1 ? S.game : null; meetYourself(ms);
     } else if (s.reason === "stuck") {
       // your younger self got out and you closed the loop behind them. It holds, but you never get out (only an exit for your younger self, Y, counts that as a win)
-      S.mode = "fail"; S.settle = { ...s, word: "Stuck", why: "your younger self got out, but you'll go round in this loop forever", at: S.L.pins[s.sim.copies[S.game.live].via] };
+      S.mode = "fail"; S.settle = { ...s, word: "Stuck", why: "your younger self got out, but you can't leave this loop", at: S.L.pins[s.sim.copies[S.game.live].via] };
       showStep(before, shownFrame(), s.sim); S.saysAt = performance.now() + STEP_MS + WORD_MS; endWord("Stuck", "bad", STEP_MS);
     } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
@@ -788,7 +788,8 @@ function showFailure(s, attempted, before) {
   // Each says what happened to them this time, in words you can see in the replay, never just that something was different (Mike)
   const [mine, theirs] = [sim, ref].map((x) => x.frames[turn].copies[k]), was0 = sim.frames[turn - 1]?.copies[k], bumped = theirs?.failed && !mine?.failed ? inTheWay(L, ref, turn, k) : null;
   const more = (mine?.batts ?? 0) - (theirs?.batts ?? 0), taker = more < 0 ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c && sim.frames.slice(0, turn + 1).some((f) => f.copies[i]?.batts > 0)) : -1;
-  const why = s.reason === "empty" ? "nobody put a battery in the locker"
+  const late = (t) => `nobody returned the battery before t=${t}`; // the table it was on says "return before t=7"
+  const why = s.reason === "empty" ? late(s.owed.t)
     : me?.fell ? `${who} fell through the floor`
     : me?.boom ? `${who} died of old age`
     : me?.dead ? `${who} got crushed by a ${L.tiles[me.pos] === "portal" ? "portal" : "door"}`
@@ -801,14 +802,14 @@ function showFailure(s, attempted, before) {
     : inway?.door ? `the door was closed when ${who} got there`
     : offThen ? `the portal was off when ${who} got there`
     : other ? `${who} went into the portal ${me.keys || me.batts ? "carrying something different" : "empty-handed"}`
-    : more < 0 ? L.tiles[theirs.pos] === "locker" ? `the locker was empty when ${who} got there` : taker >= 0 ? `${lifeName(taker)} took the battery ${numbered(taker) ? shortName(k) : who} needed` : `there was no battery for ${who} to pick up`
+    : more < 0 ? L.tiles[theirs.pos] === "locker" ? late(turn) : taker >= 0 ? `${lifeName(taker)} took the battery ${numbered(taker) ? shortName(k) : who} needed` : `there was no battery for ${who} to pick up`
     : more > 0 ? `${who} picked up a battery that wasn't there before`
-    : bumped?.door ? `the door was open, so ${who} kept walking`
+    : bumped?.door ? `the door wasn't closed to stop ${who}`
     : bumped?.crate ? `the crate wasn't there to stop ${who}`
     : bumped?.who != null ? `${lifeName(bumped.who)} ${life(bumped.who) >= S.game.live ? "weren't" : "wasn't"} there to stop ${numbered(bumped.who) ? shortName(k) : who}`
     : was0 && L.tiles[was0.pos] === "belt" ? mine?.pos === was0.pos || L.tiles[mine?.pos] === "belt" ? `the conveyor belt stopped with ${who} on it` : `the conveyor belt carried ${who} away`
     : `${who} went a different way`;
-  const because = s.reason === "empty" ? Now(`${who} never ${many ? "find" : "finds"} one there`)
+  const because = why.startsWith("nobody returned") ? Now(`${who} never ${many ? "find" : "finds"} it there`)
     : s.reason === "nogoal" ? Now("you never make it to the exit")
     : other ? Now(`you never come out with ${was.batts ? "the battery you were carrying" : "what you were carrying"}`)
     : me?.gone ? Now(me.via !== was?.via ? `${who} ${many ? "go" : "goes"} through the wrong portal` : `${who} never ${many ? "do" : "does"} what you did`)
@@ -1008,7 +1009,7 @@ function words() {
   if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at), ...(S.settle.word === "Died of old age" && { near: .1 }) };
   if (S.mode === "paradox") {
     if (justBroke() || wordUp()) return null; // the letters first
-    const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH || forced(), F = S.settle.sim.frames;
+    const b = theBreak(), law = S.settle.law ??= (!TAUGHT.paradox || TEACH) && innerWidth >= 480 || forced(), F = S.settle.sim.frames;
     // it counts as told once it's been there long enough to read
     if (law) readFor(S.settle, "paradox");
     // beside where it goes wrong at the end, with a line to the red ring while that's there (drawBreak). For a portal that's used up, to the portal
@@ -1091,7 +1092,7 @@ function onePlate(checking) {
 // keep bumping into themselves without knowing it matters. A fact, not a warning, since it can still turn out fine
 let shoving = null;
 function shoved() {
-  const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1) return null;
+  const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1 || S.L.torch) return null; // (where your younger self is the one to get out, they needn't get to the portal)
   if (shoving?.game !== S.game) {
     const was = shoving?.L === S.L ? shoving.hit : null, A = d.expected.frames, B = d.live.frames; let hit = null;
     for (let t = 1; t < Math.min(A.length, B.length) && !hit; t++) { const k = B[t].copies.findIndex((c, k) => life(k) < S.game.live && c?.here && A[t].copies[k]?.here && A[t].copies[k].pos !== c.pos); if (k >= 0) hit = { t, k, pos: B[t].copies[k].pos }; }
@@ -1101,6 +1102,8 @@ function shoved() {
   if (shoving.hit) readFor(shoving.hit, "shove");
   return shoving.hit;
 }
+// in a paradox: every square somebody is on in the replay. A sign there would cover them, or they it (Pam)
+const walked = () => [...new Set(S.settle.sim.frames.slice(0, theBreak().end + 1).flatMap((f) => f.copies.filter((c) => c?.here || c?.done || c?.gone).map((c) => c.pos)))].filter((i) => i >= 0);
 // the room's walls on screen, and what a sign had better not cover
 const roomRect = () => { const r = board.getBoundingClientRect(), s = geo.s, E = extentOf(S.L); return new DOMRect(r.left + E.x0 * s, r.top + E.y0 * s, (E.x1 - E.x0) * s, (E.y1 - E.y0) * s); };
 function whatsWhere() {
@@ -1134,7 +1137,7 @@ function saySigns() {
   const strip = caption(told, { key: at, s, room: roomRect, avoid: () => whatsWhere(), above: S.mode === "paradox" && innerWidth < 480 });
   if (w) for (const p of [w, ...(w.tags ?? []), ...(w.point ? [w.point] : []), ...(w.home ? [w.home] : []), ...(w.names ?? [])]) { p.x = r.left + p.x * s; p.y = r.top + p.y * s; if (p.w) p.w *= s; }
   // a robot that walks under a sign shows through a hole in it
-  sign(w, { robots: S.mode === "paradox" && w ? (S.drawn ?? []).map((d) => ({ x: r.left + (d.x + .5) * s, y: r.top + (d.y + .5) * s })) : S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => [...whatsWhere(), ...(strip ? [[strip, 60]] : []), ...(S.mode === "play" ? shownFrame().copies.filter((c) => c.here).map((c) => [new DOMRect(r.left + c.pos % S.L.w * s, r.top + Math.floor(c.pos / S.L.w) * s, s, s), 40]) : []), ...[...document.querySelectorAll(".tc-names b")].map((b) => [b.getBoundingClientRect(), 60])], room: roomRect });
+  sign(w, { robots: S.mode === "play" && w ? shownFrame().copies.filter((c) => c.here).map((c) => ({ x: r.left + (c.pos % S.L.w + .5) * s, y: r.top + (Math.floor(c.pos / S.L.w) + .5) * s })) : [], key: at + (told ?? ""), s, avoid: () => [...whatsWhere(), ...(strip ? [[strip, 60]] : []), ...(S.mode === "paradox" ? walked().map((i) => [new DOMRect(r.left + i % S.L.w * s, r.top + Math.floor(i / S.L.w) * s, s, s), 25]) : []), ...(S.mode === "play" ? shownFrame().copies.filter((c) => c.here).map((c) => [new DOMRect(r.left + c.pos % S.L.w * s, r.top + Math.floor(c.pos / S.L.w) * s, s, s), 40]) : []), ...[...document.querySelectorAll(".tc-names b")].map((b) => [b.getBoundingClientRect(), 60])], room: roomRect });
 }
 
 // ---------- drawing ----------

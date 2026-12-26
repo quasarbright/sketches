@@ -90,7 +90,7 @@ export const GROUPS = [
     { id: "locker-late", name: "Putting it back too late", note: "The battery springs back, with the words in red over it", map: "#########\n#S..J.P.#\n####...##\n#########", moves: "RRRRR-DLLWUWW" },
     { id: "locker-owed", name: "Taken before you've put it back", note: "With a portal still to go you can put it back later, so the portal it came from opens on the table again", map: "##########\n#S...J.P.#\n####....P#\n##########", moves: "RRRRRR-RWWWWWWW" },
     { id: "locker-replay", name: "A locker in a replay", note: "Only a table: no wobble and no words, since it has all happened by then", map: "#########\n#S..J.P.#\n####...G#\n#########", moves: "RRRRR-LLDRRR", ends: "solved" },
-    { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: nobody put a battery in the locker" },
+    { id: "locker-empty", name: "Never putting one there", map: "##########\n#S.J.s.DG#\n##########", moves: "RRRRRRR", ends: "Paradox: nobody returned the battery before t=" },
   ] },
   { name: "Undo and redo", scenes: [
     { id: "undo", name: "Undoing and redoing steps", note: "The clock and the color go back with you", map: "#####\n#S..#\n#...#\n#####", moves: "RRDL.ZZZZ.YYYY" },
@@ -104,7 +104,7 @@ export const GROUPS = [
     { id: "exit", name: "The exit", map: "#######\n#S...G#\n#######", moves: "RRRR", ends: "solved" },
     { id: "exit-battery", name: "The exit, holding a battery", map: "#######\n#S.b.G#\n#######\n@ ∞", moves: "RRRR", ends: "solved" },
     { id: "exit-younger", name: "Your younger self gets out", note: "In a level whose exit is for them. From the second time round, the older you is an old man whose clock has stopped", map: "#######\n#....P#\n#S...Y#\n#######", moves: "RRRUR-LWWWWR", ends: "solved" },
-    { id: "stuck", name: "Your younger self gets out of an ordinary level", note: "You go back into the portal you came from, and that's all you ever do", map: "#######\n#....P#\n#S...G#\n#######", moves: "RRRUR-LWWWWR", ends: "Stuck: your younger self got out, but you'll go round in this loop forever" },
+    { id: "stuck", name: "Your younger self gets out of an ordinary level", note: "You go back into the portal you came from, and that's all you ever do", map: "#######\n#....P#\n#S...G#\n#######", moves: "RRRUR-LWWWWR", ends: "Stuck: your younger self got out, but you can't leave this loop" },
     { id: "exit-loop", name: "Solved with a younger self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [
