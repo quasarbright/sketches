@@ -1,5 +1,5 @@
-import { K, STAND } from "./look.js?v=1798317768";
-import { placed } from "./nets.js?v=1798317768";
+import { K, STAND } from "./look.js?v=1798318689";
+import { placed } from "./nets.js?v=1798318689";
 // Cables between what's pressed or powered and the doors it runs, like the cords in Marble Computer.
 // A cable lies dark until its own plate, lock or battery is on; then it fills with light from that end.
 // Where two cables join, either one lights the way on from there. Things that all have to be on get a cable and a plug
