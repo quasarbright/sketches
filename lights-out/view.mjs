@@ -107,7 +107,7 @@ export class View {
     const solid = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
     solid.onBeforeCompile = s => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', soft + '\n#include <opaque_fragment>'); };
     this.solid = solid; this.lasers = []; this.guards = []; this.beams = []; this.ghosts = []; this.coins = [];
-    this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.shaded(this.flash); this.scene.add(this.flash);
+    this.flash = new THREE.PointLight(0xffc27a, 0, 5.5, 1.4); this.shaded(this.flash); this.scene.add(this.flash);
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ color: 0xffe2ad, transparent: true, blending: THREE.AdditiveBlending })); this.tracer.frustumCulled = false; this.tracer.visible = false; this.scene.add(this.tracer);
     this.rays(); this.bits = []; this.hits = [];
     this.hand();
@@ -270,7 +270,8 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.type === 'throw') this.toss = 0;
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
       if (e.type === 'shot') { this.kick = 1; this.rayAt = 0; this.u.uRayB.value.set(e.tx, e.ty, e.tz); const me = g.player; this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 22, 1, .035, .5); }
-      if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
+      if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; const far = e.on ? .3 : 1;   // one that hits you would end in your face, as a stray line down the screen
+        p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.x + (e.tx - e.x) * far, e.y + (e.ty - e.y) * far, e.z + (e.tz - e.z) * far); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
       if (e.type === 'swing') this.thrust = 0;
       if (e.type === 'backup') this.bang = 0;
       if (e.type === 'over') this.powerTo = 1;
@@ -280,7 +281,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
   // everything that fades by itself
   age(dt) {
     this.clock += dt; this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt; this.bang += dt;
-    if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
+    if (this.tracer.visible && (this.tracer.material.opacity -= dt * 8) <= 0) this.tracer.visible = false;
     this.toss += dt; this.rayAt += dt; this.thrust += dt; this.bits = this.bits.filter(b => { const a = b.p.geometry.attributes.position; b.t += dt; b.fly.forEach(([x, y, z], i) => a.setXYZ(i, x * b.t, y * b.t - 4.9 * b.t * b.t, z * b.t)); a.needsUpdate = true; b.p.material.opacity = 1 - b.t / b.life; if (b.t < b.life) return true; this.scene.remove(b.p); b.p.geometry.dispose(); b.p.material.dispose(); return false; });
   }
   draw(g, dt) {
@@ -333,9 +334,9 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
 
     // the exit door bangs open when another guard comes in
     const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true;
-    this.flash.intensity = g.flash && !g.flash.mine ? 55 : 0; if (this.flash.intensity) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
+    const burst = g.flash && !g.flash.mine ? Math.max(0, g.flash.left / R.flash) ** 1.5 : 0; this.flash.intensity = 9 * burst; if (this.flash.intensity) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
     this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap, toss: this.toss, swing: this.thrust, charge: 1 - p.shotIn / R.shotWait }); this.hands.visible = g.dark && !g.over;
-this.look(p); const zap = this.aimRay(), shot = g.flash && !g.flash.mine ? 2.2 : 0, glow = 1.5 * on + (p.inLight ? .9 : 0) + shot + 1.1 * zap; this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; this.frontSun.color.set(0xffe6bd); if (!shot) this.frontSun.color.lerp(this.struck.color, 1.1 * zap / (glow || 1));
+this.look(p); const zap = this.aimRay(), shot = burst * Math.max(0, 1 - this.flash.position.distanceTo(this.camera.position) / 7), glow = 1.5 * on + (p.inLight ? .9 : 0) + shot + 1.1 * zap; this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; this.frontSun.color.set(0xffe6bd); if (!shot) this.frontSun.color.lerp(this.struck.color, 1.1 * zap / (glow || 1));
 
     this.u.uHum.value.set(p.x, p.z, g.over ? 0 : humOf(p), p.y);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
