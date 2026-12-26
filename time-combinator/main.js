@@ -320,7 +320,7 @@ function restart(keepHistory = false) {
   if (keepHistory && S.game && (S.game.live > 0 || S.game.tapes[0].length)) S.hist.push(S.game);
   else if (!keepHistory) { S.hist = []; S.redo = []; }
   S.game = newGame(S.L); S.mode = "play"; S.settle = null; S.freeze = null; hushWord();
-  S.viewTurn = null; S.replay = null; S.anim = null; S.rewind = null; S.lastShown = null; S.flashes = [];
+  S.viewTurn = null; S.replay = null; S.anim = null; S.rewind = null; S.lastShown = null; S.flashes = []; jams.clear();
   cutTo(before);
   updateHint();
 }
@@ -506,7 +506,7 @@ const pitted = (before, after, i) => [before, after].map((f) => f?.crates?.[i] <
 // a jump to another moment. Robots cut, they never fade (Mike); only the room's own things may
 function cutTo(before) {
   const after = shownFrame(); S.anim = null; if (!before || !after) return;
-  dropHeld();
+  dropHeld(); jams.clear();
   S.drawn = after.copies.filter((c) => c.here).map((c) => ({ k: c.k, x: c.pos % S.L.w, y: Math.floor(c.pos / S.L.w) })); // so a portal's label is right from the first picture
   const moves = [];
   after.copies.forEach((c) => { const b = before.copies[c.k]; if (c.here) moves.push({ c, from: c.pos, to: c.pos, appear: !(b?.here && b.pos === c.pos) }); });
@@ -569,9 +569,27 @@ S.beat = { on: 0, fill: 60, open: 80 };
 // how far a blocked move nudges in: two selves (or a self and a crate) heading for the same empty
 // square go until they touch, about .62 of a tile from opposite sides and .3 from the side
 // (bodies are .72 wide); against a wall or a door it's a small .18 knock
+// Two people pushing one crate (Mike: "it should flash red. and maybe a little bit of a wobble"): it's reddest as they run into it, and
+// rocks until it settles. crate number -> each time they hit it, since a second push can come before the first has settled
+const jams = new Map(), JAM_MS = 520, still = matchMedia("(prefers-reduced-motion: reduce)");
+function jamOf(ci) {
+  const now = performance.now(), hits = (jams.get(ci) ?? []).filter((at) => now - at < JAM_MS); let red = 0, tilt = 0;
+  if (hits.length) jams.set(ci, hits); else jams.delete(ci);
+  for (const at of hits) {
+    const ms = now - at, t = Math.max(0, ms / JAM_MS);
+    red = Math.max(red, ms < 0 ? 1 + ms / 50 : t < .3 ? 1 : 1 - (t - .3) / .7); tilt += Math.sin(t * Math.PI * 5) * .085 * (1 - t) ** 1.5;
+  }
+  return { red, tilt: still.matches ? 0 : Math.max(-.1, Math.min(.1, tilt)) };
+}
+// it rocks on its bottom edge
+function drawCrate(ctx, ci, x, y, s) {
+  const { red, tilt } = jamOf(ci); if (!red) return drawTile(ctx, "crate", x, y, s);
+  ctx.save(); ctx.translate(x + s * .5, y + s * .92); ctx.rotate(tilt); drawTile(ctx, "crate", -s * .5, -s * .92, s, { red }); ctx.restore();
+}
 function bumpReach(c, b, before, after) {
   if (!c.clash || !DIRS[c.act]) return .18;
   const [dx, dy] = DIRS[c.act];
+  if (after.jammed?.some((j, i) => j && before.crates[i] === b.pos + dy * S.L.w + dx)) return .22; // two pushing one crate: up against it
   for (const o of after.copies) {
     if (o === c || !o.clash || !DIRS[o.act]) continue;
     const [ox, oy] = DIRS[o.act], ob = before.copies[o.k];
@@ -683,6 +701,7 @@ function showStep(before, after, sim) {
   // the light starts as the wheel touches the edge of the plate, and the door is up before the next step
   const c0 = wrap ? 0 : rolling ? .5 : .38; S.beat = { on: now + dur * c0, fill: dur * (rolling ? .14 : .2), open: dur * (rolling ? .2 : .3), end: now + dur * .88 };
   if (pushed) { S.beat.on = now + dur * (back ? 1 - P * .7 : P + (1 - P) * c0); S.beat.fill *= 1 - P; S.beat.open *= 1 - P; }
+  if (!sim || after.t < before.t) jams.clear(); else if (after.t > before.t) after.jammed?.forEach((j, i) => { if (j) jams.set(i, [...(jams.get(i) ?? []), now + dur * (pushed ? P + (1 - P) * .5 : .5)]); }); // as their nudge gets there
   if (sim) stepSounds(before, after, lap, pushed ? mid : null, dur * P);
   // the crush lands when the slide does. Portals and the exit don't flash (Mike)
   const at = now + dur;
@@ -1633,7 +1652,7 @@ function render() {
       return;
     }
     const { x, y, rest } = S.anim?.crates?.[ci] ? travel(S.anim.crates[ci], k) : { x: pos % L.w, y: Math.floor(pos / L.w), rest: [] }; poses.set("crate" + ci, { L, x, y, rest });
-    stands.push([y + .95, () => drawTile(ctx, "crate", x * s, y * s, s)]);
+    stands.push([y + .95, () => drawCrate(ctx, ci, x * s, y * s, s)]);
   });
   L.tiles.forEach((t, i) => {
     if (t !== "door" || !f.open?.[Math.max(0, L.color[i])]) return;

@@ -64,6 +64,7 @@ export const GROUPS = [
   { name: "Crates", scenes: [
     { id: "crate", name: "Pushing a crate", note: "Until it won't go any further", map: "#######\n#S.c..#\n#######", moves: "RRRR" },
     { id: "crate-plate", name: "A crate onto a plate", map: "########\n#S.c.pD#\n########", moves: "RRRWW" },
+    { id: "crate-jam", name: "Two pushing one crate", note: "It flashes red, rocks a little and goes nowhere. Then your younger self walks off, and you can push it", map: "########\n#S.c..P#\n#......#\n########", moves: "RWWWRRDRRU-LLWWLLWLWW" },
   ] },
   { name: "Belts", scenes: [
     { id: "belt", name: "Round on a belt", map: "#####\n#>>v#\n#^Sv#\n#^<<#\n#####", moves: "UWWWWWWWW" },

@@ -241,9 +241,10 @@ function piece(c, type, o) {
     R(c, -.062, -.15, .124, .3, .055, K.key.edge); R(c, -.04, -.128, .08, .256, .036, K.key.face); R(c, -.04, -.128, .032, .256, .016, K.key.shine); O(c, 0, 0, .058, .058, K.key.edge); O(c, 0, 0, .036, .036, K.key.face); return;
   }
   if (type === "crate") {
-    // a plastic storage tote
-    R(c, .1, .16, .82, .8, .07, K.shadow); R(c, .08, .06, .84, .86, .08, K.crate.side); R(c, .08, .06, .84, .56, .08, K.crate.rim); R(c, .16, .13, .68, .42, .05, K.crate.top);
-    R(c, .37, .7, .26, .1, .05, K.crate.grip); for (const x of [.17, .77]) R(c, x, .66, .06, .22, .02, K.crate.rib); return;
+    // a plastic storage tote. `red` is how far it has turned red, when two people push it at once
+    const T = o.red > 0 ? Object.fromEntries(Object.entries(K.crate).map(([part, col]) => [part, mix(col, K.jam[part], o.red)])) : K.crate;
+    R(c, .1, .16, .82, .8, .07, K.shadow); R(c, .08, .06, .84, .86, .08, T.side); R(c, .08, .06, .84, .56, .08, T.rim); R(c, .16, .13, .68, .42, .05, T.top);
+    R(c, .37, .7, .26, .1, .05, T.grip); for (const x of [.17, .77]) R(c, x, .66, .06, .22, .02, T.rib); return;
   }
   if (type === "belt" && o.col >= 0) {
     // a powered belt: dim and still while it's off, bright with a small bloom while it runs

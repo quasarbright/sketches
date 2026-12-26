@@ -30,6 +30,7 @@ const BRIGHT = {
   slot: "#0e1624",
   key: { edge: "#7a5210", face: "#ffcf4d", shine: "#ffe69a" },
   crate: { side: "#c4601a", rim: "#ffa54a", top: "#f0872a", grip: "#7c380a", rib: "#a94e12" },
+  jam: { side: "#b3001f", rim: "#ff5468", top: "#f5102f", grip: "#5e0010", rib: "#8c0018" }, // a crate two people push at once
   crumble: { hole: "#1a1613", wall: "#6d6255", wallEdge: "#3a332c", side: "#8d7f6a", slab: ["#cdbfa6", "#c2b399", "#d6c9b2"] },
   belt: { edge: "#66758a", bed: "#39445a", arrow: "#c5cfdb" },
   cell: { frame: "#1d2736", empty: "#46566c" },

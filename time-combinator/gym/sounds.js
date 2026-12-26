@@ -38,6 +38,7 @@ export const SOUNDS = {
   "battery-green": "step key battery open close",
   "crate": "step push bump",
   "crate-plate": "step push plateDown open",
+  "crate-jam": "step push portal back bump",
   "belt": "step push",
   "belt-crate": "step push",
   "belt-loop": "push",

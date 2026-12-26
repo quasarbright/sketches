@@ -206,6 +206,22 @@ rule("a self and a pushed crate headed for one square both stop", (room) => {
   assert.deepEqual(room(map, ".rldrr", "u").at(1), [3, 1], "you get there if nobody pushes it");
 });
 
+rule("a crate two selves push at once doesn't move, and shows it", (room) => {
+  const map = `
+    #######
+    #S.c.P#
+    #.....#
+    #######`;
+  const jams = (r) => r.sim.frames.filter((f) => f.jammed.some(Boolean)).map((f) => f.t);
+  let r = room(map, "r.rdrru", "l.l");
+  assert.deepEqual([jams(r), r.crate(), r.at(0, 3), r.at(1, 3)], [[3], [3, 1], [2, 1], [4, 1]], "from both ends");
+  r = room(map, "r.rdrru", "dllu");
+  assert.deepEqual([jams(r), r.crate()], [[], [4, 1]], "one after the other is no jam");
+  r = room(map, "r..rdrru", "dllu");
+  assert.deepEqual([jams(r), r.crate(), r.at(0, 4), r.at(1, 4)], [[4], [3, 1], [2, 1], [3, 2]], "from two sides");
+  assert.deepEqual(jams(room("#ScP#", "r")), [], "one pushing on their own, with no room");
+});
+
 rule("you can step into a square someone is leaving, so selves and crates in a line all move together", (room) => {
   let r = room("#SP...#", "r", "r");
   assert.deepEqual([r.sim.copies[0].gone, r.at(1)], [1, [3, 0]]);

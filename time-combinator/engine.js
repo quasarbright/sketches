@@ -207,7 +207,7 @@ export class World {
     this.sealed = L.pins.map(() => false);
     this.crates = (L.crates || []).slice();
     // crumbling floor that has fallen away, and the pit each crate that's gone (at -1) fell into
-    this.broken = L.tiles.map(() => false); this.sunk = this.crates.map(() => -1);
+    this.broken = L.tiles.map(() => false); this.sunk = this.crates.map(() => -1); this.jammed = this.crates.map(() => false);
     this.queue = this.copies.slice(N).map((c) => c.k);
     for (const c of this.copies.slice(0, N)) { c.pos = L.starts?.[c.k] ?? L.start; c.emerged = 0; this.pickUp(c); }
     this.latch();
@@ -218,7 +218,7 @@ export class World {
     w.L = this.L; w.sides = this.sides; w.last = this.last; w.ages = this.ages; w.credit = this.credit; w.onLoan = this.onLoan; w.lent = this.lent; w.locker = this.locker.slice(); w.stocked = this.stocked.slice(); w.opens = this.opens.slice(); w.closed = this.closed.slice(); w.exists = this.exists;
     w.copies = this.copies.map((c) => ({ ...c }));
     w.keys = this.keys.slice(); w.batts = this.batts.slice(); w.power = this.power.slice(); w.latched = this.latched.slice();
-    w.film = this.film; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.broken = this.broken.slice(); w.sunk = this.sunk.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
+    w.film = this.film; w.sealed = this.sealed.slice(); w.crates = this.crates.slice(); w.broken = this.broken.slice(); w.sunk = this.sunk.slice(); w.jammed = this.jammed.slice(); w.queue = this.queue.slice(); w.open = this.open.slice();
     return w;
   }
   // on the board: came out, hasn't gone into a portal, hasn't reached the goal (your timeline ends
@@ -315,7 +315,7 @@ export class World {
     }
     // keep this world's own objects (callers hold on to its copies), just with the chosen turn's values
     this.copies.forEach((c, i) => Object.assign(c, w.copies[i]));
-    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed", "broken", "sunk"]) this[k].splice(0, this[k].length, ...w[k]);
+    for (const k of ["keys", "batts", "power", "latched", "sealed", "crates", "queue", "locker", "stocked", "opens", "closed", "broken", "sunk", "jammed"]) this[k].splice(0, this[k].length, ...w[k]);
     this.mid = w.mid ?? null;
     // a door that closes on someone standing in it crushes them, and so does a gate when it shuts
     this.open = this.doorsOpen();
@@ -349,7 +349,7 @@ export class World {
   step(t, actionOf, on = this.open) {
     const L = this.L, copies = this.copies;
     for (const c of copies) { c.nudged = false; c.failed = false; c.clash = false; c.refused = false; c.belted = false; c.last = null; c.strain = false; c.belt = null; c.walled = false; }
-    const from = copies.map((c) => c.pos);
+    const from = copies.map((c) => c.pos); this.jammed.fill(false);
     // a powered socket burns one bar per turn. It burns at the start of the turn, so a battery that
     // goes in this turn shows all POWER bars and keeps the doors open for exactly POWER turns
     for (let i = 0; i < this.power.length; i++) if (this.power[i] > 0 && this.power[i] !== FOREVER) this.power[i]--;
@@ -404,13 +404,13 @@ export class World {
     };
     // two things headed for the same square (two selves, or a self and a crate someone pushes, or
     // a self someone shoves) all stop: nobody gets there first just because of the order they're listed
-    const claims = new Map(), claim = (i, c) => claims.set(i, [...(claims.get(i) || []), c]);
+    const claims = new Map(), claim = (i, c) => claims.set(i, [...(claims.get(i) || []), c]), pushers = this.crates.map(() => 0);
     for (const c of pending) {
       const [dx, dy] = DIRS[c.last];
       const x = c.pos % L.w + dx, y = Math.floor(c.pos / L.w) + dy;
       if (!inBounds(x, y)) continue;
       const to = y * L.w + x;
-      claim(to, c);
+      claim(to, c); const box = this.crateAt(to); if (box >= 0) pushers[box]++;
       const bx = x + dx, by = y + dy, other = this.occupant(to);
       if (inBounds(bx, by) && (this.crateAt(to) >= 0 || (other && !pending.includes(other)))) claim(by * L.w + bx, c);
     }
@@ -418,6 +418,7 @@ export class World {
       const who = [...new Set(cs)];
       if (who.length > 1) for (const c of who) { c.failed = true; c.clash = true; pending = pending.filter((o) => o !== c); }
     }
+    pushers.forEach((n, box) => { this.jammed[box] = n > 1; }); // two selves pushing one crate: it goes nowhere, and the page shows why
     while (pending.length) {
       let progress = false;
       for (const c of pending.slice()) {
@@ -511,7 +512,7 @@ export class World {
   }
   frame(t) {
     return {
-      ...(this.mid && { mid: this.mid }), t, open: this.open.slice(), crates: this.crates.slice(), broken: this.broken.slice(), sunk: this.sunk.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
+      ...(this.mid && { mid: this.mid }), t, open: this.open.slice(), crates: this.crates.slice(), broken: this.broken.slice(), sunk: this.sunk.slice(), jammed: this.jammed.slice(), keys: this.keys.slice(), batts: this.batts.slice(), power: this.power.slice(), locker: this.locker.slice(), closed: this.closed.slice(), offer: this.L.tiles.map((_, i) => this.offers(i)), latched: this.latched.slice(), sealed: this.sealed.slice(),
       copies: this.copies.map((c) => ({ k: c.k, life: c.life, local: c.local, pos: c.pos, keys: c.keys, batts: c.batts, face: c.face, here: this.present(c), done: c.goal >= 0, dead: c.dead >= 0, fell: c.fell, boom: c.boom,
         waiting: c.emerged < 0, gone: c.gone >= 0, via: c.via, exit: c.exit, nudged: c.nudged, failed: c.failed, clash: c.clash, refused: !!c.refused, strain: c.strain, act: c.last })),
     };
