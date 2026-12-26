@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-v="a5cba7bb">
+<html lang="en" data-v="62044579">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -14,7 +14,7 @@
     // The page itself can sit in the browser's cache for ten minutes, so ask for the newest one and switch to it if it changed.
     fetch(location.pathname, { cache: 'no-cache' }).then(r => r.text()).then(t => { const v = t.match(/data-v="(\w+)"/)?.[1], at = document.documentElement.dataset.v; if (v && v !== at && document.body.dataset.mode === 'title' && sessionStorage.v !== v) { sessionStorage.v = v; location.reload(); } }).catch(() => {});
   </script>
-  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=a5cba7bb","./level.mjs":"./level.mjs?v=a5cba7bb","./view.mjs":"./view.mjs?v=a5cba7bb","./world.mjs":"./world.mjs?v=a5cba7bb","./audio.mjs":"./audio.mjs?v=a5cba7bb","./marks.mjs":"./marks.mjs?v=a5cba7bb","./models/sculpt.mjs":"./models/sculpt.mjs?v=a5cba7bb","./models/guard.mjs":"./models/guard.mjs?v=a5cba7bb","./models/hands.mjs":"./models/hands.mjs?v=a5cba7bb","./models/coilgun.mjs":"./models/coilgun.mjs?v=a5cba7bb","./models/props.mjs":"./models/props.mjs?v=a5cba7bb"}}</script>
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","./rules.mjs":"./rules.mjs?v=62044579","./level.mjs":"./level.mjs?v=62044579","./view.mjs":"./view.mjs?v=62044579","./world.mjs":"./world.mjs?v=62044579","./audio.mjs":"./audio.mjs?v=62044579","./marks.mjs":"./marks.mjs?v=62044579","./models/sculpt.mjs":"./models/sculpt.mjs?v=62044579","./models/guard.mjs":"./models/guard.mjs?v=62044579","./models/hands.mjs":"./models/hands.mjs?v=62044579","./models/coilgun.mjs":"./models/coilgun.mjs?v=62044579","./models/props.mjs":"./models/props.mjs?v=62044579"}}</script>
   <link rel="stylesheet" href="../shared/cohesion.css" />
   <script type="module" src="../shared/cohesion.js"></script>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;800&display=swap" />
@@ -102,6 +102,6 @@
     <button class="go" id="retry"><span id="again">Try Again</span> <kbd>R</kbd></button>
   </section>
   <mike-footer overlay></mike-footer>
-  <script type="module" src="main.mjs?v=a5cba7bb"></script>
+  <script type="module" src="main.mjs?v=62044579"></script>
 </body>
 </html>
