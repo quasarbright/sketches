@@ -14,6 +14,6 @@ What a player can discover, and where. Gives solutions away.
 | Listen to the pair at the doorway: each line draws them both, so you know where they stand | Built, not tried |
 | Kill the walking guard far away: the sentry calls out once, then leaves the doorway to look | Test |
 | Leave a body on a guard's route to pull them, and anyone near, to it. They notice you faster afterward | Test |
-| Shove a guard who's hunting you, then run or fire while they reel | Test |
+| Stun a guard who's hunting you, then run or fire before they come to | Test |
 | Let the gun's hum pull a guard to you, then hit them as they arrive | Built, not tried |
 | Wait where a flashlight shines past the other guards, and watch their shapes cross it | Built, not tried |

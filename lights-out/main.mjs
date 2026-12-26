@@ -1,4 +1,4 @@
-import { LINES, UP, clear, makeLevel, newGame, step, lightsOut, canUse, stabbable, yawTo, turnTo, R } from './rules.mjs';
+import { LINES, UP, clear, makeLevel, newGame, step, lightsOut, canUse, braced, stunnable, stabbable, yawTo, turnTo, R } from './rules.mjs';
 import { View } from './view.mjs';
 import { Marks } from './marks.mjs';
 import * as audio from './audio.mjs';
@@ -63,7 +63,7 @@ function tick(dt) {
     if (e.type === 'hurt') { marks.hurt(g, e); pop($('red')); beat = .5; lost = 1; }
     if (e.type === 'healed') pop($('health'));
     if (e.type === 'stab') { say('Guard Down'); pop($('hit')); }
-    if (e.type === 'shove') { say(e.again ? 'Blocked' : 'Shoved Back'); pop($('hit')); }
+    if (e.type === 'stun') { say(e.still ? 'Already Stunned' : e.again ? 'Blocked' : 'Guard Stunned'); pop($('hit')); }
     if (e.type === 'case') say('Got the Case');
     if (e.type === 'shot' && e.hit != null) { say('Guard Down'); pop($('hit')); }
   }
@@ -101,8 +101,8 @@ function health(dt) {
   if (low && !g.over && mode === 'play' && !freeze && (beat -= dt) <= 0) { beat = 1.1; audio.play({ type: 'heart' }); }
 }
 function hud(dt) {
-  const p = g.player, use = canUse(g); let prey = stabbable(g); if (prey?.mode === 'chase' && g.t - prey.reeledAt < R.reelAgain) prey = null; health(dt);
-  $('stab').hidden = !prey; if (prey) { $('stabWhat').textContent = prey.mode === 'chase' ? 'Shove Back' : 'Kill Quietly'; const s = view.project(prey.x, g.level.floorAt(prey.x, prey.z) + 1.2, prey.z); $('stab').style.left = (s ? Math.max(90, Math.min(innerWidth - 90, s.x)) : innerWidth / 2) + 'px'; $('stab').style.top = (s ? Math.max(120, Math.min(innerHeight - 160, s.y)) : innerHeight / 2) + 'px'; }
+  const p = g.player, use = canUse(g); let prey = stabbable(g); if (prey && braced(prey) && !stunnable(g, prey)) prey = null; health(dt);
+  $('stab').hidden = !prey; if (prey) { $('stabWhat').textContent = braced(prey) ? 'Stun' : 'Kill Quietly'; const s = view.project(prey.x, g.level.floorAt(prey.x, prey.z) + 1.2, prey.z); $('stab').style.left = (s ? Math.max(90, Math.min(innerWidth - 90, s.x)) : innerWidth / 2) + 'px'; $('stab').style.top = (s ? Math.max(120, Math.min(innerHeight - 160, s.y)) : innerHeight / 2) + 'px'; }
   $('grab').hidden = !dragging || dragged || !!document.pointerLockElement || freeze;
   $('goal').textContent = !g.dark ? 'Look the room over. The guards won’t move until the power is off.' : !g.hasCase ? 'Take the case' : 'Get back to the exit';
   $('use').hidden = !use; if (use) $('usewhat').textContent = use === 'power' ? 'Cut the Power' : 'Take the Case';
@@ -126,7 +126,7 @@ function advance(dt, draw = true) {
   audio.charge(mode === 'play' && !freeze && g.player.shotIn > 0 && g.player.shotIn < R.shotWait - .6 ? 1 - g.player.shotIn / R.shotWait : null); audio.listen(g.player); view.look(g.player); hud(dt); if (draw) { view.draw(g, mode === 'pause' || freeze ? 0 : dt); marks.draw(g); }
 }
 
-// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #shove #clubbed #charging #silhouette #hurt #wounded #healing #mended #near #stab #mutter #talking #cutoff #hidden #overheard #bodylit #bodyheard #bodynear #found #stepped #scared #scaredsearch #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
+// Links that jump to a moment, for looking it over: #dark #steps #tap #beam #chase #noticing #suspicious #hunting #searching #calm #arc #arc2 #voice #coin #coin2 #struck #aiming #laser #closing #stunned #clubbed #charging #silhouette #hurt #wounded #healing #mended #near #stab #mutter #talking #cutoff #hidden #overheard #bodylit #bodyheard #bodynear #found #stepped #scared #scaredsearch #shot #backup #down #close #middle #far #case #caught #won. The game holds still.
 const jumps = {
   lights() {}, dark() { settle(3); }, forgot() { settle(.1); put(5, 7.5, Math.PI + .5, -.1); away(0, 1); wait(16); held.add('KeyW'); wait(1.2); },
   steps() { settle(.1); put(9, 11, Math.PI * .75, .0); g.guards[0].x = 4; until(() => Math.hypot(g.guards[1].x - 9, g.guards[1].z - 11) < 3.5); },
@@ -158,7 +158,7 @@ const jumps = {
   found() { finding(); wait(.35); look(g.guards[0], -.05); },
   stepped() { corpse(6, 12.5); away(0); g.guards[1].id = 1; put(9.5, 11, 0, 0); const q = g.guards[2]; Object.assign(q, { x: 3.5, z: 12.5, home: null, route: [[3, 12.5, 1], [17, 12.5, 1]], stop: 1, wait: 0 }); until(() => q.scared); wait(.35); look(q, -.05); },
   scared() { finding(); const q = g.guards[0]; until(() => q.mode === 'patrol' && said('scared')); shine(); wait(.1); }, scaredsearch() { finding(); until(() => g.guards[0].mode === 'search' && g.t - g.guards[0].lineAt > 1.7); shine(); },
-  shove() { duel(); const q = g.guards[0]; put(q.x + 1.1, q.z, W, 0); look(q); press.stab = true; wait(.25); look(q); }, clubbed() { settle(.1); away(0, 1); const q = g.guards[2]; q.yaw = q.home = 0; put(9.5, 18.3, Math.PI, -.1); wait(.1); press.stab = true; wait(.16); }, charging() { settle(.1); away(0, 1); put(8, 9, 0, -.3); press.shoot = true; wait(5.5); },
+  stunned() { duel(); const q = g.guards[0]; put(q.x + 1.1, q.z, W, 0); look(q); press.stab = true; wait(1); look(q); }, clubbed() { settle(.1); away(0, 1); const q = g.guards[2]; q.yaw = q.home = 0; put(9.5, 18.3, Math.PI, -.1); wait(.1); press.stab = true; wait(.32); }, charging() { settle(.1); away(0, 1); put(8, 9, 0, -.3); press.shoot = true; wait(5.5); },
   silhouette() { settle(.1); away(2); const q = g.guards[1], l = g.guards[0]; Object.assign(q, { x: 8, z: 7.6, yaw: -1, home: -1, route: [[8, 7.6, 1e9]], wait: 1e9 }); Object.assign(l, { x: 6.4, z: 8.6, yaw: 1.2, home: 1.2, route: [[6.4, 8.6, 1e9]], wait: 1e9 }); put(12, 8.4, 0, 0); look(q); g.figures = []; advance(0); },
   caught() { shotAt(2); wait(1); },
   won() { settle(.1); g.hasCase = true; put(1.4, 1, Math.PI / 2, 0); held.add('KeyW'); until(() => g.over); wait(1); },

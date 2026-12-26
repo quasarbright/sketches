@@ -1,7 +1,7 @@
 // One small test per rule. If one fails, the rules changed: only edit it if that was decided.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeLevel, newGame, step, lightsOut, path, canUse, R, yawTo, loudness, lasts } from './rules.mjs';
+import { makeLevel, newGame, step, lightsOut, path, canUse, stateOf, R, yawTo, loudness, lasts } from './rules.mjs';
 import { GUARDS } from './level.mjs';
 import { readFileSync } from 'node:fs';
 import { stamp } from './tools/stamp.mjs';
@@ -61,13 +61,20 @@ test('a guard who loses sight of you lowers the gun, and the next aim starts ove
 test('health comes back slowly, and only 8 seconds after a hit', () => { const g = room(LONG); g.player.health = 40; g.player.hurtAt = g.t; run(g, 7.9); assert.equal(g.player.health, 40); run(g, 7.3); assert.ok(g.player.health > 60 && g.player.health < 64); const ev = run(g, 14); assert.equal(g.player.health, 100); assert.ok(ev.some(e => e.type === 'healed')); });
 test('a gunshot from a guard brings the others', () => { const g = room(hall, [at(8, 10.5, W, true), at(19, 2, E)]); Object.assign(g.guards[0], { mode: 'chase', notice: 1, target: { x: .5, z: 10.5 } }); run(g, 1.3); assert.equal(g.guards[1].mode, 'check'); });
 test('a hit with the gun butt works up close from any side, and is heard within 3 meters', () => {
-  for (const [yaw, x, dead] of [[E, 1.6, true], [W, 1.6, true], [E, 2.2, false]]) { const g = room(LONG, [at(x, .5, yaw), at(1.5, 2.9, E), at(9, .5, E)]); g.player.x = .4; g.player.yaw = E; run(g, 1 / 60, { stab: true }); assert.equal(g.guards[0].down, dead, `${yaw} ${x}`); if (!dead) continue; run(g, .5); assert.equal(g.guards[1].mode, 'check'); assert.equal(g.guards[2].mode, 'patrol'); assert.equal(g.player.shotIn, 0); assert.equal(g.backup.length, 0); }
+  for (const [yaw, x, dead] of [[E, 1.6, true], [W, 1.6, true], [E, 2.2, false]]) { const g = room(LONG, [at(x, .5, yaw), at(1.5, 2.9, E), at(9, .5, E)]); g.player.x = .4; g.player.yaw = E; run(g, .28, { stab: true }); assert.ok(!g.guards[0].down); run(g, .05); assert.equal(g.guards[0].down, dead, `${yaw} ${x}`); if (!dead) continue; run(g, .5); assert.equal(g.guards[1].mode, 'check'); assert.equal(g.guards[2].mode, 'patrol'); assert.equal(g.player.shotIn, 0); assert.equal(g.backup.length, 0); }
 });
-test('a guard who is hunting you is shoved back instead: they reel, lose their aim, and live', () => {
-  const g = room(LONG, [at(2, .5, W, true)]); g.player.x = 1; g.player.yaw = E; const q = g.guards[0]; Object.assign(q, { mode: 'chase', notice: 1, target: { x: 1, z: .5 }, aim: .5 });
-  const ev = run(g, 1 / 60, { stab: true }); assert.ok(ev.some(e => e.type === 'shove' && !e.again)); assert.ok(!q.down && !q.aim && q.x > 2.3); run(g, 1.3); assert.equal(q.aim, 0); assert.equal(g.player.health, 100);
-  q.x = 2; g.player.stabIn = 0; assert.ok(run(g, 1 / 60, { stab: true }).some(e => e.type === 'shove' && e.again)); run(g, .5); assert.ok(q.aim > 0);
+test('a guard who is hunting you is stunned: for 4 seconds they do nothing, a second hit does not kill, and it can be done again after 7', () => {
+  const g = room(LONG, [at(2, .5, W, true)]); g.player.x = 1; g.player.yaw = E; const q = g.guards[0]; Object.assign(q, { mode: 'chase', notice: 1, target: { x: 1, z: .5 }, aim: .5 }); const stab = () => { g.player.stabIn = 0; return run(g, .32, { stab: true }).find(e => e.type === 'stun'); };
+  assert.ok(!stab().again); run(g, .25); assert.ok(!q.down && !q.aim && q.x > 2.3 && stateOf(g, q) === 'stunned'); const { x, yaw } = q, again = (q.x = 2, stab()); assert.ok(again.again && again.still && !q.down); q.x = x;
+  const ev = run(g, 3.2, { tap: true }), did = ev.find(e => e.by === q.id && e.kind !== 'breath'); assert.ok(!did, JSON.stringify(did)); assert.ok(q.x === x && q.yaw === yaw && !q.aim && g.player.health === 100);
+  run(g, .8); assert.ok(q.aim > 0); g.player.health = 1e4; q.x = 2; const early = stab(); assert.ok(early.again && !early.still); run(g, 2.6); q.x = 2; assert.ok(!stab().again);
 });
+test('hitting a stunned guard as they come to only stuns them again, until they give up looking', () => {
+  const g = room(LONG, [at(2, .5, W)]); g.player.x = 1; g.player.yaw = E; const q = g.guards[0]; q.mode = 'chase'; const hit = () => { g.player.stabIn = 0; q.x = 2; q.z = .5; return run(g, .32, { stab: true }); };
+  hit(); g.t += 8; q.mode = 'search'; assert.ok(hit().some(e => e.type === 'stun' && !e.again) && !q.down); g.t += 8; q.mode = 'check'; hit(); assert.ok(!q.down);
+  g.player.x = 17; g.player.z = .5; g.player.yaw = E; for (let i = 0; i < 90 && q.mode !== 'patrol'; i++) run(g, 1); assert.equal(q.mode, 'patrol'); g.player.x = 1; hit(); assert.ok(q.down);
+});
+test('a stunned guard can still be shot', () => { const g = room(LONG, [at(2, .5, W)]); g.player.yaw = E; Object.assign(g.guards[0], { mode: 'chase', stunnedAt: g.t }); run(g, 1 / 60, { shoot: true }); assert.ok(g.guards[0].down); });
 test('extra guards stop coming once five are alive', () => { const g = room(['X.................', 'X................S', '..................'], [at(9, .5, E), at(9, 2.5, E), at(12, 2.5, E)]); g.player.pitch = 1; g.guards.forEach(q => { q.mode = 'patrol'; }); for (let i = 0; i < 6; i++) { g.player.health = 100; g.over = null; g.player.shotIn = 0; run(g, 1 / 60, { shoot: true }); for (let k = 0; k < 130; k++) { g.player.health = 100; step(g, 1 / 60); } } assert.equal(g.guards.length, 5); assert.ok(g.guards.filter(q => q.light).length <= 3); });
 test('a guard very close shows in the dark, and one farther off does not', () => { for (const [x, near] of [[1.9, 1], [2.3, .4], [3, 0]]) { const g = room(LONG, [at(x, .5, E)]); g.player.yaw = E; run(g, 1 / 60); assert.ok(Math.abs(g.guards[0].near - near) < .01, `${g.guards[0].near}`); assert.equal(g.guards[0].seen, !!near); } });
 test('a shout calls the other guards nearby', () => { const g = room(LONG, [at(8, .5, W, true), at(15, 2.5, E)]); run(g, 1.5); assert.equal(g.guards[1].mode, 'check'); });
@@ -210,3 +217,4 @@ test('guards never say calm lines while suspicious, hunting or searching, and le
 });
 
 test('the page asks for the newest scripts', () => { const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); assert.equal(html, stamp(html), 'run node tools/stamp.mjs'); });
+test('the hit lands when the swing does', async () => { const { SWING } = await import('./models/hands.mjs').catch(() => ({})); if (SWING) assert.ok(Math.abs(SWING.hit - R.stabLands) < .01); else assert.match((await import('node:fs')).readFileSync(new URL('./models/hands.mjs', import.meta.url), 'utf8'), new RegExp(`hit: ${String(R.stabLands).replace('0.', '0?\\.')}`)); });

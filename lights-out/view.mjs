@@ -1,16 +1,19 @@
 // Draws the game. Light is ordinary light. A sound is drawn by the world's own shader: it looks up how
 // far that sound got in every direction before something stopped it, and lights up the outlines it reached.
 import * as THREE from 'three';
-import { humOf, reeling, clarity, lasts, R, TOP, UP, around, lampOf, lit, dirOf, earOf, partsOf, stateOf, laserOf } from './rules.mjs';
+import { humOf, stunned, clarity, lasts, R, TOP, UP, around, lampOf, lit, dirOf, earOf, partsOf, stateOf, laserOf } from './rules.mjs';
 import { buildWorld } from './world.mjs';
 import { Guard } from './models/guard.mjs';
-import { Hands } from './models/hands.mjs';
+import { Hands, nudge } from './models/hands.mjs';
 import { shape, lever, loot } from './models/props.mjs';
 
 export const V = { fade: 6, beams: 3, slots: 40, rays: 720 };
 const WARY = { noticing: .35, suspicious: .8, searching: 1, hunting: .4 };   // how far a guard leans in and looks around
 // Aiming brings the gun up over the first fifth of a second. It stays up between shots, and kicks as each goes off.
+// Stunned: bent over, hands to the face, swaying, and straightening up at the end. k is 1 at the hit and 0 when they come to.
+const dazed = (k, t) => { const up = Math.min(1, k * 8), held = up * Math.min(1, (1 - k) * 12); return k > 0 ? { hit: up * (.75 + .5 * Math.sin(t * 2.6)), held, glance: held * .5 * Math.sin(t * 3.1) } : {}; };
 const poseOf = q => { const aim = q.aim > 0 ? q.fired ? 1 : Math.min(1, q.aim * 5) : 0; return { aim, armed: q.scared || q.state === 'hunting' || q.mode === 'chase', scared: q.scared ? q.scare ?? 1 : 0, fire: aim && q.fired ? Math.max(0, 1 - (q.aim ?? 9) * 6) : 0 }; };
+const RAY = .6;
 const SOUND = new THREE.Color(0xdcdfe4);
 
 // drifting noise, for smoke
@@ -19,12 +22,17 @@ const kept = /* glsl */`
   float smoke(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
 
 const reveal = kept + /* glsl */`
-  uniform float uTime, uDark; uniform sampler2D uRows; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uHigh[${V.slots}]; uniform vec4 uHum;
+  uniform float uTime, uDark; uniform sampler2D uRows; uniform vec4 uSound[${V.slots}]; uniform float uLoud[${V.slots}]; uniform float uHigh[${V.slots}]; uniform vec4 uHum; uniform vec3 uRayA, uRayB; uniform float uRay;
   varying vec3 vAt, vTint; varying vec4 vEdge; varying float vGround; varying vec3 vUp;
   float reached(int row, vec2 to, float d) {
     float a = (atan(to.y, to.x) / 6.2831853 + .5) * ${V.rays}. - .5, i = floor(a), limit = d - .24 - d * .03;
     float r0 = texelFetch(uRows, ivec2(int(mod(i, ${V.rays}.)), row), 0).r, r1 = texelFetch(uRows, ivec2(int(mod(i + 1., ${V.rays}.)), row), 0).r;
     return mix(smoothstep(limit - .06, limit + .03, r0), smoothstep(limit - .06, limit + .03, r1), a - i);
+  }
+  // the coil gun's ray lights what's close to it, all the way along
+  vec3 rayed() {
+    if (uRay <= 0.) return vec3(0.); vec3 ab = uRayB - uRayA, to = uRayA + ab * clamp(dot(vAt - uRayA, ab) / dot(ab, ab), 0., .985) - vAt; float d = length(to);
+    return vTint * vec3(.22, .5, 1.) * uRay * 1.5 * max(0., dot(normalize(vUp), to / d)) * smoothstep(3.4, 0., d) / (.35 + d * d);
   }
   vec3 heard() {
     // Crate panels are set back into the crate, so measure from just outside the surface.
@@ -69,7 +77,7 @@ export class View {
     this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(72, 1, .05, 80); this.camera.rotation.order = 'YXZ';
     this.rows = new Float32Array(V.rays * (V.slots + V.beams)).fill(99);
     this.rowsTex = new THREE.DataTexture(this.rows, V.rays, V.slots + V.beams, THREE.RedFormat, THREE.FloatType);
-    this.u = { uTime: { value: 0 }, uDark: { value: 0 }, uRows: { value: this.rowsTex }, uSound: { value: Array.from({ length: V.slots }, () => new THREE.Vector4(0, 0, -1, -99)) }, uLoud: { value: new Array(V.slots).fill(0) }, uHigh: { value: new Array(V.slots).fill(0) }, uHum: { value: new THREE.Vector4() } };
+    this.u = { uTime: { value: 0 }, uDark: { value: 0 }, uRows: { value: this.rowsTex }, uSound: { value: Array.from({ length: V.slots }, () => new THREE.Vector4(0, 0, -1, -99)) }, uLoud: { value: new Array(V.slots).fill(0) }, uHigh: { value: new Array(V.slots).fill(0) }, uHum: { value: new THREE.Vector4() }, uRayA: { value: new THREE.Vector3() }, uRayB: { value: new THREE.Vector3(1, 0, 0) }, uRay: { value: 0 } };
     this.sounds = new Array(V.slots).fill(null);
 
     const mat = this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -80,6 +88,7 @@ export class View {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + reveal).replace('#include <opaque_fragment>', `
         // Light shows color and sound shows gray. Gray only makes up what the light is short of, so light wins
         // and a dimly lit spot is never darker than a heard one.
+        outgoingLight += rayed();
         ${soft}
         vec3 gray = heard(); outgoingLight += gray * clamp(1. - dot(outgoingLight, vec3(.3, .55, .15)) / max(dot(gray, vec3(.3, .55, .15)), .0001), 0., 1.);
         #include <opaque_fragment>`);
@@ -99,9 +108,33 @@ export class View {
     this.solid = solid; this.lasers = []; this.guards = []; this.beams = []; this.ghosts = []; this.coins = [];
     this.flash = new THREE.PointLight(0xffd9a0, 0, 34, 1.2); this.shaded(this.flash); this.scene.add(this.flash);
     this.tracer = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(6, 3)), new THREE.LineBasicMaterial({ color: 0xffe2ad, transparent: true, blending: THREE.AdditiveBlending })); this.tracer.frustumCulled = false; this.tracer.visible = false; this.scene.add(this.tracer);
-    this.bits = []; this.hits = [];
+    this.rays(); this.bits = []; this.hits = [];
     this.hand();
     this.resize();
+  }
+
+  // The coil gun's shot: a straight blue ray with two thin sparks crawling along it, gone in RAY seconds.
+  rays() {
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 1, 1, 0, 0, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    this.ray = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: this.u.uRayA, b: this.u.uRayB, k: this.u.uRay, uTime: this.u.uTime },
+      vertexShader: `uniform vec3 a, b; varying float vOff, vLen; varying vec3 vP; void main() { vec3 p = mix(a, b, position.x), s = normalize(cross(b - a, p - cameraPosition)); float w = .06 + .03 * distance(p, cameraPosition); vLen = position.x * distance(a, b); vOff = position.y * w; vP = p + s * vOff; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }`,
+      fragmentShader: `uniform float k, uTime; uniform vec3 a, b; varying float vOff, vLen; varying vec3 vP;
+        float h(float n) { return fract(sin(n * 91.7) * 4375.5) - .5; }
+        float zig(float s, float seed) { float i = floor(s); return mix(h(i + seed), h(i + 1. + seed), fract(s)); }
+        void main() {
+          float d = distance(vP, cameraPosition), w = .0022 + .0017 * d, ends = smoothstep(0., .5, vLen) * smoothstep(0., .3, distance(a, b) - vLen), beat = uTime * 22., f = floor(beat), v = abs(vOff);
+          float core = exp(-pow(v / w, 2.)), glow = exp(-v / (w * 4.5)) * .3, sparks = 0.;
+          for (int i = 0; i < 2; i++) { float n = float(i) * 37., s = vLen * (3.1 + float(i)); float o = mix(zig(s, f * 13. + n) + .5 * zig(s * 3.3, f * 7. + n), zig(s, (f + 1.) * 13. + n) + .5 * zig(s * 3.3, (f + 1.) * 7. + n), fract(beat)) * (.09 + .02 * d) * ends; sparks += exp(-pow((vOff - o) / (w * .55), 2.)) * (.8 + h(floor(s) + n + f)); }
+          float edge = 1. - smoothstep(.75, 1., v / (.06 + .03 * d));
+          gl_FragColor = vec4((vec3(.45, .72, 1.) * core * (.35 + .65 * k) + vec3(.12, .4, 1.) * (glow + sparks * .8)) * sqrt(k) * edge, 1.); }` }));
+    this.ray.frustumCulled = false; this.ray.visible = false; this.rayAt = 9; this.scene.add(this.ray);
+    this.struck = new THREE.PointLight(0x4f96ff, 0, 5, 1.5); this.scene.add(this.struck);
+  }
+  // follows the gun, whose own camera sees a narrower picture than the room's
+  aimRay() {
+    const k = Math.max(0, 1 - this.rayAt / RAY) ** 1.6, a = this.u.uRayA.value, b = this.u.uRayB.value; this.ray.visible = k > 0; this.u.uRay.value = k; this.struck.intensity = 5 * k; if (!k) return 0;
+    const wide = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(this.frontCam.fov * Math.PI / 360); this.hands.updateMatrixWorld(true);
+    a.set(0, .03, -.25).applyMatrix4(this.hands.gun.matrixWorld); a.x *= wide; a.y *= wide; a.applyMatrix4(this.camera.matrixWorld); this.struck.position.copy(b).lerp(a, Math.min(.5, .35 / a.distanceTo(b))); return k;
   }
 
   // a light that walls stop, with shadows only worked out when it goes off
@@ -132,7 +165,7 @@ export class View {
   reset(g) {
     for (const o of [...this.guards, ...this.beams.flatMap(b => b.objects), ...this.ghosts.map(x => x.body), ...this.coins]) this.scene.remove(o);
     this.guards = []; this.beams = []; this.ghosts = []; this.coins = []; for (let i = 0; i < V.beams; i++) this.beam(); g.guards.forEach(q => this.enter(q)); this.bang = 9;
-    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false; this.bits.forEach(b => this.scene.remove(b.p)); this.bits = []; this.hits = []; this.kick = 0; this.rap = this.toss = this.thrust = 9;
+    this.sounds.fill(null); this.u.uSound.value.forEach(s => s.set(0, 0, -1, -99)); this.clock = 0; this.power = 1; this.powerTo = 1; this.tracer.visible = false; this.rayAt = 9; this.bits.forEach(b => this.scene.remove(b.p)); this.bits = []; this.hits = []; this.kick = 0; this.rap = this.toss = this.thrust = this.jolt = 9;
     this.mat.needsUpdate = true;
   }
   enter(q) { // very near, a guard shows in their own colors by themselves, evenly dim, whatever the light
@@ -235,9 +268,9 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'throw') this.toss = 0;
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
-      if (e.type === 'shot') { this.kick = 1; this.tracer.material.color.set(0x8fc0ff); this.flash.color.set(0xa9ccff); const p = this.tracer.geometry.attributes.position, me = g.player, m = new THREE.Vector3(.42, -.28, -.85).applyEuler(new THREE.Euler(me.pitch, me.yaw, 0, 'YXZ')); p.setXYZ(0, me.x + m.x, me.y + me.eye + m.y, me.z + m.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (e.hit == null) this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
-      if (e.type === 'gunfire') { this.tracer.material.color.set(0xffe2ad); this.flash.color.set(0xffd9a0); const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
-      if (e.type === 'stab' || e.type === 'swing' || e.type === 'shove') this.thrust = 0;
+      if (e.type === 'shot') { this.kick = 1; this.rayAt = 0; this.u.uRayB.value.set(e.tx, e.ty, e.tz); const me = g.player; if (e.hit == null) this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 16, 1, .07, .6); }
+      if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.tx, e.ty, e.tz); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
+      if (e.type === 'swing') this.thrust = 0; if (e.type === 'stab' || e.type === 'stun') this.jolt = 0;
       if (e.type === 'backup') this.bang = 0;
       if (e.type === 'over') this.powerTo = 1;
     }
@@ -247,7 +280,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
   age(dt) {
     this.clock += dt; this.kick = Math.max(0, this.kick - dt * 4); this.rap += dt; this.bang += dt;
     if (this.tracer.visible && (this.tracer.material.opacity -= dt * 4) <= 0) this.tracer.visible = false;
-    this.toss += dt; this.thrust += dt; this.bits = this.bits.filter(b => { const a = b.p.geometry.attributes.position; b.t += dt; b.fly.forEach(([x, y, z], i) => a.setXYZ(i, x * b.t, y * b.t - 4.9 * b.t * b.t, z * b.t)); a.needsUpdate = true; b.p.material.opacity = 1 - b.t / b.life; if (b.t < b.life) return true; this.scene.remove(b.p); b.p.geometry.dispose(); b.p.material.dispose(); return false; });
+    this.toss += dt; this.rayAt += dt; this.thrust += dt; this.jolt += dt; this.bits = this.bits.filter(b => { const a = b.p.geometry.attributes.position; b.t += dt; b.fly.forEach(([x, y, z], i) => a.setXYZ(i, x * b.t, y * b.t - 4.9 * b.t * b.t, z * b.t)); a.needsUpdate = true; b.p.material.opacity = 1 - b.t / b.life; if (b.t < b.life) return true; this.scene.remove(b.p); b.p.geometry.dispose(); b.p.material.dispose(); return false; });
   }
   draw(g, dt) {
     this.age(dt); const t = this.clock, p = g.player, floor = o => this.level.floorAt(o.x, o.z);
@@ -263,7 +296,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     g.guards.forEach((q, i) => {
       const m = this.guards[i], wary = WARY[stateOf(g, q)] ?? 0; m.wary = (m.wary || 0) + (wary - (m.wary || 0)) * Math.min(1, dt * 6); if (Math.abs(wary - m.wary) < .01) m.wary = wary;
       m.scare = Math.min(1, (m.scare ?? 0) + (q.scared ? dt * 3 : 0)); q.scared || (m.scare = 0);
-      m.pose({ ...q, wary: m.wary, talk: g.t < q.talkTill ? 1 : 0, hit: reeling(g, q) ** .7, scared: 0, ...(g.over ? {} : poseOf({ ...q, scare: m.scare })), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
+      m.pose({ ...q, wary: m.wary, talk: g.t < q.talkTill ? 1 : 0, ...dazed(stunned(g, q), g.t), scared: 0, struck: g.t - q.struckAt, ...(g.over ? {} : poseOf({ ...q, scare: m.scare })), t: g.t, downFor: q.down ? g.t - q.downAt : 0 }, floor(q), q.light ? lampOf(g, q).room : 1);
       m.near.value = off * q.near; { const l = q.light && lampOf(g, q); m.glow.value.set(l.x || 0, l.y || 0, l.z || 0, l && !q.down ? off * .5 : 0); } m.visible = !q.gone && (q.near > 0 || q.shape || q.lamp || on > .02 || this.bang < 1.5 && Math.hypot(q.x - this.level.door.x, q.z - this.level.door.z) < 3 || lit(g, partsOf(g, q)));
     });
     for (const b of this.beams) {
@@ -282,7 +315,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       b.lens.position.set(l.x, l.y, l.z);
       const dx = p.x - l.x, dz = p.z - l.z, facing = Math.max(0, (dx * f.x + dz * f.z) / (Math.hypot(dx, dz) || 1)); b.lens.scale.setScalar(q.down ? .28 : (facing && .1 + .5 * facing ** 8) || .001); b.lens.material.opacity = glow;
     }
-    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, hit: f.reel ?? 0, ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.foot.value = f.step ? 1 : 0; h.u.bare.value = g.guards[f.id]?.shape ? 1 : 0; h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
+    g.figures.forEach((f, i) => { const h = this.ghost(i), age = (g.t - f.t) / f.last; h.body.visible = off > .5 && !g.over; h.body.pose({ ...f, wary: WARY[f.state] ?? 0, ...dazed(f.stun, f.t), ...poseOf(f), t: f.t, downFor: f.down ? g.t - g.guards[f.id].downAt : 0 }, floor(f)); h.u.blur.value = Math.min(1, 1 - f.loud); h.u.foot.value = f.step ? 1 : 0; h.u.bare.value = g.guards[f.id]?.shape ? 1 : 0; h.u.base.value = floor(f); h.u.k.value = (.55 + .45 * f.loud) * Math.max(0, 1 - age); h.u.fresh.value = Math.max(0, 1 - (g.t - f.t) * 2.5) * f.loud; h.u.seed.value = f.t * 7.3 + i; });
     for (let i = g.figures.length; i < this.ghosts.length; i++) if (this.ghosts[i]) this.ghosts[i].body.visible = false;
     g.guards.forEach((q, i) => {
       if (!(q.aim > 0) || q.down || g.over || off < .5) { if (this.lasers[i]) for (const o of Object.values(this.lasers[i])) o.visible = false; return; }
@@ -298,15 +331,15 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
 
     // the exit door bangs open when another guard comes in
     const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true;
-    this.flash.intensity = g.flash ? 55 : 0; if (g.flash) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
+    this.flash.intensity = g.flash && !g.flash.mine ? 55 : 0; if (this.flash.intensity) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
     this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap, toss: this.toss, swing: this.thrust, charge: 1 - p.shotIn / R.shotWait }); this.hands.visible = g.dark && !g.over;
-    const glow = 1.5 * on + (p.inLight ? .9 : 0) + (g.flash ? 2.2 : 0); this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; if (g.flash) this.frontSun.color.copy(this.flash.color); else this.frontSun.color.set(0xffe6bd);
+this.look(p); const zap = this.aimRay(), shot = g.flash && !g.flash.mine ? 2.2 : 0, glow = 1.5 * on + (p.inLight ? .9 : 0) + shot + 1.1 * zap; this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; this.frontSun.color.set(0xffe6bd); if (!shot) this.frontSun.color.lerp(this.struck.color, 1.1 * zap / (glow || 1));
 
-    this.u.uHum.value.set(p.x, p.z, g.over ? 0 : humOf(p), p.y); this.look(p);
+    this.u.uHum.value.set(p.x, p.z, g.over ? 0 : humOf(p), p.y);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
   }
   // Stands the camera where you are, so signs on screen line up with this frame's picture and not the last one.
-  look(p) { this.camera.position.set(p.x, p.y + p.eye, p.z); this.camera.rotation.set(p.pitch, p.yaw, 0); this.camera.updateMatrixWorld(); }
+  look(p) { this.camera.position.set(p.x, p.y + p.eye, p.z); const k = nudge(this.jolt); this.camera.rotation.set(p.pitch, p.yaw + .02 * k, .014 * k); this.camera.updateMatrixWorld(); }
   // where a point lands on screen, in CSS pixels
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(w, h, false); for (const c of [this.camera, this.frontCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
