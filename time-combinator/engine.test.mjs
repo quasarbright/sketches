@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 import { DOUBLES } from "./doubles.js";
+import { NEW_ORDER, CUT, NEW_TEACHERS, reordered } from "./order.js";
 import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
-import { problems, graph } from "./concepts.mjs";
+import { problems, graph, CONCEPTS, USES, AFTER } from "./concepts.mjs";
 import { pageProblems } from "./tools/pages.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -919,6 +920,12 @@ test("the two-room levels are shelved, and nothing in the game leans on them", (
   for (const l of graph(LEVELS)) assert.ok(!Object.keys(l.needs).some((id) => ids.has(id)), l.name);
 });
 test("concepts: every level has an entry and comes after the levels that teach what it needs", () => assert.deepEqual(problems(ALL), []));
+test("the proposed order has every level once and teaches things before they're needed", () => {
+  const drop = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => !CUT.includes(id)));
+  assert.deepEqual([...NEW_ORDER.flatMap((c) => c[2]), ...CUT].sort(), LEVELS.map((l) => l.id).sort());
+  const concepts = Object.fromEntries(Object.entries(CONCEPTS).map(([k, c]) => [k, { ...c, taught: NEW_TEACHERS[k] ?? c.taught }]));
+  assert.deepEqual(problems([...reordered(LEVELS), ...DOUBLES], { concepts, uses: drop(USES), after: drop(AFTER) }), []);
+});
 test("concepts: a level moved too early, a new one without an entry and a stale one are all caught", () => {
   const move = (id, before) => { const l = ALL.filter((x) => x.id !== id); l.splice(l.findIndex((x) => x.id === before), 0, ALL.find((x) => x.id === id)); return problems(l); };
   assert.ok(move("both-ways", "borrow").some((p) => p.startsWith('Both Ways needs "locker"')));
