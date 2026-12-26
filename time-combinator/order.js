@@ -9,7 +9,7 @@ export const NEW_ORDER = [
   ["Heirlooms", "carrying batteries back in time", ["keepsake-battery", "loan-battery", "handoff", "spare", "eco-mode", "jinn-battery", "short-fuse", "ballast", "hold-the-door-battery", "old-man-jinnkins"]],
   ["Live Wires", "portals that need power, same as now", ["plug-in", "short-circuit", "step-aside", "jump-start", "hand-me-down"]],
   ["Cracks", "crumbling floor, same as now", ["no-way-back", "thin-ice", "after-you", "load-limit", "storeroom", "burned-bridges", "leap-of-faith"]],
-  ["Paradoxes", "the hardest ones", ["twin-locks-battery", "ouroboros-battery", "borrow", "both-ways", "changeling", "jinn-twins", "courier-battery", "all-hands", "daisy-chain", "shove", "passing-the-torch", "muscle-memory", "sprint", "all-hands-locker"]],
+  ["Paradoxes", "the hardest ones", ["twin-locks-battery", "ouroboros-battery", "borrow", "both-ways", "changeling", "jinn-twins", "courier-battery", "all-hands", "daisy-chain", "muscle-memory", "sprint", "shove", "passing-the-torch", "all-hands-locker"]],
 ];
 // levels that would go
 export const CUT = ["loading-bay", "day-pass"];
