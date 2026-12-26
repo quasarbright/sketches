@@ -66,7 +66,9 @@ const held = (barrel, butt, end) => {
 // The swing: drawn back beside the head, whipped across the view, stopped for a moment by what it hits, then on past to the left.
 export const SWING = { back: .2, hit: .3, on: .335, past: .46, end: .8 };
 const DRAWN = held([.42, .85, .42], [-.45, .5, -.5], [.185, .135, -.375]);
-const HIT = held([.55, .8, .2], [-.6, .12, -.6], [-.02, 0, -.55]), DENT = held([.62, .72, .12], [-.66, .02, -.55], [-.045, -.015, -.56]), PAST = held([.92, .3, -.12], [-.5, -.7, -.35], [-.27, -.17, -.47]);
+const HIT = held([.5, .8, .32], [-.7, .2, -.55], [.015, .042, -.56]), DENT = held([.44, .86, .26], [-.78, .16, -.5], [-.03, .028, -.57]), PAST = held([.3, .92, .1], [-.88, .1, -.4], [-.23, -.14, -.5]);
+// How far a hit that lands knocks the view, s seconds after it: from 0 up to 1 and back.
+export const nudge = s => s < 0 || s > .16 ? 0 : s < .035 ? s / .035 : 1 - step(.035, .16, s);
 const PLACE = new THREE.Vector3(), TURN = new THREE.Quaternion();
 const between = (a, b, k) => { PLACE.lerpVectors(a.p, b.p, k); TURN.slerpQuaternions(a.q, b.q, k); };
 
@@ -90,7 +92,7 @@ export class Hands extends THREE.Group {
       else if (s < S.hit) between(DRAWN, HIT, ((s - S.back) / (S.hit - S.back)) ** 2);
       else if (s < S.on) between(HIT, DENT, (s - S.hit) / (S.on - S.hit));
       else if (s < S.past) between(DENT, PAST, step(0, 1, ((s - S.on) / (S.past - S.on)) ** .75));
-      else between(PAST, rest, step(S.past, S.end, s));
+      else { const k = step(S.past, S.end, s); between(PAST, rest, k); PLACE.y -= .5 * k * (1 - k); }   // under the view, not back across it
       R.position.copy(PLACE); R.quaternion.copy(TURN);
     }
     R.updateMatrix(); this.gun.charge(charge, charge < 1 ? 9 : t - this.since, turned, SIDE.set(-.12, .12, -.3).applyMatrix4(M.copy(R.matrix).invert()));

@@ -102,12 +102,13 @@ export class Guard extends Body {
     const upper = dir.clone().multiplyScalar(along).addScaledVector(out, up), lower = dir.clone().multiplyScalar(d).sub(upper), front = knee ? out : out.clone().negate();
     this.turn(top, upper, front); this.turn(low, lower, front);
   }
-  // q is a guard or a heard picture of one: { x, z, yaw, steps, gait, light, down, downFor, aim, fire, wary, scared, hit, held, glance, talk, t }.
+  // q is a guard or a heard picture of one: { x, z, yaw, steps, gait, light, down, downFor, aim, fire, wary, scared, hit, held, glance, talk, t, struck, blow }.
+  // struck is seconds since a blow to the head, blow the way the one who swung was facing: the head snaps to their left.
   // Everything but x, z and yaw is optional. aim, wary, scared, hit and held go from 0 to 1. floor is the height of the floor,
   // room is 1, or less when a wall close ahead means the flashlight arm has to pull in.
   pose(q, floor = 0, room = 1) {
     this.position.set(q.x, floor, q.z); this.rotation.set(0, q.yaw, 0);
-    const key = [q.steps, q.gait, q.light, q.down, q.downFor, q.aim, q.fire, q.wary, q.scared, q.hit, q.held, q.glance, q.talk, q.wary || q.scared || q.held || q.talk ? q.t : 0, room].join(); if (key === this.last) return; this.last = key;
+    const key = [q.steps, q.gait, q.light, q.down, q.downFor, q.aim, q.fire, q.wary, q.scared, q.hit, q.held, q.glance, q.talk, q.struck < .5 ? q.struck : 9, q.wary || q.scared || q.held || q.talk ? q.t : 0, room].join(); if (key === this.last) return; this.last = key;
     const B = this.b, { gait = 0, steps = 0, aim = 0, fire = 0, wary = 0, scared = 0, hit = 0, held = 0, glance = 0, talk = 0, t = 0 } = q; for (const n in B) { B[n].position.copy(B[n].home); B[n].quaternion.identity(); }
     if (q.down) this.lie(q.downFor ?? 9); else {
       const turn = steps * Math.PI, c = Math.cos(turn), g = gait, low = .02 + .05 * wary + .09 * scared + .05 * held + .02 * aim, shake = scared * Math.sin(t * 47) * .006;
@@ -129,6 +130,10 @@ export class Guard extends Body {
         const knee = B['shin' + s].getWorldPosition(V(0, 0, 0)).sub(B['thigh' + s].getWorldPosition(V(0, 0, 0))), lean = Math.atan2(-knee.z, -knee.y); B['tailF' + s].rotation.x = Math.max(.02, lean * .95) - B.hips.rotation.x; B['tailB' + s].rotation.x = Math.min(-.02, lean * .9) - B.hips.rotation.x;
         this.arm(s, k, q, { g, c, aim, fire, wary, scared, held, talk, t, room });
       }
+    }
+    if (q.struck < .5) {
+      const s = q.struck, snap = Math.min(1, s / .05) * (1 - ease(clamp((s - .08) / .4))), way = q.blow - q.yaw, x = -Math.cos(way), z = Math.sin(way);
+      for (const [n, k] of [['neck', .5], ['head', .45], ['chest', .16], ['spine', .1]]) { B[n].rotation.x += z * k * snap; B[n].rotation.z -= x * k * snap; } B.head.rotation.y += .5 * snap;
     }
     // The pistol is in the right hand, or in the left when the right one has the flashlight. They keep hold of it while dying.
     const gun = aim > .01 || q.armed, side = q.light ? 'L' : 'R'; if (gun) this.grip(side, .95); if (q.light && !q.down) this.grip('R', .95);
