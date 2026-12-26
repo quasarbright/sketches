@@ -20,7 +20,7 @@ const { chromium } = require("playwright");
   const both = want.find((w) => w[0] === "belt")[2].filter((i) => want.find((w) => w[0] === "three selves")[2].includes(i));
   say("two filters show what has both", (await names()).join() === both.join()); await p.click('[aria-label="Remove belt"]');
   say("taking one off widens it again", (await names()).length === want.find((w) => w[0] === "three selves")[2].length); await clear();
-  for (const [q, id] of [["blink", "blink"], ["3-2", "blink"], ["RELAY", "relay"], ["currents crate", "parcel"], ["locker", "borrow"]]) { await p.fill(".dev-bar input", q); say(`search "${q}"`, (await names()).includes(id) && (await names()).length < 20, await names()); }
+  for (const [q, id] of [["blink", "blink"], ["3-3", "blink"], ["RELAY", "relay"], ["currents crate", "parcel"], ["locker", "borrow"]]) { await p.fill(".dev-bar input", q); say(`search "${q}"`, (await names()).includes(id) && (await names()).length < 20, await names()); }
   await p.fill(".dev-bar input", "zzz"); say("nothing found says so", (await p.textContent(".dev-on")).includes("No levels match"));
   await p.press(".dev-bar input", "Escape"); say("Escape empties the search and stays", (await names()).length === all.length && await p.evaluate(() => __tc.S.screen) === "levels");
   await p.fill(".dev-bar input", "locker"); await p.click('.tc-lv[data-id="borrow"]'); say("a found level opens", await p.evaluate(() => __tc.S.levelId) === "borrow");

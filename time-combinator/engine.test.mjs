@@ -681,6 +681,14 @@ test("belts round-trip through level text", () => {
   assert.equal(levelToText(parseLevel(txt)), txt);
 });
 
+test("belts: a crate can start out on one, reads back as itself, and goes round a loop for good", () => {
+  const txt = "#S...G#\n#].,###\n#######".replace("].,", "]>,") ;
+  assert.equal(levelToText(parseLevel(txt)), txt); assert.equal(levelToText(parseLevel("#S[',]G#")), "#S[',]G#");
+  const L = parseLevel("######\n#S..G#\n#]>v###\n#^<<###".replace("#]>v###", "#]>v##").replace("#^<<###", "#^<<##"));
+  const at = simulate(L, [rep("wait", 12)], [], { live: 0 }).frames.map((f) => f.crates[0]);
+  assert.equal(new Set(at).size, 6); assert.equal(at[6], at[0]); assert.equal(at[12], at[0]);
+});
+
 test("powered belts: a teal belt runs only on turns that start with teal on", () => {
   // the plate is below the start; step down onto it and the belt starts next turn
   const L = parseLevel(`
@@ -918,7 +926,7 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(move("all-hands-locker", "all-hands").some((p) => p.includes("has to follow Most Hands")));
   assert.deepEqual(problems([...ALL, { ...ALL[0], id: "new", name: "New" }]), ['New ("new") has no entry in USES']);
   assert.ok(problems(ALL.filter((l) => l.id !== "courier-battery")).some((p) => p.includes('"courier-battery" has an entry')));
-  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Parcel teaches it later']);
+  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Walkway teaches it later']);
   assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);

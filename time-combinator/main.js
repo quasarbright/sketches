@@ -1,19 +1,19 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798183392";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798183392";
-import { LEVELS as OURS } from "./levels.js?v=1798183392";
-import { SCREENS, slugOf } from "./pages.js?v=1798183392";
-import { DOUBLES } from "./doubles.js?v=1798183392";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798183392";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798183392";
-import { sinking, sunkCrate } from "./crumble.js?v=1798183392";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798183392";
-import { cables, plug } from "./cables.js?v=1798183392";
-import { hueOf } from "./turns.js?v=1798183392";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798183392";
-import { DEV, levelFilters } from "./dev.js?v=1798183392";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798183392";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798183392";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798183392";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798315772";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798315772";
+import { LEVELS as OURS } from "./levels.js?v=1798315772";
+import { SCREENS, slugOf } from "./pages.js?v=1798315772";
+import { DOUBLES } from "./doubles.js?v=1798315772";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798315772";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798315772";
+import { sinking, sunkCrate } from "./crumble.js?v=1798315772";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798315772";
+import { cables, plug } from "./cables.js?v=1798315772";
+import { hueOf } from "./turns.js?v=1798315772";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798315772";
+import { DEV, levelFilters } from "./dev.js?v=1798315772";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798315772";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798315772";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798315772";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -144,7 +144,7 @@ function loadLevel(id, text, name) {
   S.playable = checkLevel(S.L).length === 0;
   restart(); packNow();
   $("level-num").textContent = levelNumber(id);
-  $("level-name").textContent = name;
+  $("level-name").textContent = name; document.querySelector(".tc-title").classList.toggle("long", name.length > 18);
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
@@ -2074,7 +2074,8 @@ function paint(i, erase = false, toolId = null) {
   // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
   // teal-powered belt, then a blue-powered one, then back to a plain one
   const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
-  setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : TOOL_CHAR[tool], L.w);
+  const RIDING = { ">": "]", "<": "[", "^": "'", v: "," }; // a crate put down on a plain belt rides it
+  setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : tool === "crate" && RIDING[cur] ? RIDING[cur] : TOOL_CHAR[tool], L.w);
   const text = joinText(T);
   if (text !== prevText) saveLevel(text);
 }
@@ -2174,7 +2175,7 @@ function clearLevel() {
 // the tool that paints a tile's char (for picking a tile off the board)
 function toolFor(ch) {
   const hit = Object.entries(TOOL_CHAR).find(([, c]) => c === ch);
-  return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : null;
+  return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : "][',".includes(ch) ? "crate" : null;
 }
 const pickTile = (i) => { const t = i >= 0 && toolFor(splitText(levelToText(S.L)).grid[Math.floor(i / S.L.w)][i % S.L.w]); if (TOOLS.some(([id]) => id === t)) pickTool(t); }; // keys and locks, in old levels, aren't tools any more
 

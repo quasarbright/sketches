@@ -67,6 +67,7 @@ export const GROUPS = [
   { name: "Belts", scenes: [
     { id: "belt", name: "Round on a belt", map: "#####\n#>>v#\n#^Sv#\n#^<<#\n#####", moves: "UWWWWWWWW" },
     { id: "belt-crate", name: "A crate on a belt", map: "#########\n#Sc>>>..#\n#########", moves: "RWWWW" },
+    { id: "belt-loop", name: "Crates going round by themselves", map: "#######\n#S....#\n#######\n#]>,###\n#^#v###\n#'<[###\n#######", moves: "WWWWWWWWW" },
     { id: "belt-with", name: "Walking along with it", note: "Two squares a turn", map: "#########\n#S>>>>>.#\n#########", moves: "RRRW" },
     { id: "belt-against", name: "Walking against it", map: "#######\n#S.<<<#\n#######", moves: "RRRRRW" },
     { id: "belt-socket", name: "Pushed onto a socket and stepping back", note: "The push takes the battery, your step brings you back", map: "#######\n#S>>A.#\n#######\n@ ∞", moves: "RRLWL" },

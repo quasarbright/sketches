@@ -18,11 +18,11 @@ export const CONCEPTS = {
   // machines: found in the map
   "timed door": { taught: "closing-time", on: has("u") },
   "portal": { taught: "closing-time", on: has("PTUVW") },
-  "crate": { taught: "roadblock", on: has("cC") },
+  "crate": { taught: "roadblock", on: has("cC][',") },
   "plate": { taught: "paperweight", on: has("pqC") },
   "battery and socket": { taught: "battery", on: has("strAB") },
   "two colors": { taught: "relay", on: has("qEtB⇒⇐⇑⇓U") },
-  "belt": { taught: "parcel", on: has("><^v→←↑↓⇒⇐⇑⇓") },
+  "belt": { taught: "walkway", on: has("><^v][',→←↑↓⇒⇐⇑⇓") },
   "powered belt": { taught: "valve", on: has("→←↑↓⇒⇐⇑⇓") },
   "endless battery": { taught: "keepsake-battery", on: ({ meta, map }) => meta.includes("∞") && has("bAB")({ map }) },
   "green socket": { taught: "short-circuit", on: has("r") },
@@ -61,7 +61,6 @@ export const CONCEPTS = {
   "pay the locker back with a different battery": { taught: "changeling" }, // Mike: "you have to return the regular battery for the locker"
   "a middle self helps the first one, who helps you": { taught: "daisy-chain" },
   "a past self takes the crate's place": { taught: "muscle-memory" },
-  "a used portal is floor": { taught: "shut-in" }, // also for a crate, which can't go over one before
   "leave a battery for your past self to use": { taught: "sprint" }, // they never had one the first time: they only step onto the empty socket
   "make a pit to get rid of crates": { taught: "thin-ice" },
   "get the two rooms out of step": { taught: "double-vision" },
@@ -88,7 +87,7 @@ export const USES = {
   "last-call": ["wait for your future self", "a past self has a deadline too"],
   "airlock": ["wait for your future self", "come back out behind a door"],
   "low-tide": ["wait for your future self", "plan a sequence ahead", "come back out behind a door"],
-  "shut-in": ["a used portal is floor"],
+  "shut-in": [],
   "parcel": [],
   "blink": ["a past self powers the door", "go through on the turn it opens"],
   "walkway": ["a belt makes you faster"],
@@ -96,7 +95,7 @@ export const USES = {
   "brake": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
   "valve": ["wait for your future self", "plan a sequence ahead"],
   "day-pass": ["wait for your future self", "plan a sequence ahead"],
-  "jailbreak": ["wait for your future self", "plan a sequence ahead", "step off a plate as your past self steps onto it"],
+  "jailbreak": ["step off a plate as your past self steps onto it"],
   "pileup": ["brake a belt", "brake a belt with yourself", "wait for your future self"],
   "short-fuse": ["brake a belt", "brake a belt with yourself", "a belt makes you faster", "wait for your future self", "plan a sequence ahead", "power your own door"],
   "keepsake-battery": ["carry a battery back"],
@@ -142,7 +141,7 @@ export const AFTER = {
   "stand-in": { "one-plate": "the same room with a second plate" },
   "two-plates": { "stand-in": "the same room without the crate" },
   "brake": { "logjam": "the same belt with one crate too few" },
-  "jailbreak": { "day-pass": "the same room with the plate moved: what fails there is what works here" },
+  "jailbreak": { "threshold": "the same hall with the plate on the way out: waiting there is what fails here" },
   "short-fuse": { "battery": "the door is as far from the socket, and what fails there is what works here" },
   "hand-me-down": { "jump-start": "the same room with one more door" },
   "storeroom": { "thin-ice": "the same trick, with more crates" },
@@ -159,6 +158,7 @@ export const AFTER = {
 // - a battery lying on the floor stops a crate on a belt, until somebody picks it up. Easy to force, but players may never notice it
 // - power a belt so it carries your past self somewhere else than the first time (Muscle Memory does it with a crate)
 // - stand on a belt to hold a crate back
+// - a used portal is floor, also for a crate, which can't go over one before (Shut In needed that until its portal went)
 // Pairs of machines no level puts together yet: belts with crumbling floor, and a locker, powered portal, powered belt or
 // green socket with crumbling floor
 

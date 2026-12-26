@@ -2,7 +2,7 @@
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
 //   T/U/V portal that needs teal/blue/green power to go in
 //   b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
-//   x crumbling floor (holds one self or crate, once)
+//   x crumbling floor (holds one self or crate, once)   ] [ ' , a belt (> < ^ v) with a crate already on it
 //   p/q plate  D/E door  s/t socket (teal/blue: each opens only doors of its own color)
 // Keys and locks (k, 1, 2) are out of the game (Mike, 2026-12-23: batteries that never run out do the same), but the engine
 // still plays them, for levels people saved or shared before. Those seven levels were the versions before the ones with
@@ -319,9 +319,10 @@ export const LEVELS = [
 ########.#
 #G..D...P#
 ##########
-@ 10`,
-    // your past self holds the plate, but has to be through the gate by t=10 to reach the portal. So
-    // you go for the door straight away, and your past self leaves the plate the moment you're through
+@ 13`,
+    // your past self holds the plate, but has to be through the gate by t=13 to reach the portal. So
+    // you go for the door straight away, and your past self leaves the plate once you're through. They can
+    // wait there for two to six turns (Mike: less tight. At t=10 it was two or three)
     solution: [
       ["right", "right", "wait", "wait", ...rep("right", 5), "down", "down"],
       [...rep("left", 7)],
@@ -374,14 +375,34 @@ export const LEVELS = [
 #..###GD#
 #.c####S#
 #..#....#
-#..pP..##
+#..p...##
 #########`,
-    // the crate that opens the door also walls you in, and it can't go over a portal. But once your past self has gone in, there's
-    // only goo left. So push it right over the plate and out over the goo, follow it, and push it back in from outside.
-    // Complete search (tools/play-search.cpp, NEVER=gooc): no other way
+    // the crate that opens the door also walls you in. So push it right over the plate and out the other side, follow it,
+    // and push it back in from outside. It had a portal, which only stood in the way (Mike). Complete search: the shortest
+    // way is these 32 moves, and without the last floor tile on the right, where the crate turns around, there's none
     solution: [
-      "down left left left down".split(" "),
-      "left left left up up up right down down left down right right right up right right down left left up right right right up up left".split(" "),
+      "down left down left left left left up left up up right down down left down right right right up right right down left left up right right right up up left".split(" "),
+    ],
+  },
+  {
+    id: "walkway",
+    chapter: "Currents",
+    name: "Walkway",
+    map: `
+##########u##
+#S........FG#
+#.########.##
+#>>>>>>>>>^##
+#############
+#]>>>>>>>>v##
+#^<<<<<<<<<##
+#############
+@ 9`,
+    // the straight path reaches the gate a turn late. Walking along the belt moves you two tiles a
+    // turn, so the longer way round is faster. The first level with a belt (Mike), so a crate you can't get to rides
+    // round below, to show what one does
+    solution: [
+      ["down", "down", ...rep("right", 4), "up", "up", "right"],
     ],
   },
   {
@@ -389,15 +410,16 @@ export const LEVELS = [
     chapter: "Currents",
     name: "Parcel",
     map: `
-########
-#S.c>>v#
-#.####v#
-#.####p#
-#DG#####`,
-    // no portal: push the crate onto the belt and it carries it round the corner onto the plate,
-    // where you could never push it yourself. Ride the belt yourself and you're stuck on the plate
+######
+#S.cv#
+#.##v#
+#D##p#
+#G####
+######`,
+    // no portal: push the crate onto the belt and it carries it down onto the plate, where you could never
+    // push it yourself. Ride the belt yourself and you're stuck on the plate. Just the two belts (Mike)
     solution: [
-      ["right", "right", "left", "left", "down", "down", "down", "right"],
+      "right right left left down down down".split(" "),
     ],
   },
   {
@@ -418,23 +440,6 @@ export const LEVELS = [
     solution: [
       [...rep("right", 3), "down", ...rep("right", 3), "down", "down", ...rep("up", 3), "right", "down", ...rep("left", 6), "down", "down"],
       ["right", ...rep("wait", 11), "right", "right"],
-    ],
-  },
-  {
-    id: "walkway",
-    chapter: "Currents",
-    name: "Walkway",
-    map: `
-##########u##
-#S........FG#
-#.########.##
-#>>>>>>>>>^##
-#############
-@ 9`,
-    // the straight path reaches the gate a turn late. Walking along the belt moves you two tiles a
-    // turn, so the longer way round is faster
-    solution: [
-      ["down", "down", ...rep("right", 4), "up", "up", "right"],
     ],
   },
   {
@@ -514,20 +519,17 @@ export const LEVELS = [
     chapter: "Currents",
     name: "Jailbreak",
     map: `
-##########
-##.#...###
-##...#.p##
-#DS####D##
-#.v####G##
-#P########
-##########`,
-    // Day Pass with the plate one tile over, on the only way out, so nobody can hold it while you walk past. What Day Pass ruled out
-    // is now the only way: you step off the plate into the door yourself, and your past self, right behind you, steps
-    // onto it that same turn. Complete search (tools/play-search.cpp, HOLD=never): no other way. The side room by the start is
-    // where you change places
+###########
+#S.....pDG#
+####P######
+###########`,
+    // the plate is on the only way out, so nobody can hold it while you walk past. You step off the plate into the door
+    // yourself, and your past self, right behind you, steps onto it that same turn. Or you stand still and let them
+    // push you in. Mike: it needs no belt or cell, just a hall with the door and the portal. Complete search
+    // (tools/play-search.cpp, HOLD=never): no other way
     solution: [
-      "up right right up right right down right left up left left down left left down up right right up right right down right left up left left down left left down down left down".split(" "),
-      "up wait wait wait wait wait wait up right up up wait wait wait wait down right right up right right down right down down".split(" "),
+      "right right right right right right left left left down".split(" "),
+      "up right right right wait wait right".split(" "),
     ],
   },
   {
@@ -536,16 +538,18 @@ export const LEVELS = [
     name: "Pileup",
     map: `
 #######
-#S.P.P#
-#c...##
+#PSP.P#
+#....##
 #<<<<G#
 #######`,
-    // the flag sits at the top of a belt three tiles long: you can only step onto the last tile
-    // and off to the flag if the three below you are jammed. One crate, so two of them are you
+    // the flag sits at the top of a belt four tiles long: you can only step onto the last tile
+    // and off to the flag if the three below you are jammed, and all three are you (Mike: three portals, no crates).
+    // Complete search: no way with three selves
     solution: [
-      ["down", "right", "down", "up", "up", "up", "right"],
-      ["up", "down", "down", "up", "right", "up", "right"],
-      ["left", "down", "down", "right"],
+      "down left down wait wait wait wait wait up up".split(" "),
+      "wait wait down right down wait wait wait up up right".split(" "),
+      "wait wait wait down down wait wait wait up right up right".split(" "),
+      "wait wait wait left down down wait right".split(" "),
     ],
   },
   {
@@ -589,7 +593,7 @@ export const LEVELS = [
   {
     id: "loan-battery",
     chapter: "Heirlooms",
-    name: "Loan",
+    name: "Infinite Electricity Glitch?",
     map: `
 ##########
 #S.A....P#
