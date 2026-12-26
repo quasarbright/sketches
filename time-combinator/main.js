@@ -1,19 +1,20 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798315772";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798315772";
-import { LEVELS as OURS } from "./levels.js?v=1798315772";
-import { SCREENS, slugOf } from "./pages.js?v=1798315772";
-import { DOUBLES } from "./doubles.js?v=1798315772";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798315772";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798315772";
-import { sinking, sunkCrate } from "./crumble.js?v=1798315772";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798315772";
-import { cables, plug } from "./cables.js?v=1798315772";
-import { hueOf } from "./turns.js?v=1798315772";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798315772";
-import { DEV, levelFilters } from "./dev.js?v=1798315772";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798315772";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798315772";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798315772";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798315945";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798315945";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798315945";
+import { reordered } from "./order.js?v=1798315945";
+import { SCREENS, slugOf } from "./pages.js?v=1798315945";
+import { DOUBLES } from "./doubles.js?v=1798315945";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798315945";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798315945";
+import { sinking, sunkCrate } from "./crumble.js?v=1798315945";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798315945";
+import { cables, plug } from "./cables.js?v=1798315945";
+import { hueOf } from "./turns.js?v=1798315945";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798315945";
+import { DEV, levelFilters } from "./dev.js?v=1798315945";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798315945";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798315945";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798315945";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -87,6 +88,7 @@ function rowsOf(real, mine, expected, me) {
 
 // ---------- levels ----------
 // (the shelved two-room levels only come along with ?doubles in the address)
+const OURS = new URLSearchParams(location.search).get("order") === "new" ? reordered(OURS_NOW) : OURS_NOW;
 const DOUBLED = new URLSearchParams(location.search).has("doubles"), LEVELS = DOUBLED ? [...OURS, ...DOUBLES] : OURS;
 // where a level sits: its chapter (from 1) and its place in the chapter (from 1), for "2-3"
 const CHAPTERS = [...new Set(LEVELS.map((l) => l.chapter))];
@@ -273,7 +275,8 @@ function renderLevelSelect() {
   CHAPTERS.forEach((ch, c) => {
     const sec = document.createElement("section");
     sec.className = "tc-chapter";
-    sec.innerHTML = `<h3><b>${c + 1}</b>${ch}</h3><div class="tc-grid"></div>`;
+    const about = LEVELS.find((l) => l.chapter === ch).about;
+    sec.innerHTML = `<h3><b>${c + 1}</b>${ch}${about ? `<small class="tc-about">${about}</small>` : ""}</h3><div class="tc-grid"></div>`;
     const grid = sec.querySelector(".tc-grid");
     LEVELS.forEach((lv, i) => {
       if (lv.chapter !== ch) return;
@@ -282,7 +285,7 @@ function renderLevelSelect() {
       const L = parseLevel(mapOf(lv)), best = solved || isEdited(lv.id) ? bestOf(lv.id, L) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open; b.dataset.id = lv.id;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n, L) : ""}</span>`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n, L) : ""}</span>${lv.was ? `<span class="tc-was${lv.was === levelNumber(lv.id) ? "" : " moved"}">${lv.was === levelNumber(lv.id) ? "same" : `was ${lv.was}`}</span>` : ""}`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
       requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
