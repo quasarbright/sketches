@@ -17,7 +17,7 @@ test('the hands, gun, knife and guard have no see-through faces', async () => { 
 test('the page loads the game and every file of it', async () => { const { readFileSync } = await import('node:fs'), page = readFileSync(new URL('./index.html', import.meta.url), 'utf8'); for (const f of ['src="main.mjs?v=', './models/props.mjs?v=', './marks.mjs?v=']) assert.ok(page.includes(f), f); });
 
 test('the melee swing draws back first, lands on the crosshair at the hit, and never jumps', async () => {
-  const THREE = await import('three'), { Hands, SWING } = await import('./models/hands.mjs'), M = () => new THREE.MeshBasicMaterial(), H = new Hands({ solid: M(), glow: M() });
+  const THREE = await import('three'), { Hands, SWING } = await import('./models/hands.mjs'), M = () => new THREE.MeshBasicMaterial(), H = new Hands([M()]);
   const butt = s => { H.pose({ swing: s, t: 99 }); H.updateMatrixWorld(true); return new THREE.Vector3(0, -.1, .018).applyMatrix4(H.right.matrixWorld); };
   const hit = butt(SWING.hit), drawn = butt(SWING.back); assert.ok(Math.abs(hit.x) < .04 && Math.abs(hit.y) < .04, 'off the crosshair'); assert.ok(drawn.distanceTo(hit) > .2, 'no windup');
   for (let s = 0, last = butt(0); s < SWING.end + .1; s += 1 / 240) { const now = butt(s); assert.ok(now.distanceTo(last) < .04, `jumps at ${s.toFixed(2)}`); last = now; }
