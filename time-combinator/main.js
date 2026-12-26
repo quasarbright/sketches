@@ -1,21 +1,21 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798316534";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798316534";
-import { LEVELS as OURS_NOW } from "./levels.js?v=1798316534";
-import { reordered } from "./order.js?v=1798316534";
-import { SCREENS, slugOf } from "./pages.js?v=1798316534";
-import { DOUBLES } from "./doubles.js?v=1798316534";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798316534";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798316534";
-import { sinking, sunkCrate } from "./crumble.js?v=1798316534";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798316534";
-import { cables, plug } from "./cables.js?v=1798316534";
-import { netsOf, route } from "./nets.js?v=1798316534";
-import { hueOf } from "./turns.js?v=1798316534";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798316534";
-import { DEV, levelFilters } from "./dev.js?v=1798316534";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798316534";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798316534";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798316534";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798317237";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798317237";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798317237";
+import { reordered } from "./order.js?v=1798317237";
+import { SCREENS, slugOf } from "./pages.js?v=1798317237";
+import { DOUBLES } from "./doubles.js?v=1798317237";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798317237";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798317237";
+import { sinking, sunkCrate } from "./crumble.js?v=1798317237";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798317237";
+import { cables, plug } from "./cables.js?v=1798317237";
+import { netsOf, route } from "./nets.js?v=1798317237";
+import { hueOf } from "./turns.js?v=1798317237";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798317237";
+import { DEV, levelFilters } from "./dev.js?v=1798317237";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798317237";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798317237";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798317237";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1028,7 +1028,9 @@ function words() {
   if (shove) return { key: "shove" + shove.t, html: `You got in your younger self's way.<p>They still have to get to the portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
   // a level whose exit is for your younger self says so whenever it's about to start, and until you've beaten it
-  if (S.L.torch && builtIn() && (S.game.live === 0 || !S.game.tapes[S.game.live].length) && (!beat(S.levelId) || !S.game.tapes[0].length)) return { key: "torch", html: S.game.live ? "Get your younger self out" : "Get your younger self out.<p>You're staying.</p>", ...on(S.L.tiles.indexOf("goal")) };
+  if (S.L.torch && builtIn() && (S.game.live === 0 || !S.game.tapes[S.game.live].length) && (!beat(S.levelId) || !S.game.tapes[0].length)) return { key: "torch", html: "Get your younger self out", ...on(S.L.tiles.indexOf("goal")) };
+  // and the first time they're out, what's left to do: a playtester stood on the plate for 30 turns
+  if (S.L.torch && builtIn() && !beat("old-man-jinnkins") && f.copies.some((c) => !isYou(c.k) && c.done)) return { key: "torch-back", html: "Your younger self is out!<p>But you came from this portal, so somebody still has to go in.</p>", ...on(S.L.pouts[S.game.arrivals[S.game.live - 1].via]) };
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
@@ -1209,9 +1211,11 @@ function wiresOf(L) {
     // And a crate that starts on the way would hide the cable's end
     const outside = (i) => isWall(i) && ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => { const x = i % L.w + dx, y = Math.floor(i / L.w) + dy; return x >= 0 && y >= 0 && x < L.w && y < L.h && !isWall(y * L.w + x); }));
     const cost = (i) => (clockAt.has(i) ? 9 : barred(i) || outside(i) || (L.tiles[i] === "floor" && L.crates?.includes(i)) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    // a loose battery lying on a cable looks plugged into it (Pam)
+    const covered = (i) => (L.tiles[i] === "floor" && (L.batts[i] > 0 || L.keys[i] > 0) ? 4 : 0);
     const sources = nodes.filter(isSource), sinks = nodes.filter(isSink);
     if (sources.length > 1 && col !== 3) {
-      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
+      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + covered(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
       const found = route(L, netsOf(L, sources), sinks, step);
       if (found) {
         for (const n of found) { for (const [a, b] of n.edges) { out.push([col, a, b, nets.length]); for (const j of [a, b]) if (!usedBy.has(j)) usedBy.set(j, col); } nets.push({ col, ...n }); }

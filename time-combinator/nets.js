@@ -1,7 +1,7 @@
 // Which cables a color needs, and where each runs. The look says how the pieces work together (Mike): cables that JOIN
 // into one mean any of them is enough, and a plug each on the thing they run means it takes all of them.
 // Nothing here draws. Pieces of one kind work together (every plate, or every socket) and the kinds are alternatives.
-import { spots } from "./cables.js?v=1798316534";
+import { spots } from "./cables.js?v=1798317237";
 const KINDS = [["plate"], ["socket", "cell"], ["lock"]], MOST = 6, GAP = .3;
 export const groupsOf = (L, sources) => KINDS.map((k) => sources.filter((i) => k.includes(L.tiles[i]))).filter((g) => g.length);
 // one net per plug, each a list of pieces any of which lights it: (a and b) or c is (a or c) and (b or c)

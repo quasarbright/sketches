@@ -752,24 +752,6 @@ export const LEVELS = [
     ],
   },
   {
-    id: "shove",
-    chapter: "Heirlooms",
-    name: "Shove",
-    map: `
-#######
-##G####
-##D####
-#.pc..#
-##PS###
-#######`,
-    // you have to push yourself (Mike). Your past self is boxed in and can only go into the portal, so they never get near the plate
-    // on their own. Complete search (NEVER=nudge): no other way. Passing the Torch is this room without the spot left of the plate
-    solution: [
-      "up down up up wait right down left".split(" "),
-      "up right right left left up up".split(" "),
-    ],
-  },
-  {
     id: "old-man-jinnkins",
     chapter: "Heirlooms",
     name: "Old Man Jinnkins",
@@ -1212,6 +1194,24 @@ export const LEVELS = [
       [...rep("right", 6), ...rep("left", 3), "down"],
       ["down", "right", ...rep("wait", 9), "right", "right"],
       ["left", ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "shove",
+    chapter: "Paradoxes",
+    name: "Shove",
+    map: `
+#######
+##G####
+##D####
+#.pc..#
+##PS###
+#######`,
+    // you have to push yourself (Mike). Your past self is boxed in and can only go into the portal, so they never get near the plate
+    // on their own. Complete search (NEVER=nudge): no other way. Passing the Torch is this room without the spot left of the plate
+    solution: [
+      "up down up up wait right down left".split(" "),
+      "up right right left left up up".split(" "),
     ],
   },
   {
