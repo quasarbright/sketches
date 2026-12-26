@@ -1,5 +1,6 @@
 // The levels, in order. Map key (engine.js parseLevel has the full list):
 //   # wall  . floor  S start  G goal  P portal (back to t=0 on the same tile, once)
+//   Y exit for your younger self: they get out, and you go back into the portal
 //   T/U/V portal that needs teal/blue/green power to go in
 //   b battery  c crate  C crate on a plate  g gate (shut turns on the "@" line)
 //   x crumbling floor (holds one self or crate, once)   ] [ ' , a belt (> < ^ v) with a crate already on it
@@ -553,6 +554,25 @@ export const LEVELS = [
     ],
   },
   {
+    id: "roundabout",
+    chapter: "Currents",
+    name: "Roundabout",
+    map: `
+#########
+####G####
+####D####
+##>>v####
+#p^.vc.S#
+##^<<c.p#
+#########`,
+    // two crates, and a door one step up a belt: it looks like Logjam (Mike: "a puzzle that looks like it needs braking but it doesn't").
+    // But the belt goes round, so nothing on it ever jams. Ride along instead, and use the middle to push a crate off as it
+    // comes by. Complete search (MUST=brake): nobody is ever braked in a solution
+    solution: [
+      "left left up up up up left right right left left up left right up up".split(" "),
+    ],
+  },
+  {
     id: "short-fuse",
     chapter: "Currents",
     name: "Short Fuse",
@@ -651,6 +671,26 @@ export const LEVELS = [
     ],
   },
   {
+    id: "eco-mode",
+    chapter: "Heirlooms",
+    name: "Eco Mode",
+    map: `
+##########
+#Sbt.....#
+#....s.P.#
+#####D####
+#####E####
+#####G####
+@ 4`,
+    // Spare with less charge, and the first door's socket right at the door (Mike). Spare's way round leaves too little: now your past
+    // self powers the second door, and only for two turns, and you power your own way into the first. Mike said a charge of 3, but
+    // taking a battery back out costs two turns, and what's left has to last you two: complete searches found nothing with 3
+    solution: [
+      "wait right right down up right right right down right".split(" "),
+      "left left down down down".split(" "),
+    ],
+  },
+  {
     id: "jinn-battery",
     chapter: "Heirlooms",
     name: "Regift",
@@ -709,6 +749,41 @@ export const LEVELS = [
     solution: [
       ["right", "right", "right", "right", "left", "left", "left", "left", "down"],
       ["down", ...rep("wait", 7), "right", "right"],
+    ],
+  },
+  {
+    id: "shove",
+    chapter: "Heirlooms",
+    name: "Shove",
+    map: `
+#######
+##G####
+##D####
+#.pc..#
+##PS###
+#######`,
+    // you have to push yourself (Mike). Your past self is boxed in and can only go into the portal, so they never get near the plate
+    // on their own. Complete search (NEVER=nudge): no other way. Passing the Torch is this room without the spot left of the plate
+    solution: [
+      "up down up up wait right down left".split(" "),
+      "up right right left left up up".split(" "),
+    ],
+  },
+  {
+    id: "old-man-jinnkins",
+    chapter: "Heirlooms",
+    name: "Old Man Jinnkins",
+    map: `
+#######
+#S..Pp#
+##D####
+##Y####
+#######`,
+    // your past self gets out and you don't (Mike). Only you can hold the plate, so they walk into the shut door on faith, and once
+    // they're out you go back into the portal, which is where you came from. Complete search (TORCH=0): you can't get out yourself
+    solution: [
+      "right down down right right".split(" "),
+      "right wait wait wait left".split(" "),
     ],
   },
   {
@@ -1137,6 +1212,25 @@ export const LEVELS = [
       [...rep("right", 6), ...rep("left", 3), "down"],
       ["down", "right", ...rep("wait", 9), "right", "right"],
       ["left", ...rep("wait", 3), "down", "down"],
+    ],
+  },
+  {
+    id: "passing-the-torch",
+    chapter: "Paradoxes",
+    name: "Passing the Torch",
+    map: `
+#######
+##Y####
+##D####
+##pc..#
+##PS###
+#######`,
+    // Shove without the spot left of the plate, so you can't get past yourself any more. Your past self can only push at the crate and
+    // go into the portal. You shove them onto the plate, and step onto it as they go through the door. Complete searches: no way
+    // without the shove (NEVER=nudge), none where you get out (TORCH=0)
+    solution: [
+      "wait wait up up up up left".split(" "),
+      "up right right left left down".split(" "),
     ],
   },
   {

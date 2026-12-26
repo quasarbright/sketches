@@ -4,17 +4,17 @@
 export const NEW_ORDER = [
   ["Echoes", "one trip back, one idea at a time", ["head-start", "closing-time", "roadblock", "let-it-by", "paperweight", "one-plate", "stand-in", "threshold", "battery", "jailbreak"]],
   ["Helpers", "a younger self with more to do, or more than one of them", ["low-tide", "two-plates", "last-call", "relay", "tight-squeeze", "airlock", "back-room"]],
-  ["Currents", "belts", ["walkway", "parcel", "logjam", "brake", "valve", "blink", "pileup"]],
+  ["Currents", "belts", ["walkway", "parcel", "logjam", "brake", "valve", "blink", "pileup", "roundabout"]],
   ["Heavy Lifting", "new: the crate puzzles together", ["shut-in", "broom-closet", "overcast", "overtime"]],
-  ["Heirlooms", "carrying batteries back in time", ["keepsake-battery", "loan-battery", "handoff", "spare", "jinn-battery", "short-fuse", "ballast", "hold-the-door-battery"]],
+  ["Heirlooms", "carrying batteries back in time", ["keepsake-battery", "loan-battery", "handoff", "spare", "eco-mode", "jinn-battery", "short-fuse", "ballast", "hold-the-door-battery", "shove", "old-man-jinnkins"]],
   ["Live Wires", "portals that need power, same as now", ["plug-in", "short-circuit", "step-aside", "jump-start", "hand-me-down"]],
   ["Cracks", "crumbling floor, same as now", ["no-way-back", "thin-ice", "after-you", "load-limit", "storeroom", "burned-bridges", "leap-of-faith"]],
-  ["Paradoxes", "the hardest ones", ["twin-locks-battery", "ouroboros-battery", "borrow", "both-ways", "changeling", "jinn-twins", "courier-battery", "all-hands", "daisy-chain", "muscle-memory", "sprint", "all-hands-locker"]],
+  ["Paradoxes", "the hardest ones", ["twin-locks-battery", "ouroboros-battery", "borrow", "both-ways", "changeling", "jinn-twins", "courier-battery", "all-hands", "daisy-chain", "passing-the-torch", "muscle-memory", "sprint", "all-hands-locker"]],
 ];
 // levels that would go
 export const CUT = ["loading-bay", "day-pass"];
 // what another level teaches first, in this order
-export const NEW_TEACHERS = { "two colors": "low-tide", "plan a sequence ahead": "low-tide", "come back out behind a door": "low-tide", "go before your past self shuts the way": "overtime" };
+export const NEW_TEACHERS = { "two colors": "low-tide", "plan a sequence ahead": "low-tide", "come back out behind a door": "low-tide", "go before your past self shuts the way": "overtime", "power your own door": "eco-mode" };
 
 export const reordered = (levels) => {
   const where = {}, seen = {};

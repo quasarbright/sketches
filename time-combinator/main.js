@@ -1,21 +1,21 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798316188";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798316188";
-import { LEVELS as OURS_NOW } from "./levels.js?v=1798316188";
-import { reordered } from "./order.js?v=1798316188";
-import { SCREENS, slugOf } from "./pages.js?v=1798316188";
-import { DOUBLES } from "./doubles.js?v=1798316188";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798316188";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798316188";
-import { sinking, sunkCrate } from "./crumble.js?v=1798316188";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798316188";
-import { cables, plug } from "./cables.js?v=1798316188";
-import { netsOf, route } from "./nets.js?v=1798316188";
-import { hueOf } from "./turns.js?v=1798316188";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798316188";
-import { DEV, levelFilters } from "./dev.js?v=1798316188";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798316188";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798316188";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798316188";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798316328";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798316328";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798316328";
+import { reordered } from "./order.js?v=1798316328";
+import { SCREENS, slugOf } from "./pages.js?v=1798316328";
+import { DOUBLES } from "./doubles.js?v=1798316328";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798316328";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798316328";
+import { sinking, sunkCrate } from "./crumble.js?v=1798316328";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798316328";
+import { cables, plug } from "./cables.js?v=1798316328";
+import { netsOf, route } from "./nets.js?v=1798316328";
+import { hueOf } from "./turns.js?v=1798316328";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798316328";
+import { DEV, levelFilters } from "./dev.js?v=1798316328";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798316328";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798316328";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798316328";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -399,6 +399,10 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game;
       const ms = startRewind(before, ran);
       S.shifted = s.rounds.length > 1 ? S.game : null; meetYourself(ms);
+    } else if (s.reason === "stuck") {
+      // your younger self got out and you closed the loop behind them. It holds, but you never get out (only an exit for your younger self, Y, counts that as a win)
+      S.mode = "fail"; S.settle = { ...s, word: "Stuck", why: "your younger self got out, but you'll go round in this loop forever", at: S.L.pins[s.sim.copies[S.game.live].via] };
+      showStep(before, shownFrame(), s.sim); S.saysAt = performance.now() + STEP_MS + WORD_MS; endWord("Stuck", "bad", STEP_MS);
     } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
@@ -1011,6 +1015,8 @@ function words() {
   const shove = shoved();
   if (shove) return { key: "shove" + shove.t, html: `You got in your younger self's way.<p>They still have to get to the portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
+  // a level whose exit is for your younger self says so whenever it's about to start, and until you've beaten it
+  if (S.L.torch && builtIn() && (S.game.live === 0 || !S.game.tapes[S.game.live].length) && (!beat(S.levelId) || !S.game.tapes[0].length)) return { key: "torch", html: S.game.live ? "Get your younger self out" : "Get your younger self out.<p>You're staying.</p>", ...on(S.L.tiles.indexOf("goal")) };
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
@@ -1309,7 +1315,10 @@ function drawTile(ctx, type, x, y, s, o = {}) {
 const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b < FOREVER)) || POWER;
 
 // what the screens on its chest and back say
-const chest = (c) => (CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
+// Old Man Jinnkins: once your younger self is the one who got out, the older you was never young. So from the replay's first jump back on
+// they're as old as anybody gets, and their clock has stopped counting
+const jinn = (c) => S.L.torch && S.mode === "solved" && S.replay?.laps > 0 && life(c.k) === S.game.live, JINN_AGE = 96;
+const chest = (c) => (jinn(c) ? "∞" : CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
 // a value that moves to where it should be instead of jumping there; one not drawn lately starts there
 const glides = new Map();
 function glide(id, want, ms = 110) {
@@ -1332,7 +1341,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age: jinn(c) ? JINN_AGE : age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });

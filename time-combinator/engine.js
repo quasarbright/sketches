@@ -30,6 +30,8 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 
 // Level text: one char per tile.
 //   #  wall          .  floor        S  start         G  goal
+//   Y  exit for your younger self: the level is done once a past self gets out through it and you've gone back into the portal
+//      you came out of, with the same hands (see closedLoop)
 //   P  portal: back to turn 0, on the same tile      k  key        b  battery
 //   T / U / V  powered portal (teal / blue / green): you can only go in while its color is on, the way you can only go
 //          through a door while it's open (the turn it comes on counts). Coming back out of it at t=0 takes no power
@@ -74,7 +76,7 @@ export function parseLevel(text, meta = {}) {
   BELT_CHARS.forEach((set, k) => DIR4.forEach((d, j) => { BELTS[set[j]] = [d, k - 1]; }));
   for (const [c, under] of Object.entries(RIDING)) BELTS[c] = BELTS[under];
   let gi = 0;
-  const starts = [], goals = [];
+  const starts = [], goals = []; let torch = false;
   const pins = [], pouts = [];
   const colored = { p: ["plate", 0], q: ["plate", 1], D: ["door", 0], E: ["door", 1], F: ["door", 2], s: ["socket", 0], t: ["socket", 1], r: ["socket", 2], T: ["portal", 0], U: ["portal", 1], V: ["portal", 2], W: ["portal", 3], 1: ["lock", 0], 2: ["lock", 1] };
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -83,7 +85,7 @@ export function parseLevel(text, meta = {}) {
     let t = "floor";
     if (c === "#") t = "wall";
     else if (c === "S") starts.push(i);
-    else if (c === "G") { t = "goal"; goals.push(i); }
+    else if (c === "G" || c === "Y") { t = "goal"; goals.push(i); torch ||= c === "Y"; }
     else if (c === "J") t = "locker";
     else if (c === "x") t = "crumble";
     else if (c === "P") { t = "portal"; pins.push(i); }
@@ -110,7 +112,7 @@ export function parseLevel(text, meta = {}) {
   const side = (i) => (i % w < w / 2 ? 0 : 1), sides = starts.some((i) => side(i) !== side(starts[0])) ? 2 : 1;
   const bySide = (all) => (sides === 1 ? all.slice(-1) : [0, 1].flatMap((n) => all.filter((i) => side(i) === n).slice(-1)));
   const start = bySide(starts)[0] ?? -1, goal = bySide(goals)[0] ?? -1;
-  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, starts: bySide(starts), goals: bySide(goals), sides, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, starts: bySide(starts), goals: bySide(goals), torch, sides, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 const CHAR = { plate: "pq", door: "DEF", socket: "str", lock: "12" };
@@ -124,7 +126,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "PTUVW"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? (L.color[i] === ALWAYS ? "w" : "u") : t === "belt" && !(L.color?.[i] >= 0) && L.crates?.includes(i) ? "][',"[DIR4.indexOf(L.belt[i])] : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? (L.torch ? "Y" : "G") : t === "portal" ? "PTUVW"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? (L.color[i] === ALWAYS ? "w" : "u") : t === "belt" && !(L.color?.[i] >= 0) && L.crates?.includes(i) ? "][',"[DIR4.indexOf(L.belt[i])] : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]
@@ -601,6 +603,16 @@ export function settle(L, tapes, start, { upTo, goalCopy = -1, maxRounds = 24 } 
   return { ok: false, reason: "diverge", rounds, arrivals: D, sim: simulate(L, tapes, D) };
 }
 
+// Your past self got out and you went back into the portal you came out of, carrying what you came out with. So what went into
+// every portal is what came out of it, and the timeline holds, with nobody's life running through all of it: the older you only
+// ever goes round (Mike: "your young self escapes and your old self kind of jinns"). Returns that timeline, or null. In a level
+// with an ordinary exit it's no win: you're the one who has to get out
+function closedLoop(L, tapes, arrivals, live) {
+  if (!live || sidesOf(L) > 1 || L.tiles.includes("locker")) return null;
+  const sim = simulate(L, tapes, arrivals), out = sim.copies.filter((c) => c.goal >= 0), into = arrivals.slice(0, live).map((a) => sim.leaves.find((l) => l?.via === a.via));
+  return out.length === 1 && out[0].k < live && sim.copies.every((c) => c.dead < 0) && same(into, arrivals.slice(0, live)) ? { ok: true, rounds: [arrivals], arrivals, sim } : null;
+}
+
 // ---- a playthrough: the state the page keeps, with undo ----
 
 export function newGame(L) {
@@ -622,7 +634,7 @@ function emptyLocker(L, tapes, start, s) {
 
 // Press a button as the live copy. Returns { game, event } where event is null, or
 //   { type: "loop", settle } when you went into the portal (settle.ok says whether it held)
-//   { type: "goal", settle } when you reached the goal
+//   { type: "goal", settle } when you reached the goal, or your past self did and that's what the level is about (Y)
 //   { type: "dead", sim } when a door closed on you, you fell or you turned 100
 // Turns where the live copy is still inside the portal (the exit is blocked) pass by themselves.
 export function press(L, g, action) {
@@ -633,6 +645,8 @@ export function press(L, g, action) {
   const N = sidesOf(L), both = sim.copies.filter((c) => c.life === g.live), me = both[0];
   if (both.some((c) => c.dead >= 0)) return { game, event: { type: "dead", sim } };
   if (me && me.gone >= 0) {
+    const closed = closedLoop(L, tapes, g.arrivals, g.live);
+    if (closed) return L.torch ? { game: { ...game, solved: closed }, event: { type: "goal", settle: closed } } : { game, event: { type: "loop", settle: { ...closed, ok: false, reason: "stuck", copy: g.live } } };
     // round 0 is what you played; past selves that haven't reached their portal yet are assumed
     // to do what they did last time
     const start = sim.leaves.slice(0, (g.live + 1) * N).map((l, k) => l ?? (k < g.live * N ? g.arrivals[k] : null));
