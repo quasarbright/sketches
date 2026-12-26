@@ -28,7 +28,7 @@ export const R = {
   aimTime: 1, refire: 1.2, lags: [.4, .3, .1], bodyWide: .35,
   // This near, a guard who is hunting you can make you out in the dark, and you can always make them out. From feelFrom they start to show.
   feel: 1.5, feelFrom: 2,
-  stab: 1.3, stabNoise: 3, stabWait: .8, stabLands: .3,        // the gun swings first, and the butt lands this long after you press
+  stab: 1.3, stabNoise: 3, stabWait: .9, stabLands: .36,        // the gun swings first, and the butt lands this long after you press
   // A guard who is hunting you is stunned by the hit instead: they can't move, shoot, see, hear or talk. It can't be done to
   // them again until stunAgain seconds after the hit, and no hit with the gun's butt kills them until they've given up looking.
   stun: 4, stunAgain: 7, stunBack: .5,

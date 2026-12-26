@@ -64,9 +64,9 @@ const held = (barrel, butt, end) => {
   return { q, p: new THREE.Vector3(...end).sub(BUTT.clone().applyQuaternion(q)) };
 };
 // The swing: drawn back beside the head, whipped across the view, stopped for a moment by what it hits, then on past to the left.
-export const SWING = { back: .2, hit: .3, on: .335, past: .46, end: .8 };
-const DRAWN = held([.42, .85, .42], [-.45, .5, -.5], [.185, .135, -.375]);
-const HIT = held([.5, .8, .32], [-.7, .2, -.55], [.015, .042, -.56]), DENT = held([.44, .86, .26], [-.78, .16, -.5], [-.03, .028, -.57]), PAST = held([.3, .92, .1], [-.88, .1, -.4], [-.23, -.14, -.5]);
+export const SWING = { back: .29, hit: .36, on: .395, past: .5, end: .88 };
+const DRAWN = held([.4, .7, .6], [-.35, .65, -.55], [.15, .15, -.35]);
+const HIT = held([.42, .82, .4], [-.62, .02, -.7], [.01, .05, -.56]), DENT = held([.38, .88, .22], [-.72, -.12, -.6], [-.02, .015, -.57]), PAST = held([.3, .93, -.1], [-.72, -.3, -.5], [-.16, -.2, -.5]);
 // How far a hit that lands knocks the view, s seconds after it: from 0 up to 1 and back.
 export const nudge = s => s < 0 || s > .16 ? 0 : s < .035 ? s / .035 : 1 - step(.035, .16, s);
 const PLACE = new THREE.Vector3(), TURN = new THREE.Quaternion();

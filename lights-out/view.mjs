@@ -342,7 +342,7 @@ this.look(p); const zap = this.aimRay(), shot = burst * Math.max(0, 1 - this.fla
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
   }
   // Stands the camera where you are, so signs on screen line up with this frame's picture and not the last one.
-  look(p) { this.camera.position.set(p.x, p.y + p.eye, p.z); const k = nudge(this.jolt); this.camera.rotation.set(p.pitch, p.yaw + .02 * k, .014 * k); this.camera.updateMatrixWorld(); }
+  look(p) { this.camera.position.set(p.x, p.y + p.eye, p.z); const k = nudge(this.jolt); this.camera.rotation.set(p.pitch - .03 * k, p.yaw + .018 * k, .018 * k); this.camera.updateMatrixWorld(); }
   // where a point lands on screen, in CSS pixels
   project(x, y, z) { const v = new THREE.Vector3(x, y, z).project(this.camera); return v.z > 1 ? null : { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight }; }
   resize() { const w = innerWidth, h = innerHeight; this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); this.renderer.setSize(w, h, false); for (const c of [this.camera, this.frontCam]) { c.aspect = w / h; c.updateProjectionMatrix(); } }
