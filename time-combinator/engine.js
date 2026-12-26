@@ -57,6 +57,7 @@ export const ACTIONS = ["up", "down", "left", "right", "wait"];
 //      whatever crate is on it one tile its way
 //   → ← ↑ ↓ / ⇒ ⇐ ⇑ ⇓  powered belt (A / B): only runs on turns that start with its color on (the
 //      same thing that opens that color's doors)
+//   ] [ ' ,  the plain belts > < ^ v with a crate already riding on them
 //   x  crumbling floor: holds one thing (a self or a crate) once, for as long as it stays. When that leaves, the floor
 //      falls away, and there's a pit for the rest of the timeline. Whoever comes next falls in, also someone right
 //      behind on the same turn, and so does a crate
@@ -71,6 +72,7 @@ export function parseLevel(text, meta = {}) {
   const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
   const BELTS = {};
   BELT_CHARS.forEach((set, k) => DIR4.forEach((d, j) => { BELTS[set[j]] = [d, k - 1]; }));
+  for (const [c, under] of Object.entries(RIDING)) BELTS[c] = BELTS[under];
   let gi = 0;
   const starts = [], goals = [];
   const pins = [], pouts = [];
@@ -89,7 +91,7 @@ export function parseLevel(text, meta = {}) {
     else if (c === "b") batts[i] = meta.gates?.[gi++] ?? POWER; // a battery's charge, in turns
     else if (c === "c") crates.push(i);
     else if (c === "C") { t = "plate"; color[i] = 0; crates.push(i); } // a crate already on a plate
-    else if (BELTS[c]) { t = "belt"; [belt[i], color[i]] = BELTS[c]; }
+    else if (BELTS[c]) { t = "belt"; [belt[i], color[i]] = BELTS[c]; if (RIDING[c]) crates.push(i); }
     else if (c === "g") { t = "gate"; gateT[i] = meta.gates?.[gi++] ?? 8; }
     else if (c === "A" || c === "B") { t = "socket"; color[i] = c === "A" ? 0 : 1; gateT[i] = meta.gates?.[gi++] ?? FOREVER; }
     else if (c === "u") { t = "cell"; color[i] = 2; gateT[i] = meta.gates?.[gi++] ?? 8; }
@@ -114,6 +116,7 @@ export function parseLevel(text, meta = {}) {
 const CHAR = { plate: "pq", door: "DEF", socket: "str", lock: "12" };
 // belt chars by power color (none, A, B), in the order of DIR4
 const DIR4 = ["right", "left", "up", "down"];
+const RIDING = { "]": ">", "[": "<", "'": "^", ",": "v" };
 const BELT_CHARS = [[">", "<", "^", "v"], ["→", "←", "↑", "↓"], ["⇒", "⇐", "⇑", "⇓"]];
 export function levelToText(L) {
   let out = [];
@@ -121,7 +124,7 @@ export function levelToText(L) {
     let r = "";
     for (let x = 0; x < L.w; x++) {
       const i = y * L.w + x, t = L.tiles[i];
-      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "PTUVW"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? (L.color[i] === ALWAYS ? "w" : "u") : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
+      r += L.tiles[i] === "plate" && L.crates?.includes(i) && !(L.color?.[i] > 0) ? "C" : (L.starts ?? [L.start]).includes(i) ? "S" : t === "wall" ? "#" : t === "locker" ? "J" : t === "crumble" ? "x" : t === "goal" ? "G" : t === "portal" ? "PTUVW"[(L.color?.[i] ?? -1) + 1] : t === "gate" ? "g" : t === "cell" ? (L.color[i] === ALWAYS ? "w" : "u") : t === "belt" && !(L.color?.[i] >= 0) && L.crates?.includes(i) ? "][',"[DIR4.indexOf(L.belt[i])] : t === "belt" ? BELT_CHARS[(L.color?.[i] ?? -1) + 1][DIR4.indexOf(L.belt[i])]
         : t === "lock" && L.keys[i] ? "LM"[Math.max(0, L.color?.[i] ?? 0)]
         : t === "socket" && L.gateT?.[i] > 0 ? "AB"[Math.max(0, L.color?.[i] ?? 0)]
         : CHAR[t] ? CHAR[t][Math.max(0, L.color?.[i] ?? 0)]

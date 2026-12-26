@@ -40,6 +40,7 @@ export const SOUNDS = {
   "crate-plate": "step push plateDown open",
   "belt": "step push",
   "belt-crate": "step push",
+  "belt-loop": "push",
   "belt-with": "step push",
   "belt-against": "step push",
   "belt-socket": "step push key close battery open",
