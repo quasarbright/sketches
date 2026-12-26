@@ -48,7 +48,8 @@ export const GROUPS = [
   { name: "Doors and plates", scenes: [
     { id: "plate", name: "On and off a plate", map: "########\n#S.p..D#\n########", moves: "RRWRWLWR" },
     { id: "plate-blue", name: "A blue plate and door", map: "########\n#S.q..E#\n########", moves: "RRWRWLWR" },
-    { id: "plates-both", name: "Every plate at once", note: "The crate holds one, and the door waits for the other", map: "#########\n#C..S.pD#\n#########", moves: "RRWLR" },
+    { id: "plates-both", name: "Every plate at once", note: "A plug each on the door: the crate holds one plate, and the door waits for the other", map: "#########\n#C..S.pD#\n#########", moves: "RRWLR" },
+    { id: "either", name: "A plate or a battery, either one", note: "Their cables join into one plug, so one of them is enough", map: "###########\n#S.b.p.s.D#\n###########\n@ ∞", moves: "RRRRWWRWRWW" },
     { id: "door-through", name: "Through as it opens", note: "Your younger self steps on the plate on the same turn", map: "########\n#S..p.P#\n#####.D#\n######.#\n########", moves: "RRRWWRR-WWDDW" },
     { id: "timed", name: "A door on a timer", map: "###u####\n#S..F..#\n########\n@ 5", moves: "WRRRRW" },
     { id: "crushed", name: "Crushed by a door", map: "##u####\n#S.F..#\n#######\n@ 3", moves: "RRW", ends: "Crushed: the door closed on you", hold: 2400 },
@@ -67,6 +68,7 @@ export const GROUPS = [
   { name: "Belts", scenes: [
     { id: "belt", name: "Round on a belt", map: "#####\n#>>v#\n#^Sv#\n#^<<#\n#####", moves: "UWWWWWWWW" },
     { id: "belt-crate", name: "A crate on a belt", map: "#########\n#Sc>>>..#\n#########", moves: "RWWWW" },
+    { id: "belt-loop", name: "Crates going round by themselves", map: "#######\n#S....#\n#######\n#]>,###\n#^#v###\n#'<[###\n#######", moves: "WWWWWWWWW" },
     { id: "belt-with", name: "Walking along with it", note: "Two squares a turn", map: "#########\n#S>>>>>.#\n#########", moves: "RRRW" },
     { id: "belt-against", name: "Walking against it", map: "#######\n#S.<<<#\n#######", moves: "RRRRRW" },
     { id: "belt-socket", name: "Pushed onto a socket and stepping back", note: "The push takes the battery, your step brings you back", map: "#######\n#S>>A.#\n#######\n@ ∞", moves: "RRLWL" },
@@ -101,6 +103,8 @@ export const GROUPS = [
   { name: "Endings", scenes: [
     { id: "exit", name: "The exit", map: "#######\n#S...G#\n#######", moves: "RRRR", ends: "solved" },
     { id: "exit-battery", name: "The exit, holding a battery", map: "#######\n#S.b.G#\n#######\n@ ∞", moves: "RRRR", ends: "solved" },
+    { id: "exit-younger", name: "Your younger self gets out", note: "In a level whose exit is for them. From the second time round, the older you is an old man whose clock has stopped", map: "#######\n#....P#\n#S...Y#\n#######", moves: "RRRUR-LWWWWR", ends: "solved" },
+    { id: "stuck", name: "Your younger self gets out of an ordinary level", note: "You go back into the portal you came from, and that's all you ever do", map: "#######\n#....P#\n#S...G#\n#######", moves: "RRRUR-LWWWWR", ends: "Stuck: your younger self got out, but you'll go round in this loop forever" },
     { id: "exit-loop", name: "Solved with a younger self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [

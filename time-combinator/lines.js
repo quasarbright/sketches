@@ -1,7 +1,8 @@
 // The thin lines over the timeline: when each color of door has power, whatever causes it (a robot, a crate or a
 // battery). One line per color: barely there when nothing's on, a step brighter for each plate, socket or lock that is,
 // and thick, in full color and with a small glow while the doors are open (Mike)
-import { K } from "./look.js?v=1798183392";
+import { K } from "./look.js?v=1798316328";
+import { groupsOf } from "./nets.js?v=1798316328";
 const NAMES = ["teal", "blue", "green"], FEEDS = ["plate", "socket", "lock", "cell"];
 export const pointed = { col: null }; // the color whose line you're pointing at
 const colorOf = (L, i) => Math.max(0, L.color[i] ?? 0);
@@ -12,6 +13,9 @@ function linesOf(L) {
   if (!cache.has(L)) cache.set(L, [0, 1, 2].map((col) => ({ col, parts: L.tiles.flatMap((t, i) => (FEEDS.includes(t) && colorOf(L, i) === col ? [i] : [])) })).filter((l) => l.parts.length));
   return cache.get(L);
 }
+// pieces of one kind work together and the kinds are alternatives (nets.js), so how far along a color is comes from
+// whichever kind is nearest to opening it: { n, all, parts }
+function nearest(L, f, line) { return groupsOf(L, line.parts).map((parts) => ({ parts, all: parts.length, n: parts.filter((i) => isOn(L, f, i)).length })).reduce((a, b) => (b.n / b.all > a.n / a.all ? b : a)); }
 const isOn = (L, f, i) => { const t = L.tiles[i]; return t === "plate" ? f.crates.includes(i) || (f.stood ?? f.copies).some((c) => c.here && c.pos === i) : t === "lock" ? f.keys[i] > 0 || f.latched[i] : f.power[i] > 0; };
 // the stretches of turns with the same number of them on: { t, to, n, open }, `to` being the turn it changes
 const runs = new WeakMap();
@@ -20,15 +24,15 @@ export function runsOf(L, sim, line) {
   if (all[line.col]) return all[line.col];
   const out = [];
   sim.frames.forEach((f, t) => {
-    const n = line.parts.filter((i) => isOn(L, f, i)).length, open = !!f.open[line.col], q = out.at(-1);
-    if (q && q.n === n && q.open === open) q.to = t + 1; else out.push({ t, to: t + 1, n, open });
+    const { n, all, parts } = nearest(L, f, line), open = !!f.open[line.col], q = out.at(-1);
+    if (q && q.n === n && q.all === all && q.open === open) q.to = t + 1; else out.push({ t, to: t + 1, n, all, parts, open });
   });
   return (all[line.col] = out);
 }
 const PITCH = 4; // two or three pixels of line and the rest is the gap
 export const linesHeight = (L) => (linesOf(L).length ? linesOf(L).length * PITCH + 2 : 0); // and room over the top one for its glow
 function say(L, line, r, end) {
-  const kinds = [...new Set(line.parts.map((i) => L.tiles[i]))], word = kinds.length === 1 ? { plate: "plate", socket: "socket", lock: "lock", cell: "battery" }[kinds[0]] : "part", all = line.parts.length;
+  const kinds = [...new Set(r.parts.map((i) => L.tiles[i]))], word = kinds.length === 1 ? { plate: "plate", socket: "socket", lock: "lock", cell: "battery" }[kinds[0]] : "part", all = r.all;
   const to = Math.min(r.to - 1, end), some = (t) => L.tiles.filter((q, i) => q === t && (L.color[i] ?? -1) >= 0 && colorOf(L, i) === line.col).length;
   const doors = some("door"), portals = some("portal"), name = (n, one) => (n > 1 ? one + "s" : one);
   const what = `${NAMES[line.col]} ${[doors && name(doors, "door"), portals && name(portals, "portal")].filter(Boolean).join(" and ") || "belts"}`, on = portals ? ["on", "off"] : doors ? ["open", "shut"] : ["running", "stopped"];
@@ -49,7 +53,7 @@ export function drawLines(ctx, L, sim, { X, end, px, top }) {
       const a = X(r.t), b = Math.min(X(r.to), x1); if (b <= a) continue;
       // brighter up to now, dimmer after it, like the robots' rows
       for (const [lo, hi, k] of [[a, Math.min(b, px), 1], [Math.max(a, px), b, .6]]) if (hi > lo) {
-        const h = r.open ? 3 : 2; ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = shade(line.col, r.n, line.parts.length, r.open);
+        const h = r.open ? 3 : 2; ctx.save(); ctx.globalAlpha = k; ctx.fillStyle = shade(line.col, r.n, r.all, r.open);
         if (r.open) { ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = (pointed.col === line.col ? 7 : 3) * (window.devicePixelRatio || 1); }
         ctx.fillRect(lo, y - h / 2, hi - lo, h); ctx.restore();
       }

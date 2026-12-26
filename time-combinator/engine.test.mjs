@@ -4,10 +4,11 @@ import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 import { DOUBLES } from "./doubles.js";
+import { NEW_ORDER, CUT, NEW_TEACHERS, reordered } from "./order.js";
 import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
 import { solve } from "./tools/solve.mjs";
-import { problems, graph } from "./concepts.mjs";
+import { problems, graph, CONCEPTS, USES, AFTER } from "./concepts.mjs";
 import { pageProblems } from "./tools/pages.mjs";
 
 const rep = (a, n) => Array(n).fill(a);
@@ -681,6 +682,14 @@ test("belts round-trip through level text", () => {
   assert.equal(levelToText(parseLevel(txt)), txt);
 });
 
+test("belts: a crate can start out on one, reads back as itself, and goes round a loop for good", () => {
+  const txt = "#S...G#\n#].,###\n#######".replace("].,", "]>,") ;
+  assert.equal(levelToText(parseLevel(txt)), txt); assert.equal(levelToText(parseLevel("#S[',]G#")), "#S[',]G#");
+  const L = parseLevel("######\n#S..G#\n#]>v###\n#^<<###".replace("#]>v###", "#]>v##").replace("#^<<###", "#^<<##"));
+  const at = simulate(L, [rep("wait", 12)], [], { live: 0 }).frames.map((f) => f.crates[0]);
+  assert.equal(new Set(at).size, 6); assert.equal(at[6], at[0]); assert.equal(at[12], at[0]);
+});
+
 test("powered belts: a teal belt runs only on turns that start with teal on", () => {
   // the plate is below the start; step down onto it and the belt starts next turn
   const L = parseLevel(`
@@ -911,6 +920,12 @@ test("the two-room levels are shelved, and nothing in the game leans on them", (
   for (const l of graph(LEVELS)) assert.ok(!Object.keys(l.needs).some((id) => ids.has(id)), l.name);
 });
 test("concepts: every level has an entry and comes after the levels that teach what it needs", () => assert.deepEqual(problems(ALL), []));
+test("the proposed order has every level once and teaches things before they're needed", () => {
+  const drop = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => !CUT.includes(id)));
+  assert.deepEqual([...NEW_ORDER.flatMap((c) => c[2]), ...CUT].sort(), LEVELS.map((l) => l.id).sort());
+  const concepts = Object.fromEntries(Object.entries(CONCEPTS).map(([k, c]) => [k, { ...c, taught: NEW_TEACHERS[k] ?? c.taught }]));
+  assert.deepEqual(problems([...reordered(LEVELS), ...DOUBLES], { concepts, uses: drop(USES), after: drop(AFTER) }), []);
+});
 test("concepts: a level moved too early, a new one without an entry and a stale one are all caught", () => {
   const move = (id, before) => { const l = ALL.filter((x) => x.id !== id); l.splice(l.findIndex((x) => x.id === before), 0, ALL.find((x) => x.id === id)); return problems(l); };
   assert.ok(move("both-ways", "borrow").some((p) => p.startsWith('Both Ways needs "locker"')));
@@ -918,7 +933,7 @@ test("concepts: a level moved too early, a new one without an entry and a stale 
   assert.ok(move("all-hands-locker", "all-hands").some((p) => p.includes("has to follow Most Hands")));
   assert.deepEqual(problems([...ALL, { ...ALL[0], id: "new", name: "New" }]), ['New ("new") has no entry in USES']);
   assert.ok(problems(ALL.filter((l) => l.id !== "courier-battery")).some((p) => p.includes('"courier-battery" has an entry')));
-  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Parcel teaches it later']);
+  assert.deepEqual(move("blink", "low-tide"), ['Blink needs "belt", but Walkway teaches it later']);
   assert.ok(problems(ALL, { open: [["blink", "belt"]] }).some((p) => p.startsWith('OPEN lists "blink"')));
   const early = ALL.map((l) => l.id === "relay" ? { ...l, map: l.map.replace("P", "T") } : l);
   assert.deepEqual(problems(early), ['Relay needs "powered portal", but Plug In teaches it later']);

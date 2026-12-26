@@ -1,19 +1,21 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798183392";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798183392";
-import { LEVELS as OURS } from "./levels.js?v=1798183392";
-import { SCREENS, slugOf } from "./pages.js?v=1798183392";
-import { DOUBLES } from "./doubles.js?v=1798183392";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798183392";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798183392";
-import { sinking, sunkCrate } from "./crumble.js?v=1798183392";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798183392";
-import { cables, plug } from "./cables.js?v=1798183392";
-import { hueOf } from "./turns.js?v=1798183392";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798183392";
-import { DEV, levelFilters } from "./dev.js?v=1798183392";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798183392";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798183392";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798183392";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798316328";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798316328";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798316328";
+import { reordered } from "./order.js?v=1798316328";
+import { SCREENS, slugOf } from "./pages.js?v=1798316328";
+import { DOUBLES } from "./doubles.js?v=1798316328";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798316328";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798316328";
+import { sinking, sunkCrate } from "./crumble.js?v=1798316328";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798316328";
+import { cables, plug } from "./cables.js?v=1798316328";
+import { netsOf, route } from "./nets.js?v=1798316328";
+import { hueOf } from "./turns.js?v=1798316328";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798316328";
+import { DEV, levelFilters } from "./dev.js?v=1798316328";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798316328";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798316328";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798316328";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -87,6 +89,7 @@ function rowsOf(real, mine, expected, me) {
 
 // ---------- levels ----------
 // (the shelved two-room levels only come along with ?doubles in the address)
+const OURS = new URLSearchParams(location.search).get("order") === "new" ? reordered(OURS_NOW) : OURS_NOW;
 const DOUBLED = new URLSearchParams(location.search).has("doubles"), LEVELS = DOUBLED ? [...OURS, ...DOUBLES] : OURS;
 // where a level sits: its chapter (from 1) and its place in the chapter (from 1), for "2-3"
 const CHAPTERS = [...new Set(LEVELS.map((l) => l.chapter))];
@@ -144,7 +147,7 @@ function loadLevel(id, text, name) {
   S.playable = checkLevel(S.L).length === 0;
   restart(); packNow();
   $("level-num").textContent = levelNumber(id);
-  $("level-name").textContent = name;
+  $("level-name").textContent = name; document.querySelector(".tc-title").classList.toggle("long", name.length > 18);
   document.title = `${name} · Time Combinator`;
   $("v-size").textContent = `${S.L.w} × ${S.L.h}`;
   S.sel = null; showEditButtons();
@@ -273,7 +276,8 @@ function renderLevelSelect() {
   CHAPTERS.forEach((ch, c) => {
     const sec = document.createElement("section");
     sec.className = "tc-chapter";
-    sec.innerHTML = `<h3><b>${c + 1}</b>${ch}</h3><div class="tc-grid"></div>`;
+    const about = LEVELS.find((l) => l.chapter === ch).about;
+    sec.innerHTML = `<h3><b>${c + 1}</b>${ch}${about ? `<small class="tc-about">${about}</small>` : ""}</h3><div class="tc-grid"></div>`;
     const grid = sec.querySelector(".tc-grid");
     LEVELS.forEach((lv, i) => {
       if (lv.chapter !== ch) return;
@@ -282,7 +286,7 @@ function renderLevelSelect() {
       const L = parseLevel(mapOf(lv)), best = solved || isEdited(lv.id) ? bestOf(lv.id, L) : null;
       b.className = "tc-lv" + (lv.id === next.id && !solved ? " is-next" : "");
       b.disabled = !open; b.dataset.id = lv.id;
-      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n, L) : ""}</span>`;
+      b.innerHTML = `<canvas></canvas><span class="tc-lv-name"><span class="tc-num">${levelNumber(lv.id)}</span>${open ? lv.name : "?"}${solved ? '<span class="tick">✓</span>' : open ? "" : '<span class="lock">🔒&#xFE0E;</span>'}</span>${isEdited(lv.id) ? '<span class="tc-edited">edited</span>' : ""}<span class="tc-lv-best">${best ? loopOf(best.n, L) : ""}</span>${lv.was ? `<span class="tc-was${lv.was === levelNumber(lv.id) ? "" : " moved"}">${lv.was === levelNumber(lv.id) ? "same" : `was ${lv.was}`}</span>` : ""}`;
       b.onclick = () => playLevel(lv);
       grid.appendChild(b);
       requestAnimationFrame(() => drawThumb(b.querySelector("canvas"), parseLevel(mapOf(lv))));
@@ -395,6 +399,10 @@ function act(a) {
       S.hist.push(S.game); S.game = r.game;
       const ms = startRewind(before, ran);
       S.shifted = s.rounds.length > 1 ? S.game : null; meetYourself(ms);
+    } else if (s.reason === "stuck") {
+      // your younger self got out and you closed the loop behind them. It holds, but you never get out (only an exit for your younger self, Y, counts that as a win)
+      S.mode = "fail"; S.settle = { ...s, word: "Stuck", why: "your younger self got out, but you'll go round in this loop forever", at: S.L.pins[s.sim.copies[S.game.live].via] };
+      showStep(before, shownFrame(), s.sim); S.saysAt = performance.now() + STEP_MS + WORD_MS; endWord("Stuck", "bad", STEP_MS);
     } else showFailure(s, r.game, before);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
@@ -1019,6 +1027,8 @@ function words() {
   const shove = shoved();
   if (shove) return { key: "shove" + shove.t, html: `You got in your younger self's way.<p>They still have to get to the portal.</p>`, ...on(shove.pos), point: on(f.copies[shove.k]?.here ? f.copies[shove.k].pos : shove.pos) };
   if (S.levelId === LEVELS[0].id && !beat(S.levelId)) return { key: "goal", html: "Get to the exit", ...on(S.L.tiles.indexOf("goal")) };
+  // a level whose exit is for your younger self says so whenever it's about to start, and until you've beaten it
+  if (S.L.torch && builtIn() && (S.game.live === 0 || !S.game.tapes[S.game.live].length) && (!beat(S.levelId) || !S.game.tapes[0].length)) return { key: "torch", html: S.game.live ? "Get your younger self out" : "Get your younger self out.<p>You're staying.</p>", ...on(S.L.tiles.indexOf("goal")) };
   if (S.levelId === "closing-time" && !S.game.live && !portalToCome() && !beat("closing-time")) return performance.now() - (appear?.t0 ?? 0) < APPEAR_MS ? null : { key: "portal", html: "This portal takes you back to the beginning of time (t=0), when the door was still open.<p>Go into the portal.</p>", ...on(S.L.tiles.indexOf("portal")) };
   const dash = backInTime();
   if (dash) return { key: "dash-" + dash.key + (dash.shake || ""), html: dash.html, shake: !!dash.shake, ...on(dash.me), ...(dash.line === false ? { point: null, stay: true } : {}), names: whosWho(f, on) };
@@ -1177,11 +1187,12 @@ function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
 // Like the dotted lines on the floor in Portal: each color's plates, locks, sockets and battery cells
 // are wired to the doors and powered belts they run. The wiring is worked out from the map: a tree
 // that joins every piece of one color, grown by always adding the nearest piece not yet joined.
-// It runs along the floor where it can, and under walls where it has to.
+// It runs along the floor where it can, and under walls where it has to. When several pieces run one thing, nets.js says
+// which cables join and which get a plug of their own. Gives back the pairs of tiles joined up, [color, a, b, net], with the nets.
 const wireCache = new WeakMap();
 function wiresOf(L) {
   if (wireCache.has(L)) return wireCache.get(L);
-  const out = [], usedBy = new Map(); // tile → the color whose wire runs over it
+  const out = [], nets = (out.nets = []), usedBy = new Map(); // tile → the color whose wire runs over it
   const isSource = (i) => ["plate", "lock", "socket", "cell"].includes(L.tiles[i]);
   const isSink = (i) => L.tiles[i] === "door" || (["belt", "portal"].includes(L.tiles[i]) && L.color[i] >= 0);
   for (const col of [0, 1, 2, 3]) {
@@ -1198,6 +1209,16 @@ function wiresOf(L) {
     // And a crate that starts on the way would hide the cable's end
     const outside = (i) => isWall(i) && ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => { const x = i % L.w + dx, y = Math.floor(i / L.w) + dy; return x >= 0 && y >= 0 && x < L.w && y < L.h && !isWall(y * L.w + x); }));
     const cost = (i) => (clockAt.has(i) ? 9 : barred(i) || outside(i) || (L.tiles[i] === "floor" && L.crates?.includes(i)) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    const sources = nodes.filter(isSource), sinks = nodes.filter(isSink);
+    if (sources.length > 1 && col !== 3) {
+      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
+      const found = route(L, netsOf(L, sources), sinks, step);
+      if (found) {
+        for (const n of found) { for (const [a, b] of n.edges) { out.push([col, a, b, nets.length]); for (const j of [a, b]) if (!usedBy.has(j)) usedBy.set(j, col); } nets.push({ col, ...n }); }
+        continue;
+      }
+    }
+    const net = nets.push({ col, sources }) - 1;
     // a battery that's always on only runs the portal nearest to it, so those don't join up
     const alone = col === 3, trees = alone ? nodes.filter(isSink).map((i) => [i, ...nodes.filter(isSource)]) : [nodes];
     for (const [first, ...rest] of trees) for (const inTree = new Set([first]), left = new Set(rest); left.size;) {
@@ -1222,7 +1243,7 @@ function wiresOf(L) {
         }
       }
       if (hit < 0) break;
-      for (let j = hit; !inTree.has(j); j = prev.get(j)) { out.push([col, prev.get(j), j]); inTree.add(j); }
+      for (let j = hit; !inTree.has(j); j = prev.get(j)) { out.push([col, prev.get(j), j, net]); inTree.add(j); }
       for (const j of inTree) if (!usedBy.has(j)) usedBy.set(j, col);
       left.delete(hit);
       for (const j of inTree) left.delete(j);
@@ -1238,7 +1259,7 @@ function drawWires(ctx, L, s, f) {
   const segs = wiresOf(L);
   if (!segs.length) return [];
   const held = new Set(f ? [...f.copies.filter((c) => c.here).map((c) => c.pos), ...f.crates] : []);
-  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 : f.power?.[i] > 0); };
+  const isOn = (i) => { const t = L.tiles[i]; return !!f && (t === "plate" ? held.has(i) : t === "lock" ? f.keys[i] > 0 || f.latched?.[i] : f.power?.[i] > 0); };
   return cables(ctx, L, s, segs, K.sets, isOn, (col) => !!f?.open?.[col], S.beat.fill, (i) => (L.tiles[i] === "portal" ? snapped.get(i) ?? 0 : 0));
 }
 
@@ -1306,7 +1327,10 @@ function drawTile(ctx, type, x, y, s, o = {}) {
 const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b < FOREVER)) || POWER;
 
 // what the screens on its chest and back say
-const chest = (c) => (CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
+// Old Man Jinnkins: once your younger self is the one who got out, the older you was never young. So from the replay's first jump back on
+// they're as old as anybody gets, and their clock has stopped counting
+const jinn = (c) => S.L.torch && S.mode === "solved" && S.replay?.laps > 0 && life(c.k) === S.game.live, JINN_AGE = 96;
+const chest = (c) => (jinn(c) ? "∞" : CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
 // a value that moves to where it should be instead of jumping there; one not drawn lately starts there
 const glides = new Map();
 function glide(id, want, ms = 110) {
@@ -1329,7 +1353,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age: jinn(c) ? JINN_AGE : age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });
@@ -2086,7 +2110,8 @@ function paint(i, erase = false, toolId = null) {
   // clicking a belt again turns it a quarter turn clockwise; after a full turn it switches to a
   // teal-powered belt, then a blue-powered one, then back to a plain one
   const TURN = { ">": "v", v: "<", "<": "^", "^": "→", "→": "↓", "↓": "←", "←": "↑", "↑": "⇒", "⇒": "⇓", "⇓": "⇐", "⇐": "⇑", "⇑": ">" };
-  setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : TOOL_CHAR[tool], L.w);
+  const RIDING = { ">": "]", "<": "[", "^": "'", v: "," }; // a crate put down on a plain belt rides it
+  setChar(T, i, tool === "belt" && TURN[cur] ? TURN[cur] : tool === "crate" && RIDING[cur] ? RIDING[cur] : TOOL_CHAR[tool], L.w);
   const text = joinText(T);
   if (text !== prevText) saveLevel(text);
 }
@@ -2186,7 +2211,7 @@ function clearLevel() {
 // the tool that paints a tile's char (for picking a tile off the board)
 function toolFor(ch) {
   const hit = Object.entries(TOOL_CHAR).find(([, c]) => c === ch);
-  return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : null;
+  return hit ? hit[0] : ch === "C" ? "plate" : ch === "L" ? "lock" : ch === "M" ? "lockB" : "><^v←→↑↓⇐⇒⇑⇓".includes(ch) ? "belt" : "][',".includes(ch) ? "crate" : null;
 }
 const pickTile = (i) => { const t = i >= 0 && toolFor(splitText(levelToText(S.L)).grid[Math.floor(i / S.L.w)][i % S.L.w]); if (TOOLS.some(([id]) => id === t)) pickTool(t); }; // keys and locks, in old levels, aren't tools any more
 
@@ -2525,4 +2550,4 @@ else showScreen("title");
 arriving = false;
 $("t-play").textContent = S.solved.size ? "continue" : "play";
 render();
-window.__tc = { onePlate, backInTime, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };
+window.__tc = { wiresOf, onePlate, backInTime, derived, portalShut: (i) => portalShut(i, shownFrame(), shownSim()), knockedAt, looks, frame: () => shownSim()?.frames[shownTurn(shownSim())], crushedRows, doors: () => lifts.v, timeline: () => tgeo, signs: () => signs, levelForChat, S, act, LEVELS, loadLevel, playLevel: (lv) => { S.quiet = !TEACH; playLevel(lv, true); }, openLevel: playLevel, bestOf, BEST, showScreen };
