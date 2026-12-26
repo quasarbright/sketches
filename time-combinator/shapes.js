@@ -72,19 +72,6 @@ export const SHAPES = [
     solution: ["UL", "UDUUURLL", "UUURRLUL"],
   },
   {
-    id: "same-room-two-loops",
-    chapter: "Shapes",
-    name: "Same Room, Two Loops",
-    map: `
-######
-###DG#
-#PPp##
-##.S##
-######
-~ 0 1 1`,
-    solution: ["UDLLRUL", "DRRULUL", "UURRURL"],
-  },
-  {
     id: "same-room-big-loop",
     chapter: "Shapes",
     name: "Same Room, Big Loop",
@@ -96,6 +83,19 @@ export const SHAPES = [
 ######
 ~ 0 2`,
     solution: ["UDLRURL", "DRDRULL", "UURUR"],
+  },
+  {
+    id: "same-room-two-loops",
+    chapter: "Shapes",
+    name: "Same Room, Two Loops",
+    map: `
+######
+###DG#
+#PPp##
+##.S##
+######
+~ 0 1 1`,
+    solution: ["UDLLRUL", "DRRULUL", "UURRURL"],
   },
 ];
 const PRESS = { U: "up", D: "down", L: "left", R: "right", W: "wait" };

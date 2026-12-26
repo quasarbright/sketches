@@ -1,23 +1,23 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf, shapeOf } from "./engine.js?v=1798322694";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798322694";
-import { LEVELS as OURS_NOW } from "./levels.js?v=1798322694";
-import { reordered } from "./order.js?v=1798322694";
-import { SCREENS, slugOf } from "./pages.js?v=1798322694";
-import { DOUBLES } from "./doubles.js?v=1798322694";
-import { SHAPES } from "./shapes.js?v=1798322694";
-import { graph, wantedLike } from "./shape.js?v=1798322694";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798322694";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798322694";
-import { sinking, sunkCrate } from "./crumble.js?v=1798322694";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798322694";
-import { cables, plug } from "./cables.js?v=1798322694";
-import { netsOf, route } from "./nets.js?v=1798322694";
-import { hueOf } from "./turns.js?v=1798322694";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798322694";
-import { DEV, levelFilters } from "./dev.js?v=1798322694";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798322694";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798322694";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798322694";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf, shapeOf } from "./engine.js?v=1798323610";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798323610";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798323610";
+import { reordered } from "./order.js?v=1798323610";
+import { SCREENS, slugOf } from "./pages.js?v=1798323610";
+import { DOUBLES } from "./doubles.js?v=1798323610";
+import { SHAPES } from "./shapes.js?v=1798323610";
+import { graph, wantedLike } from "./shape.js?v=1798323610";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798323610";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798323610";
+import { sinking, sunkCrate } from "./crumble.js?v=1798323610";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798323610";
+import { cables, plug } from "./cables.js?v=1798323610";
+import { netsOf, route } from "./nets.js?v=1798323610";
+import { hueOf } from "./turns.js?v=1798323610";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798323610";
+import { DEV, levelFilters } from "./dev.js?v=1798323610";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798323610";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798323610";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798323610";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -945,7 +945,7 @@ function setHintText() {
 // A younger self you knocked into the portal another of your past selves still has to use. There's no way back from that, so
 // it's said right then, and you can play on, undo or restart (Mike)
 function stolenPortal() {
-  const d = derived(), f = d.live.frames.at(-1); if (!d.expected) return null;
+  const d = derived(), f = d.live.frames.at(-1); if (!d.expected || S.L.wants) return null; // (a level that asks for a shape: they may well leave another way)
   for (const c of f.copies) if (c.gone && !isYou(c.k)) {
     const of = d.expected.copies.findIndex((e) => e.gone >= 0 && e.via === c.via);
     if (of >= 0 && of !== c.k && !f.copies[of]?.gone) return { why: usedPortal(c.k, of), pos: c.pos };
@@ -1121,7 +1121,7 @@ function onePlate(checking) {
 // keep bumping into themselves without knowing it matters. A fact, not a warning, since it can still turn out fine
 let shoving = null;
 function shoved() {
-  const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1 || S.L.torch) return null; // (where your younger self is the one to get out, they needn't get to the portal)
+  const d = derived(); if (S.quiet && !TEACH || !builtIn() || !d.expected || sides() > 1 || S.L.torch || S.L.wants) return null; // (where your younger self is the one to get out, they needn't get to the portal)
   if (shoving?.game !== S.game) {
     const was = shoving?.L === S.L ? shoving.hit : null, A = d.expected.frames, B = d.live.frames; let hit = null;
     for (let t = 1; t < Math.min(A.length, B.length) && !hit; t++) { const k = B[t].copies.findIndex((c, k) => life(k) < S.game.live && c?.here && A[t].copies[k]?.here && A[t].copies[k].pos !== c.pos); if (k >= 0) hit = { t, k, pos: B[t].copies[k].pos }; }
@@ -1145,7 +1145,7 @@ function whatsWhere() {
   L.tiles.forEach((t, i) => { if (t !== "wall") out.push([sq(i), t !== "floor" || walked.has(i) ? 14 : S.mode !== "play" ? 1 : S.guide ? (i % L.w > L.tiles.indexOf("door") % L.w ? .3 : 14) : 4]); if (t === "cell") out.push([sq(i), 14]); });
   for (const i of clockOf(L)?.tiles ?? []) out.push([sq(i), 14]);
   for (const [, i, j] of wiresOf(L)) for (const q of [i, j]) if (L.tiles[q] === "floor") out.push([sq(q), 6]);
-  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead || el.id === "hint" && !el.textContent.trim() ? 1 : 40]); }
+  for (const el of document.querySelectorAll(".tc-head .btn, .tc-title, #hint, #shape figure, #shape p, #timeline-wrap, #bar .btn, .tc-keys, mike-footer")) { const q = el.matches(".btn") ? atRest(el) : el.getBoundingClientRect(), dead = S.mode !== "play" && el.closest(".tc-pad, .tc-keys"); if (q.width && getComputedStyle(el).visibility !== "hidden") out.push([q, dead || el.id === "hint" && !el.textContent.trim() ? 1 : 40]); }
   return out;
 }
 // Which timeline is playing (Mike): on every paradox's replay, and after the first portal level and the one about paradoxes
@@ -1165,9 +1165,9 @@ function showShape() {
   const L = S.L, order = L.pins.map((_, p) => p).sort((a, b) => L.pins[a] % L.w - L.pins[b] % L.w || L.pins[a] - L.pins[b]), at = (p) => order.indexOf(p), d = S.mode === "play" ? derived() : null, sim = d ? d.live : S.settle?.sim ?? derived().live, then = d?.forecast.copies ?? [];
   const end = (c) => (c?.goal >= 0 ? "exit" : c?.gone >= 0 ? at(c.via) : null), from = (c) => (c.exit < 0 ? "start" : at(L.pouts.indexOf(c.exit)));
   const arrows = S.editing ? [] : sim.copies.flatMap((c) => { const now = end(c), to = now ?? (c.k < S.game.live ? end(then[c.k]) : null); return to == null ? [] : [{ from: from(c), to, later: now == null, color: jinn(c) ? `hsl(${hueOf(JINN_AGE)}, ${K.selfInk})` : colorAt(c.k) }]; });
-  const you = S.mode === "play" && !S.editing && sim.copies[S.game.live] ? from(sim.copies[S.game.live]) : null, key = JSON.stringify([L.wants, L.pins.length, arrows, you, innerWidth, innerHeight, document.fonts?.status]);
+  const you = S.mode === "play" && !S.editing && sim.copies[S.game.live] ? from(sim.copies[S.game.live]) : null, key = JSON.stringify([S.levelId, L.wants, L.pins.length, arrows, you, innerWidth, innerHeight, document.fonts?.status]);
   if (box.now === key) return; box.now = key;
-  box.innerHTML = `<figure><figcaption>Make this timeline</figcaption>${graph(wantedLike(L.wants, n, arrows), n, { says: "The timeline to make" })}</figure><figure><figcaption>Yours</figcaption>${graph(arrows, n, { you, says: "Your timeline so far" })}</figure><p>Arrows show where each of you appears and leaves.</p>`;
+  box.innerHTML = `<figure><figcaption>Make this timeline</figcaption>${graph(wantedLike(L.wants, n, arrows), n, { says: "The timeline to make" })}</figure><figure><figcaption>Yours</figcaption>${graph(arrows, n, { you, says: "Your timeline so far" })}</figure><p${S.levelId === SHAPES[0].id ? ' class="first"' : ""}>Arrows show where each of you appears and leaves.${S.L.wants[0] ? " <span>The two portals can be swapped.</span>" : ""}</p>`;
   document.body.style.setProperty("--shape", box.offsetHeight + "px");
 }
 function saySigns() {
