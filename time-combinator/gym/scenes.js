@@ -18,7 +18,7 @@ export const GROUPS = [
   { name: "Astronaut", scenes: [
     { id: "walk", name: "Walking", note: "His feet, his head turning, and the color changing a little with every step", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU", hold: 330 },
     { id: "rainbow", name: "Growing old", note: "Ninety-nine turns, from a baby to an old man. The color goes almost once round the rainbow", map: "#####\n#S..#\n#...#\n#####", moves: "RRDLLU".repeat(17).slice(0, 99), every: 110 },
-    { id: "explode", name: "Turning 100", note: "You blow up and leave your skeleton on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", skip: 90, ends: "Exploded: you turned 100", hold: 2600 },
+    { id: "explode", name: "Dying of old age", note: "You blow up and leave your skeleton on the turn your age gets there, over all your trips back", map: "#######\n#S....#\n#.....#\n#..P..#\n#######", moves: "W".repeat(90) + "RRDD-RUULDW", skip: 90, ends: "Died of old age: you turned 100", hold: 2600 },
     { id: "wait", name: "Waiting", note: "His eyes shut and two Zs come up over his helmet. On the timeline each turn he waits is a Z", map: "#####\n#S..#\n#####", moves: "RWWWWR" },
     { id: "wait-old", name: "Waiting as an old man", map: "#####\n#S..#\n#####", moves: "W".repeat(80) + "RWWWWR", skip: 80 },
     { id: "crushed-old", name: "Crushed as an old man", note: "Flat, with his beard and a cracked helmet", map: "########\n#S.pT..#\n########", moves: "W".repeat(80) + "RRWR", skip: 80, ends: "Crushed: the portal closed on you", hold: 2400 },
@@ -80,7 +80,7 @@ export const GROUPS = [
     { id: "crumble-fall", name: "Falling in", map: "#######\n#S.x..#\n#######", moves: "RRRLW", ends: "Fell: the floor was gone", hold: 2400 },
     { id: "crumble-crate", name: "A crate falling in", map: "#######\n#Sc.x.#\n#.....#\n#######", moves: "DRRRULDLLURRW", every: 260 },
     { id: "crumble-crates", name: "Two crates in one pit", note: "They lie side by side, and it is still a pit", map: "########\n#......#\n#..c...#\n#S.x.c.#\n#......#\n########", moves: "RRDRRRULLUULDWW", every: 260 },
-    { id: "crumble-past", name: "Your younger self falling", map: "###########\n#S...x.P.G#\n######...##\n###########", moves: "RRRRRR-LLRDRRUR", ends: "Paradox: your younger self falls" },
+    { id: "crumble-past", name: "Your younger self falling", map: "###########\n#S...x.P.G#\n######...##\n###########", moves: "RRRRRR-LLRDRRUR", ends: "Paradox: your younger self fell through the floor" },
   ] },
   { name: "Locker", scenes: [
     { id: "locker", name: "Taking a battery from the future", note: "The spot it came from melts behind you", map: "##########\n#S.J.s.D.#\n##########", moves: "RRRRWWW" },
@@ -105,11 +105,11 @@ export const GROUPS = [
   ] },
   { name: "Paradoxes", scenes: [
     { id: "paradox-miss", name: "Younger self never makes it to the portal", map: "#########\n#S..P.G.#\n###...###\n#########", moves: "RRR-LLLDRRUR", ends: "Paradox: you got in your younger self's way" },
-    { id: "paradox-off", name: "Younger self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: the portal is off when your younger self gets there" },
-    { id: "paradox-door", name: "A door closes on your younger self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: your younger self gets crushed by a door" },
-    { id: "paradox-portal", name: "A portal closes on your younger self", map: "############\n#S....T.AG##\n############\n@ ∞", moves: "RRRRR-RWWWRR", ends: "Paradox: your younger self gets crushed by a portal" },
-    { id: "paradox-empty", name: "Younger self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your younger self goes into the portal empty-handed" },
-    { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: there's no battery for you" },
+    { id: "paradox-off", name: "Younger self finds the portal off", map: "###########\n#S....T.AG#\n###########\n@ ∞", moves: "RRRRR-RRR", ends: "Paradox: the portal was off when your younger self got there" },
+    { id: "paradox-door", name: "A door closes on your younger self", map: "############\n#S..D..P.AG#\n############\n@ ∞", moves: "RRRRRR-RWRR", ends: "Paradox: your younger self got crushed by a door" },
+    { id: "paradox-portal", name: "A portal closes on your younger self", map: "############\n#S....T.AG##\n############\n@ ∞", moves: "RRRRR-RWWWRR", ends: "Paradox: your younger self got crushed by a portal" },
+    { id: "paradox-empty", name: "Younger self comes back empty-handed", map: "############\n#S......b.P#\n########D#s#\n#######G...#\n############\n@ ∞", moves: "RRRRRRRRR-DDLLUUDDL", every: 260, ends: "Paradox: your younger self went into the portal empty-handed" },
+    { id: "paradox-exit", name: "You don't reach the exit next time", map: "#############\n#S.......b.P#\n#########.#s#\n#####GD.....#\n#############\n@ ∞", moves: "RRRRRRRRRR-DDLLUUDDLLLL", every: 260, ends: "Paradox: there was no battery for you to pick up" },
   ] },
 ];
 export const SCENES = GROUPS.flatMap((g) => g.scenes.map((s) => ({ ...s, group: g.name })));

@@ -21,7 +21,7 @@ export function bigWord(text, kind, room, delay = 0) {
   hushWord(); wordEnds = performance.now() + delay + WORD_MS + WORD_FADE;
   wordTimer = setTimeout(() => {
     word.textContent = text; word.className = "tc-word tc-" + kind; word.hidden = false; word.style.fontSize = "100px";
-    const r = room(), w = Math.min(r.width, innerWidth * .97), size = 100 * Math.min(w / word.offsetWidth, r.height * 1.1 / 72);
+    const r = room(), w = Math.min(r.width, innerWidth * .97), size = 100 * Math.min(w / word.offsetWidth, r.height * 1.1 / (72 + 90 * (text.split("\n").length - 1)));
     Object.assign(word.style, { fontSize: size + "px", left: r.left + r.width / 2 + "px", top: r.top + r.height / 2 + "px" });
     run = word.animate([{ opacity: 0, offset: 0 }, { opacity: 1, offset: .06 }, { opacity: 1, offset: WORD_MS / (WORD_MS + WORD_FADE) }, { opacity: 0, offset: 1 }], { duration: WORD_MS + WORD_FADE });
     run.onfinish = () => { word.hidden = true; };

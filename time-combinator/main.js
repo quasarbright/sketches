@@ -386,8 +386,8 @@ function act(a) {
     S.mode = "fail"; S.settle = { reason: "crushed", sim: r.event.sim, rounds: [[]] };
     showStep(before, shownFrame(), r.event.sim);
     const me = r.event.sim.frames.at(-1)?.copies.find((c) => isYou(c.k) && c.dead), what = ["gate", "portal"].find((t) => t === S.L.tiles[me?.pos]) ?? "door";
-    S.settle.why = me?.boom ? "you turned 100" : me?.fell ? "the floor was gone" : `the ${what} closed on you`; S.settle.word = me?.boom ? "Exploded" : me?.fell ? "Fell" : "Crushed"; S.settle.at = me?.pos;
-    { const wait = STEP_MS + (S.settle.word === "Exploded" ? 550 : 0); S.saysAt = performance.now() + wait + WORD_MS; endWord(S.settle.word, "bad", wait); }
+    S.settle.why = me?.boom ? "you turned 100" : me?.fell ? "the floor was gone" : `the ${what} closed on you`; S.settle.word = me?.boom ? "Died of old age" : me?.fell ? "Fell" : "Crushed"; S.settle.at = me?.pos;
+    { const wait = STEP_MS + (S.settle.word === "Died of old age" ? 550 : 0); S.saysAt = performance.now() + wait + WORD_MS; endWord(S.settle.word.replace("of ", "of\n"), "bad", wait); }
   } else if (r.event.type === "loop") {
     const s = r.event.settle;
     if (s.ok) {
@@ -765,6 +765,8 @@ function showFailure(s, attempted, before) {
   const last = sim.frames.length - 1, there = ref.frames.findIndex((f) => f.copies[k]?.gone || f.copies[k]?.done);
   turn = Math.min(turn ?? last, last);
   let end = Math.min(last, Math.max(turn + 1, there < 0 ? 0 : there));
+  // they got to the exit instead: that's what the replay has to show, up to the doors closing on them
+  const out = life(k) < S.game.live ? sim.copies[k]?.goal ?? -1 : -1; if (out >= turn) end = Math.min(last, Math.max(end, out));
   // an empty locker is the picture: it stops as soon as whoever wanted something steps off it
   if (s.owed) { turn = Math.min(last, s.owed.t); const off = sim.frames.findIndex((f, t) => t > turn && f.copies[k]?.pos !== s.owed.i); end = off < 0 ? last : off; }
   // on course right up to the portal, but someone already used it
@@ -772,28 +774,36 @@ function showFailure(s, attempted, before) {
   // What you did, then what now never happens, "which is a paradox" (Mike's pattern), about what the picture shows
   const me = sim.frames[end].copies[k], who = lifeName(k), many = life(k) >= S.game.live, was = ref.frames[Math.min(end, ref.frames.length - 1)].copies[k];
   const own = (i) => (life(i) >= S.game.live ? "your" : lifeName(i) + "'s"), Now = (what) => `Now ${what}, which is a paradox.`;
-  const does = (one, more) => `${who} ${many ? more : one}`, inway = s.owed ? null : inTheWay(L, sim, turn, k), other = me?.gone && was && (me.keys !== was.keys || me.batts !== was.batts);
+  const inway = s.owed ? null : inTheWay(L, sim, turn, k), other = me?.gone && was && (me.keys !== was.keys || me.batts !== was.batts);
   const offThen = !me?.gone && L.color[ref.frames[there]?.copies[k]?.pos] >= 0 && L.tiles[ref.frames[there].copies[k].pos] === "portal" && !sim.frames[Math.min(there, last)].open[L.color[ref.frames[there].copies[k].pos]];
   const pusher = inway?.crate ? whoPushed(sim, turn, inway.at) : -1;
+  // Each says what happened to them this time, in words you can see in the replay, never just that something was different (Mike)
+  const [mine, theirs] = [sim, ref].map((x) => x.frames[turn].copies[k]), was0 = sim.frames[turn - 1]?.copies[k], bumped = theirs?.failed && !mine?.failed ? inTheWay(L, ref, turn, k) : null;
+  const more = (mine?.batts ?? 0) - (theirs?.batts ?? 0), taker = more < 0 ? sim.frames[turn].copies.findIndex((c, i) => i !== k && c && sim.frames.slice(0, turn + 1).some((f) => f.copies[i]?.batts > 0)) : -1;
   const why = s.reason === "empty" ? "nobody put a battery in the locker"
-    : me?.fell ? does("falls", "fall")
-    : me?.boom ? does("explodes", "explode")
-    : me?.dead ? `${does("gets", "get")} crushed by a ${L.tiles[me.pos] === "portal" ? "portal" : "door"}`
+    : me?.fell ? `${who} fell through the floor`
+    : me?.boom ? `${who} died of old age`
+    : me?.dead ? `${who} got crushed by a ${L.tiles[me.pos] === "portal" ? "portal" : "door"}`
+    : me?.done && out >= 0 ? `${who} left through the exit`
     : blocker >= 0 ? usedPortal(blocker, k)
     : inway?.pushed ? `${lifeName(inway.who)} pushed ${numbered(inway.who) ? shortName(k) : lifeName(k)} off course`
     : inway?.who != null ? `${lifeName(inway.who)} got in ${life(inway.who) === life(k) ? "your own" : numbered(inway.who) && numbered(k) ? shortName(k) + "'s" : own(k)} way`
     : pusher >= 0 && life(pusher) > life(k) ? numbered(pusher) ? `${who} ${many ? "were" : "was"} blocked by a crate that ${numbered(k) ? shortName(pusher) : lifeName(pusher)} pushed` : `${own(pusher)} crate blocked ${who}`
-    : inway?.crate ? `there's a crate in ${own(k)} way`
-    : inway?.door ? `the door is closed when ${does("gets", "get")} there`
-    : offThen ? `the portal is off when ${does("gets", "get")} there`
-    : other ? `${does("goes", "go")} into the portal ${me.keys || me.batts ? "carrying something different" : "empty-handed"}`
-    : (sim.frames[turn].copies[k]?.batts ?? 0) < (ref.frames[turn]?.copies[k]?.batts ?? 0) ? `there's no battery for ${who}`
-    : turn > 0 && ref.frames[turn]?.copies[k]?.failed && !sim.frames[turn].copies[k]?.failed ? `something blocked ${who} before, but not this time`
-    : `${who} got off track`;
+    : inway?.crate ? `a crate was in ${own(k)} way`
+    : inway?.door ? `the door was closed when ${who} got there`
+    : offThen ? `the portal was off when ${who} got there`
+    : other ? `${who} went into the portal ${me.keys || me.batts ? "carrying something different" : "empty-handed"}`
+    : more < 0 ? L.tiles[theirs.pos] === "locker" ? `the locker was empty when ${who} got there` : taker >= 0 ? `${lifeName(taker)} took the battery ${numbered(taker) ? shortName(k) : who} needed` : `there was no battery for ${who} to pick up`
+    : more > 0 ? `${who} picked up a battery that wasn't there before`
+    : bumped?.door ? `the door was open, so ${who} kept walking`
+    : bumped?.crate ? `the crate wasn't there to stop ${who}`
+    : bumped?.who != null ? `${lifeName(bumped.who)} ${life(bumped.who) >= S.game.live ? "weren't" : "wasn't"} there to stop ${numbered(bumped.who) ? shortName(k) : who}`
+    : was0 && L.tiles[was0.pos] === "belt" ? mine?.pos === was0.pos || L.tiles[mine?.pos] === "belt" ? `the conveyor belt stopped with ${who} on it` : `the conveyor belt carried ${who} away`
+    : `${who} went a different way`;
   const because = s.reason === "empty" ? Now(`${who} never ${many ? "find" : "finds"} one there`)
     : s.reason === "nogoal" ? Now("you never make it to the exit")
     : other ? Now(`you never come out with ${was.batts ? "the battery you were carrying" : "what you were carrying"}`)
-    : me?.gone ? Now(`${who} never ${many ? "do" : "does"} what you did`)
+    : me?.gone ? Now(me.via !== was?.via ? `${who} ${many ? "go" : "goes"} through the wrong portal` : `${who} never ${many ? "do" : "does"} what you did`)
     : forced() && blocker < 0 ? "Now your younger self never goes through the portal, so you never came back to push the crate.<span class='roomy'> That's a paradox.</span>"
     : Now(`${who} never ${many ? "go" : "goes"} through ${blocker >= 0 ? "it" : "the portal"}`);
   S.mode = "paradox"; S.settle = { ...s, sim, why, because, tried: a, break: { turn, end, copy: k, ref, locker: s.owed?.i, blocker: blocker >= 0 ? blocker : null } };
@@ -966,7 +976,7 @@ const openDoor = () => { const f = shownFrame(); return S.L.tiles.findIndex((t, 
 // not while keys are still being hammered: it takes a press after half a second without any
 function goOn() {
   if (!S.freeze) return; const now = performance.now(), F = S.freeze, since = Math.max(F.from, F.press ?? 0); F.press = now; if (now < since + 500) return;
-  if (F.kind !== "shut" && !F.seen || F.kind === "trip" && F.seen === true && openDoor() >= 0) { F.seen = F.seen ? "here" : true; F.from = now - 200; F.press = null; return; } // two things to read, one after the other
+  if (F.kind !== "shut" && !F.seen || F.kind === "trip" && (F.seen === true || F.seen === "two" && openDoor() >= 0)) { F.seen = !F.seen ? true : F.seen === true ? "two" : "here"; F.from = now - 200; F.press = null; return; } // two things to read, one after the other
   S.freeze = null; learned({ shut: "portal", trip: "trip", loop: "loop" }[F.kind]); if (F.kind === "loop" && S.replay) S.replay.t0 = now;
   if (F.kind === "shut") { appear = { L: S.L, t0: now }; sfx.back(); }
 }
@@ -983,9 +993,11 @@ function words() {
     if (!S.freeze.seen) return { key: "trip", html: `You just went back to the beginning of time.${next}`, ...(clock ? { x: clock.x, y: clock.y, near: .75 } : on(me.pos)), go: goOn };
     const door = openDoor(); // say it's open only if it is
     if (S.freeze.seen === "here") return { key: "here", html: `Your current self is here and the door is open.${next}`, ...on(me.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(door), y: on(door).y - .4, r: 1.15, text: "open" }] };
+    // (Mike, after a player couldn't tell why their younger self was still there)
+    if (S.freeze.seen === "two") return { key: "two", html: `Think of it like a <span class="tc-once">two-player</span> game. You play both players, one after the other.<p>Your younger self is about to do everything you just did.</p>${next}`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your younger self" }] };
     return { key: "past", html: `${door >= 0 ? "The door is open like it was before. " : ""}You also see your younger self.${next}`, ...on(past.pos), go: goOn, tags: [{ ...on(me.pos), text: "you" }, { ...on(past.pos), text: "your younger self" }, ...(door >= 0 ? [{ ...on(door), y: on(door).y - .4, r: 1.15, text: "open" }] : [])] };
   }
-  if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at), ...(S.settle.word === "Exploded" && { near: .1 }) };
+  if (S.mode === "fail") return performance.now() < S.saysAt || wordUp() ? null : { key: "fail", red: true, html: `<b>${S.settle.word}:</b> ${S.settle.why}`, ...on(S.settle.at), ...(S.settle.word === "Died of old age" && { near: .1 }) };
   if (S.mode === "paradox") {
     if (justBroke() || wordUp()) return null; // the letters first
     const b = theBreak(), law = S.settle.law ??= !TAUGHT.paradox || TEACH || forced(), F = S.settle.sim.frames;
@@ -2507,6 +2519,7 @@ if (fromHash) {
   if (moves && !edit) playMoves(moves);
 }
 else if (go === "editor") { const lv = LEVELS.find((l) => slugOf(l) === location.hash.slice(1)); lv ? editLevel(lv) : openEditor(); }
+else if (go && /^#moves=[UDLRW-]+$/.test(location.hash) && LEVELS.some((l) => slugOf(l) === go)) { playLevel(LEVELS.find((l) => slugOf(l) === go), true); playMoves(location.hash.slice(7)); } // /battery#moves=RRD-UL: a level with moves already played, to show somebody one moment
 else if (go) openPlace({ level: go });
 else showScreen("title");
 arriving = false;
