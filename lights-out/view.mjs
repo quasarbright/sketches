@@ -126,17 +126,18 @@ export class View {
           float d = distance(vP, cameraPosition), w = (.0036 + .0028 * d) * (.45 + .55 * k), ends = smoothstep(0., .5, vLen) * smoothstep(0., .3, distance(a, b) - vLen), beat = uTime * 22., f = floor(beat), v = abs(vOff);
           float core = exp(-pow(v / w, 2.)), glow = exp(-v / (w * 4.)) * .45, sparks = 0.;
           for (int i = 0; i < 2; i++) { float n = float(i) * 37., s = vLen * (3.1 + float(i)); float o = mix(zig(s, f * 13. + n) + .5 * zig(s * 3.3, f * 7. + n), zig(s, (f + 1.) * 13. + n) + .5 * zig(s * 3.3, (f + 1.) * 7. + n), fract(beat)) * (.08 + .02 * d) * (1. + 1.4 * exp(-vLen * 1.2) + 1.4 * exp((vLen - distance(a, b)) * 1.2)) * ends; sparks += exp(-pow((vOff - o) / (w * .3), 2.)) * (.8 + h(floor(s) + n + f)); }
-          float edge = 1. - smoothstep(.75, 1., v / (.14 + .05 * d));
+          float edge = (1. - smoothstep(.75, 1., v / (.14 + .05 * d))) * smoothstep(0., .25, vLen);
           gl_FragColor = vec4((vec3(.78, .92, 1.) * core + vec3(.12, .4, 1.) * (glow + sparks * .8)) * sqrt(k) * edge, 1.); }` }));
     this.ray.frustumCulled = false; this.ray.visible = false; this.rayAt = 9; this.scene.add(this.ray);
     this.struck = new THREE.PointLight(0x4f96ff, 0, 5, 1.5); this.scene.add(this.struck);
   }
-  // follows the gun, whose own camera sees a narrower picture than the room's
-  aimRay() {
-    const k = Math.max(0, 1 - this.rayAt / RAY) ** 1.6, a = this.u.uRayA.value, b = this.u.uRayB.value; this.ray.visible = k > 0; this.u.uRay.value = k; this.struck.intensity = 2 * k * k; if (!k) return 0;
-    const wide = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(this.frontCam.fov * Math.PI / 360); this.hands.updateMatrixWorld(true);
-    a.set(0, .03, -.25).applyMatrix4(this.hands.gun.matrixWorld); a.x *= wide; a.y *= wide; a.applyMatrix4(this.camera.matrixWorld); this.struck.position.copy(b).lerp(a, Math.min(.5, .35 / a.distanceTo(b))); return k;
+  // The ray starts at the muzzle as it was when the gun fired, and stays there however you turn or walk after.
+  // The gun has its own camera, which sees a narrower picture than the room's.
+  fireRay(p, to) {
+    this.rayAt = 0; const a = this.u.uRayA.value, b = this.u.uRayB.value.copy(to), wide = Math.tan(this.camera.fov * Math.PI / 360) / Math.tan(this.frontCam.fov * Math.PI / 360); this.look(p); this.hands.updateMatrixWorld(true);
+    a.set(0, .03, -.25).applyMatrix4(this.hands.gun.matrixWorld); a.x *= wide; a.y *= wide; a.applyMatrix4(this.camera.matrixWorld); this.struck.position.copy(b).lerp(a, Math.min(.5, .35 / a.distanceTo(b)));
   }
+  fadeRay() { const k = Math.max(0, 1 - this.rayAt / RAY) ** 1.6; this.ray.visible = k > 0; this.u.uRay.value = k; this.struck.intensity = 2 * k * k; return k; }
 
   // a light that walls stop, with shadows only worked out when it goes off
   shaded(l) { l.castShadow = true; l.shadow.mapSize.set(512, 512); l.shadow.camera.near = .2; l.shadow.bias = -.004; l.shadow.normalBias = .07; l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; }
@@ -269,7 +270,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
       if (e.type === 'lightsOut') this.powerTo = 0;
       if (e.type === 'throw') this.toss = 0;
       if (e.kind === 'coin') { this.hits.push({ x: e.x, z: e.z, t: this.clock, last: lasts(e.loud, 0, 1), k: Math.max(.35, e.loud) }); this.spark(e.x, e.y + .03, e.z, e.again ? 0x9aa0a8 : 0xffffff, e.again ? 7 : 16, e.again ? .35 : .7, e.again ? .035 : .06, e.again ? .3 : .45); }
-      if (e.type === 'shot') { this.kick = 1; this.rayAt = 0; this.u.uRayB.value.set(e.tx, e.ty, e.tz); const me = g.player; this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 22, 1, .035, .5); }
+      if (e.type === 'shot') { this.kick = 1; const me = g.player; this.fireRay(me, { x: e.tx, y: e.ty, z: e.tz }); this.spark(e.tx + (me.x - e.tx) * .03, e.ty, e.tz + (me.z - e.tz) * .03, 0x7fb4ff, 22, 1, .035, .5); }
       if (e.type === 'gunfire') { const p = this.tracer.geometry.attributes.position; const far = e.on ? .3 : 1;   // one that hits you would end in your face, as a stray line down the screen
         p.setXYZ(0, e.x, e.y, e.z); p.setXYZ(1, e.x + (e.tx - e.x) * far, e.y + (e.ty - e.y) * far, e.z + (e.tz - e.z) * far); p.needsUpdate = true; this.tracer.visible = true; this.tracer.material.opacity = 1; if (!e.on) this.spark(e.tx + (e.x - e.tx) * .03, e.ty, e.tz + (e.z - e.tz) * .03, 0xffc46a, 16, 1, .07, .6); }
       if (e.type === 'swing') this.thrust = 0; if (e.type === 'stab' || e.type === 'stun') this.jolt = 0;
@@ -336,7 +337,7 @@ let most = 0; this.u.uSound.value.forEach((s, i) => { const dx = x - s.x, dz = z
     const open = Math.min(1, this.bang * 12) * Math.max(0, 1 - this.bang / 2.5) * off; this.spill.intensity = 16 * open; if (open > 0) this.spill.shadow.needsUpdate = true;
     const burst = g.flash && !g.flash.mine ? Math.max(0, g.flash.left / R.flash) ** 1.5 : 0; this.flash.intensity = 9 * burst; if (this.flash.intensity) { this.flash.position.set(g.flash.x, g.flash.y, g.flash.z); this.flash.shadow.needsUpdate = true; }
     this.hands.pose({ steps: p.steps, kick: this.kick, rap: this.rap, toss: this.toss, swing: this.thrust, charge: 1 - p.shotIn / R.shotWait }); this.hands.visible = g.dark && !g.over;
-this.look(p); const zap = this.aimRay(), shot = burst * Math.max(0, 1 - this.flash.position.distanceTo(this.camera.position) / 7), glow = 1.5 * on + (p.inLight ? .9 : 0) + shot + 1.1 * zap; this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; this.frontSun.color.set(0xffe6bd); if (!shot) this.frontSun.color.lerp(this.struck.color, 1.1 * zap / (glow || 1));
+this.look(p); const zap = this.fadeRay(), shot = burst * Math.max(0, 1 - this.flash.position.distanceTo(this.camera.position) / 7), glow = 1.5 * on + (p.inLight ? .9 : 0) + shot + 1.1 * zap; this.frontLight.intensity = glow * .7; this.frontSun.intensity = glow; this.frontSun.color.set(0xffe6bd); if (!shot) this.frontSun.color.lerp(this.struck.color, 1.1 * zap / (glow || 1));
 
     this.u.uHum.value.set(p.x, p.z, g.over ? 0 : humOf(p), p.y);
     this.renderer.toneMappingExposure = 1; this.renderer.clear(); this.renderer.render(this.scene, this.camera); this.renderer.clearDepth(); this.renderer.render(this.front, this.frontCam);
