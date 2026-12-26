@@ -1211,9 +1211,11 @@ function wiresOf(L) {
     // And a crate that starts on the way would hide the cable's end
     const outside = (i) => isWall(i) && ![-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => { const x = i % L.w + dx, y = Math.floor(i / L.w) + dy; return x >= 0 && y >= 0 && x < L.w && y < L.h && !isWall(y * L.w + x); }));
     const cost = (i) => (clockAt.has(i) ? 9 : barred(i) || outside(i) || (L.tiles[i] === "floor" && L.crates?.includes(i)) ? 4 : nodes.includes(i) ? 1 : L.tiles[i] === "wall" ? 1 : L.tiles[i] === "floor" ? 1.05 : 6);
+    // a loose battery lying on a cable looks plugged into it (Pam)
+    const covered = (i) => (L.tiles[i] === "floor" && (L.batts[i] > 0 || L.keys[i] > 0) ? 4 : 0);
     const sources = nodes.filter(isSource), sinks = nodes.filter(isSink);
     if (sources.length > 1 && col !== 3) {
-      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
+      const step = (i, j) => (sources.includes(j) ? Infinity : cost(j) + covered(j) + (big(i) && big(j) ? 3 : 0) + (usedBy.has(j) && usedBy.get(j) !== col && !nodes.includes(j) ? 60 : 0));
       const found = route(L, netsOf(L, sources), sinks, step);
       if (found) {
         for (const n of found) { for (const [a, b] of n.edges) { out.push([col, a, b, nets.length]); for (const j of [a, b]) if (!usedBy.has(j)) usedBy.set(j, col); } nets.push({ col, ...n }); }

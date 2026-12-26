@@ -33,7 +33,7 @@ function plan(L, segs) {
     }
     // a color only leaves the middle of the tile where another color's cable shares the way
     const crowded = [...touched[col]].some((i) => touched.some((o, c) => c !== col && o.has(i))), lane = crowded ? (col - 1) * .17 : 0;
-    const plain = spots(L, segs.filter((s) => s[0] === col), lane), at = off?.size ? placed(plain, off) : plain; for (const r of runs) if (r.net === net) shape(L, r, at, isPiece, lane);
+    const plain = spots(L, segs.filter((s) => s[0] === col), lane, sources.length > 1 && !off?.size), at = off?.size ? placed(plain, off) : plain; for (const r of runs) if (r.net === net) shape(L, r, at, isPiece, lane);
   }
   // upstream first, so light can carry on from one run into the next within a frame
   const depth = (r, n = 0) => (n > 40 ? n : Math.max(0, ...runs.filter((q) => q.net === r.net && q.to === r.from).map((q) => 1 + depth(q, n + 1))));
@@ -42,7 +42,7 @@ function plan(L, segs) {
 }
 // Where each cable crosses each tile: the middle, except that a stretch along an outer wall keeps to the
 // top of the wall. A whole straight stretch moves over together, so cables never wiggle.
-export function spots(L, segs, lane) {
+export function spots(L, segs, lane, joined = false) {
   const open = (x, y) => x >= 0 && y >= 0 && x < L.w && y < L.h && !["wall", "cell"].includes(L.tiles[y * L.w + x]);
   const up = new Map(), root = (k) => { while (up.has(k)) k = up.get(k); return k; }, join = (a, b) => { a = root(a); b = root(b); if (a !== b) up.set(a, b); };
   const flat = new Set(), LOW = STAND.track - .5; // tiles a cable crosses sideways: it runs on the line the wheels do
@@ -55,7 +55,10 @@ export function spots(L, segs, lane) {
     const r = any([1, -1], [1, 0], [1, 1]), l = any([-1, -1], [-1, 0], [-1, 1]), u = any([-1, -1], [0, -1], [1, -1]), d = any([-1, 1], [0, 1], [1, 1]);
     if (r && !l) ask("x" + i, .32); if (l && !r) ask("x" + i, -.32); if (u && !d) ask("y" + i, -.33);
   }
-  const off = (k) => { const none = k[0] === "y" && flat.has(+k.slice(1)) ? LOW : 0, w = wish.get(root(k)) ?? [none]; return w.every((v) => v === w[0]) ? w[0] : none; };
+  const off = (k) => { const none = k[0] === "y" && flat.has(+k.slice(1)) ? LOW : 0, w = wish.get(root(k)) ?? [none]; 
+    // cables that join on their way off a plate, and run on along the wall below a room, would hang off its far side: they keep to the wall, and meet the plate a bit higher
+    if (joined && k[0] === "y" && w.includes(-.33) && w.every((v) => v === -.33 || v === LOW)) return w.includes(LOW) ? -.25 : -.33;
+    return w.every((v) => v === w[0]) ? w[0] : none; };
   return (i) => [i % L.w + .5 + off("x" + i) + lane, Math.floor(i / L.w) + .5 + off("y" + i) + lane];
 }
 // the run as a fine polyline in tile units, corners rounded, stopping at the edge of what it plugs into
@@ -65,7 +68,9 @@ function shape(L, r, at, isPiece, lane) {
   // the row or column it lies in may have moved over to hug a wall, so how far it reaches counts from the piece's middle
   const pull = (i, a, b) => {
     if (!isPiece(i)) return; const ax = Math.abs(b[0] - a[0]) > Math.abs(b[1] - a[1]) ? 0 : 1, mid = [i % L.w + .5, Math.floor(i / L.w) + .5][ax];
-    a[0] -= lane; a[1] -= lane; if (Math.abs(a[ax] - mid) > .1) a[ax] = mid; a[ax] += Math.sign(b[ax] - a[ax]) * (REACH[L.tiles[i]] ?? .42);
+    a[0] -= lane; a[1] -= lane; if (Math.abs(a[ax] - mid) > .1) a[ax] = mid; 
+    const far = L.tiles[i] === "plate" ? a[1 - ax] - [i % L.w + .5, Math.floor(i / L.w) + .5 + STAND.track - .5][1 - ax] : 0, reach = REACH[L.tiles[i]] ?? .42; // a plate is round
+    a[ax] += Math.sign(b[ax] - a[ax]) * Math.sqrt(Math.max(.04, reach * reach - far * far));
   };
   const first = [...P[0]], last = [...P[n - 1]]; pull(r.path[0], first, P[1]); pull(r.path.at(-1), last, P[n - 2]);
   const Q = [first, ...P.slice(1, -1), last], pts = [first];
