@@ -148,7 +148,7 @@ export class Guard extends Body {
       else { want(V(-.012, AIM[0] - .03 + kick, AIM[1] - .03 + kick), V(-.7, -.7, 0), V(.5, -.04 + m.fire * .3, -1), V(.25, 1, .2), ease(m.aim)); this.grip(s, .8 * m.aim); }
     }
     if (m.scared && !torch) want(V(k * .13, 1.56 + (k > 0 ? .04 : -.08), -.3), V(k * .9, -.5, .1), V(-k * .15, .9, -.4), V(-k * 1, .1, 0), ease(m.scared)), this.grip(s, .12);
-    if (m.held) want(V(k * .07, 1.44 + Math.sin(m.t * 21 + k) * .02, -.15), V(k, -.35, -.1), V(-k * .8, .5, .1), V(0, .9, -.2), ease(m.held)), this.grip(s, .7);
+    if (m.held && !torch) want(V(k * .07, 1.44 + Math.sin(m.t * 21 + k) * .02, -.15), V(k, -.35, -.1), V(-k * .8, .5, .1), V(0, .9, -.2), ease(m.held)), this.grip(s, .7);
     if (m.talk && k < 0) want(V(-.26 + Math.sin(m.t * 5) * .05, 1.2 + Math.sin(m.t * 7.3) * .06, -.36), V(-.6, -.7, .3), V(-.2, .5, -.8), V(.6, .7, 0), ease(m.talk)), this.grip(s, .2);
     if (!to) return;
     const bones = [A, F, H], loose = bones.map(b => b.quaternion.clone()); this.rig.updateMatrixWorld(true); this.limb(A, F, H, to, out); this.turn(H, down, front);

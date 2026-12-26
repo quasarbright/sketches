@@ -56,7 +56,10 @@ const make = {
   coin: (to, e) => { const k = e.again ? .5 : 1; tone(to, { f: 3300, type: 'triangle', gain: .5 * k, len: .16 }); tone(to, { f: 5150, gain: .3 * k, len: e.again ? .12 : .3 }); burst(to, { f: 2400, gain: .8 * k, len: .03 }); if (e.again) for (const [at, v] of [[.07, .5], [.12, .3], [.155, .2]]) tone(to, { f: 3500 + at * 2000, type: 'triangle', gain: .3 * v, len: .06, at }); },
   cock: to => { burst(to, { f: 2600, q: 3, gain: 1.2, len: .035 }); burst(to, { f: 1900, q: 3, gain: 1.4, len: .05, at: .09 }); tone(to, { f: 1250, gain: .12, len: .06, at: .09 }); },
   // the butt of the gun lands: a dull knock, then someone going down softly
-  stab: to => { swell(to, { f: 900, to: 300, gain: .4, up: .05, down: .1 }); tone(to, { f: 210, to: 90, type: 'triangle', gain: .7, len: .1, at: .15 }); burst(to, { f: 700, gain: .7, len: .05, at: .15 }); tone(to, { f: 90, to: 45, gain: .4, len: .2, at: .62 }); burst(to, { f: 400, gain: .3, len: .16, at: .62 }); },
+  stab: (to, e) => { tone(to, { f: 210, to: 90, type: 'triangle', gain: .7, len: .1 }); burst(to, { f: 700, gain: .7, len: .05 }); 
+    // the body lands, or they're left seeing stars
+    if (e.stun) for (const [f, at] of [[1480, .08], [1170, .3], [1390, .52], [1100, .74]]) tone(to, { f, to: f * .97, gain: .09, len: .3, at });
+    else { tone(to, { f: 90, to: 45, gain: .4, len: .2, at: .47 }); burst(to, { f: 400, gain: .3, len: .16, at: .47 }); } },
 };
 // how each kind of line is said
 const VOICES = { talk: {}, huh: { f0: 135, gain: 1.2 }, where: { gain: 1.3 }, calm: { gain: 1.1, pace: .17 }, found: { f0: 185, gain: 2.2, pace: .14 }, shout: { f0: 215, gain: 2.8, pace: .19 } };
@@ -68,7 +71,7 @@ export function play(e) {
   if (e.type === 'sound') make[e.kind]?.(place(e.by == null && !['impact', 'thud', 'coin'].includes(e.kind) ? null : e, e.loud), e);
   if (e.type === 'hurt') { tone(out, { f: 120, to: 48, gain: 1, len: .3 }); burst(out, { f: 700, type: 'lowpass', gain: 1.2, len: .16 }); }
   if (e.type === 'ready') { tone(out, { f: 1250, gain: .1, len: .07 }); tone(out, { f: 1870, gain: .12, len: .16, at: .06 }); }
-  if (e.type === 'swing') swell(out, { f: 900, to: 400, gain: .22, up: .05, down: .12 });
+  if (e.type === 'swing') swell(out, { f: 500, to: 1100, gain: .3, up: .24, down: .12 });
   if (e.type === 'heart') for (const [at, k] of [[0, 1], [.2, .7]]) tone(out, { f: 62, to: 42, gain: .55 * k, len: .13, at });
   if (e.type === 'healing') { tone(out, { f: 330, to: 440, gain: .08, len: .35 }); }
   if (e.type === 'healed') swell(out, { f: 900, to: 400, gain: .16, up: .15, down: .8 });

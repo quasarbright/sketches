@@ -1,9 +1,9 @@
 // The signs over guards that say what they're up to, the arcs around the crosshair for guards you're not looking at,
 // and the arcs along the screen edge for sounds from out of view. A guard's mark is in one of those places at a time.
-import { aimFor, clear, gunOf, lampOf, stateOf, turnTo, yawTo } from './rules.mjs';
+import { aimFor, clear, gunOf, lampOf, stateOf, stunned, turnTo, yawTo } from './rules.mjs';
 
 const YELLOW = '#ffd27a', RED = '#ff6a55', GRAY = '#b9c8d6';
-export const COLORS = { noticing: '#fff', suspicious: YELLOW, hunting: RED, searching: YELLOW, calm: GRAY };
+export const COLORS = { noticing: '#fff', suspicious: YELLOW, hunting: RED, searching: YELLOW, calm: GRAY, stunned: '#fff' };
 // Drawn twice, first thick and dark, so they read against a flashlight's glare. 40 units across, middle at 0.
 const twice = (color, w, d) => [['#05080e', w + 5], [color, w]].map(([c, w]) => `<g fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</g>`).join('');
 const GLYPHS = {
@@ -13,7 +13,10 @@ const GLYPHS = {
   searching: twice(YELLOW, 4, '<circle cx="-3" cy="-3" r="9"/><path d="M4 4L13 13"/>'),
   calm: twice(GRAY, 6.5, '<path d="M-11 0V.1M0 0V.1M11 0V.1"/>'),
 };
-const RINGED = ['noticing', 'suspicious'];
+// three stars going around, in a ring that runs out as they come to
+const STAR = [...Array(10)].map((_, i) => { const r = i % 2 ? 2.2 : 5.2, a = i * Math.PI / 5; return `${(r * Math.sin(a)).toFixed(2)} ${(-r * Math.cos(a)).toFixed(2)}`; }).join('L');
+GLYPHS.stunned = `<g class="stars">${[0, 120, 240].map(a => `<path transform="rotate(${a}) translate(0 -7.6)" d="M${STAR}Z" fill="${YELLOW}" stroke="#05080e" stroke-width="2.4" paint-order="stroke" stroke-linejoin="round"/>`).join('')}</g>`;
+const RINGED = ['noticing', 'suspicious', 'stunned'];
 const ring = color => `<circle r="15.5" fill="none" stroke="#05080e" stroke-width="8"/><circle r="15.5" fill="none" stroke="${color}" stroke-opacity=".3" stroke-width="3.6"/><circle class="full" r="15.5" fill="none" stroke="${color}" stroke-width="3.6" pathLength="1" transform="rotate(-90)"/>`;
 const DROP = '<path d="M0 -9.5C3.4 -4.6 6 -1.4 6 2.6A6 6 0 0 1 -6 2.6C-6 -1.4 -3.4 -4.6 0 -9.5Z" fill="#9fd4ff" stroke="#05080e" stroke-width="3" paint-order="stroke" stroke-linejoin="round"/>';
 // a scared guard has a drop beside the usual sign, or by itself
@@ -31,6 +34,8 @@ export class Marks {
   seat(g, q) {
     const spot = o => { if (!this.inView(g, o)) return null; const s = this.view.project(o.x, g.level.floorAt(o.x, o.z) + 2.25, o.z); return s && s.x > 14 && s.x < innerWidth - 14 && s.y < innerHeight ? { x: s.x, y: Math.max(86, s.y), d: Math.hypot(o.x - g.player.x, o.z - g.player.z) } : null; };
     if (q.down || q.gone) return null;
+    // you know where you left them
+    const dazed = stunned(g, q); if (dazed) { const s = spot(q); return s && { ...s, state: 'stunned', notice: dazed, scared: q.scared, alpha: 1 }; }
     if (q.seen || q.lamp) { const s = spot(q.seen ? q : lampOf(g, q)); return s && { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }
     // their gun's red glint shows where they are
     if (q.aim > 0 && clear(g.level, eyeOf(g), gunOf(g, q))) { const s = spot(q); if (s) return { ...s, state: stateOf(g, q), notice: q.notice, scared: q.scared, alpha: 1 }; }
@@ -74,7 +79,7 @@ export class Marks {
         if (s.y < 86) { s.y = 86; for (const t of [...taken].sort((a, b) => a.y - b.y)) if (x0 < t.x1 && x1 > t.x0 && Math.abs(s.y - t.y) < 44) s.y = t.y + 44; }
         taken.push({ x0, x1, y: s.y });
       }
-      this.place(g, q, shown ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down ? q.notice : 0);
+      this.place(g, q, shown ? s : null); this.arc(g, q, !s && g.dark && !g.over && !q.down && !stunned(g, q) ? q.notice : 0);
     }
     this.wedges = this.wedges.filter(w => { w.el.style.transform = `rotate(${-turnTo(g.player.yaw, yawTo(g.player, w))}rad)`; if (g.t < w.until && !g.over) return true; w.el.remove(); return false; });
   }
@@ -84,9 +89,9 @@ export class Marks {
     let m = this.marks.get(q.id); if (!s) { m?.el.remove(); this.marks.delete(q.id); return; }
     this.voice(q.id)?.remove();      // you turned, so it isn't at the edge anymore
     if (!m || m.state !== s.state || m.scared !== !!s.scared) { m?.el.remove(); const el = document.createElement('div'); el.className = 'mark'; el.dataset.state = s.state; el.append(svg('-20 -20 40 40', mark(s.state, s.scared)), document.createElement('b')); this.over.append(el); this.marks.set(q.id, m = { el, state: s.state, scared: !!s.scared }); }
-    const size = Math.max(28, Math.min(36, 230 / s.d)) * (s.state === 'hunting' ? 4 / 3 : 1), said = this.said.get(q.id), [pic, words] = m.el.children; words.textContent = said && g.t < said.until ? said.text : '';
+    const size = Math.max(28, Math.min(36, 230 / s.d)) * (['hunting', 'stunned'].includes(s.state) ? 4 / 3 : 1), said = this.said.get(q.id), [pic, words] = m.el.children; words.textContent = said && g.t < said.until ? said.text : '';
     m.el.style.transform = `translate(${s.x}px,${s.y}px)`; m.el.style.opacity = s.alpha; pic.style.width = pic.style.height = size + 'px'; const drop = s.scared && s.state && !s.left ? size * .6 : 0, gap = (!s.state ? s.scared ? size * .15 + 8 : 0 : s.state === 'hunting' ? 16 : size / 2 + 6) + drop + 'px'; m.el.classList.toggle('plain', !s.state && !s.scared); m.el.style.opacity = words.textContent ? Math.max(.75, s.alpha) : s.alpha; words.style.left = s.left ? 'auto' : gap; words.style.right = s.left ? gap : 'auto';
-    fill(m.el.querySelector('.full'), s.notice);
+    fill(m.el.querySelector('.full'), s.notice); m.el.querySelector('.stars')?.setAttribute('transform', `rotate(${g.t * 200 % 360})`);
   }
   // Someone you're not looking at can see you: an arc by the crosshair points at them and fills up.
   arc(g, q, n) {

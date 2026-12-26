@@ -28,9 +28,10 @@ export const R = {
   aimTime: 1, refire: 1.2, lags: [.4, .3, .1], bodyWide: .35,
   // This near, a guard who is hunting you can make you out in the dark, and you can always make them out. From feelFrom they start to show.
   feel: 1.5, feelFrom: 2,
-  stab: 1.3, stabNoise: 3, stabWait: .8,
-  // A guard who is hunting you takes the hit and reels for a moment, then can't be sent reeling again for a while.
-  reel: 1.5, reelAgain: 5, reelBack: .5,
+  stab: 1.3, stabNoise: 3, stabWait: .8, stabLands: .3,        // the gun swings first, and the butt lands this long after you press
+  // A guard who is hunting you is stunned by the hit instead: they can't move, shoot, see, hear or talk. It can't be done to
+  // them again until stunAgain seconds after the hit, and no hit with the gun's butt kills them until they've given up looking.
+  stun: 4, stunAgain: 7, stunBack: .5,
   flash: 0.14,
   breathEvery: 2.2, backupWait: 1.6, backupRoom: 3, crowd: 5, lights: 3,           // each shot after the first brings a guard through the exit door, up to a crowd of them, and so many flashlights
 };
@@ -153,14 +154,14 @@ function slide(level, p, dx, dz, r, others = []) {
 export function newGame({ level = makeLevel(), guards = GUARDS, start = level.start } = {}) {
   const g = {
     level, t: 0, dark: false, over: null, trail: [], events: [], figures: [], flash: null, taps: 0, shots: 0, backup: [], pulses: [], coins: [], chat: { on: false, broken: false, n: 0 }, hasCase: false,
-    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), shotIn: 0, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, inLight: false },
+    player: { x: start.x, z: start.z, yaw: Math.PI, pitch: -.38, creep: false, eye: 1.62, y: level.floorAt(start.x, start.z), shotIn: 0, health: R.health, hurtAt: -99, coins: R.coins, throwIn: 0, walked: 0, steps: 0, tapIn: 0, stabIn: 0, swing: null, inLight: false },
     guards: guards.map(newGuard),
   };
   for (const q of g.guards) q.from = q.yaw = q.home ?? (q.route[1] ? yawTo(q, { x: q.route[1][0], z: q.route[1][1] }) : 0);
   return g;
 }
 const newGuard = (s, id) => ({
-      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0, shapeTill: -99, reeledAt: -99, shape: false,
+      id, name: s.name, light: s.light, route: s.route, stop: 0, x: s.route[0][0], z: s.route[0][1], yaw: 0, home: s.yaw, down: false, walked: 0, steps: 0, gait: 0, shapeTill: -99, stunnedAt: -99, braced: false, shape: false,
       mode: 'patrol', wait: Math.max(.01, Math.min(1, s.route[0][2])), notice: 0, look: 0, sweep: 0, seen: false, aim: 0, fired: 0, near: 0, scared: false, known: [], spied: {}, said: {}, lineAt: -99, talkTill: -99, absent: 0, back: 0,
 });
 
@@ -172,8 +173,8 @@ export function lightsOut(g) {
   g.events.push({ type: 'lightsOut' });
 }
 // What a guard is up to, as the mark over them shows it.
-export const stateOf = (g, q) => q.down ? '' : { chase: 'hunting', search: 'searching', check: 'suspicious' }[q.mode] ?? (g.t < q.gaveUp ? 'calm' : q.notice > 0 ? 'noticing' : '');
-const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, scared: q.scared, talk: g.t < q.talkTill ? 1 : 0, reel: reeling(g, q), loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
+export const stateOf = (g, q) => q.down ? '' : stunned(g, q) ? 'stunned' : { chase: 'hunting', search: 'searching', check: 'suspicious' }[q.mode] ?? (g.t < q.gaveUp ? 'calm' : q.notice > 0 ? 'noticing' : '');
+const figure = (g, q, loud = 1, last = lasts(loud)) => ({ id: q.id, state: stateOf(g, q), notice: q.notice, scared: q.scared, talk: g.t < q.talkTill ? 1 : 0, stun: stunned(g, q), loud, last, x: q.x, z: q.z, yaw: q.yaw, walked: q.walked, steps: q.steps, gait: q.gait, aim: q.aim, fired: q.fired, down: q.down, light: q.light, t: g.t });
 
 // The light comes from the front of the flashlight in the guard's right hand, or closer in if a wall is in the way.
 export const lampOf = (g, q) => {
@@ -241,7 +242,7 @@ function spread(g) {
 }
 // news is when the latest thing they heard was made, so an older noise that arrives late doesn't win
 function hears(g, q, src, kind, made = g.t) {
-  if (q.down) return; q.news = made;
+  if (q.down || stunned(g, q)) return; q.news = made;
   if (q.mode === 'chase') { q.target = { x: src.x, z: src.z }; return; }
   const news = q.mode !== 'check';
   Object.assign(q, { mode: 'check', target: { x: src.x, z: src.z }, look: 0, body: null });
@@ -267,7 +268,7 @@ function search(g, q, line = 'where') {
 function giveUp(g, q) {
   const line = q.mode === 'search' ? 'lost' : 'calm';
   // back to the stop they were on their way to, in the same order as before
-  Object.assign(q, { mode: 'patrol', wait: 0, look: 0, path: null, gaveUp: g.t + R.gaveUp }); speak(g, q, line);
+  Object.assign(q, { mode: 'patrol', braced: false, wait: 0, look: 0, path: null, gaveUp: g.t + R.gaveUp }); speak(g, q, line);
 }
 export function hidingPlaces(level, from) {
   const all = [], x0 = Math.floor(from.x), z0 = Math.floor(from.z), n = R.searchRange;
@@ -354,18 +355,27 @@ export function stabbable(g) {
 function drop(g, q) { Object.assign(q, { down: true, downAt: g.t, notice: 0, aim: 0, fired: 0 }); }
 function stab(g) {
   const p = g.player; if (p.stabIn > 0) return; p.stabIn = R.stabWait;
-  const q = stabbable(g); if (!q) { g.events.push({ type: 'swing' }); return; }
-  if (q.mode === 'chase') {
-    q.aim = q.fired = 0; const again = g.t - q.reeledAt < R.reelAgain; if (!again) { q.reeledAt = g.t; const l = dist(p, q) || 1; slide(g.level, q, (q.x - p.x) / l * R.reelBack, (q.z - p.z) / l * R.reelBack, .3); }
-    g.events.push({ type: 'shove', id: q.id, again }); sound(g, 'stab', p.x, p.z, R.stabNoise, null, { shove: true }); return;
+  // whoever is in front of you now gets what the sign says, whatever they do while the gun swings
+  const q = stabbable(g); p.swing = { lands: g.t + R.stabLands, q, stuns: q && braced(q) }; g.events.push({ type: 'swing' });
+}
+function strike(g) {
+  const p = g.player, s = p.swing; if (!s || g.t < s.lands) return; p.swing = null;
+  const near = s.q && !s.q.down && touching(g, s.q, R.stab + .5) && Math.abs(turnTo(p.yaw, yawTo(p, s.q))) < 1.2, q = near ? s.q : stabbable(g); if (!q) return;
+  if (near ? s.stuns : braced(q)) {
+    const again = !stunnable(g, q);
+    if (!again) { Object.assign(q, { mode: 'chase', braced: true, body: null, aim: 0, fired: 0, stunnedAt: g.t, answer: null, look: 0, pause: 0, target: { x: p.x, z: p.z } }); hush(g, q); const l = dist(p, q) || 1; slide(g.level, q, (q.x - p.x) / l * R.stunBack, (q.z - p.z) / l * R.stunBack, .3); }
+    g.events.push({ type: 'stun', id: q.id, again, still: again && stunned(g, q) > 0 }); sound(g, 'stab', p.x, p.z, R.stabNoise, null, { stun: true }); return;
   }
   drop(g, q); g.stabs = (g.stabs ?? 0) + 1; g.events.push({ type: 'stab', id: q.id }); sound(g, 'stab', g.player.x, g.player.z, R.stabNoise); }
 
-// 1 as the hit lands, down to 0 when they have their feet back.
-export const reeling = (g, q) => q.down ? 0 : Math.max(0, 1 - (g.t - q.reeledAt) / R.reel);
+// 1 as the hit lands, down to 0 when they come to.
+export const stunned = (g, q) => q.down ? 0 : Math.max(0, 1 - (g.t - q.stunnedAt) / R.stun);
+// Hit these and they're stunned. Anyone else is killed.
+export const braced = q => q.mode === 'chase' || q.braced;
+export const stunnable = (g, q) => g.t - q.stunnedAt >= R.stunAgain;
 
 function guard(g, q, dt) {
-  if (q.down || reeling(g, q) > 0) return;
+  if (q.down || stunned(g, q) > 0) return;
   const p = g.player;
   // walk into each other and they know exactly where you are
   if (touching(g, q, R.touch)) { q.notice = 1; if (q.mode !== 'chase') shout(g, q); }
@@ -437,11 +447,12 @@ function keepPost(g, q, dt) {
   if ((q.absent += v.down ? dt : dt / 2) > (c.broken ? R.chatLate : R.visitLate)) { const i = v.route.findIndex(r => r[3] === q.name), [x, z] = v.route.at(i - 1); callOut(g, q, { x, z }); }
 }
 function callOut(g, q, at) { Object.assign(q, { missed: true, absent: 0, mode: 'check', target: at, look: 0, pause: 1.4, body: null }); speak(g, q, 'there'); }
+function hush(g, q) { if (g.t < q.talkTill) { q.talkTill = -99; g.events.push({ type: 'cutoff', id: q.id }); } }
 // If either is disturbed, the line stops where it is.
 function watchChat(g) {
   const c = g.chat; if (!c.on || c.pair.every(q => there(q) && !q.notice)) return;
   Object.assign(c, { on: false, broken: true }); c.pair.forEach(q => { q.absent = 0; });
-  if (c.last && c.last.lineAt === c.at && g.t < c.last.talkTill) { c.last.talkTill = -99; g.events.push({ type: 'cutoff', id: c.last.id }); }
+  if (c.last?.lineAt === c.at) hush(g, c.last);
 }
 
 // Bodies: seen by flashlight, or stepped on in the dark. Each guard finds each body once, and is scared from then on.
@@ -485,7 +496,7 @@ function shoot(g) {
     if (along > 0 && along < far && y > 0 && y < 1.95 && Math.hypot(p.x + v.x * along - q.x, p.z + v.z * along - q.z) < .42) { far = along; hit = q; }
   }
   const x = p.x + v.x * far, z = p.z + v.z * far;
-  g.flash = { left: R.flash, x: p.x, y: from.y, z: p.z };
+  g.flash = { mine: true, left: R.flash, x: p.x, y: from.y, z: p.z };
   if (hit) drop(g, hit);
   g.events.push({ type: 'shot', x: p.x, z: p.z, tx: x, ty: from.y + v.y * far, tz: z, hit: hit?.id ?? null });
   // whoever has a clear look at the flash knows it was you, and shouts
@@ -557,7 +568,7 @@ export function step(g, dt, keys = {}) {
   if (keys.tap && p.tapIn <= 0) { p.tapIn = R.tapWait; g.taps++; sound(g, 'tap', p.x, p.z, R.tapNoise); }
   if (keys.use && canUse(g) === 'case') { g.hasCase = true; g.events.push({ type: 'case' }); sound(g, 'case', p.x, p.z, R.caseNoise); }
   if (keys.shoot) shoot(g);
-  if (keys.stab) stab(g);
+  if (keys.stab) stab(g); strike(g);
   if (keys.throw) toss(g);
   for (const c of g.coins) if (!c.still) fly(g, c, dt);
   g.trail.push({ x: p.x, z: p.z, h: p.y + p.eye * .8, t: g.t }); if (g.trail.length > 60) g.trail.shift(); heal(g, dt);
