@@ -2,8 +2,9 @@
 //   node time-combinator/tools/check-concepts.mjs [--graph]
 import { LEVELS as OURS } from "../levels.js";
 import { DOUBLES } from "../doubles.js";
+import { SHAPES } from "../shapes.js";
 import { problems, graph, OPEN } from "../concepts.mjs";
-const LEVELS = [...OURS, ...DOUBLES]; // the shelved ones too
+const LEVELS = [...OURS, ...DOUBLES, ...SHAPES]; // the shelved ones too
 
 if (process.argv.includes("--graph")) {
   const g = graph(LEVELS), name = Object.fromEntries(g.map((l) => [l.id, l.name]));

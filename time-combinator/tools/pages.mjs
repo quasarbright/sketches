@@ -7,6 +7,7 @@ import { existsSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { LEVELS } from "../levels.js";
 import { DOUBLES } from "../doubles.js";
+import { SHAPES } from "../shapes.js";
 import { SCREENS, KEPT, slugOf } from "../pages.js";
 
 const HOME = new URL("../", import.meta.url), MARK = "<!-- written by tools/pages.mjs -->";
@@ -26,7 +27,7 @@ ${MARK}
 `;
 
 // what's wrong, as lines to print; `write` puts right what it can
-export function pageProblems({ write = false, levels = [...LEVELS, ...DOUBLES] } = {}) {
+export function pageProblems({ write = false, levels = [...LEVELS, ...DOUBLES, ...SHAPES] } = {}) {
   const bad = [], taken = new Map([...Object.keys(SCREENS), ...KEPT].map((s) => [s, "a screen"]));
   const want = Object.entries(SCREENS).map(([s, name]) => [s, s, name]);
   for (const lv of levels) {

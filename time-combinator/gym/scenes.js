@@ -106,6 +106,8 @@ export const GROUPS = [
     { id: "exit-battery", name: "The exit, holding a battery", map: "#######\n#S.b.G#\n#######\n@ ∞", moves: "RRRR", ends: "solved" },
     { id: "exit-younger", name: "Your younger self gets out", note: "In a level whose exit is for them. From the second time round, the older you is an old man whose clock has stopped", map: "#######\n#....P#\n#S...Y#\n#######", moves: "RRRUR-LWWWWR", ends: "solved" },
     { id: "stuck", name: "Your younger self gets out of an ordinary level", note: "You go back into the portal you came from, and that's all you ever do", map: "#######\n#....P#\n#S...G#\n#######", moves: "RRRUR-LWWWWR", ends: "Stuck: your younger self got out, but you can't leave this loop" },
+    { id: "shape", name: "A level that asks for a shape", note: "The graph it asks for, and yours", map: "######\n###S##\n#GDP##\n##pP##\n######\n~ 1 1", moves: "UD-LL-LR", ends: "solved" },
+    { id: "wrong-shape", name: "The wrong shape", note: "It holds, but the level asks for another one", map: "######\n#G####\n#DS###\n##PPp#\n######\n~ 0 2", moves: "LUD-UDR-RUL", ends: "Wrong shape: this timeline is consistent, but it isn't the one you need" },
     { id: "exit-loop", name: "Solved with a younger self", note: "The replay goes round with both of you", map: "#######\n#S.p.P#\n#....##\n#D#####\n#G#####\n#######", moves: "RRWWWWWRR-LDLLLDD", ends: "solved" },
   ] },
   { name: "Paradoxes", scenes: [

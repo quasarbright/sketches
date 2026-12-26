@@ -4,8 +4,9 @@
 import { parseLevel, newGame, press } from "../engine.js";
 import { LEVELS as OURS } from "../levels.js";
 import { DOUBLES } from "../doubles.js";
+import { SHAPES } from "../shapes.js";
 import { solve, strippable, without } from "./solve.mjs";
-const LEVELS = [...OURS, ...DOUBLES]; // the shelved ones too
+const LEVELS = [...OURS, ...DOUBLES, ...SHAPES]; // the shelved ones too
 
 const args = process.argv.slice(2);
 const si = args.indexOf("--secs"), secs = si >= 0 ? Number(args[si + 1]) : 10;

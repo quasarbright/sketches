@@ -70,6 +70,8 @@ export const SOUNDS = {
   "exit-battery": "step key goal solved",
   "exit-younger": "step portal back goal solved",
   "stuck": "step portal back goal",
+  "shape": "bump step portal back push plateDown open plateUp close goal solved",
+  "wrong-shape": "bump step portal back plateDown open goal",
   "exit-loop": "step plateDown open plateUp close portal back goal solved",
   "paradox-miss": "step portal back bump goal paradox",
   "paradox-off": "step portal back key close goal paradox bump",

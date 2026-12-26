@@ -67,6 +67,8 @@ export const CONCEPTS = {
   "leave a battery for your past self to use": { taught: "sprint" }, // they never had one the first time: they only step onto the empty socket
   "make a pit to get rid of crates": { taught: "thin-ice" },
   "get the two rooms out of step": { taught: "double-vision" },
+  "make a loop beside the way out": { taught: "strangers" },
+  "go into the portal another of you came out of": { taught: "trade-places" },
 };
 
 // the tricks each level's solution needs, the ones it teaches included
@@ -142,6 +144,13 @@ export const USES = {
   "next-door": ["get the two rooms out of step"],
   "second-pair": ["wait for your future self", "get the two rooms out of step"],
   "crossed-wires": ["wait for your future self", "get the two rooms out of step"],
+  "strangers": ["make a loop beside the way out"],
+  "trade-places": ["make a loop beside the way out", "go into the portal another of you came out of"],
+  "third-wheel": ["make a loop beside the way out"],
+  "same-room-one-line": [],
+  "same-room-one-loop": ["make a loop beside the way out"],
+  "same-room-two-loops": ["make a loop beside the way out"],
+  "same-room-big-loop": ["make a loop beside the way out", "go into the portal another of you came out of"],
 };
 
 // a level that has to follow one particular level, and why

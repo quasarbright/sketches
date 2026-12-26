@@ -307,6 +307,19 @@ body.editing .tc-bar, body.editing #timeline-wrap { display: none; }
   body.touch .tc-pad .btn { pointer-events: auto; }
   body.touch .tc-acts .tc-next { right: 10px; bottom: 30px; }
 }
+/* the timeline a level asks for, and yours, between the name and the room (shapes.js) */
+#shape { --g: 184px; grid-row: 2; grid-column: 1 / -1; align-self: start; justify-self: center; z-index: 2; display: grid; grid-template-columns: var(--g) var(--g); gap: 2px 34px; pointer-events: none; }
+#shape[hidden] { display: none; }
+#shape figure { margin: 0; } #shape svg { display: block; width: 100%; overflow: visible; } #shape text { font: 600 12px var(--font-ui); fill: var(--muted); text-anchor: middle; }
+#shape figcaption { font-weight: 700; font-size: 1rem; text-align: center; white-space: nowrap; } #shape p { grid-column: 1 / -1; margin: 2px 0 0; text-align: center; color: var(--muted); font-size: .95rem; white-space: nowrap; justify-self: center; }
+body.shaped #board-wrap { margin-top: calc(var(--shape, 150px) + 8px); }
+@media (max-width: 700px) { #shape { --g: 150px; column-gap: 20px; } #shape p { font-size: .9rem; } }
+@media (max-width: 420px) { #shape { --g: 132px; } #shape p { font-size: .85rem; } #shape figcaption { font-size: .9rem; } }
+/* wide and low: one on each side of the room */
+@media (max-height: 620px) and (min-width: 701px) {
+  #shape { --g: 140px; grid-template-columns: var(--g) var(--g); justify-content: space-between; justify-self: stretch; }
+  #shape p { grid-column: 1; font-size: .85rem; white-space: normal; text-wrap: balance; } #shape figcaption { font-size: .95rem; } body.shaped #board-wrap { margin: 0 150px; }
+}
 /* the editor panel's buttons: an even two by two */
 .tc-ed-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .tc-ed-acts .btn { padding-inline: 6px; white-space: nowrap; }

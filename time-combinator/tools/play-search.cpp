@@ -16,6 +16,8 @@
 // TORCH=1 looks for timelines where a past self gets out instead of the last of you, who goes back into the portal they came
 // out of with the same hands (Old Man Jinnkins).
 // On by itself for a level with a Y; TORCH=0 then looks for a way out for you.
+// WANT=E12 looks for a timeline of another shape: where each self ends up, first self first. E: the exit, 1 / 2: into the portal that
+// the second / third self came out of. So 12E is the ordinary chain, E12 two loops of one, E21 a loop of two, 1E2 and 21E a trip and a loop.
 // SUPER=1 looks at the finished timeline only: far quicker with three selves, and "none" is still a proof, but what it
 // finds may not be playable. FROM=3 skips fewer selves. GOO tries other rules for used portals, see below.
 #include <bits/stdc++.h>
@@ -23,6 +25,7 @@ using namespace std; typedef unsigned long long u64; typedef signed char i8;
 const int MT=127, INF=99;
 enum{FL,WA,DO,PO,GO,SO,BE,PL,CE,CR};
 bool TORCH=getenv("TORCH")&&*getenv("TORCH")!='0'; // the last of you doesn't get out: a past self does, and the last goes back into the portal they came out of
+string WANT=getenv("WANT")?getenv("WANT"):""; // the shape of the finished timeline, see the top
 struct Lv{int w,h,n; int nx=0;int kind[MT],col[MT],bd[MT],id[MT],NB[MT][4]; int st=-1,goal=-1; vector<int>P,sock,plate,fb,fbq,cell,cellT; vector<int> sq; int nc=0; int cr[4]; int maxT=-1; string err;};
 struct W{i8 pos[3],b[3],s[3],via[3]; i8 cr[4]; i8 pw[5]; i8 fl; i8 sealed; i8 dead; i8 open; i8 held; unsigned char br; unsigned char ow; unsigned short tk;}; // 30 bytes. held, only used with HOLD: 2 bits per self for the plate color it holds or held the doors open with, 64: somebody used that
 inline bool operator==(const W&a,const W&b){return !memcmp(&a,&b,sizeof(W));}
@@ -121,7 +124,8 @@ Res play(const Lv&L,int N,size_t cap,int maxTurns=60){Res R;vector<int>vals{0};{
    auto expand=[&](size_t from,size_t to,vector<pair<u64,St>>&out,vector<char>&dn){for(size_t q=from;q<to;q++){const St&s0=Q[q];int na[3];for(int j=0;j<3;j++)na[j]=j<N&&!s0.w[SUPER?N-1:j].s[j]?5:1;
      // world n only depends on what selves 0..n press, so each is worked out once
      auto one=[&](St&s,int n,const i8*A,bool&done){if(SUPER&&n<N-1)return true;W&w=s.w[n];const W pw0=s0.w[n];const W*po=s0.w;bool all=1;for(int k=0;k<=n;k++)all&=w.s[k]!=0;if(all)return true;sm[n].turn(w,A,t);if(w.dead)return false;
-      for(int k=0;k<=n;k++){if(TORCH&&n==N-1&&N>1){if(!w.s[k])done=0;else if(w.s[k]==2){if(k==n)return false;for(int z=0;z<n;z++)if(z!=k&&w.s[z]==2)return false;}else{int j=0;while(j<n&&oo[j]!=w.via[k])j++;if(j==n||w.b[k]!=bb[j])return false;}}
+      for(int k=0;k<=n;k++){if(WANT.size()&&n==N-1&&N==(int)WANT.size()){if(!w.s[k])done=0;else if((w.s[k]==2)!=(WANT[k]=='E'))return false;else if(w.s[k]==1){int j=WANT[k]-'1';if(w.via[k]!=oo[j]||w.b[k]!=bb[j])return false;}}
+       else if(TORCH&&n==N-1&&N>1){if(!w.s[k])done=0;else if(w.s[k]==2){if(k==n)return false;for(int z=0;z<n;z++)if(z!=k&&w.s[z]==2)return false;}else{int j=0;while(j<n&&oo[j]!=w.via[k])j++;if(j==n||w.b[k]!=bb[j])return false;}}
        else if(k==n&&n==N-1){if(w.s[k]==1)return false;if(!w.s[k])done=0;}else if(w.s[k]==2)return false;else if(w.s[k]==1){if(w.via[k]!=oo[k]||w.b[k]!=bb[k])return false;}else done=0;}
       if((MUST||PMUST)&&n==N-1){bool fin=1;for(int k=0;k<=n;k++)fin&=w.s[k]!=0;if(fin&&!(w.held&64))return false;}if(n==N-1){if(n>0)for(int k=0;k<n;k++)if(sm[n].here(w,k)&&!s.w[k].s[k]&&!SUPER){const W&o=s.w[k];if(w.b[k]&&!o.b[k])w.tk|=T_CARRY;if(w.pos[k]!=o.pos[k])w.tk|=T_BACK;
        int q=pw0.pos[k];if(!pw0.s[k]&&q==po[k].pos[k]&&L.kind[q]==BE&&L.col[q]>=0&&(pw0.open>>L.col[q]&1)&&!(po[k].open>>L.col[q]&1))w.tk|=T_RIDE;}

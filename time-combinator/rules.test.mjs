@@ -22,7 +22,7 @@ function rule(name, check) {
       const mirror = way & 1, flip = way & 2, turn = way & 4;
       const room = (map, ...presses) => {
         let rows = map.trim().split("\n").map((r) => r.trim()), charge = "";
-        if (rows.at(-1).startsWith("@")) charge = "\n" + rows.pop();
+        while (/^[@~]/.test(rows.at(-1))) charge = "\n" + rows.pop() + charge;
         const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
         rows = rows.map((r) => r.padEnd(w, "#"));
         const change = (how, newRows) => { rows = newRows.map((r) => flipped(r, how.belts)); presses = presses.map((s) => flipped(s, how.keys)); };
@@ -418,6 +418,29 @@ rule("an exit for your younger self: they get out, you go back into the portal y
 rule("with an ordinary exit that holds together too, but you never get out, so it isn't solved", (room) => {
   const r = room(LET_OUT("G"), "rddrr", "r...l");
   assert.deepEqual([r.solved, r.why], [false, "stuck"]);
+});
+
+// ---- a level that asks for a shape ("~") ----
+
+const SHAPED = (shape) => `
+    ######
+    ###DG#
+    #PPp##
+    ##.S##
+    ######
+    ~ ${shape}`;
+rule("a level that asks for a shape is solved by any timeline of that shape, and by no other", (room) => {
+  const ways = [
+    ["2", "ul", "uddurll", "uurrur"], // start > portal > portal > exit
+    ["1 1", "ul", "uduuurll", "uuurrlul"], // start > portal > exit, and the last of you goes round
+    ["1 1", "udlrrudlrllu", "drduuuuuuuul", "uururrduur"], // the same, and the second goes round
+    ["0 1 1", "udllrul", "drrulul", "uurrurl"], // start > exit, and two of you each go round
+    ["0 2", "udlrurl", "drdrull", "uurur"], // start > exit, and two of you go round together
+  ];
+  for (const [is, ...moves] of ways) for (const asked of ["2", "1 1", "0 1 1", "0 2"]) {
+    const r = room(SHAPED(asked), ...moves);
+    assert.deepEqual([asked, r.solved, r.why], [asked, asked === is, asked === is ? r.why : "shape"], moves.join(" "));
+  }
 });
 
 rule("going back in, you have to carry what you came out with", (room) => {

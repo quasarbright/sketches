@@ -70,6 +70,10 @@ export function parseLevel(text, meta = {}) {
   // an optional last line "@ 5 8" gives the gates' shut turns, so a level's text says everything
   const at = rows.findIndex((r) => r.startsWith("@"));
   if (at >= 0) { meta = { ...meta, gates: rows[at].slice(1).trim().split(/\s+/).filter(Boolean).map((n) => (n === "∞" ? FOREVER : Number(n))) }; rows = rows.filter((_, i) => i !== at); }
+  // and an optional line "~ 1 1" the shape its timeline has to have: how many portals the way from the start to the exit goes
+  // through, then how many each loop beside it does (see shapeOf). "~ 0 1 1": straight out, and two portals that each lead to themselves
+  const tilde = rows.findIndex((r) => r.startsWith("~")), wants = tilde >= 0 ? rows[tilde].slice(1).trim().split(/\s+/).map(Number) : null;
+  if (tilde >= 0) rows = rows.filter((_, i) => i !== tilde);
   const h = rows.length, w = Math.max(...rows.map((r) => r.length));
   const tiles = [], keys = [], lockN = [], batts = [], color = [], gateT = [], crates = [], belt = [];
   const BELTS = {};
@@ -112,7 +116,7 @@ export function parseLevel(text, meta = {}) {
   const side = (i) => (i % w < w / 2 ? 0 : 1), sides = starts.some((i) => side(i) !== side(starts[0])) ? 2 : 1;
   const bySide = (all) => (sides === 1 ? all.slice(-1) : [0, 1].flatMap((n) => all.filter((i) => side(i) === n).slice(-1)));
   const start = bySide(starts)[0] ?? -1, goal = bySide(goals)[0] ?? -1;
-  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, starts: bySide(starts), goals: bySide(goals), torch, sides, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
+  return { w, h, tiles, keys, lockN, batts, color, gateT, crates, belt, start, goal, starts: bySide(starts), goals: bySide(goals), torch, ...(wants && { wants }), sides, pins, pouts, pairOf, portalT, pin: pins[0] ?? -1, pout: pouts[0] ?? -1 };
 }
 
 const CHAR = { plate: "pq", door: "DEF", socket: "str", lock: "12" };
@@ -137,6 +141,7 @@ export function levelToText(L) {
   // the "@" line: each gate's shut turn, battery cell's and battery's charge, in reading order
   const nums = [];
   L.tiles.forEach((t, i) => { if (L.gateT?.[i] >= 0 && L.color[i] !== ALWAYS) nums.push(L.gateT[i]); else if (L.batts?.[i] > 0 && t !== "cell") nums.push(L.batts[i]); });
+  if (L.wants) out.push("~ " + L.wants.join(" "));
   if (nums.length) out.push("@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" "));
   return out.join("\n");
 }
@@ -604,15 +609,25 @@ export function settle(L, tapes, start, { upTo, goalCopy = -1, maxRounds = 24 } 
   return { ok: false, reason: "diverge", rounds, arrivals: D, sim: simulate(L, tapes, D) };
 }
 
-// Your past self got out and you went back into the portal you came out of, carrying what you came out with. So what went into
-// every portal is what came out of it, and the timeline holds, with nobody's life running through all of it: the older you only
-// ever goes round (Mike: "your young self escapes and your old self kind of jinns"). Returns that timeline, or null. In a level
-// with an ordinary exit it's no win: you're the one who has to get out
+// What went into every portal is what came out of it, and one of you got out: then the timeline holds, whoever that one is and
+// whoever comes out of which portal. The rest of you may only ever go round (Mike: "your young self escapes and your old self
+// kind of jinns"; spawn maps to exit, and portal maps to portal). Returns that timeline, or null
 function closedLoop(L, tapes, arrivals, live) {
   if (!live || sidesOf(L) > 1 || L.tiles.includes("locker")) return null;
-  const sim = simulate(L, tapes, arrivals), out = sim.copies.filter((c) => c.goal >= 0), into = arrivals.slice(0, live).map((a) => sim.leaves.find((l) => l?.via === a.via));
-  return out.length === 1 && out[0].k < live && sim.copies.every((c) => c.dead < 0) && same(into, arrivals.slice(0, live)) ? { ok: true, rounds: [arrivals], arrivals, sim } : null;
+  const came = arrivals.slice(0, live), sim = simulate(L, tapes, came), into = came.map((a) => sim.leaves.find((l) => l?.via === a.via));
+  return sim.copies.filter((c) => c.goal >= 0).length === 1 && sim.copies.every((c) => c.dead < 0) && same(into, came) ? { ok: true, rounds: [came], arrivals: came, sim } : null;
 }
+// The way through a timeline that holds: who comes next after each of you (-1 after the exit), the ones on the way from the start
+// to the exit, the loops beside it, and its shape as a level's "~" line says it
+export function shapeOf(L, sim) {
+  const next = sim.copies.map((c) => (c.goal >= 0 ? -1 : sim.copies.findIndex((d) => d.k > 0 && d.exit === L.pouts[c.via]))), seen = new Set();
+  const walk = (k) => { const way = []; while (k >= 0 && !seen.has(k)) { seen.add(k); way.push(k); k = next[k]; } return way; };
+  const trip = walk(0), loops = []; for (const c of sim.copies) if (!seen.has(c.k)) loops.push(walk(c.k));
+  return { trip, loops, shape: [trip.length - 1, ...loops.map((l) => l.length).sort()] };
+}
+// a level that asks for a shape: any timeline that holds ends it, and it's solved if that's the one
+const asked = (L, settle) => (same(shapeOf(L, settle.sim).shape, L.wants) ? settle : { ...settle, ok: false, reason: "shape" });
+const ended = (game, settle) => ({ game: { ...game, solved: settle.ok ? settle : null }, event: { type: "goal", settle } });
 
 // ---- a playthrough: the state the page keeps, with undo ----
 
@@ -647,6 +662,7 @@ export function press(L, g, action) {
   if (both.some((c) => c.dead >= 0)) return { game, event: { type: "dead", sim } };
   if (me && me.gone >= 0) {
     const closed = closedLoop(L, tapes, g.arrivals, g.live);
+    if (closed && L.wants) return ended(game, asked(L, closed));
     if (closed) return L.torch ? { game: { ...game, solved: closed }, event: { type: "goal", settle: closed } } : { game, event: { type: "loop", settle: { ...closed, ok: false, reason: "stuck", copy: g.live } } };
     // round 0 is what you played; past selves that haven't reached their portal yet are assumed
     // to do what they did last time
@@ -663,6 +679,7 @@ export function press(L, g, action) {
     const s = settle(L, tapes, start, { upTo: g.live, goalCopy: g.live });
     const empty = emptyLocker(L, tapes, start, s);
     if (empty) return { game, event: { type: "goal", settle: empty } };
+    if (L.wants && (s.ok || g.live)) { const held = closedLoop(L, tapes, g.arrivals, g.live) ?? (s.ok ? s : null); if (held) return ended(game, asked(L, held)); }
     return { game: { ...game, solved: s.ok ? s : null }, event: { type: "goal", settle: s } };
   }
   return { game, event: null };

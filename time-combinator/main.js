@@ -1,21 +1,23 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf } from "./engine.js?v=1798321547";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798321547";
-import { LEVELS as OURS_NOW } from "./levels.js?v=1798321547";
-import { reordered } from "./order.js?v=1798321547";
-import { SCREENS, slugOf } from "./pages.js?v=1798321547";
-import { DOUBLES } from "./doubles.js?v=1798321547";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798321547";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798321547";
-import { sinking, sunkCrate } from "./crumble.js?v=1798321547";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798321547";
-import { cables, plug } from "./cables.js?v=1798321547";
-import { netsOf, route } from "./nets.js?v=1798321547";
-import { hueOf } from "./turns.js?v=1798321547";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798321547";
-import { DEV, levelFilters } from "./dev.js?v=1798321547";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798321547";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798321547";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798321547";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf, shapeOf } from "./engine.js?v=1798322694";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798322694";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798322694";
+import { reordered } from "./order.js?v=1798322694";
+import { SCREENS, slugOf } from "./pages.js?v=1798322694";
+import { DOUBLES } from "./doubles.js?v=1798322694";
+import { SHAPES } from "./shapes.js?v=1798322694";
+import { graph, wantedLike } from "./shape.js?v=1798322694";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798322694";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798322694";
+import { sinking, sunkCrate } from "./crumble.js?v=1798322694";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798322694";
+import { cables, plug } from "./cables.js?v=1798322694";
+import { netsOf, route } from "./nets.js?v=1798322694";
+import { hueOf } from "./turns.js?v=1798322694";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798322694";
+import { DEV, levelFilters } from "./dev.js?v=1798322694";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798322694";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798322694";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798322694";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -23,7 +25,7 @@ import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_F
 // the ones into it
 // (with two rooms side by side, each stretch of your life is two robots: which stretch robot k is in, and the you of now on its side)
 const life = (k) => lifeOf(S.L, k), sides = () => sidesOf(S.L), youBy = (k) => S.game.live * sides() + (k % sides()), isYou = (k) => life(k) === S.game.live;
-const lifeOffset = (k) => { let n = 0; for (let j = 0; j < life(k); j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
+const lifeOffset = (k) => { let n = 0; const way = trueWay()?.trip; if (way?.includes(life(k))) return way.slice(0, way.indexOf(life(k))).reduce((n, j) => n + S.game.tapes[j].length, 0); for (let j = 0; j < life(k); j++) n += S.game?.tapes[j]?.length ?? 0; return n; };
 const colorAt = (k, local = 0) => `hsl(${hueOf(lifeOffset(k) + local)}, ${K.selfInk})`;
 // the page's colors, from style.css, for the few things drawn in them on a canvas
 const C = {};
@@ -90,7 +92,10 @@ function rowsOf(real, mine, expected, me) {
 // ---------- levels ----------
 // (the shelved two-room levels only come along with ?doubles in the address)
 const OURS = new URLSearchParams(location.search).get("order") === "new" ? reordered(OURS_NOW) : OURS_NOW;
-const DOUBLED = new URLSearchParams(location.search).has("doubles"), LEVELS = DOUBLED ? [...OURS, ...DOUBLES] : OURS;
+const SHELF = { doubles: DOUBLES, shapes: SHAPES };
+// the levels that ask for a shape come along with ?shapes, which the address of one of them adds by itself
+if (SHAPES.some((l) => [l.id, slugOf(l)].includes(new URLSearchParams(location.search).get("go"))) && !new URLSearchParams(location.search).has("shapes")) history.replaceState(history.state, "", location.pathname + location.search + "&shapes" + location.hash);
+const LEVELS = [...OURS, ...Object.entries(SHELF).flatMap(([q, levels]) => (new URLSearchParams(location.search).has(q) ? levels : []))];
 // where a level sits: its chapter (from 1) and its place in the chapter (from 1), for "2-3"
 const CHAPTERS = [...new Set(LEVELS.map((l) => l.chapter))];
 function levelNumber(id) {
@@ -255,7 +260,7 @@ function startDemo() {
   if (S.replay && S.mode === "solved") return;
   try {
     const last = JSON.parse(localStorage.getItem(LAST)), lv = builtIn(last.id), map = lv ? mapOf(lv) : last.map;
-    if (!lv && DOUBLES.some((l) => l.id === last.id)) throw 0; // a shelved level: as if there were none
+    if (!lv && Object.values(SHELF).flat().some((l) => l.id === last.id)) throw 0; // a shelved level: as if there were none
     let g = newGame(parseLevel(map));
     loadLevel(last.id, map, lv?.name ?? last.name);
     for (const a of last.tapes.flat()) g = press(S.L, g, a).game;
@@ -404,6 +409,11 @@ function act(a) {
       S.mode = "fail"; S.settle = { ...s, word: "Stuck", why: "your younger self got out, but you can't leave this loop", at: S.L.pins[s.sim.copies[S.game.live].via] };
       showStep(before, shownFrame(), s.sim); S.saysAt = performance.now() + STEP_MS + WORD_MS; endWord("Stuck", "bad", STEP_MS);
     } else showFailure(s, r.game, before);
+  } else if (r.event.type === "goal" && r.event.settle.reason === "shape") {
+    // it holds, but this level asks for another one (shapes.js)
+    const s = r.event.settle, me = s.sim.copies[S.game.live];
+    S.mode = "fail"; S.settle = { ...s, word: "Wrong shape", why: "this timeline is consistent, but it isn't the one you need", at: me.goal >= 0 ? S.L.goal : S.L.pins[me.via] };
+    showStep(before, shownFrame(), s.sim); S.saysAt = performance.now() + STEP_MS + WORD_MS; endWord("Wrong shape", "bad", STEP_MS);
   } else if (r.event.type === "goal") {
     const s = r.event.settle;
     if (s.ok) {
@@ -1149,6 +1159,17 @@ function timelineTold() {
   const rest = { "closing-time": "You're watching it loop.", "let-it-by": "Your younger self came down on the left, so the crate wasn't in the way." }[S.levelId];
   return rest ? `<span>This is a <b class="good">consistent timeline</b>.</span> <span>${rest}</span>` : null;
 }
+// a level that asks for a shape: that one, and yours so far. A dotted arrow is what a younger self will do if you stand still
+function showShape() {
+  const n = Math.max(S.L.pins.length, S.L.wants?.reduce((a, b) => a + b) ?? 0), box = $("shape"), on = !!S.L.wants && S.playable && !S.screen && !S.scene; document.body.classList.toggle("shaped", on); box.hidden = !on; if (!on) return;
+  const L = S.L, order = L.pins.map((_, p) => p).sort((a, b) => L.pins[a] % L.w - L.pins[b] % L.w || L.pins[a] - L.pins[b]), at = (p) => order.indexOf(p), d = S.mode === "play" ? derived() : null, sim = d ? d.live : S.settle?.sim ?? derived().live, then = d?.forecast.copies ?? [];
+  const end = (c) => (c?.goal >= 0 ? "exit" : c?.gone >= 0 ? at(c.via) : null), from = (c) => (c.exit < 0 ? "start" : at(L.pouts.indexOf(c.exit)));
+  const arrows = S.editing ? [] : sim.copies.flatMap((c) => { const now = end(c), to = now ?? (c.k < S.game.live ? end(then[c.k]) : null); return to == null ? [] : [{ from: from(c), to, later: now == null, color: jinn(c) ? `hsl(${hueOf(JINN_AGE)}, ${K.selfInk})` : colorAt(c.k) }]; });
+  const you = S.mode === "play" && !S.editing && sim.copies[S.game.live] ? from(sim.copies[S.game.live]) : null, key = JSON.stringify([L.wants, L.pins.length, arrows, you, innerWidth, innerHeight, document.fonts?.status]);
+  if (box.now === key) return; box.now = key;
+  box.innerHTML = `<figure><figcaption>Make this timeline</figcaption>${graph(wantedLike(L.wants, n, arrows), n, { says: "The timeline to make" })}</figure><figure><figcaption>Yours</figcaption>${graph(arrows, n, { you, says: "Your timeline so far" })}</figure><p>Arrows show where each of you appears and leaves.</p>`;
+  document.body.style.setProperty("--shape", box.offsetHeight + "px");
+}
 function saySigns() {
   S.guide = onePlate();
   document.body.classList.toggle("teach-wait", !!S.guide?.wait && !S.screen);
@@ -1192,7 +1213,7 @@ function sizeBoard() {
   const wrap = $("board-wrap"), r = wrap.getBoundingClientRect();
   const L = S.L, dpr = window.devicePixelRatio || 1;
   const E = extentOf(L);
-  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), r.height / (E.y1 - E.y0), S.scene ? innerHeight * .24 : Math.max(120, innerHeight * .19))));
+  let s = Math.max(12, Math.floor(S.editing ? Math.min(r.width / L.w, r.height / (L.h + .7)) : Math.min(r.width / (E.x1 - E.x0), (r.height - (L.wants ? 14 : 0)) / (E.y1 - E.y0), S.scene ? innerHeight * .24 : Math.max(120, innerHeight * .19))));
   // with the buttons over the board, shrink and shift it until they stand clear of the room
   let dx = 0, dy = 0;
   if (document.body.classList.contains("touch") && !STACKED.matches && S.screen !== "title") ({ s, dx, dy } = fitUnderButtons(wrap, r, L, s));
@@ -1356,8 +1377,10 @@ const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b 
 
 // what the screens on its chest and back say
 // Old Man Jinnkins: once your younger self is the one who got out, the older you was never young. So from the replay's first jump back on
-// they're as old as anybody gets, and their clock has stopped counting
-const jinn = (c) => S.L.torch && S.mode === "solved" && S.replay?.laps > 0 && life(c.k) === S.game.live, JINN_AGE = 96;
+// whoever only goes round is as old as anybody gets, and their clock has stopped counting. The ones on the way to the exit have lived
+// what's on that way
+const trueWay = () => { if (!(S.L?.torch || S.L?.wants) || S.mode !== "solved" || !(S.replay?.laps > 0)) return null; return (S.settle.way ??= shapeOf(S.L, S.settle.sim)); };
+const jinn = (c) => !!trueWay()?.loops.some((l) => l.includes(c.k)), JINN_AGE = 96;
 const chest = (c) => (jinn(c) ? "∞" : CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
 // a value that moves to where it should be instead of jumping there; one not drawn lately starts there
 const glides = new Map();
@@ -1754,7 +1777,7 @@ function render() {
   }
   drawRewind(ctx, L, s);
   drawTimeline(...tlArgs);
-  showSplit(L, s); saySigns();
+  showSplit(L, s); showShape(); saySigns();
 }
 // the first level with two rooms: one becomes two (split.js)
 function showSplit(L, s) {
@@ -2111,13 +2134,14 @@ const TOOL_CHAR = { wall: "#", floor: ".", key: "k", battery: "b", crate: "c", s
 const NUMBERED = { g: 6, u: 6, b: 4, A: FOREVER, B: FOREVER }; // and the number a new one starts with
 function splitText(text) {
   const rows = text.split("\n");
+  const tilde = rows.find((r) => r.startsWith("~")); if (tilde) rows.splice(rows.indexOf(tilde), 1); // the shape it asks for
   const nums = rows[rows.length - 1].startsWith("@") ? rows.pop().slice(1).trim().split(/\s+/).map((n) => (n === "∞" ? FOREVER : Number(n))) : [];
   const grid = rows.map((r) => [...r]);
   // fill in numbers a level left out (its batteries default to full)
   let n = 0; for (const r of grid) for (const c of r) if (NUMBERED[c] != null) { if (!(nums[n] > 0)) nums[n] = c === "b" ? POWER : 8; n++; }
-  return { grid, nums: nums.slice(0, n) };
+  return { grid, nums: nums.slice(0, n), tilde };
 }
-const joinText = ({ grid, nums }) => grid.map((r) => r.join("")).join("\n") + (nums.length ? "\n@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" ") : "");
+const joinText = ({ grid, nums, tilde }) => grid.map((r) => r.join("")).join("\n") + (tilde ? "\n" + tilde : "") + (nums.length ? "\n@ " + nums.map((n) => (n === FOREVER ? "∞" : n)).join(" ") : "");
 const numIndex = (grid, i, w) => grid.flat().slice(0, i).filter((c) => NUMBERED[c] != null).length;
 // with two rooms side by side, each half has its own start and exit, and its own outer walls
 const sameRoom = (a, b, w) => sides() === 1 || (a < w / 2) === (b < w / 2);

@@ -27,7 +27,7 @@ const { chromium } = require("playwright"), fs = require("fs"), path = require("
           for (const [k, v] of Object.entries(part)) if (Array.isArray(v) && typeof v[0] === "boolean") { all.happens.add(k); if (v.some(Boolean)) list.add(k); }
         }
       }
-      if (live) { for (const x of P.log.sounds) seen.sounds.add(x); for (const x of s.map.split("\n").filter((r) => !r.startsWith("@")).join("")) seen.devices.add(x); for (const x of Object.keys(P.sfx)) all.sounds.add(x); }
+      if (live) { for (const x of P.log.sounds) seen.sounds.add(x); for (const x of s.map.split("\n").filter((r) => !/^[@~]/.test(r)).join("")) seen.devices.add(x); for (const x of Object.keys(P.sfx)) all.sounds.add(x); }
       out.push({ id: s.id, sounds: [...P.log.sounds].join(" "), ends: s.ends ?? "", word, stuck, over: P.laps >= 1, size: s.map.split("\n")[0].length });
     }
     for (const g of Object.values(games)) g.close(); box.remove();

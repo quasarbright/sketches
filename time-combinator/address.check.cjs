@@ -12,8 +12,8 @@ const { chromium } = require("playwright");
   const is = async (p, name, want) => { await p.waitForTimeout(120); const got = await at(p); say(`${name}: ${want}`, got === want, got); };
   const move = async (p, way) => { await p.evaluate((w) => history[w](), way).catch(() => {}); /* it may load a page */ await p.waitForTimeout(250); await ready(p); };
 
-  const { slugOf } = await import("./pages.js"), { LEVELS } = await import("./levels.js"), { DOUBLES } = await import("./doubles.js");
-  const todo = [...LEVELS.map((l) => [l, ""]), ...DOUBLES.map((l) => [l, "?doubles"])], wrong = [], count = todo.length;
+  const { slugOf } = await import("./pages.js"), { LEVELS } = await import("./levels.js"), { DOUBLES } = await import("./doubles.js"), { SHAPES } = await import("./shapes.js");
+  const todo = [...LEVELS.map((l) => [l, ""]), ...DOUBLES.map((l) => [l, "?doubles"]), ...SHAPES.map((l) => [l, "?shapes"])], wrong = [], count = todo.length;
   await Promise.all([1, 2, 3, 4].map(async () => { const p = await fresh(); for (let t; (t = todo.shift());) { const [l, q] = t; await open(p, slugOf(l) + q); const got = await at(p), title = await p.title(); if (got !== `${slugOf(l)}${q} play ${l.id}` || title !== `${l.name} · Time Combinator`) wrong.push([got, title]); } await p.context().close(); }));
   say(`each of the ${count} levels opens at its address`, !wrong.length, wrong);
 

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { parseLevel, levelToText, checkLevel, simulate, settle, newGame, press, liveSim, POWER, FOREVER } from "./engine.js";
 import { LEVELS } from "./levels.js";
 import { DOUBLES } from "./doubles.js";
+import { SHAPES } from "./shapes.js";
 import { NEW_ORDER, CUT, NEW_TEACHERS, reordered } from "./order.js";
 import { KEY_LEVELS } from "./key-levels.test-data.mjs";
 import { hueOf, digitsOf } from "./turns.js";
@@ -914,7 +915,7 @@ test("crumbling floor: crossing before your past self drops them, a paradox", ()
 });
 
 // the order of the levels (concepts.mjs), with the shelved ones at the end, where they were
-const ALL = [...LEVELS, ...DOUBLES];
+const ALL = [...LEVELS, ...DOUBLES, ...SHAPES];
 test("the two-room levels are shelved, and nothing in the game leans on them", () => {
   const ids = new Set(DOUBLES.map((l) => l.id)); assert.ok(!LEVELS.some((l) => ids.has(l.id) || parseLevel(l.map).sides > 1));
   for (const l of graph(LEVELS)) assert.ok(!Object.keys(l.needs).some((id) => ids.has(id)), l.name);
@@ -924,7 +925,7 @@ test("the proposed order has every level once and teaches things before they're 
   const drop = (o) => Object.fromEntries(Object.entries(o).filter(([id]) => !CUT.includes(id)));
   assert.deepEqual([...NEW_ORDER.flatMap((c) => c[2]), ...CUT].sort(), LEVELS.map((l) => l.id).sort());
   const concepts = Object.fromEntries(Object.entries(CONCEPTS).map(([k, c]) => [k, { ...c, taught: NEW_TEACHERS[k] ?? c.taught }]));
-  assert.deepEqual(problems([...reordered(LEVELS), ...DOUBLES], { concepts, uses: drop(USES), after: drop(AFTER) }), []);
+  assert.deepEqual(problems([...reordered(LEVELS), ...DOUBLES, ...SHAPES], { concepts, uses: drop(USES), after: drop(AFTER) }), []);
 });
 test("concepts: a level moved too early, a new one without an entry and a stale one are all caught", () => {
   const move = (id, before) => { const l = ALL.filter((x) => x.id !== id); l.splice(l.findIndex((x) => x.id === before), 0, ALL.find((x) => x.id === id)); return problems(l); };
