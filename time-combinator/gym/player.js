@@ -73,7 +73,7 @@ export class Player {
       return;
     }
     // what ends in a replay goes on till it has been round once
-    if (["paradox", "solved"].includes(S.mode) ? S.replay?.laps >= 1 : now >= this.end) { this.laps++; this.start(); }
+    if (["paradox", "solved"].includes(S.mode) ? S.replay?.laps >= (this.scene.laps ?? 1) : now >= this.end) { this.laps++; this.start(); }
   }
   setLook(look) { this.opts.look = look; const d = this.w?.document; if (this.w?.__tc && d.documentElement.dataset.look !== look) d.getElementById("look").click(); }
   setMuted(m) { this.opts.muted = m; if (this.w?.__tc && (this.w.localStorage.getItem("tc:muted") === "1") !== m) this.w.document.getElementById("mute").click(); }
