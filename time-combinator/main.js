@@ -1,23 +1,23 @@
-import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf, shapeOf } from "./engine.js?v=1798323610";
-import { sfx, isMuted, setMuted } from "./sound.js?v=1798323610";
-import { LEVELS as OURS_NOW } from "./levels.js?v=1798323610";
-import { reordered } from "./order.js?v=1798323610";
-import { SCREENS, slugOf } from "./pages.js?v=1798323610";
-import { DOUBLES } from "./doubles.js?v=1798323610";
-import { SHAPES } from "./shapes.js?v=1798323610";
-import { graph, wantedLike } from "./shape.js?v=1798323610";
-import { K, STAND, CHEST, setLook } from "./look.js?v=1798323610";
-import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798323610";
-import { sinking, sunkCrate } from "./crumble.js?v=1798323610";
-import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798323610";
-import { cables, plug } from "./cables.js?v=1798323610";
-import { netsOf, route } from "./nets.js?v=1798323610";
-import { hueOf } from "./turns.js?v=1798323610";
-import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798323610";
-import { DEV, levelFilters } from "./dev.js?v=1798323610";
-import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798323610";
-import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798323610";
-import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798323610";
+import { parseLevel, levelToText, checkLevel, simulate, newGame, liveSim, press, settle, POWER, FOREVER, DIRS, sidesOf, lifeOf, shapeOf } from "./engine.js?v=1798733187";
+import { sfx, isMuted, setMuted } from "./sound.js?v=1798733187";
+import { LEVELS as OURS_NOW } from "./levels.js?v=1798733187";
+import { reordered } from "./order.js?v=1798733187";
+import { SCREENS, slugOf } from "./pages.js?v=1798733187";
+import { DOUBLES } from "./doubles.js?v=1798733187";
+import { SHAPES } from "./shapes.js?v=1798733187";
+import { graph, wantedLike } from "./shape.js?v=1798733187";
+import { K, STAND, CHEST, setLook } from "./look.js?v=1798733187";
+import { room, tile, late, robot, ghost, future, mark, markWidth, LOCKER, wallClock, rewindSign, clockOf, extentOf, closedPortal, burntPortal, burntSparks, intoPortal, battery } from "./art.js?v=1798733187";
+import { sinking, sunkCrate } from "./crumble.js?v=1798733187";
+import { boomFloor, boomAir, quake, BOOM_MS } from "./boom.js?v=1798733187";
+import { cables, plug } from "./cables.js?v=1798733187";
+import { netsOf, route } from "./nets.js?v=1798733187";
+import { hueOf } from "./turns.js?v=1798733187";
+import { exitDoors, exitFront, pairLights, SHUT_MS } from "./exit.js?v=1798733187";
+import { DEV, levelFilters } from "./dev.js?v=1798733187";
+import { drawSplit, forget, SPLIT_MS, APART } from "./split.js?v=1798733187";
+import { linesHeight, drawLines, pointed, showPointed } from "./lines.js?v=1798733187";
+import { sign, caption, shakeCaption, bigWord, hushWord, wordUp, WORD_MS, WORD_FADE } from "./say.js?v=1798733187";
 
 // ---------- look ----------
 // it's one life, and it's the same robot all along; only its paint changes, a little with every step you
@@ -1377,11 +1377,11 @@ const battCap = (L) => Math.max(1, ...(L?.batts || []).filter((b) => b > 0 && b 
 
 // what the screens on its chest and back say
 // Old Man Jinnkins: once your younger self is the one who got out, the older you was never young. So from the replay's first jump back on
-// whoever only goes round is as old as anybody gets, and their clock has stopped counting. The ones on the way to the exit have lived
+// whoever only goes round has no age: their clock says ?? and their visor is tinted black (Mike). The ones on the way to the exit have lived
 // what's on that way
 const trueWay = () => { if (!(S.L?.torch || S.L?.wants) || S.mode !== "solved" || !(S.replay?.laps > 0)) return null; return (S.settle.way ??= shapeOf(S.L, S.settle.sim)); };
 const jinn = (c) => !!trueWay()?.loops.some((l) => l.includes(c.k)), JINN_AGE = 96;
-const chest = (c) => (jinn(c) ? "∞" : CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
+const chest = (c) => (jinn(c) ? "??" : CHEST === "turn" ? shownTurn(shownSim()) : lifeOffset(c.k) + (c.local ?? 0));
 // a value that moves to where it should be instead of jumping there; one not drawn lately starts there
 const glides = new Map();
 function glide(id, want, ms = 110) {
@@ -1404,7 +1404,7 @@ const looks = (c, px, py, s, age = ageOf(c)) => {
   const own = c.trip, id = c.slot ?? c.k;
   // how close it is to the nearest portal: whatever it's holding comes in front of it on the way there
   const near = Math.min(9, ...S.L.pins.concat(S.L.pouts).map((i) => Math.hypot(px / s - i % S.L.w, py / s - Math.floor(i / S.L.w)))), q = Math.max(0, Math.min(1, (.95 - near) / .5));
-  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age: jinn(c) ? JINN_AGE : age, hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
+  return { who: own ? "trip" : id, doze: own ? 0 : glide("doze" + id, c.act === "wait" && !c.slot ? 1 : 0, 120), nod: c.act === "wait" && S.anim ? Math.sin(Math.PI * Math.min(1, (performance.now() - S.anim.t0) / S.anim.dur)) : 0, tuck: q * q * (3 - 2 * q), show: chest(c), age: jinn(c) ? JINN_AGE : age, tint: jinn(c), hue: hueNow(c, age), face: c.face, keys: c.keys || 0, batts: c.batts || 0, max: Math.max(battCap(S.L), c.batts || 0) };
 };
 function drawCopy(ctx, c, px, py, s, o) {
   robot(ctx, px, py, s, { ...(o.fresh ? { show: 0, hue: hueOf(0), face: "down" } : looks(c, px, py, s, o.age)), live: o.live, small: o.small, alpha: o.alpha, ...(o.tuck != null && { tuck: o.tuck }), ...(dip(c) && { tuck: dip(c) }) });
@@ -1908,7 +1908,7 @@ function drawTimeline(sim, turn, nowT) {
     let here = fr?.copies[c.k];
     for (let t = Math.min(turn, sim.frames.length - 1); !here && t >= 0; t--) here = sim.frames[t]?.copies[c.k]; // gone: its last color
     const age = here?.here && poses.get(c.k)?.L === S.L ? poses.get(c.k).age : lifeOffset(c.k) + (here?.local ?? 0);
-    robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), age, face: "down", live: isLive && S.mode !== "solved", small: true });
+    robot(ctx, 0, mid - (tight ? 9 : 12), tight ? 17 : 23, { hue: hueOf(age), age, face: "down", live: isLive && S.mode !== "solved", tint: jinn(c), small: true });
     if (numbered(c.k) && !tight) { ctx.save(); ctx.fillStyle = C.text; ctx.font = `700 ${wide ? 15 : 10}px Figtree, sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(life(c.k) + 1, wide ? 32 : 26.5, mid + (wide ? 4 : 5)); ctx.restore(); } // which one is #2 (Pam); it fits between the head and the bar, so nothing moves
     const mine = isLive && nowT != null; // your own row: the turns ahead aren't played yet
     const stop = c.gone >= 0 ? c.gone : c.goal >= 0 ? c.goal : c.dead >= 0 ? c.dead : -1;

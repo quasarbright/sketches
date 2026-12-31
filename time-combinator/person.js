@@ -2,8 +2,8 @@
 // he has lived, and he's a little older every turn: every whole age has to hold up as a drawing of its own, so hair, beard, brows and
 // wrinkles are always full size and come in by growing or by color, never see-through. Only his suit takes the color of the moment.
 // The border of the clock on his chest is lit on the one you're moving, and only there (Mike)
-import { K } from "./look.js?v=1798323610";
-import { digitsOf } from "./turns.js?v=1798323610";
+import { K } from "./look.js?v=1798733187";
+import { digitsOf } from "./turns.js?v=1798733187";
 
 const TAU = Math.PI * 2, SKIN = "#f3c19a", SHADE = "#d99a70", BLUSH = "#ef8f7e", FOLD = "#b87850", INK = "#2a1a16", BROWN = "#8a4b22", WHITE = "#f1f5fb", DARK = "#0e1624";
 const R = (c, x, y, w, h, r, f) => { if (w <= 0 || h <= 0) return; c.fillStyle = f; c.beginPath(); c.roundRect(x, y, w, h, Math.min(r, w / 2, h / 2)); c.fill(); };
@@ -48,10 +48,16 @@ function wrinkles(c, k, sx, eyeY) {
   for (const s of [-1, 1]) fold(.2, [[s * .138 + sx, eyeY + .012], [s * .152 + sx, eyeY + .004], [s * .168 + sx, eyeY - .014]]);
   const top = eyeY - .112; for (const [from, y, w] of [[.12, 0, .1], [.45, -.036, .11]]) fold(from, [[-w + sx, top + y], [sx, top + y - .02], [w + sx, top + y]]);
 }
+// a visor tinted black, on somebody who only ever goes round: nobody can say how old they are (Mike). Its shine moves with the way they face
+function tinted(c, sx) {
+  O(c, 0, -.2, .275, .264, "#07090f");
+  c.save(); c.beginPath(); c.ellipse(0, -.2, .27, .26, 0, 0, TAU); c.clip(); O(c, sx * 1.6, -.36, .3, .13, "rgba(120,150,205,.2)"); O(c, sx * 1.6, -.03, .2, .05, "rgba(120,150,205,.1)"); c.restore();
+}
 // his head in its helmet, drawn round (0, 0) at the bottom of his chin, about .42 tall. ex, ey: where he's looking
 function head(c, P, o, ex, ey, col) {
   const hair = hairAt(P.gray), dark = mix(hair, "#2a1a30", .3), hw = P.hw, sx = ex * .045, up = -.4, mid = -.2, eyeY = -.155 + ey * .025, my = -.062, hurt = o.crushed || o.out;
   O(c, 0, -.2, .27, .26, bright() ? "rgba(52,78,122,.72)" : "rgba(150,195,255,.2)");
+  if (o.tint) tinted(c, sx); else {
   for (const s of [-1, 1]) O(c, s * (hw + .004) - sx * .4, -.15, .034, .045, SHADE);
   // a dome with a rounded jaw
   const j = hw * (.8 + .15 * P.cheek), b = .012 * P.cheek;
@@ -94,6 +100,7 @@ function head(c, P, o, ex, ey, col) {
   if (P.paci > .02 && !hurt) { c.save(); c.translate(sx, my + .004 + .16 * (1 - P.paci)); O(c, 0, 0, .062, .042, "#fff"); O(c, 0, 0, .03, .024, "#7fc7ff"); c.strokeStyle = "#7fc7ff"; c.lineWidth = .012; c.beginPath(); c.arc(0, .018, .022, 0, Math.PI); c.stroke(); c.restore(); }
   // the mustache joins the beard at both ends from its first turn, thin, and thickens down toward his smile
   if (P.stash > 0) { const t = P.stash, e = hw * .76; for (const [f, d] of [[dark, .009 * t], [hair, 0]]) blob(c, f, (c) => { c.moveTo(sx, -.09); c.bezierCurveTo(sx + .05, -.104, e - .03 + sx * .5, -.09, e, -.06); c.lineTo(e, -.06 + .03 * t + d); c.bezierCurveTo(e - .05 + sx * .5, -.09 + .034 * t + d, sx + .05, -.098 + .034 * t + d, sx, -.088 + .02 * t + d); c.bezierCurveTo(sx - .05, -.098 + .034 * t + d, -e + .05 + sx * .5, -.09 + .034 * t + d, -e, -.06 + .03 * t + d); c.lineTo(-e, -.06); c.bezierCurveTo(-e + .03 + sx * .5, -.09, sx - .05, -.104, sx, -.09); }); }
+  }
   // his helmet: the rim, a glint and the ear pieces
   c.strokeStyle = bright() ? "#a3b1c6" : WHITE; c.lineWidth = .036; c.beginPath(); c.ellipse(0, -.2, .283, .272, 0, 0, TAU); c.stroke();
   if (hurt) for (const f of ["rgba(255,255,255,.9)"]) { line(c, [[.05, -.455], [.075, -.36], [.03, -.31], [.1, -.235]], .014, f); line(c, [[.075, -.36], [.165, -.33], [.2, -.27]], .012, f); line(c, [[-.21, -.3], [-.16, -.27], [-.17, -.21]], .012, f); }
@@ -114,11 +121,11 @@ export const LIT = { on: "#fff6d6", off: "#5f6c83" };
 // its light: only a hair's width of it shows, as more was too much (Mike), and it goes under his head
 function glow(c, x, y, z) { const B = K.robot, m = c.getTransform(); c.save(); c.translate(x, y); c.scale(z, z); c.shadowColor = B.lamp; c.shadowBlur = Math.hypot(m.a, m.b) * .03; R(c, -.172, -.106, .344, .212, .055, B.lamp); c.restore(); }
 export function chestClock(c, x, y, show, live, z = 1) {
-  const S = K.screen, str = show == null || show === "∞" ? null : digitsOf(show);
+  const S = K.screen, str = show == null || show === "??" ? null : digitsOf(show);
   c.save(); c.translate(x, y); c.scale(z, z);
   R(c, -.18, -.114, .36, .228, .06, DARK); R(c, -.169, -.103, .338, .206, .05, live ? LIT.on : LIT.off); R(c, -.14, -.074, .28, .148, .026, DARK);
-  // a clock that has stopped counting (Old Man Jinnkins): a figure eight on its side
-  if (show === "∞") { c.strokeStyle = S.lit; c.lineWidth = .024; c.lineCap = c.lineJoin = "round"; c.beginPath(); for (let i = 0; i <= 40; i++) { const a = i / 20 * Math.PI, d = 1 + Math.sin(a) ** 2; c[i ? "lineTo" : "moveTo"](.082 * Math.cos(a) / d, .125 * Math.sin(a) * Math.cos(a) / d); } c.closePath(); c.stroke(); }
+  // on somebody who only ever goes round, how old they are is anybody's guess (Mike)
+  if (show === "??") for (const x of [-.058, .058]) { c.strokeStyle = S.lit; c.lineWidth = .021; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(x - .029, -.026); c.bezierCurveTo(x - .029, -.066, x + .031, -.066, x + .031, -.027); c.bezierCurveTo(x + .031, -.003, x, -.006, x, .02); c.stroke(); O(c, x, .05, .0135, .0135, S.lit); }
   else if (str) digits(c, str, 0, 0, str.length > 2 ? .092 : .115, S.lit, S.unlit);
   c.restore();
 }
